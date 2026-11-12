@@ -434,6 +434,30 @@ button, input, select { font: inherit; color: inherit; }
   font-weight: 500;
 }
 
+/* ------------------------------------------------------------- online backends */
+
+.online-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--gap); }
+
+.online {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: var(--surface-container);
+}
+
+.online .head { display: flex; align-items: center; gap: 10px; }
+.online .title { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.online .host { font-family: var(--font-mono); font-size: 11px; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.online .nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.online .nums div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.online .nums .k { font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--on-surface-variant); }
+.online .nums .v { font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.online .foot { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.online .foot .hint { font-size: 11px; }
+.online .foot .spacer { flex: 1; }
+
 /* ---------------------------------------------------------------- probes */
 
 .probes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--gap); }

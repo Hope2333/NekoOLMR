@@ -216,6 +216,50 @@ function renderProbes(overview) {
   }).join("");
 }
 
+function renderOnline(overview) {
+  const grid = $("#online-grid");
+  if (!grid) return;
+  const list = overview.online || [];
+  if (!list.length) {
+    grid.innerHTML = '<div class="empty">registry 中没有在线后端</div>';
+    return;
+  }
+  grid.innerHTML = list.map((o) => {
+    const tone = o.state === "ok" ? "ok" : o.state === "degraded" ? "err" : o.state === "cooling" ? "warn" : "idle";
+    const label = o.state === "ok" ? "正常"
+      : o.state === "degraded" ? "降级"
+      : o.state === "cooling" ? `冷却 ${Math.ceil(o.cooldown_seconds)}s`
+      : "未使用";
+    const p = o.probe;
+    const probeTxt = !p ? "未探活" : p.ok ? `可达 ${fmtInt(p.ms)}ms` : `${p.status ? "HTTP " + p.status : "失败"}`;
+    const probeTone = !p ? "mute" : p.ok ? (p.status === 401 || p.status === 403 ? "warn" : "") : "err";
+    const needsKey = Boolean(p) && (p.status === 401 || p.status === 403);
+    const keyTxt = o.has_key ? "key ✓" : needsKey ? "缺 key" : "免鉴权";
+    return `
+      <div class="online">
+        <div class="head">
+          <span class="status-dot ${tone}"></span>
+          <div style="min-width:0;flex:1">
+            <div class="title" title="${esc(o.name)}">${esc(o.name)}</div>
+            <div class="host" title="${esc(o.host || "")}">${esc(o.host || "—")}</div>
+          </div>
+          <span class="pill ${tone === "idle" ? "mute" : tone}"><span class="dot"></span>${esc(label)}</span>
+        </div>
+        <div class="nums">
+          <div><span class="k">1h 调用</span><span class="v">${fmtInt(o.calls)}</span></div>
+          <div><span class="k">错误 / 429</span><span class="v">${fmtInt(o.errors)} / ${fmtInt(o.rate_limits)}</span></div>
+          <div><span class="k">p95</span><span class="v">${o.p95_ms ? fmtInt(o.p95_ms) + " ms" : "—"}</span></div>
+        </div>
+        <div class="foot">
+          <span class="pill plain">${keyTxt}</span>
+          <span class="hint">${esc(probeTxt)}</span>
+          <div class="spacer"></div>
+          <button class="btn" data-act="probe-online" data-name="${esc(o.name)}">探活</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
 function renderRecent(metrics) {
   const body = $("#recent-body");
   const rows = (metrics?.calls || []).slice(-14).reverse();
@@ -283,7 +327,7 @@ function renderModels() {
           <span class="status-dot ${tone}"></span>
           <div style="min-width:0;flex:1">
             <div class="title" title="${esc(model.id)}">${esc(model.id)}</div>
-            <div class="file" title="${esc(model.cfg.file || "")}">${esc(model.cfg.file || model.cfg.provider || "")}</div>
+            <div class="file" title="${esc(model.cfg.host || model.cfg.file || "")}">${esc(model.cfg.host || model.cfg.file || model.cfg.provider || "")}</div>
           </div>
           <div class="actions">
             ${canStart ? `<button class="btn primary" data-act="start" data-name="${esc(model.id)}" ${busy ? "disabled" : ""}>加载</button>` : ""}
@@ -471,6 +515,7 @@ async function refreshOverview() {
     renderStats(data);
     renderLadder(data);
     renderProbes(data);
+    renderOnline(data);
     renderSessions(data);
     if (state.nav === "models") renderModels();
     if (!state.metrics) renderRecent(null);
@@ -489,7 +534,10 @@ async function refreshMetrics() {
       renderBars(data);
       renderMetricStats(data);
     }
-    if (state.nav === "overview") renderStats(state.overview || { t1: { decision: {} }, probes: {} });
+    if (state.nav === "overview") {
+      renderStats(state.overview || { t1: { decision: {} }, probes: {} });
+      renderOnline(state.overview || {});
+    }
   } catch (err) {
     /* keep last known values */
   }
@@ -547,6 +595,12 @@ function wire() {
     if (!btn) return;
     const map = { start: "start", stop: "stop", pin: "pin-default" };
     act(map[btn.dataset.act], btn.dataset.name);
+  });
+
+  $("#online-grid").addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-act]");
+    if (!btn) return;
+    act("probe-online", btn.dataset.name);
   });
 
   $$("[data-action]").forEach((btn) => {

@@ -1433,6 +1433,116 @@ async def _probe_all() -> dict[str, Any]:
     return {name: result for name, result in zip(targets, results)}
 
 
+ONLINE_PROBE: dict[str, dict[str, Any]] = {}
+ONLINE_PROBE_TIMEOUT = 6.0
+
+
+def _online_host(cfg: dict[str, Any]) -> str:
+    url = str(cfg.get("base_url") or cfg.get("url") or "")
+    try:
+        from urllib.parse import urlsplit
+
+        return urlsplit(url).netloc or url
+    except Exception:
+        return url
+
+
+def _online_rollup(window: int = 3600) -> dict[str, dict[str, Any]]:
+    cutoff = time.time() - window
+    acc: dict[str, dict[str, Any]] = {}
+    for m in METRICS:
+        if m["ts"] < cutoff or not m.get("online"):
+            continue
+        s = acc.setdefault(
+            m["backend"],
+            {"calls": 0, "errors": 0, "rate_limits": 0, "ms": [], "last_ts": 0.0, "last_status": 0},
+        )
+        s["calls"] += 1
+        if m["status"] >= 400:
+            s["errors"] += 1
+        if m["status"] == 429:
+            s["rate_limits"] += 1
+        s["ms"].append(m["ms"])
+        s["last_ts"] = m["ts"]
+        s["last_status"] = m["status"]
+    return acc
+
+
+def _online_snapshot() -> list[dict[str, Any]]:
+    """在线后端的熔断/健康快照。只用真实流量与显式探活的结果，绝不主动打上游。"""
+    acc = _online_rollup()
+    now = time.monotonic()
+    out: list[dict[str, Any]] = []
+    for name, backend in BACKENDS.items():
+        if not backend.online:
+            continue
+        cfg = MODELS.get(name) or {}
+        s = acc.get(name) or {}
+        ms = sorted(s.get("ms") or [])
+        calls = int(s.get("calls") or 0)
+        errors = int(s.get("errors") or 0)
+        cooldown = max(0.0, float(backend.rps_cooldown_until) - now)
+        if cooldown > 0:
+            state = "cooling"
+        elif errors and errors * 2 >= max(1, calls):
+            state = "degraded"
+        elif calls:
+            state = "ok"
+        else:
+            state = "idle"
+        out.append(
+            {
+                "name": name,
+                "provider": cfg.get("provider"),
+                "host": _online_host(cfg),
+                "has_key": (bool(backend.api_key()) if cfg.get("key_path") else None),
+                "cooldown_seconds": round(cooldown, 1),
+                "state": state,
+                "calls": calls,
+                "errors": errors,
+                "rate_limits": int(s.get("rate_limits") or 0),
+                "p50_ms": ms[len(ms) // 2] if ms else 0.0,
+                "p95_ms": ms[min(len(ms) - 1, int(round((len(ms) - 1) * 0.95)))] if ms else 0.0,
+                "last_status": s.get("last_status") or None,
+                "last_call_age": (round(time.time() - s["last_ts"], 1) if s.get("last_ts") else None),
+                "probe": ONLINE_PROBE.get(name),
+            }
+        )
+    return out
+
+
+async def _probe_online(name: str) -> dict[str, Any]:
+    """显式探活：GET {base_url}/models（不消耗 token）。结果缓存供 overview 复用。"""
+    backend = BACKENDS.get(name)
+    if backend is None or not backend.online:
+        return {"ok": False, "error": "not an online backend"}
+    url = str(backend.cfg.get("base_url") or backend.cfg.get("url") or "").rstrip("/")
+    headers: dict[str, str] = {}
+    key = backend.api_key() if backend.cfg.get("key_path") else None
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    t0 = time.monotonic()
+    try:
+        async with httpx.AsyncClient(timeout=ONLINE_PROBE_TIMEOUT) as client:
+            resp = await client.get(url + "/models", headers=headers)
+        result: dict[str, Any] = {
+            "ok": resp.status_code < 400,
+            "status": resp.status_code,
+            "ms": round((time.monotonic() - t0) * 1000, 1),
+            "ts": round(time.time(), 1),
+        }
+    except Exception as exc:
+        result = {
+            "ok": False,
+            "status": 0,
+            "ms": round((time.monotonic() - t0) * 1000, 1),
+            "ts": round(time.time(), 1),
+            "error": f"{type(exc).__name__}: {exc}"[:200],
+        }
+    ONLINE_PROBE[name] = result
+    return result
+
+
 def _backend_runtime(name: str) -> dict[str, Any]:
     backend = BACKENDS[name]
     now = time.monotonic()
@@ -1493,6 +1603,7 @@ async def ui_overview():
                     "backend": cfg.get("backend"), "provider": cfg.get("provider"),
                     "ctx": cfg.get("ctx"), "quant": cfg.get("quant"), "params": cfg.get("params"),
                     "kind": cfg.get("kind"), "estimate": cfg.get("estimate"),
+                    "host": _online_host(cfg) if cfg.get("backend") == "online" else None,
                     "file": os.path.basename(str(cfg.get("path", ""))) or None,
                     "vision": bool(cfg.get("mmproj") or cfg.get("kind") == "vision"),
                 },
@@ -1509,6 +1620,7 @@ async def ui_overview():
             for (model, backend), ts in sorted(MODEL_BACKEND_404.items(), key=lambda kv: -kv[1])[:50]
         ],
         "probes": probes,
+        "online": _online_snapshot(),
         "metrics": {"entries": len(METRICS), "max": METRICS_MAX},
     }
 
@@ -1588,6 +1700,15 @@ async def ui_action(request: Request):
         count = len(METRICS)
         METRICS.clear()
         return {"ok": True, "action": action, "cleared": count}
+    if action == "probe-online":
+        target = name or "sensenova-flash"
+        result = await _probe_online(target)
+        payload = {"ok": bool(result.get("ok")), "action": action, "name": target, "probe": result}
+        if target in BACKENDS:
+            runtime = _backend_runtime(target)
+            payload["online"] = next((o for o in _online_snapshot() if o["name"] == target), None)
+            payload["runtime"] = runtime
+        return payload
     return JSONResponse({"error": f"unknown action {action}"}, status_code=400)
 
 
