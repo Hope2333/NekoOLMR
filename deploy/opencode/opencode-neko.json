@@ -1,0 +1,264 @@
+{
+  "_comment": "NekoOLMR opencode 集成片段。合并进 ~/.config/opencode/opencode.json：provider.neko-olmr + mcp.ocr-tools。",
+  "provider": {
+    "neko-olmr": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "NekoOLMR — NEKO-Online&LocalModelRouter (local + online router)",
+      "options": {
+        "baseURL": "http://127.0.0.1:8100/v1",
+        "apiKey": "local"
+      },
+      "models": {
+        "bonsai2-t1": {
+          "name": "Bonsai2 T1 — GPU auto-router: 2B/4B/9B/27B by free VRAM",
+          "limit": {
+            "context": 131072,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "bonsai-2b": {
+          "name": "Bonsai2 2B",
+          "limit": {
+            "context": 262144,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "bonsai-4b": {
+          "name": "Bonsai2 4B",
+          "limit": {
+            "context": 262144,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "bonsai-9b": {
+          "name": "Bonsai2 9B",
+          "limit": {
+            "context": 262144,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "bonsai-9b-fast": {
+          "name": "Bonsai2 9B Fast",
+          "limit": {
+            "context": 262144,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "bonsai-9b-mtp": {
+          "name": "Bonsai2 9B MTP",
+          "limit": {
+            "context": 262144,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "bonsai-4b-mtp": {
+          "name": "Bonsai2 4B MTP",
+          "limit": {
+            "context": 262144,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "bonsai-27b": {
+          "name": "Bonsai2 27B",
+          "limit": {
+            "context": 131072,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "bonsai-27b-long": {
+          "name": "Bonsai2 27B Long",
+          "limit": {
+            "context": 131072,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "q08-tern-08b": {
+          "name": "Q08 Ternary 0.8B",
+          "limit": {
+            "context": 32768,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "lfm25-24b": {
+          "name": "LFM2.5 24B",
+          "limit": {
+            "context": 131072,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "lfm25-24b-256k": {
+          "name": "LFM2.5 24B 256K",
+          "limit": {
+            "context": 262144,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "lfm25-24b-hq": {
+          "name": "LFM2.5 24B HQ",
+          "limit": {
+            "context": 131072,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "lfm25-24b-lc": {
+          "name": "LFM2.5 24B LC",
+          "limit": {
+            "context": 131072,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "qwen35-4b": {
+          "name": "Qwen3.5 4B",
+          "limit": {
+            "context": 262144,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "qwen35-08b-wsp": {
+          "name": "Qwen3.5 0.8B WSP",
+          "limit": {
+            "context": 262144,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        },
+        "oxr": {
+          "name": "OXR OCR",
+          "limit": {
+            "context": 32768,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false,
+          "variants": {
+            "low": {},
+            "medium": {},
+            "high": {}
+          }
+        }
+      }
+    }
+  },
+  "mcp": {
+    "ocr-tools": {
+      "type": "local",
+      "command": [
+        "/home/miao/.venvs/oxr/bin/python",
+        "/home/miao/Projects/NekoOLMR/ocr/mcp_server.py"
+      ],
+      "enabled": true,
+      "environment": {}
+    }
+  }
+}
