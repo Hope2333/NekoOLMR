@@ -1,0 +1,22 @@
+[Unit]
+Description=NekoOLMR PaddleOCR-VL 0.9B VLM service (transformers, port 8094)
+After=network.target
+
+[Service]
+Type=simple
+# 配置从标准位置加载：用户态 (~/.config) 优先，其次系统级 (/etc)。缺失不报错。
+EnvironmentFile=-%h/.config/neko-olmr/pvl.env
+EnvironmentFile=-/etc/neko-olmr/pvl.env
+# 安装根（用户选定）。模型权重目录由 pvl_server 经 neko_config 发现（env > weights/pvl-model 软链）。
+WorkingDirectory=%h/Projects/NekoOLMR/pvl
+Environment=PVL_PORT=8094
+Environment=PVL_DEVICE=cuda
+Environment=PVL_IDLE_UNLOAD=120
+Environment=PVL_IDLE_EXIT=600
+Environment=PVL_MAX_NEW_TOKENS=1024
+ExecStart=%h/.venvs/oxr/bin/python %h/Projects/NekoOLMR/pvl/pvl_server.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
