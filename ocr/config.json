@@ -1,0 +1,11 @@
+{
+  "oxr_docparse": "http://127.0.0.1:8000/v1/parse/sync",
+  "oxr_vlm": "http://127.0.0.1:8090/v1",
+  "gateway": "http://127.0.0.1:8100/v1",
+  "paddle_python": "/home/miao/.venvs/ocr/bin/python",
+  "paddle_worker": "/home/miao/Projects/NekoOLMR/ocr/paddle_worker.py",
+  "paddle_version": "PP-OCRv4",
+  "max_workers_paddle": 4,
+  "max_workers_oxr": 1,
+  "pvl_ocr": "http://127.0.0.1:8094/ocr"
+}
