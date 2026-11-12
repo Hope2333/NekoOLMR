@@ -872,7 +872,17 @@ async def _open_stream_with_retry(
         if not backend.online or response.status_code in (400, 401, 403):
             _record_call(name, upstream, response, t0)
             return client, response, upstream
-        raw_body = await response.aread()
+        # 非 2xx 的错误体必须带超时读：部分上游（实测 Google 503）会保持连接不关闭，
+        # 裸 aread() 会一直等到客户端超时（实测挂死 60s+）。
+        try:
+            raw_body = await asyncio.wait_for(response.aread(), timeout=STREAM_ERROR_READ_TIMEOUT)
+        except asyncio.TimeoutError:
+            await response.aclose()
+            await client.aclose()
+            raise RuntimeError(
+                f"{name} 返回 {response.status_code} 但错误响应体读取超时"
+                f"（{STREAM_ERROR_READ_TIMEOUT}s，上游保持连接未关闭）"
+            )
         text = raw_body.decode("utf-8", "replace")
         pinned = _pinned_model(raw_model, name)
         if _is_rate_limit(response.status_code, text):
@@ -1527,6 +1537,7 @@ async def _probe_all() -> dict[str, Any]:
 
 ONLINE_PROBE: dict[str, dict[str, Any]] = {}
 ONLINE_PROBE_TIMEOUT = 6.0
+STREAM_ERROR_READ_TIMEOUT = 12.0
 
 
 def _online_host(cfg: dict[str, Any]) -> str:
