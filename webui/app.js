@@ -186,6 +186,29 @@ function renderLadder(overview) {
   }).join("");
 }
 
+function renderTierHistory(overview) {
+  const body = $("#tier-history-body");
+  if (!body) return;
+  const rows = (overview.t1 && overview.t1.history) || [];
+  const hint = $("#tier-history-hint");
+  const last = rows.length ? rows[rows.length - 1] : null;
+  if (hint) hint.textContent = last ? `${rows.length} 次切换 · 最近 ${rel(Date.now() / 1000 - last.ts)} 前` : "仅记录档位变化 · 最多 120 条";
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="5" class="empty">暂无档位切换</td></tr>';
+    return;
+  }
+  body.innerHTML = rows.slice().reverse().map((row) => {
+    const moved = row.from ? `${String(row.from).replace("bonsai-", "")} → ${String(row.tier).replace("bonsai-", "")}` : String(row.tier).replace("bonsai-", "");
+    return `<tr>
+      <td class="mono">${esc(clockLabel(row.ts))}</td>
+      <td><span class="pill accent">${esc(moved)}</span></td>
+      <td class="mono">${fmtInt(row.free_mib)} MiB</td>
+      <td class="mono">${esc(String(row.running ?? "—"))}</td>
+      <td class="reason">${esc((row.reasons || []).slice(-1)[0] || "—")}</td>
+    </tr>`;
+  }).join("");
+}
+
 function renderProbes(overview) {
   const probes = overview.probes || {};
   const entries = Object.entries(probes);
@@ -516,6 +539,7 @@ async function refreshOverview() {
     renderLadder(data);
     renderProbes(data);
     renderOnline(data);
+    renderTierHistory(data);
     renderSessions(data);
     if (state.nav === "models") renderModels();
     if (!state.metrics) renderRecent(null);

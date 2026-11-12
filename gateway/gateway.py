@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import uuid
+from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
@@ -151,6 +152,10 @@ T1_DOWNGRADE = {
 }
 
 
+T1_HISTORY: deque[dict[str, Any]] = deque(maxlen=120)
+_T1_STATE: dict[str, Any] = {"tier": None}
+
+
 def _tier_decision(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
     try:
         out = subprocess.run(
@@ -184,6 +189,18 @@ def _tier_decision(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
         reasons.append(f"free < estimate+512 -> downgrade {tier}")
     if not quiet:
         print(f"[t1] free={free}MiB running={running} ctx_want={ctx_hint} -> {tier}")
+    previous = _T1_STATE["tier"]
+    if previous != tier:
+        _T1_STATE["tier"] = tier
+        T1_HISTORY.append({
+            "ts": round(time.time(), 1),
+            "tier": tier,
+            "from": previous,
+            "free_mib": free,
+            "running": running,
+            "ctx_hint": ctx_hint,
+            "reasons": reasons,
+        })
     return {"tier": tier, "free_mib": free, "running": running, "ctx_hint": ctx_hint, "reasons": reasons}
 
 
@@ -1595,6 +1612,7 @@ async def ui_overview():
                  "active": tier == decision["tier"]}
                 for tier in T1_LADDER
             ],
+            "history": list(T1_HISTORY)[-20:],
         },
         "models": [
             {
