@@ -1,0 +1,21 @@
+[Unit]
+Description=NekoOLMR gateway (OpenAI / Anthropic / Ollama / Gemini)
+After=network.target
+
+[Service]
+Type=simple
+# 配置从标准位置加载：用户态 (~/.config) 优先，其次系统级 (/etc)。
+# "-" 前缀 = 文件缺失不报错（全靠 neko_config 默认发现）。
+EnvironmentFile=-%h/.config/neko-olmr/gateway.env
+EnvironmentFile=-/etc/neko-olmr/gateway.env
+WorkingDirectory=%h/Projects/NekoOLMR/gateway
+Environment=GATEWAY_PORT=8100
+Environment=GATEWAY_NAME=NekoOLMR
+ExecStart=%h/.venvs/oxr/bin/python -u %h/Projects/NekoOLMR/gateway/gateway.py
+Restart=on-failure
+RestartSec=3
+KillMode=mixed
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=default.target

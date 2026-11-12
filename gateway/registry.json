@@ -1,0 +1,327 @@
+{
+  "default": "bonsai-9b",
+  "idle_seconds": 180,
+  "port_pool": [
+    8310,
+    8399
+  ],
+  "models": {
+    "bonsai2-t1": {
+      "backend": "router",
+      "kind": "auto",
+      "note": "Bonsai2 T1 显卡资源路由器：网关按 nvidia-smi 余显存 + 在跑后端数 + 请求上下文动态解析到 27b(-long)/9b/4b/2b；opencode 侧模型名传 bonsai2-t1 即可",
+      "tiers": [
+        "bonsai-2b",
+        "bonsai-4b",
+        "bonsai-9b",
+        "bonsai-27b",
+        "bonsai-27b-long"
+      ]
+    },
+    "bonsai-2b": {
+      "backend": "llama",
+      "kind": "vision",
+      "path": "~/models/bonsai2/2B/Ternary-Bonsai-2-2B-Q2_0.gguf",
+      "ctx": 262144,
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "cache_type": "q4_0",
+      "params": "1.88B",
+      "quant": "PQ2_0",
+      "estimate": "约 2780 MiB",
+      "mmproj": "~/models/bonsai2/2B/Ternary-Bonsai-2-2B-mmproj-Q8_0.gguf"
+    },
+    "bonsai-4b": {
+      "backend": "llama",
+      "kind": "vision",
+      "path": "~/models/bonsai2/4B/Ternary-Bonsai-2-4B-Q2_0.gguf",
+      "ctx": 262144,
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "cache_type": "q4_0",
+      "params": "4.2B",
+      "quant": "PQ2_0",
+      "estimate": "约 4975 MiB",
+      "mmproj": "~/models/bonsai2/4B/Ternary-Bonsai-2-4B-mmproj-Q8_0.gguf"
+    },
+    "bonsai-9b": {
+      "backend": "llama",
+      "kind": "vision",
+      "path": "~/models/bonsai2/9B/Ternary-Bonsai-2-9B-Q2_0.gguf",
+      "ctx": 262144,
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "cache_type": "q4_0",
+      "params": "9B",
+      "quant": "PQ2_0",
+      "estimate": "约 6020 MiB",
+      "mmproj": "~/models/bonsai2/9B/Ternary-Bonsai-2-9B-mmproj-Q8_0.gguf"
+    },
+    "bonsai-27b": {
+      "backend": "llama",
+      "kind": "text",
+      "path": "~/models/bonsai2/27B/Ternary-Bonsai-2-27B-PTQ1_0.gguf",
+      "ctx": 65536,
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "cache_type": "q4_0",
+      "params": "27B",
+      "quant": "PTQ1_0",
+      "estimate": "约 7487 MiB"
+    },
+    "oxr": {
+      "backend": "static",
+      "kind": "vision",
+      "url": "http://127.0.0.1:8090/v1",
+      "ctx": 16384,
+      "estimate": "常驻约 3.1 GiB；与 27B 冲突时网关会自动驱逐",
+      "docparse_url": "http://127.0.0.1:8000/v1",
+      "note": "8090=裸OVR-VLM(Qwen3-1.7B+SigLIP2, 仅图→文本)；文档解析管线走 docparse_url 的 /parse/sync"
+    },
+    "bonsai-27b-long": {
+      "backend": "llama",
+      "kind": "text",
+      "path": "/home/miao/models/bonsai2/27B/Ternary-Bonsai-2-27B-PTQ1_0.gguf",
+      "ctx": 131072,
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "params": "26.9B",
+      "quant": "PTQ1_0",
+      "cache_type": "q4_0",
+      "note": "128K 长上下文档：FFN 下沉 24 层，注意力/SSM 留 GPU",
+      "override": "blk\\.(4[0-9]|5[0-9]|6[0-3])\\.ffn_.*=CPU"
+    },
+    "qwen35-4b": {
+      "backend": "llama",
+      "kind": "text",
+      "path": "/home/miao/models/qwen35-4b/Qwen3.5-4B-Q4_K_M.gguf",
+      "ctx": 131072,
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "params": "4B",
+      "quant": "Q4_K_M",
+      "note": "第三方对照组：非三元 Qwen3.5",
+      "cache_type": "q4_0"
+    },
+    "qwen35-08b-wsp": {
+      "backend": "llama",
+      "kind": "text",
+      "path": "~/models/qwen35-08b-wsp/edited-0.8b-bf16.gguf",
+      "ctx": 32768,
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "params": "0.8B",
+      "quant": "bf16",
+      "estimate": "约 1700 MiB",
+      "reasoning": "on",
+      "temp": 0.6,
+      "top_p": 0.95,
+      "top_k": 20,
+      "presence_penalty": 1.5
+    },
+    "bonsai-9b-fast": {
+      "backend": "llama",
+      "kind": "text",
+      "path": "~/models/bonsai2/9B/Ternary-Bonsai-2-9B-Q2_0.gguf",
+      "ctx": 32768,
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "cache_type": "q4_0",
+      "params": "9B",
+      "quant": "Q2_0",
+      "estimate": "约 4800 MiB",
+      "mtp": "~/models/bonsai2/9B/Ternary-Bonsai-2-9B-DFlash2-Q8_0.gguf",
+      "spec_type": "draft-dflash",
+      "spec_n_max": 4,
+      "note": "9B + DFlash2 自推测解码：4 题实测 1.48×，接受率 86.7-93.8%"
+    },
+    "lfm25-24b": {
+      "backend": "llama",
+      "kind": "text",
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "cache_type": "q4_0",
+      "params": "24B-A2B",
+      "reasoning": "auto",
+      "extra_args": [
+        "-ub",
+        "256"
+      ],
+      "path": "/mnt/data/models/liquidai/LFM2.5-24B-A2B-GGUF/LFM2.5-24B-A2B-H128-IQ2_XXS.gguf",
+      "ctx": 131072,
+      "quant": "IQ2_XXS",
+      "estimate": "约 6.1G 权重 + 0.65G KV"
+    },
+    "lfm25-24b-256k": {
+      "backend": "llama",
+      "kind": "text",
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "cache_type": "q4_0",
+      "params": "24B-A2B",
+      "reasoning": "auto",
+      "extra_args": [
+        "-ub",
+        "256",
+        "--rope-scaling",
+        "yarn",
+        "--rope-scale",
+        "2",
+        "--yarn-orig-ctx",
+        "131072"
+      ],
+      "path": "/mnt/data/models/liquidai/LFM2.5-24B-A2B-GGUF/LFM2.5-24B-A2B-H128-IQ2_XXS.gguf",
+      "ctx": 262144,
+      "quant": "IQ2_XXS",
+      "estimate": "约 6.1G 权重 + 1.3G KV（YaRN x2）"
+    },
+    "lfm25-24b-hq": {
+      "backend": "llama",
+      "kind": "text",
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "cache_type": "q4_0",
+      "params": "24B-A2B",
+      "reasoning": "auto",
+      "extra_args": [
+        "-ub",
+        "256"
+      ],
+      "path": "/mnt/data/models/liquidai/LFM2.5-24B-A2B-GGUF/LFM2.5-24B-A2B-H128-IQ2_S.gguf",
+      "ctx": 131072,
+      "quant": "IQ2_S",
+      "estimate": "约 6.8G 权重 + 0.65G KV",
+      "override": [
+        "blk.3[0-9]\\.ffn_.*_exps\\.weight"
+      ]
+    },
+    "lfm25-24b-lc": {
+      "backend": "llama",
+      "kind": "text",
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "cache_type": "q4_0",
+      "params": "24B-A2B",
+      "reasoning": "auto",
+      "extra_args": [
+        "-ub",
+        "256"
+      ],
+      "path": "/mnt/data/models/liquidai/LFM2.5-24B-A2B-GGUF/LFM2.5-24B-A2B-H128-IQ2_XXS-attn6.gguf",
+      "ctx": 131072,
+      "quant": "IQ2_XXS-attn6",
+      "estimate": "6.0G 权重 + 0.65G KV；注意力/embedding 6-bit，116K 检索 HIT"
+    },
+    "bonsai-9b-mtp": {
+      "backend": "llama",
+      "kind": "text",
+      "path": "~/models/bonsai2/9B/Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf",
+      "ctx": 131072,
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "cache_type": "q4_0",
+      "params": "9B+nextn",
+      "quant": "PQ2_0 trunk + Q8_0 MTP head",
+      "extra_args": [
+        "--spec-type",
+        "draft-mtp",
+        "--spec-draft-n-max",
+        "3"
+      ],
+      "estimate": "2.49G 权重；实测 84.3 t/s（+22% vs base 69.0）"
+    },
+    "bonsai-4b-mtp": {
+      "backend": "llama",
+      "kind": "text",
+      "path": "~/models/bonsai2/4B/Ternary-Bonsai-2-4B-PQ2_0-MTP-Q8_0.gguf",
+      "ctx": 131072,
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "cache_type": "q4_0",
+      "params": "4B+nextn",
+      "quant": "PQ2_0 trunk + Q8_0 MTP head",
+      "extra_args": [
+        "--spec-type",
+        "draft-mtp",
+        "--spec-draft-n-max",
+        "3"
+      ],
+      "estimate": "1.19G 权重；未实测加速比"
+    },
+    "q08-tern-08b": {
+      "backend": "llama",
+      "kind": "text",
+      "path": "~/models/q08-tern/q08-tern-b64-t4.gguf",
+      "ctx": 32768,
+      "device": "Vulkan1",
+      "n_gpu_layers": 99,
+      "threads": 12,
+      "cache_type": "q4_0",
+      "params": "0.8B",
+      "quant": "PTQ1_0 b64（仅 ffn_down 三值, ~5.07bpw）",
+      "estimate": "0.5G 权重；局部三值实验产品, 40x512 PPL≈未测"
+    },
+    "sensenova-flash": {
+      "backend": "online",
+      "provider": "sensenova",
+      "kind": "text",
+      "ctx": 131072,
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "note": "在线后端（Sensenova TokenHub）；网关解析不到本地注册模型名时默认回落到它"
+    },
+    "agnes-agnes-3.0-flash": {
+      "backend": "online",
+      "provider": "agnes",
+      "kind": "text",
+      "ctx": 131072,
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
+      "note": "在线后端（Agnes API Hub）"
+    },
+    "bailing-llm": {
+      "backend": "online",
+      "provider": "bailing",
+      "kind": "text",
+      "ctx": 131072,
+      "base_url": "https://api.ant-ling.com/v1",
+      "note": "在线后端（Ant Ling / Bailing 云），未配置 key 时上游会 401"
+    },
+    "opencode-go": {
+      "backend": "online",
+      "kind": "text",
+      "base_url": "https://opencode.ai/zen/go/v1",
+      "ctx": 131072,
+      "note": "NekoOLMR 在线后端：OpenAI 兼容，无需 key；模型名透传"
+    },
+    "openrouter": {
+      "backend": "online",
+      "kind": "text",
+      "base_url": "https://openrouter.ai/api/v1",
+      "ctx": 131072,
+      "note": "NekoOLMR 在线后端：OpenAI 兼容，无需 key；模型名透传"
+    },
+    "modelscope-online": {
+      "backend": "online",
+      "provider": "modelscope",
+      "kind": "text",
+      "ctx": 131072,
+      "base_url": "https://api-inference.modelscope.cn/v1",
+      "note": "在线后端（ModelScope 推理网关）"
+    }
+  }
+}

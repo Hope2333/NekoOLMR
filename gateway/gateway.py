@@ -1,0 +1,1273 @@
+#!/usr/bin/env python3
+"""Multi-dialect LLM gateway: one port, OpenAI / Anthropic / Ollama / Gemini shapes."""
+
+from __future__ import annotations
+
+import asyncio
+import ctypes
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from typing import Any
+
+import httpx
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_REPO = os.path.dirname(_HERE)
+if _REPO not in sys.path:
+    sys.path.insert(0, _REPO)
+from neko_config import resolve_bin, resolve_file  # noqa: E402
+
+REG_PATH = resolve_file(
+    "registry.json", "GATEWAY_REGISTRY", default=os.path.join(_HERE, "registry.json")
+)
+LLAMA_BIN = resolve_bin("llama-server", "GATEWAY_LLAMA_BIN")
+HOST = os.environ.get("GATEWAY_HOST", "127.0.0.1")
+PORT = int(os.environ.get("GATEWAY_PORT", "8100"))
+GATEWAY_NAME = os.environ.get("GATEWAY_NAME", "NekoOLMR")
+# 在线 429 / RPS 退避重试策略
+RETRY_CAP_SECONDS = float(os.environ.get("GATEWAY_RETRY_CAP", "30"))
+RETRY_BASE_SECONDS = float(os.environ.get("GATEWAY_RETRY_BASE", "1.0"))
+FAILOVER_ENABLED = os.environ.get("GATEWAY_FAILOVER", "1") not in ("0", "false", "no")
+SESSION_AFFINITY_TTL = float(os.environ.get("GATEWAY_SESSION_TTL", "300"))
+
+
+def _load_api_key(path: Any) -> str | None:
+    """从 key_path 读取 API key 内容（仅启动/惰性调用，绝不打印 key 本体）。"""
+    if not path:
+        return None
+    try:
+        with open(expand(path)) as fh:
+            return fh.read().strip()
+    except OSError:
+        return None
+
+with open(REG_PATH) as fh:
+    REG = json.load(fh)
+
+
+def expand(path: Any) -> str:
+    return os.path.expanduser(str(path))
+MODELS: dict[str, Any] = REG["models"]
+IDLE = float(os.environ.get("GATEWAY_IDLE", REG.get("idle_seconds", 300)))
+POOL = REG.get("port_pool", [8310, 8399])
+ALIASES = {
+    "bonsai": REG["default"],
+    "default": REG["default"],
+    "2b": "bonsai-2b",
+    "4b": "bonsai-4b",
+    "9b": "bonsai-9b",
+    "27b": "bonsai-27b",
+    "t1": "bonsai2-t1",
+}
+
+
+def _die_with_parent() -> None:
+    ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 9)
+
+
+class Backend:
+    def __init__(self, name: str, cfg: dict[str, Any]) -> None:
+        self.name = name
+        self.cfg = cfg
+        self.proc: subprocess.Popen | None = None
+        self.port: int | None = None
+        self.last_used = time.monotonic()
+        self.active = 0
+        self.lock = asyncio.Lock()
+        # 在线后端的 429/RPS 退避：上次触发限流时间、下次可放行时间、惰性解析的 API key
+        self.rps_cooldown_until = 0.0
+        self.rps_last = 0.0
+        self._api_key: str | None = None
+
+    @property
+    def static(self) -> bool:
+        return self.cfg.get("backend") == "static"
+
+    @property
+    def online(self) -> bool:
+        return self.cfg.get("backend") == "online"
+
+    def alive(self) -> bool:
+        # 在线后端没有本地进程；静态后端同理视为常驻
+        return self.static or self.online or (self.proc is not None and self.proc.poll() is None)
+
+    def api_key(self) -> str | None:
+        if self._api_key is None:
+            self._api_key = _load_api_key(self.cfg.get("key_path"))
+        return self._api_key
+
+    def headers(self) -> dict[str, str]:
+        if self.online:
+            headers: dict[str, str] = {}
+            key = self.api_key()
+            if key:
+                headers["Authorization"] = f"Bearer {key}"
+            return headers
+        return {}
+
+    def base(self) -> str:
+        if self.static:
+            return str(self.cfg["url"]).rstrip("/")
+        if self.online:
+            return str(self.cfg.get("base_url", "")).rstrip("/")
+        return f"http://127.0.0.1:{self.port}/v1"
+
+
+BACKENDS = {name: Backend(name, cfg) for name, cfg in MODELS.items()}
+
+
+# Bonsai2 T1 显卡资源路由器：按 nvidia-smi 余显存 + 在跑后端数 + 请求上下文动态选档。
+# 档位显存估算（MiB，含 KV 头寸）：27b=7487, 9b=6020, 4b=4975, 2b=2780。
+T1_ESTIMATES = {
+    "bonsai-27b": 7487,
+    "bonsai-27b-long": 7487,
+    "bonsai-9b": 6020,
+    "bonsai-4b": 4975,
+    "bonsai-2b": 2780,
+}
+T1_DOWNGRADE = {
+    "bonsai-27b": "bonsai-9b",
+    "bonsai-27b-long": "bonsai-9b",
+    "bonsai-9b": "bonsai-4b",
+    "bonsai-4b": "bonsai-2b",
+    "bonsai-2b": "bonsai-2b",
+}
+
+
+def _pick_tier(ctx_hint: int = 0) -> str:
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=5,
+        )
+        free = int(out.stdout.strip().splitlines()[0])
+    except Exception:
+        free = 0
+    running = sum(
+        1 for b in BACKENDS.values()
+        if not b.static and not b.online and b.proc is not None and b.proc.poll() is None
+    )
+    if free >= 7600:
+        tier = "bonsai-27b"
+    elif free >= 6200:
+        tier = "bonsai-9b"
+    elif free >= 4200:
+        tier = "bonsai-4b"
+    else:
+        tier = "bonsai-2b"
+    if tier == "bonsai-27b" and ctx_hint > 8192:
+        tier = "bonsai-27b-long"
+    if running >= 2:
+        tier = T1_DOWNGRADE[tier]
+    if free < T1_ESTIMATES[tier] + 512:
+        tier = T1_DOWNGRADE[tier]
+    print(f"[t1] free={free}MiB running={running} ctx_want={ctx_hint} -> {tier}")
+    return tier
+
+
+def resolve(name: str | None, ctx_hint: int = 0) -> str | None:
+    if not name:
+        return REG["default"]
+    raw = str(name).strip()
+    low = raw.lower()
+    if raw in MODELS:
+        resolved = raw
+    elif low in ALIASES:
+        resolved = ALIASES[low]
+    else:
+        resolved = None
+        local_keys = [k for k in MODELS if MODELS[k].get("backend") != "online"]
+        for key in local_keys:
+            if low == key or low.endswith(key) or key.endswith(low):
+                resolved = key
+                break
+        if resolved is None:
+            for key in local_keys:
+                if low in key:
+                    resolved = key
+                    break
+        if resolved is None:
+            return None
+    if resolved == "bonsai2-t1":
+        return _pick_tier(ctx_hint)
+    return resolved
+
+
+def _online_fallback_name() -> str:
+    preferred = os.environ.get("GATEWAY_ONLINE_FALLBACK", "sensenova-flash")
+    if preferred in BACKENDS and BACKENDS[preferred].online:
+        return preferred
+    for name, backend in BACKENDS.items():
+        if backend.online:
+            return name
+    return preferred
+
+
+def pick_online_backend(exclude: set[str] | None = None, prefer: set[str] | None = None) -> str | None:
+    order = [n for n in (prefer or []) if n in BACKENDS and BACKENDS[n].online]
+    order += [n for n in MODELS if n in BACKENDS and BACKENDS[n].online and n not in order]
+    now = time.monotonic()
+    for name in order:
+        backend = BACKENDS[name]
+        if backend.online and name not in (exclude or set()) and now >= backend.rps_cooldown_until:
+            return name
+    for name in order:
+        if name not in (exclude or set()):
+            return name
+    return None
+
+
+SESSION_AFFINITY: dict[str, tuple[str, float]] = {}
+
+
+def session_affinity_get(sid: str) -> str | None:
+    entry = SESSION_AFFINITY.get(sid)
+    if not entry:
+        return None
+    name, ts = entry
+    if time.monotonic() - ts > SESSION_AFFINITY_TTL:
+        SESSION_AFFINITY.pop(sid, None)
+        return None
+    backend = BACKENDS.get(name)
+    if not backend or not backend.alive():
+        return None
+    return name
+
+
+def session_affinity_set(sid: str, backend_name: str) -> None:
+    SESSION_AFFINITY[sid] = (backend_name, time.monotonic())
+    if len(SESSION_AFFINITY) > 4096:
+        now = time.monotonic()
+        for k in [k for k, v in SESSION_AFFINITY.items() if now - v[1] > SESSION_AFFINITY_TTL]:
+            SESSION_AFFINITY.pop(k, None)
+
+
+async def route(
+    raw_model: str | None,
+    ctx_hint: int = 0,
+    sid: str | None = None,
+    exclude: set[str] | None = None,
+) -> tuple[str, str, str | None]:
+    if sid:
+        pinned = session_affinity_get(sid)
+        if pinned:
+            print(f"[route] sid={sid} pinned={pinned} (reuse)")
+            return pinned, raw_model, sid
+    local = resolve(raw_model, ctx_hint)
+    if local is not None and not BACKENDS[local].online:
+        upstream = local if (raw_model and raw_model.lower() in ("bonsai2-t1", "t1")) else raw_model
+        if sid:
+            session_affinity_set(sid, local)
+            print(f"[route] sid={sid} -> {local} (local, new)")
+        else:
+            print(f"[route] model={raw_model} -> {local} (local)")
+        return local, upstream, sid
+    if local is not None:
+        provider_name = local
+        upstream = raw_model
+        if sid:
+            session_affinity_set(sid, provider_name)
+            print(f"[route] sid={sid} -> {provider_name} (online registry, new)")
+        else:
+            print(f"[route] model={raw_model} -> {provider_name} (online registry)")
+        return provider_name, upstream, sid
+    prefer: set[str] = set()
+    if sid:
+        pinned = session_affinity_get(sid)
+        if pinned and BACKENDS[pinned].online:
+            prefer.add(pinned)
+    provider_name = pick_online_backend(exclude=exclude, prefer=prefer or None)
+    if provider_name is None:
+        provider_name = _online_fallback_name()
+    upstream = raw_model
+    if sid:
+        session_affinity_set(sid, provider_name)
+        print(f"[route] sid={sid} -> {provider_name} (online fallback, new)")
+    else:
+        print(f"[route] model={raw_model} -> {provider_name} (online fallback)")
+    return provider_name, upstream, sid
+
+
+def _pick_port() -> int:
+    taken = {b.port for b in BACKENDS.values() if b.port}
+    for candidate in range(POOL[0], POOL[1] + 1):
+        if candidate in taken:
+            continue
+        with socket.socket() as sock:
+            try:
+                sock.bind((HOST, candidate))
+                return candidate
+            except OSError:
+                continue
+    raise RuntimeError("no free backend port")
+
+
+async def ensure(name: str) -> Backend:
+    backend = BACKENDS[name]
+    backend.last_used = time.monotonic()
+    if backend.static or backend.online:
+        return backend
+    async with backend.lock:
+        if backend.proc is not None and backend.proc.poll() is None:
+            return backend
+        backend.port = _pick_port()
+        cfg = backend.cfg
+        for other in BACKENDS.values():
+            if other is backend or other.static or other.proc is None:
+                continue
+            if other.proc.poll() is None:
+                other.proc.terminate()
+                try:
+                    other.proc.wait(timeout=15)
+                except Exception:
+                    other.proc.kill()
+                other.proc = None
+        args = [
+            LLAMA_BIN,
+            "--model", expand(cfg["path"]),
+            "--ctx-size", str(cfg.get("ctx", 32768)),
+            "--flash-attn", "on",
+            "--jinja",
+            "--reasoning", str(cfg.get("reasoning", "off")),
+            "--host", HOST,
+            "--port", str(backend.port),
+            "--alias", name,
+            "--threads", str(cfg.get("threads", 12)),
+            "--temp", str(cfg.get("temp", 0.7)),
+            "--top-p", str(cfg.get("top_p", 0.80)),
+            "--min-p", str(cfg.get("min_p", 0)),
+            "--presence-penalty", str(cfg.get("presence_penalty", 1.0)),
+            "--repeat-penalty", "1.0", "--repeat-last-n", "64",
+            "--n-gpu-layers", str(cfg.get("n_gpu_layers", 0)),
+            "--device", str(cfg.get("device", "none")),
+        ]
+        if cfg.get("extra_args"):
+            args += [str(x) for x in cfg["extra_args"]]
+        if cfg.get("top_k"):
+            args += ["--top-k", str(cfg["top_k"])]
+        if cfg.get("override"):
+            # 显存放不下长上下文时，把 FFN 张量下沉到 CPU、注意力与 SSM 状态留在 GPU，
+            # 这样 KV 不必每个 token 都过 PCIe（比 -nkvo 快 2~3 倍）
+            ov = cfg["override"]
+            args += ["-ot", ov if isinstance(ov, str) else ",".join(ov)]
+        if cfg.get("mmproj"):
+            args += ["--mmproj", expand(cfg["mmproj"])]
+        if cfg.get("cache_type"):
+            args += ["--cache-type-k", str(cfg["cache_type"]), "--cache-type-v", str(cfg["cache_type"])]
+        if cfg.get("mtp"):
+            args += [
+                "--model-draft", expand(cfg["mtp"]),
+                "--spec-type", cfg.get("spec_type", "draft-mtp"),
+                "--spec-draft-n-max", str(cfg.get("spec_n_max", 4)),
+                "--spec-draft-n-min", str(cfg.get("spec_n_min", 0)),
+                "--spec-draft-p-min", str(cfg.get("spec_p_min", 0)),
+            ]
+        elif cfg.get("spec_type"):
+            args += ["--spec-type", str(cfg["spec_type"])]
+        log_path = f"/tmp/llama-backend-{name}.log"
+        backend.proc = subprocess.Popen(
+            args, stdout=open(log_path, "ab"), stderr=subprocess.STDOUT,
+            start_new_session=True, preexec_fn=_die_with_parent,
+        )
+        for _ in range(360):
+            await asyncio.sleep(0.5)
+            if backend.proc.poll() is not None:
+                backend.proc = None
+                raise RuntimeError(f"{name}: llama-server exited during startup")
+            try:
+                async with httpx.AsyncClient(timeout=2.0) as client:
+                    resp = await client.get(f"http://127.0.0.1:{backend.port}/health")
+                if resp.status_code == 200:
+                    return backend
+            except Exception:
+                pass
+        raise RuntimeError(f"{name}: startup timeout")
+
+
+async def _reaper() -> None:
+    while True:
+        await asyncio.sleep(10)
+        now = time.monotonic()
+        for backend in BACKENDS.values():
+            if backend.static or backend.online or backend.proc is None or backend.proc.poll() is not None:
+                continue
+            if backend.active == 0 and now - backend.last_used > IDLE:
+                backend.proc.terminate()
+                try:
+                    backend.proc.wait(10)
+                except subprocess.TimeoutExpired:
+                    backend.proc.kill()
+                backend.proc = None
+                backend.port = None
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    task = asyncio.create_task(_reaper())
+    try:
+        yield
+    finally:
+        task.cancel()
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+async def post_json(backend: Backend, path: str, payload: dict[str, Any]) -> httpx.Response:
+    backend.active += 1
+    backend.last_used = time.monotonic()
+    try:
+        async with httpx.AsyncClient(timeout=1800.0) as client:
+            return await client.post(backend.base() + path, json=payload)
+    finally:
+        backend.active -= 1
+        backend.last_used = time.monotonic()
+
+
+async def post_json_root(root: str, path: str, payload: dict[str, Any]) -> httpx.Response:
+    async with httpx.AsyncClient(timeout=120.0) as client:
+        return await client.post(root + path, json=payload)
+
+
+async def open_stream(backend: Backend, path: str, payload: dict[str, Any]):
+    backend.active += 1
+    backend.last_used = time.monotonic()
+    client = httpx.AsyncClient(timeout=httpx.Timeout(1800.0, connect=10.0))
+    try:
+        request = client.build_request("POST", backend.base() + path, json=payload, headers=backend.headers())
+        response = await client.send(request, stream=True)
+    except Exception:
+        backend.active -= 1
+        await client.aclose()
+        raise
+    return client, response
+
+
+def _is_rate_limit(status: int, text: str) -> bool:
+    if status == 429:
+        return True
+    if status in (500, 503, 504):
+        low = (text or "").lower()
+        markers = ("rps", "rate", "throttl", "too many", "quota", "cooldown", "retry-after")
+        return any(m in low for m in markers)
+    return False
+
+
+def _retry_delay(attempt: int) -> float:
+    delay = RETRY_BASE_SECONDS * (2 ** attempt)
+    return min(delay, RETRY_CAP_SECONDS)
+
+
+def _cooldown_seconds(headers: dict, attempt: int) -> float:
+    ra = headers.get("retry-after") or headers.get("Retry-After")
+    if ra:
+        try:
+            return max(0.5, float(ra))
+        except ValueError:
+            pass
+    return min(_retry_delay(attempt) * 2, 60.0)
+
+
+def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
+    cooldown = _cooldown_seconds(headers, attempt)
+    backend.rps_cooldown_until = time.monotonic() + cooldown
+    backend.rps_last = time.monotonic()
+    print(f"[route] {backend.name} 429/RPS cooldown {cooldown:.1f}s (attempt={attempt})")
+
+
+async def _post_json_with_retry(
+    path: str,
+    payload: dict[str, Any],
+    sid: str | None,
+    raw_model: str | None,
+    ctx_hint: int = 0,
+) -> httpx.Response:
+    """非流式调用 + 在线 429/RPS 退避 + 可选 failover。返回 httpx.Response。"""
+    attempted: set[str] = set()
+    attempt = 0
+    while True:
+        name, upstream, _ = await route(raw_model, ctx_hint, sid, exclude=attempted)
+        backend = BACKENDS[name]
+        await ensure(name)
+        p = dict(payload)
+        p["model"] = upstream
+        backend.active += 1
+        backend.last_used = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=1800.0) as client:
+                response = await client.post(
+                    backend.base() + path, json=p, headers=backend.headers(),
+                )
+        finally:
+            backend.active -= 1
+            backend.last_used = time.monotonic()
+        if response.status_code < 400:
+            return response
+        if not backend.online or response.status_code in (400, 401, 403):
+            return response
+        text = response.text
+        if _is_rate_limit(response.status_code, text):
+            if backend.online:
+                attempted.add(name)
+            _record_cooldown(backend, dict(response.headers), attempt)
+            attempt += 1
+            delay = _retry_delay(attempt - 1)
+            print(f"[route] {name} rate-limited (status={response.status_code}) -> retry in {delay:.1f}s")
+            await asyncio.sleep(delay)
+            if FAILOVER_ENABLED:
+                continue
+            continue
+        if response.status_code >= 500 and FAILOVER_ENABLED:
+            attempted.add(name)
+            print(f"[route] {name} hard {response.status_code} -> failover")
+            continue
+        return response
+
+
+async def iter_openai_chunks(response: httpx.Response):
+    async for line in response.aiter_lines():
+        line = line.strip()
+        if not line or not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if payload == "[DONE]":
+            return
+        try:
+            yield json.loads(payload)
+        except json.JSONDecodeError:
+            continue
+
+
+def iso_now() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def data_url(media_type: str, data: str) -> str:
+    return f"data:{media_type or 'image/png'};base64,{data}"
+
+
+def error_payload(style: str, message: str, status: int = 400) -> dict[str, Any]:
+    if style == "anthropic":
+        return {"type": "error", "error": {"type": "invalid_request_error", "message": message}}
+    if style == "ollama":
+        return {"error": message}
+    if style == "gemini":
+        return {"error": {"code": status, "message": message, "status": "INVALID_ARGUMENT"}}
+    return {"error": {"message": message, "type": "invalid_request_error", "code": status}}
+
+
+def model_card(name: str) -> dict[str, Any]:
+    cfg = MODELS[name]
+    is_online = cfg.get("backend") == "online"
+    owned = "online" if is_online else "local"
+    return {
+        "id": name,
+        "object": "model",
+        "created": 0,
+        "owned_by": f"{GATEWAY_NAME}/{owned}" if not is_online else f"{GATEWAY_NAME}/{cfg.get('provider', owned)}",
+        "context_length": cfg.get("ctx", 32768),
+        "capabilities": ["completion", "chat"] + (["vision"] if cfg.get("mmproj") or cfg.get("kind") == "vision" else []),
+        "meta": {"parameters": cfg.get("params"), "quantization": cfg.get("quant"), "backend": cfg.get("backend"), "provider": cfg.get("provider")},
+    }
+
+
+@app.get("/")
+async def index():
+    return {
+        "service": GATEWAY_NAME,
+        "models": list(MODELS),
+        "default": REG["default"],
+        "online_backends": sorted(n for n, b in BACKENDS.items() if b.online),
+        "dialects": {
+            "openai": ["POST /v1/chat/completions", "POST /v1/completions", "POST /v1/responses", "GET /v1/models"],
+            "anthropic": ["POST /v1/messages", "POST /v1/messages/count_tokens"],
+            "ollama": ["POST /api/chat", "POST /api/generate", "GET /api/tags", "POST /api/show", "GET /api/ps"],
+            "gemini": ["POST /v1beta/models/{model}:generateContent", "POST /v1beta/models/{model}:streamGenerateContent", "GET /v1beta/models"],
+        },
+    }
+
+
+@app.get("/health")
+async def health():
+    return {
+        "status": "ok",
+        "backends": {
+            name: {
+                "static": backend.static,
+                "running": backend.static or (backend.proc is not None and backend.proc.poll() is None),
+                "port": backend.port,
+                "active": backend.active,
+                "idle_seconds": round(time.monotonic() - backend.last_used, 1),
+            }
+            for name, backend in BACKENDS.items()
+        },
+    }
+
+
+@app.get("/v1/models")
+async def openai_models():
+    return {"object": "list", "data": [model_card(name) for name in MODELS]}
+
+
+@app.post("/v1/chat/completions")
+async def openai_chat(request: Request):
+    body = await request.json()
+    sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    ctx_hint = body.get("max_tokens") or 0
+    if body.get("stream"):
+        client, response, _up = await _open_stream_with_retry("/chat/completions", body, sid, body.get("model"), ctx_hint)
+        if response.status_code >= 400:
+            raw = await response.aread()
+            await response.aclose()
+            await client.aclose()
+            return JSONResponse(json.loads(raw or b"{}"), status_code=response.status_code)
+        return StreamingResponse(_relay_sse(response, client), media_type="text/event-stream")
+    response = await _post_json_with_retry("/chat/completions", body, sid, body.get("model"), ctx_hint)
+    return JSONResponse(response.json(), status_code=response.status_code)
+
+
+async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
+    """Relay upstream SSE to the client.
+
+    Mid-stream upstream failures emit a clean OpenAI-style error chunk plus
+    [DONE] so the client sees a well-formed termination instead of a silent
+    truncation. Per spec D there is no retry after the first byte is flushed;
+    the pre-first-byte 429/RPS backoff lives in _open_stream_with_retry.
+    """
+    started = False
+    try:
+        async for line in response.aiter_lines():
+            if line.strip():
+                started = True
+                yield (line + "\n\n").encode()
+    except Exception as exc:
+        if started:
+            print(f"[route] mid-stream SSE broken upstream ({type(exc).__name__}: {exc}) -> emitting error chunk")
+            err = {"error": {"message": f"upstream stream interrupted: {exc}", "type": "upstream_error"}}
+            yield f"data: {json.dumps(err)}\n\n".encode()
+            yield b"data: [DONE]\n\n"
+        else:
+            raise
+    finally:
+        await response.aclose()
+        await client.aclose()
+
+
+async def _open_stream_with_retry(
+    path: str,
+    payload: dict[str, Any],
+    sid: str | None,
+    raw_model: str | None,
+    ctx_hint: int = 0,
+):
+    """流式调用 + 在线 429/RPS 退避（首个字节前重试，流保持对客户端打开）。
+    返回 (client, response, upstream_model)；调用方在 2xx 时 relay，非 2xx 时 aread。
+    """
+    attempted: set[str] = set()
+    attempt = 0
+    while True:
+        name, upstream, _ = await route(raw_model, ctx_hint, sid, exclude=attempted)
+        backend = BACKENDS[name]
+        await ensure(name)
+        p = dict(payload)
+        p["model"] = upstream
+        backend.active += 1
+        backend.last_used = time.monotonic()
+        client = httpx.AsyncClient(timeout=httpx.Timeout(1800.0, connect=10.0))
+        try:
+            request = client.build_request(
+                "POST", backend.base() + path, json=p, headers=backend.headers(),
+            )
+            response = await client.send(request, stream=True)
+        except Exception:
+            backend.active -= 1
+            await client.aclose()
+            raise
+        backend.active -= 1
+        backend.last_used = time.monotonic()
+        if response.status_code < 400:
+            return client, response, upstream
+        if not backend.online or response.status_code in (400, 401, 403):
+            return client, response, upstream
+        raw_body = await response.aread()
+        text = raw_body.decode("utf-8", "replace")
+        if _is_rate_limit(response.status_code, text):
+            if backend.online:
+                attempted.add(name)
+            _record_cooldown(backend, dict(response.headers), attempt)
+            attempt += 1
+            delay = _retry_delay(attempt - 1)
+            print(f"[route] {name} rate-limited (status={response.status_code}) -> retry in {delay:.1f}s (stream held)")
+            await response.aclose()
+            await client.aclose()
+            await asyncio.sleep(delay)
+            continue
+        if response.status_code >= 500 and FAILOVER_ENABLED:
+            attempted.add(name)
+            print(f"[route] {name} hard {response.status_code} -> failover")
+            await response.aclose()
+            await client.aclose()
+            continue
+        return client, response, upstream
+
+
+@app.post("/v1/completions")
+async def openai_completions(request: Request):
+    body = await request.json()
+    sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    ctx_hint = body.get("max_tokens") or 0
+    if body.get("stream"):
+        client, response, _up = await _open_stream_with_retry("/completions", body, sid, body.get("model"), ctx_hint)
+        if response.status_code >= 400:
+            raw = await response.aread()
+            await response.aclose()
+            await client.aclose()
+            return JSONResponse(json.loads(raw or b"{}"), status_code=response.status_code)
+        return StreamingResponse(_relay_sse(response, client), media_type="text/event-stream")
+    response = await _post_json_with_retry("/completions", body, sid, body.get("model"), ctx_hint)
+    return JSONResponse(response.json(), status_code=response.status_code)
+
+
+def responses_input_to_messages(body: dict[str, Any]) -> list[dict[str, Any]]:
+    messages: list[dict[str, Any]] = []
+    instructions = body.get("instructions")
+    if isinstance(instructions, str) and instructions:
+        messages.append({"role": "system", "content": instructions})
+    raw = body.get("input")
+    if isinstance(raw, str):
+        messages.append({"role": "user", "content": raw})
+        return messages
+    for item in raw or []:
+        if not isinstance(item, dict):
+            continue
+        role = item.get("role", "user")
+        content = item.get("content")
+        if isinstance(content, str):
+            messages.append({"role": role, "content": content})
+            continue
+        parts = []
+        for block in content or []:
+            kind = block.get("type")
+            if kind in ("input_text", "text", "output_text"):
+                parts.append({"type": "text", "text": block.get("text", "")})
+            elif kind == "input_image":
+                url = block.get("image_url")
+                if isinstance(url, dict):
+                    url = url.get("url")
+                if url:
+                    parts.append({"type": "image_url", "image_url": {"url": url}})
+        if parts:
+            messages.append({"role": role, "content": parts})
+    return messages
+
+
+@app.post("/v1/responses")
+async def openai_responses(request: Request):
+    body = await request.json()
+    sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    ctx_hint = body.get("max_output_tokens") or 0
+    messages = responses_input_to_messages(body)
+    payload: dict[str, Any] = {"messages": messages}
+    if body.get("max_output_tokens"):
+        payload["max_tokens"] = body["max_output_tokens"]
+    if body.get("temperature") is not None:
+        payload["temperature"] = body["temperature"]
+    if body.get("top_p") is not None:
+        payload["top_p"] = body["top_p"]
+    response = await _post_json_with_retry("/chat/completions", payload, sid, body.get("model"), ctx_hint)
+    if response.status_code >= 400:
+        return JSONResponse(response.json(), status_code=response.status_code)
+    result = response.json()
+    text = result["choices"][0]["message"].get("content") or ""
+    usage = result.get("usage", {})
+    return {
+        "id": f"resp_{uuid.uuid4().hex[:24]}",
+        "object": "response",
+        "created_at": int(time.time()),
+        "model": body.get("model") or "",
+        "status": "completed",
+        "output": [
+            {
+                "type": "message",
+                "id": f"msg_{uuid.uuid4().hex[:24]}",
+                "role": "assistant",
+                "status": "completed",
+                "content": [{"type": "output_text", "text": text, "annotations": []}],
+            }
+        ],
+        "output_text": text,
+        "usage": {
+            "input_tokens": usage.get("prompt_tokens", 0),
+            "output_tokens": usage.get("completion_tokens", 0),
+            "total_tokens": usage.get("total_tokens", 0),
+        },
+    }
+
+
+def anthropic_to_openai(body: dict[str, Any]) -> dict[str, Any]:
+    messages: list[dict[str, Any]] = []
+    system = body.get("system")
+    if isinstance(system, str) and system:
+        messages.append({"role": "system", "content": system})
+    elif isinstance(system, list):
+        text = "".join(part.get("text", "") for part in system if isinstance(part, dict))
+        if text:
+            messages.append({"role": "system", "content": text})
+    for message in body.get("messages", []):
+        role = "assistant" if message.get("role") == "assistant" else "user"
+        content = message.get("content")
+        if isinstance(content, str):
+            messages.append({"role": role, "content": content})
+            continue
+        parts = []
+        for block in content or []:
+            kind = block.get("type")
+            if kind == "text":
+                parts.append({"type": "text", "text": block.get("text", "")})
+            elif kind == "image":
+                source = block.get("source", {})
+                if source.get("type") == "base64":
+                    parts.append({
+                        "type": "image_url",
+                        "image_url": {"url": data_url(source.get("media_type"), source.get("data", ""))},
+                    })
+            elif kind == "tool_result":
+                inner = block.get("content")
+                if isinstance(inner, list):
+                    inner = "".join(p.get("text", "") for p in inner if isinstance(p, dict))
+                parts.append({"type": "text", "text": str(inner)})
+        if parts:
+            messages.append({"role": role, "content": parts})
+    payload: dict[str, Any] = {"messages": messages}
+    if body.get("max_tokens"):
+        payload["max_tokens"] = body["max_tokens"]
+    if body.get("temperature") is not None:
+        payload["temperature"] = body["temperature"]
+    if body.get("top_p") is not None:
+        payload["top_p"] = body["top_p"]
+    if body.get("stop_sequences"):
+        payload["stop"] = body["stop_sequences"]
+    return payload
+
+
+ANTHROPIC_STOP = {"stop": "end_turn", "length": "max_tokens", "tool_calls": "tool_use"}
+
+
+@app.post("/v1/messages")
+async def anthropic_messages(request: Request):
+    body = await request.json()
+    sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    ctx_hint = body.get("max_tokens") or 0
+    payload = anthropic_to_openai(body)
+    backend_name, upstream, _ = await route(body.get("model"), ctx_hint, sid)
+    payload["model"] = upstream
+    if body.get("stream"):
+        payload["stream"] = True
+        client, response, _up = await _open_stream_with_retry("/chat/completions", payload, sid, body.get("model"), ctx_hint)
+        if response.status_code >= 400:
+            raw = await response.aread()
+            await response.aclose()
+            await client.aclose()
+            return JSONResponse(error_payload("anthropic", raw.decode("utf-8", "replace")), status_code=response.status_code)
+        return StreamingResponse(_anthropic_stream(response, client, backend_name), media_type="text/event-stream")
+    response = await _post_json_with_retry("/chat/completions", payload, sid, body.get("model"), ctx_hint)
+    if response.status_code >= 400:
+        return JSONResponse(error_payload("anthropic", str(response.text), response.status_code), status_code=response.status_code)
+    result = response.json()
+    choice = result["choices"][0]
+    usage = result.get("usage", {})
+    return {
+        "id": f"msg_{uuid.uuid4().hex[:24]}",
+        "type": "message",
+        "role": "assistant",
+        "model": backend_name,
+        "content": [{"type": "text", "text": choice["message"].get("content") or ""}],
+        "stop_reason": ANTHROPIC_STOP.get(choice.get("finish_reason"), "end_turn"),
+        "stop_sequence": None,
+        "usage": {
+            "input_tokens": usage.get("prompt_tokens", 0),
+            "output_tokens": usage.get("completion_tokens", 0),
+        },
+    }
+
+
+async def _anthropic_stream(response: httpx.Response, client: httpx.AsyncClient, name: str):
+    def event(kind: str, data: dict[str, Any]) -> bytes:
+        return f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode()
+
+    try:
+        yield event("message_start", {
+            "type": "message_start",
+            "message": {
+                "id": f"msg_{uuid.uuid4().hex[:24]}", "type": "message", "role": "assistant",
+                "model": name, "content": [], "stop_reason": None, "stop_sequence": None,
+                "usage": {"input_tokens": 0, "output_tokens": 0},
+            },
+        })
+        yield event("content_block_start", {
+            "type": "content_block_start", "index": 0,
+            "content_block": {"type": "text", "text": ""},
+        })
+        output_tokens = 0
+        async for chunk in iter_openai_chunks(response):
+            delta = chunk["choices"][0].get("delta", {})
+            if delta.get("content"):
+                yield event("content_block_delta", {
+                    "type": "content_block_delta", "index": 0,
+                    "delta": {"type": "text_delta", "text": delta["content"]},
+                })
+            usage = chunk.get("usage") or {}
+            if usage.get("completion_tokens"):
+                output_tokens = usage["completion_tokens"]
+        yield event("content_block_stop", {"type": "content_block_stop", "index": 0})
+        yield event("message_delta", {
+            "type": "message_delta",
+            "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+            "usage": {"output_tokens": output_tokens},
+        })
+        yield event("message_stop", {"type": "message_stop"})
+    finally:
+        await response.aclose()
+        await client.aclose()
+
+
+@app.post("/v1/messages/count_tokens")
+async def anthropic_count_tokens(request: Request):
+    body = await request.json()
+    sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    name, _upstream, _ = await route(body.get("model"), body.get("max_tokens") or 0, sid)
+    payload = anthropic_to_openai(body)
+    backend = BACKENDS[name]
+    flat = "\n".join(
+        part if isinstance(m.get("content"), str) else
+        "".join(p.get("text", "") for p in m.get("content", []) if isinstance(p, dict))
+        for m in payload["messages"]
+        for part in [m.get("content")]
+    )
+    root = backend.base()[:-3] if backend.base().endswith("/v1") else backend.base()
+    try:
+        response = await post_json_root(root, "/tokenize", {"content": flat})
+        if response.status_code == 200:
+            return {"input_tokens": len(response.json().get("tokens", []))}
+    except Exception:
+        pass
+    return {"input_tokens": max(1, len(flat) // 3)}
+
+
+@app.get("/api/tags")
+async def ollama_tags():
+    cards = []
+    for name, cfg in MODELS.items():
+        cards.append({
+            "name": name,
+            "model": name,
+            "modified_at": iso_now(),
+            "size": 0,
+            "digest": "",
+            "details": {
+                "parent_model": "",
+                "format": "gguf",
+                "family": "qwen35",
+                "families": ["qwen35"],
+                "parameter_size": cfg.get("params", ""),
+                "quantization_level": cfg.get("quant", ""),
+            },
+        })
+    return {"models": cards}
+
+
+@app.get("/api/ps")
+async def ollama_ps():
+    running = []
+    for name, backend in BACKENDS.items():
+        live = backend.static or (backend.proc is not None and backend.proc.poll() is None)
+        if live:
+            running.append({
+                "name": name, "model": name, "size": 0,
+                "digest": "", "details": {"parameter_size": MODELS[name].get("params", "")},
+            })
+    return {"models": running}
+
+
+@app.post("/api/show")
+async def ollama_show(request: Request):
+    body = await request.json()
+    sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    name, _upstream, _ = await route(body.get("name") or body.get("model"), 0, sid)
+    cfg = MODELS[name]
+    return {
+        "license": "",
+        "modelfile": f"FROM {cfg.get('path', name)}",
+        "parameters": f"num_ctx {cfg.get('ctx', 32768)}",
+        "template": "{{ .Prompt }}",
+        "details": {
+            "parent_model": "", "format": "gguf", "family": "qwen35", "families": ["qwen35"],
+            "parameter_size": cfg.get("params", ""), "quantization_level": cfg.get("quant", ""),
+        },
+        "model_info": {"general.architecture": "qwen35", "general.parameter_count": cfg.get("params", "")},
+        "capabilities": ["completion", "vision"] if cfg.get("mmproj") or cfg.get("kind") == "vision" else ["completion"],
+    }
+
+
+def ollama_messages(body: dict[str, Any]) -> list[dict[str, Any]]:
+    messages: list[dict[str, Any]] = []
+    if body.get("system"):
+        messages.append({"role": "system", "content": body["system"]})
+    for message in body.get("messages", []):
+        parts: list[dict[str, Any]] = []
+        content = message.get("content", "")
+        if content:
+            parts.append({"type": "text", "text": content})
+        for image in message.get("images") or []:
+            if isinstance(image, str):
+                media = "image/png"
+                if "." in image[:8]:
+                    media = image.split(";")[0].split(":")[1] if image.startswith("data:") else media
+                parts.append({"type": "image_url", "image_url": {"url": data_url(media, image)}})
+        if len(parts) == 1 and parts[0]["type"] == "text":
+            messages.append({"role": message.get("role", "user"), "content": parts[0]["text"]})
+        elif parts:
+            messages.append({"role": message.get("role", "user"), "content": parts})
+    return messages
+
+
+def ollama_options(body: dict[str, Any]) -> dict[str, Any]:
+    options = body.get("options") or {}
+    payload: dict[str, Any] = {}
+    if options.get("num_predict"):
+        payload["max_tokens"] = options["num_predict"]
+    if options.get("temperature") is not None:
+        payload["temperature"] = options["temperature"]
+    if options.get("top_p") is not None:
+        payload["top_p"] = options["top_p"]
+    if options.get("stop"):
+        payload["stop"] = options["stop"]
+    if body.get("keep_alive") is None:
+        payload.setdefault("max_tokens", 2048)
+    return payload
+
+
+@app.post("/api/chat")
+async def ollama_chat(request: Request):
+    body = await request.json()
+    sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    ctx_hint = (body.get("options") or {}).get("num_predict") or 0
+    name, upstream, _ = await route(body.get("model"), ctx_hint, sid)
+    payload: dict[str, Any] = {"model": upstream, "messages": ollama_messages(body)}
+    payload.update(ollama_options(body))
+    want_stream = body.get("stream", True)
+    if want_stream:
+        return StreamingResponse(
+            _ollama_chat_stream_with_retry(payload, sid, body.get("model"), ctx_hint, name),
+            media_type="application/x-ndjson",
+        )
+    response = await _post_json_with_retry("/chat/completions", payload, sid, body.get("model"), ctx_hint)
+    if response.status_code >= 400:
+        return JSONResponse(error_payload("ollama", response.text), status_code=response.status_code)
+    result = response.json()
+    choice = result["choices"][0]
+    usage = result.get("usage", {})
+    return {
+        "model": name, "created_at": iso_now(), "done": True, "done_reason": "stop",
+        "message": {"role": "assistant", "content": choice["message"].get("content") or ""},
+        "prompt_eval_count": usage.get("prompt_tokens", 0),
+        "eval_count": usage.get("completion_tokens", 0),
+    }
+
+
+async def _ollama_chat_stream_with_retry(payload: dict[str, Any], sid: str | None, raw_model: str | None, ctx_hint: int, name: str):
+    upstream = dict(payload)
+    upstream["stream"] = True
+    client, response, _up = await _open_stream_with_retry("/chat/completions", upstream, sid, raw_model, ctx_hint)
+    try:
+        if response.status_code >= 400:
+            raw = await response.aread()
+            yield (json.dumps({"error": raw.decode("utf-8", "replace")}, ensure_ascii=False) + "\n").encode()
+            return
+        async for chunk in iter_openai_chunks(response):
+            delta = chunk["choices"][0].get("delta", {})
+            if delta.get("content"):
+                yield (json.dumps({
+                    "model": name, "created_at": iso_now(), "done": False,
+                    "message": {"role": "assistant", "content": delta["content"]},
+                }, ensure_ascii=False) + "\n").encode()
+        yield (json.dumps({
+            "model": name, "created_at": iso_now(), "done": True, "done_reason": "stop",
+            "message": {"role": "assistant", "content": ""},
+        }, ensure_ascii=False) + "\n").encode()
+    finally:
+        await response.aclose()
+        await client.aclose()
+
+
+@app.post("/api/generate")
+async def ollama_generate(request: Request):
+    body = await request.json()
+    sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    ctx_hint = (body.get("options") or {}).get("num_predict") or 0
+    name, upstream, _ = await route(body.get("model"), ctx_hint, sid)
+    payload: dict[str, Any] = {
+        "model": upstream,
+        "messages": [{"role": "user", "content": body.get("prompt", "")}],
+    }
+    if body.get("system"):
+        payload["messages"].insert(0, {"role": "system", "content": body["system"]})
+    payload.update(ollama_options(body))
+    if body.get("stream", True):
+        async def stream():
+            up = dict(payload)
+            up["stream"] = True
+            client, response, _u = await _open_stream_with_retry("/chat/completions", up, sid, body.get("model"), ctx_hint)
+            try:
+                async for chunk in iter_openai_chunks(response):
+                    delta = chunk["choices"][0].get("delta", {})
+                    if delta.get("content"):
+                        yield (json.dumps({
+                            "model": name, "created_at": iso_now(), "done": False,
+                            "response": delta["content"],
+                        }, ensure_ascii=False) + "\n").encode()
+                yield (json.dumps({
+                    "model": name, "created_at": iso_now(), "done": True,
+                    "done_reason": "stop", "response": "",
+                }, ensure_ascii=False) + "\n").encode()
+            finally:
+                await response.aclose()
+                await client.aclose()
+        return StreamingResponse(stream(), media_type="application/x-ndjson")
+    response = await _post_json_with_retry("/chat/completions", payload, sid, body.get("model"), ctx_hint)
+    result = response.json()
+    choice = result["choices"][0]
+    usage = result.get("usage", {})
+    return {
+        "model": name, "created_at": iso_now(), "done": True, "done_reason": "stop",
+        "response": choice["message"].get("content") or "",
+        "prompt_eval_count": usage.get("prompt_tokens", 0),
+        "eval_count": usage.get("completion_tokens", 0),
+    }
+
+
+GEMINI_FINISH = {"stop": "STOP", "length": "MAX_TOKENS", "tool_calls": "STOP"}
+
+
+def gemini_to_openai(body: dict[str, Any]) -> dict[str, Any]:
+    messages: list[dict[str, Any]] = []
+    system = body.get("systemInstruction") or body.get("system_instruction")
+    if isinstance(system, dict):
+        text = "".join(p.get("text", "") for p in system.get("parts", []) if isinstance(p, dict))
+        if text:
+            messages.append({"role": "system", "content": text})
+    for entry in body.get("contents", []):
+        role = "assistant" if entry.get("role") == "model" else "user"
+        parts: list[dict[str, Any]] = []
+        for part in entry.get("parts", []):
+            if "text" in part:
+                parts.append({"type": "text", "text": part["text"]})
+            inline = part.get("inlineData") or part.get("inline_data")
+            if isinstance(inline, dict):
+                parts.append({
+                    "type": "image_url",
+                    "image_url": {"url": data_url(inline.get("mimeType") or inline.get("mime_type"), inline.get("data", ""))},
+                })
+        if len(parts) == 1 and parts[0]["type"] == "text":
+            messages.append({"role": role, "content": parts[0]["text"]})
+        elif parts:
+            messages.append({"role": role, "content": parts})
+    payload: dict[str, Any] = {"messages": messages}
+    config = body.get("generationConfig") or body.get("generation_config") or {}
+    if config.get("maxOutputTokens"):
+        payload["max_tokens"] = config["maxOutputTokens"]
+    if config.get("temperature") is not None:
+        payload["temperature"] = config["temperature"]
+    if config.get("topP") is not None:
+        payload["top_p"] = config["topP"]
+    if config.get("stopSequences"):
+        payload["stop"] = config["stopSequences"]
+    return payload
+
+
+def openai_to_gemini(result: dict[str, Any], name: str) -> dict[str, Any]:
+    choice = result["choices"][0]
+    usage = result.get("usage", {})
+    return {
+        "candidates": [{
+            "content": {"parts": [{"text": choice["message"].get("content") or ""}], "role": "model"},
+            "finishReason": GEMINI_FINISH.get(choice.get("finish_reason"), "STOP"),
+            "index": 0,
+        }],
+        "usageMetadata": {
+            "promptTokenCount": usage.get("prompt_tokens", 0),
+            "candidatesTokenCount": usage.get("completion_tokens", 0),
+            "totalTokenCount": usage.get("total_tokens", 0),
+        },
+        "modelVersion": name,
+    }
+
+
+@app.get("/v1beta/models")
+async def gemini_models():
+    return {"models": [{
+        "name": f"models/{name}",
+        "displayName": name,
+        "description": f"local {MODELS[name].get('params', '')} {MODELS[name].get('quant', '')}".strip(),
+        "inputTokenLimit": MODELS[name].get("ctx", 32768),
+        "outputTokenLimit": 8192,
+        "supportedGenerationMethods": ["generateContent", "streamGenerateContent"],
+    } for name in MODELS]}
+
+
+@app.post("/v1beta/models/{model_path:path}")
+async def gemini_generate(model_path: str, request: Request):
+    streaming = model_path.endswith(":streamGenerateContent")
+    raw_name = model_path.rsplit(":", 1)[0].removeprefix("models/")
+    body = await request.json()
+    sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    ctx_hint = (body.get("generationConfig") or body.get("generation_config") or {}).get("maxOutputTokens") or 0
+    name, upstream, _ = await route(raw_name, ctx_hint, sid)
+    payload = gemini_to_openai(body)
+    payload["model"] = upstream
+    if streaming:
+        async def stream():
+            up = dict(payload)
+            up["stream"] = True
+            client, response, _u = await _open_stream_with_retry("/chat/completions", up, sid, raw_name, ctx_hint)
+            try:
+                if response.status_code >= 400:
+                    yield f"data: {json.dumps(error_payload('gemini', response.text))}\n\n".encode()
+                    return
+                async for chunk in iter_openai_chunks(response):
+                    delta = chunk["choices"][0].get("delta", {})
+                    if not delta.get("content"):
+                        continue
+                    payload_chunk = {
+                        "candidates": [{
+                            "content": {"parts": [{"text": delta["content"]}], "role": "model"},
+                            "index": 0,
+                        }]
+                    }
+                    yield f"data: {json.dumps(payload_chunk, ensure_ascii=False)}\n\n".encode()
+                yield f"data: {json.dumps({'candidates': [{'content': {'parts': [{'text': ''}], 'role': 'model'}, 'finishReason': 'STOP', 'index': 0}]})}\n\n".encode()
+            finally:
+                await response.aclose()
+                await client.aclose()
+        return StreamingResponse(stream(), media_type="text/event-stream")
+    response = await _post_json_with_retry("/chat/completions", payload, sid, raw_name, ctx_hint)
+    if response.status_code >= 400:
+        return JSONResponse(error_payload("gemini", response.text, response.status_code), status_code=response.status_code)
+    return openai_to_gemini(response.json(), name)
+
+
+if __name__ == "__main__":
+    if os.environ.get("LISTEN_FDS"):
+        uvicorn.run(app, fd=3, log_level="warning")
+    else:
+        uvicorn.run(app, host=HOST, port=PORT, log_level="warning")

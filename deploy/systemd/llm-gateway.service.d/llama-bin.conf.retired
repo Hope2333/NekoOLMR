@@ -1,0 +1,2 @@
+[Service]
+Environment=GATEWAY_LLAMA_BIN=%h/opt/llama-src/build/bin/llama-server
