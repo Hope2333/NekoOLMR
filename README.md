@@ -35,3 +35,20 @@
 - **排除**：模型权重（`*.gguf/*.safetensors/*.pt`）、建造中（`__pycache__/build/dist`）、打包、venv、机密 key
 
 详见 `.gitignore`。
+
+## 迁移状态（2026-11-13）
+
+全部 4 服务已从 `~/models/*` 合入本仓并验证：
+
+| 服务 | 旧位置 | 新位置 | 状态 |
+|---|---|---|---|
+| Gateway | `~/models/llm_gateway` | `gateway/` | ✅ active, T1 路由验证 |
+| OCR 工具链 | `~/models/ocr_tools` | `ocr/` | ✅ 5 工具含 ocr_pvl |
+| PVL server | `~/models/pvl` | `pvl/` | ✅ /ocr 验证 |
+| OXR serving | `~/models/oxr`(wrapper) | `oxr-serving/` | ✅ 8090 验证 |
+
+- **权重不搬**：`weights/` 用软链指向 `~/models/{bonsai2,oxr,msdl}`（44G+，gitignore 排除）
+- **路径零硬编码**：运行时经 `neko_config.py` 发现（env > `~/.config/neko-olmr/` > `/etc/neko-olmr/` > 仓内 `config/`，用户态高于系统级）
+- **旧源归档**：`~/models/_neko_migrated_backup_<ts>/`；`~/models/ocr_tools` 为软链（QAT 产物 `qat_out`/`oxr_int8` 待 QAT 完成后迁入仓）
+
+opencode 侧 `provider.neko-olmr` + `mcp.ocr-tools` 已改指本仓（片段见 `deploy/opencode/`），需重开 TUI 生效。
