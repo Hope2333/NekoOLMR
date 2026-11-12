@@ -19,7 +19,8 @@ from typing import Any
 import httpx
 import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.dirname(_HERE)
@@ -31,6 +32,12 @@ REG_PATH = resolve_file(
     "registry.json", "GATEWAY_REGISTRY", default=os.path.join(_HERE, "registry.json")
 )
 LLAMA_BIN = resolve_bin("llama-server", "GATEWAY_LLAMA_BIN")
+if not os.path.exists(LLAMA_BIN):
+    print(
+        f"[gateway] llama-server 未找到（当前值 {LLAMA_BIN!r}）；本地档位不可用。"
+        "请设置 GATEWAY_LLAMA_BIN 或把 llama-server 放入 PATH。",
+        flush=True,
+    )
 HOST = os.environ.get("GATEWAY_HOST", "127.0.0.1")
 PORT = int(os.environ.get("GATEWAY_PORT", "8100"))
 GATEWAY_NAME = os.environ.get("GATEWAY_NAME", "NekoOLMR")
@@ -144,7 +151,7 @@ T1_DOWNGRADE = {
 }
 
 
-def _pick_tier(ctx_hint: int = 0) -> str:
+def _tier_decision(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
     try:
         out = subprocess.run(
             ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
@@ -165,14 +172,23 @@ def _pick_tier(ctx_hint: int = 0) -> str:
         tier = "bonsai-4b"
     else:
         tier = "bonsai-2b"
+    reasons = [f"free={free}MiB -> {tier}"]
     if tier == "bonsai-27b" and ctx_hint > 8192:
         tier = "bonsai-27b-long"
+        reasons.append(f"ctx_want={ctx_hint} > 8192 -> long")
     if running >= 2:
         tier = T1_DOWNGRADE[tier]
+        reasons.append(f"running={running} >= 2 -> downgrade {tier}")
     if free < T1_ESTIMATES[tier] + 512:
         tier = T1_DOWNGRADE[tier]
-    print(f"[t1] free={free}MiB running={running} ctx_want={ctx_hint} -> {tier}")
-    return tier
+        reasons.append(f"free < estimate+512 -> downgrade {tier}")
+    if not quiet:
+        print(f"[t1] free={free}MiB running={running} ctx_want={ctx_hint} -> {tier}")
+    return {"tier": tier, "free_mib": free, "running": running, "ctx_hint": ctx_hint, "reasons": reasons}
+
+
+def _pick_tier(ctx_hint: int = 0) -> str:
+    return _tier_decision(ctx_hint)["tier"]
 
 
 def resolve(name: str | None, ctx_hint: int = 0) -> str | None:
@@ -332,6 +348,30 @@ async def route(
     return provider_name, upstream, sid
 
 
+METRICS_MAX = int(os.environ.get("GATEWAY_METRICS_MAX", "1500"))
+METRICS: list[dict[str, Any]] = []
+STARTED_AT = time.time()
+
+
+def _record_call(name: str, upstream: str | None, response: Any, t0: float) -> Any:
+    """Best-effort call ledger for the WebUI. Never raises into the request path."""
+    try:
+        entry = {
+            "ts": round(time.time(), 3),
+            "backend": name,
+            "model": upstream,
+            "status": int(getattr(response, "status_code", 0) or 0),
+            "ms": round((time.monotonic() - t0) * 1000.0, 1),
+            "online": bool(BACKENDS[name].online) if name in BACKENDS else False,
+        }
+        METRICS.append(entry)
+        if len(METRICS) > METRICS_MAX:
+            del METRICS[: len(METRICS) - METRICS_MAX]
+    except Exception:
+        pass
+    return response
+
+
 def _pick_port() -> int:
     taken = {b.port for b in BACKENDS.values() if b.port}
     for candidate in range(POOL[0], POOL[1] + 1):
@@ -354,6 +394,11 @@ async def ensure(name: str) -> Backend:
     async with backend.lock:
         if backend.proc is not None and backend.proc.poll() is None:
             return backend
+        if not (os.path.isfile(LLAMA_BIN) and os.access(LLAMA_BIN, os.X_OK)):
+            raise RuntimeError(
+                f"llama-server 不可执行：{LLAMA_BIN!r}。请在 gateway.env 设置 "
+                f"GATEWAY_LLAMA_BIN=<llama-server 绝对路径>（模型 {name} 需要本地后端）。"
+            )
         backend.port = _pick_port()
         cfg = backend.cfg
         for other in BACKENDS.values():
@@ -529,6 +574,7 @@ async def _post_json_with_retry(
     """非流式调用 + 在线 429/RPS 退避 + 可选 failover。返回 httpx.Response。"""
     attempted: set[str] = set()
     attempt = 0
+    t0 = time.monotonic()
     while True:
         name, upstream, _ = await route(raw_model, ctx_hint, sid, exclude=attempted)
         backend = BACKENDS[name]
@@ -546,9 +592,9 @@ async def _post_json_with_retry(
             backend.active -= 1
             backend.last_used = time.monotonic()
         if response.status_code < 400:
-            return response
+            return _record_call(name, upstream, response, t0)
         if not backend.online or response.status_code in (400, 401, 403):
-            return response
+            return _record_call(name, upstream, response, t0)
         text = response.text
         if _is_rate_limit(response.status_code, text):
             if backend.online:
@@ -571,7 +617,7 @@ async def _post_json_with_retry(
             attempted.add(name)
             print(f"[route] {name} hard {response.status_code} -> failover")
             continue
-        return response
+        return _record_call(name, upstream, response, t0)
 
 
 async def iter_openai_chunks(response: httpx.Response):
@@ -625,6 +671,7 @@ def model_card(name: str) -> dict[str, Any]:
 async def index():
     return {
         "service": GATEWAY_NAME,
+        "ui": "/ui",
         "models": list(MODELS),
         "default": REG["default"],
         "online_backends": sorted(n for n, b in BACKENDS.items() if b.online),
@@ -715,6 +762,7 @@ async def _open_stream_with_retry(
     """
     attempted: set[str] = set()
     attempt = 0
+    t0 = time.monotonic()
     while True:
         name, upstream, _ = await route(raw_model, ctx_hint, sid, exclude=attempted)
         backend = BACKENDS[name]
@@ -736,8 +784,10 @@ async def _open_stream_with_retry(
         backend.active -= 1
         backend.last_used = time.monotonic()
         if response.status_code < 400:
+            _record_call(name, upstream, response, t0)
             return client, response, upstream
         if not backend.online or response.status_code in (400, 401, 403):
+            _record_call(name, upstream, response, t0)
             return client, response, upstream
         raw_body = await response.aread()
         text = raw_body.decode("utf-8", "replace")
@@ -766,6 +816,7 @@ async def _open_stream_with_retry(
             await response.aclose()
             await client.aclose()
             continue
+        _record_call(name, upstream, response, t0)
         return client, response, upstream
 
 
@@ -1312,6 +1363,232 @@ async def gemini_generate(model_path: str, request: Request):
     if response.status_code >= 400:
         return JSONResponse(error_payload("gemini", response.text, response.status_code), status_code=response.status_code)
     return openai_to_gemini(response.json(), name)
+
+
+@app.exception_handler(RuntimeError)
+async def runtime_error_handler(request: Request, exc: RuntimeError):
+    return JSONResponse(
+        {"error": {"message": str(exc), "type": "backend_unavailable", "code": 503}},
+        status_code=503,
+    )
+
+
+WEBUI_DIR = os.path.join(_REPO, "webui")
+GPU_CACHE: dict[str, Any] = {"ts": 0.0, "value": None}
+T1_LADDER = ["bonsai-27b-long", "bonsai-27b", "bonsai-9b", "bonsai-4b", "bonsai-2b"]
+
+
+def _gpu_snapshot() -> dict[str, Any]:
+    now = time.monotonic()
+    cached = GPU_CACHE.get("value")
+    if cached is not None and now - float(GPU_CACHE["ts"]) < 2.0:
+        return cached
+    snap: dict[str, Any] = {"available": False}
+    try:
+        raw = subprocess.run(
+            ["nvidia-smi", "--query-gpu=name,memory.total,memory.used,memory.free,utilization.gpu",
+             "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=1.5,
+        )
+        name, total, used, free, util = [p.strip() for p in raw.stdout.strip().splitlines()[0].split(",")]
+        snap = {
+            "available": True, "name": name, "total_mib": int(total),
+            "used_mib": int(used), "free_mib": int(free), "util_pct": int(util),
+        }
+    except Exception as exc:
+        snap["error"] = type(exc).__name__
+    GPU_CACHE["ts"] = now
+    GPU_CACHE["value"] = snap
+    return snap
+
+
+def _probe_targets() -> dict[str, str]:
+    targets: dict[str, str] = {}
+    oxr = MODELS.get("oxr") or {}
+    if oxr.get("url"):
+        targets["oxr-vlm"] = str(oxr["url"]).rstrip("/") + "/models"
+    if oxr.get("docparse_url"):
+        root = str(oxr["docparse_url"]).rstrip("/")
+        if root.endswith("/v1"):
+            root = root[: -len("/v1")]
+        targets["oxr-docparse"] = root + "/docs"
+    targets["pvl"] = os.environ.get("NEKO_PVL_HEALTH", "http://127.0.0.1:8094/health")
+    return targets
+
+
+async def _probe_all() -> dict[str, Any]:
+    async def one(url: str) -> dict[str, Any]:
+        t0 = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(1.2, connect=0.6)) as client:
+                resp = await client.get(url)
+            return {"ok": resp.status_code < 500, "status": resp.status_code,
+                    "ms": round((time.monotonic() - t0) * 1000.0, 1)}
+        except Exception as exc:
+            return {"ok": False, "status": None, "ms": round((time.monotonic() - t0) * 1000.0, 1),
+                    "error": type(exc).__name__}
+
+    targets = _probe_targets()
+    results = await asyncio.gather(*(one(url) for url in targets.values()))
+    return {name: result for name, result in zip(targets, results)}
+
+
+def _backend_runtime(name: str) -> dict[str, Any]:
+    backend = BACKENDS[name]
+    now = time.monotonic()
+    return {
+        "static": backend.static,
+        "online": backend.online,
+        "running": backend.static or (backend.proc is not None and backend.proc.poll() is None),
+        "port": backend.port,
+        "active": backend.active,
+        "idle_seconds": round(now - backend.last_used, 1),
+        "cooldown_seconds": max(0.0, round(backend.rps_cooldown_until - now, 1)),
+        "pid": backend.proc.pid if backend.proc is not None and backend.proc.poll() is None else None,
+    }
+
+
+@app.get("/ui")
+async def ui_index():
+    entry = os.path.join(WEBUI_DIR, "index.html")
+    if not os.path.isfile(entry):
+        return JSONResponse({"error": "webui not built", "expected": entry}, status_code=503)
+    with open(entry, encoding="utf-8") as fh:
+        html = fh.read()
+    for asset in ("app.css", "app.js"):
+        try:
+            stamp = int(os.path.getmtime(os.path.join(WEBUI_DIR, asset)))
+        except OSError:
+            continue
+        html = html.replace(f"/ui/assets/{asset}", f"/ui/assets/{asset}?v={stamp}")
+    return HTMLResponse(html)
+
+
+if os.path.isdir(WEBUI_DIR):
+    app.mount("/ui/assets", StaticFiles(directory=WEBUI_DIR), name="ui-assets")
+
+
+@app.get("/api/ui/overview")
+async def ui_overview():
+    probes, decision = await asyncio.gather(_probe_all(), asyncio.to_thread(_tier_decision, 0, True))
+    now = time.monotonic()
+    return {
+        "service": GATEWAY_NAME,
+        "uptime_seconds": round(time.time() - STARTED_AT, 1),
+        "default": REG["default"],
+        "gpu": _gpu_snapshot(),
+        "t1": {
+            "decision": decision,
+            "ladder": [
+                {"name": tier, "estimate_mib": T1_ESTIMATES.get(tier, 0),
+                 "ctx": (MODELS.get(tier) or {}).get("ctx"),
+                 "active": tier == decision["tier"]}
+                for tier in T1_LADDER
+            ],
+        },
+        "models": [
+            {
+                **model_card(name),
+                "cfg": {
+                    "backend": cfg.get("backend"), "provider": cfg.get("provider"),
+                    "ctx": cfg.get("ctx"), "quant": cfg.get("quant"), "params": cfg.get("params"),
+                    "kind": cfg.get("kind"), "estimate": cfg.get("estimate"),
+                    "file": os.path.basename(str(cfg.get("path", ""))) or None,
+                    "vision": bool(cfg.get("mmproj") or cfg.get("kind") == "vision"),
+                },
+                "runtime": _backend_runtime(name),
+            }
+            for name, cfg in MODELS.items()
+        ],
+        "sessions": [
+            {"sid": sid, "backend": backend, "age_seconds": round(now - ts, 1)}
+            for sid, (backend, ts) in sorted(SESSION_AFFINITY.items(), key=lambda kv: -kv[1][1])[:50]
+        ],
+        "blacklist": [
+            {"model": model, "backend": backend, "age_seconds": round(now - ts, 1)}
+            for (model, backend), ts in sorted(MODEL_BACKEND_404.items(), key=lambda kv: -kv[1])[:50]
+        ],
+        "probes": probes,
+        "metrics": {"entries": len(METRICS), "max": METRICS_MAX},
+    }
+
+
+@app.get("/api/ui/metrics")
+async def ui_metrics(window: int = 900):
+    cutoff = time.time() - max(30, min(window, 86400))
+    rows = [m for m in METRICS if m["ts"] >= cutoff]
+    latencies = sorted(m["ms"] for m in rows)
+
+    def pct(p: float) -> float:
+        if not latencies:
+            return 0.0
+        idx = min(len(latencies) - 1, int(round((len(latencies) - 1) * p)))
+        return latencies[idx]
+
+    by_backend: dict[str, int] = {}
+    for m in rows:
+        by_backend[m["backend"]] = by_backend.get(m["backend"], 0) + 1
+    return {
+        "window_seconds": window,
+        "calls": rows,
+        "summary": {
+            "total": len(rows),
+            "errors": sum(1 for m in rows if m["status"] >= 400),
+            "avg_ms": round(sum(latencies) / len(latencies), 1) if latencies else 0.0,
+            "p50_ms": pct(0.50), "p95_ms": pct(0.95), "max_ms": latencies[-1] if latencies else 0.0,
+            "by_backend": by_backend,
+        },
+    }
+
+
+@app.post("/api/ui/action")
+async def ui_action(request: Request):
+    body = await request.json()
+    action = str(body.get("action", "")).strip()
+    name = str(body.get("name", "")).strip()
+    if action == "start":
+        if name not in BACKENDS:
+            return JSONResponse({"error": f"unknown backend {name}"}, status_code=404)
+        await ensure(name)
+        return {"ok": True, "action": action, "name": name, "runtime": _backend_runtime(name)}
+    if action == "stop":
+        backend = BACKENDS.get(name)
+        if backend is None:
+            return JSONResponse({"error": f"unknown backend {name}"}, status_code=404)
+        async with backend.lock:
+            proc = backend.proc
+            if proc is not None and proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=10)
+                except Exception:
+                    proc.kill()
+            backend.proc = None
+        return {"ok": True, "action": action, "name": name, "runtime": _backend_runtime(name)}
+    if action == "pin-default":
+        if name not in MODELS:
+            return JSONResponse({"error": f"unknown model {name}"}, status_code=404)
+        REG["default"] = name
+        try:
+            with open(REG_PATH, "w", encoding="utf-8") as fh:
+                json.dump(REG, fh, ensure_ascii=False, indent=2)
+                fh.write("\n")
+        except Exception as exc:
+            return {"ok": False, "action": action, "warning": f"in-memory only: {type(exc).__name__}"}
+        return {"ok": True, "action": action, "default": REG["default"]}
+    if action == "clear-sessions":
+        count = len(SESSION_AFFINITY)
+        SESSION_AFFINITY.clear()
+        return {"ok": True, "action": action, "cleared": count}
+    if action == "clear-blacklist":
+        count = len(MODEL_BACKEND_404)
+        MODEL_BACKEND_404.clear()
+        return {"ok": True, "action": action, "cleared": count}
+    if action == "clear-metrics":
+        count = len(METRICS)
+        METRICS.clear()
+        return {"ok": True, "action": action, "cleared": count}
+    return JSONResponse({"error": f"unknown action {action}"}, status_code=400)
 
 
 if __name__ == "__main__":
