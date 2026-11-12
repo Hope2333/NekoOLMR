@@ -213,10 +213,44 @@ def _online_fallback_name() -> str:
     return preferred
 
 
-def pick_online_backend(exclude: set[str] | None = None, prefer: set[str] | None = None) -> str | None:
+# 在线后端「模型不承载」学习黑名单：某在线后端对某模型返回 404 后，短期内不再为该模型选它。
+# 纯增量——仅在真实 404 后改变选路，happy path（无 404 记录）行为完全不变。
+MODEL_BACKEND_404: dict[tuple[str, str], float] = {}
+MODEL_404_TTL = float(os.environ.get("GATEWAY_MODEL_404_TTL", "600"))
+
+
+def record_model_404(model: str | None, backend_name: str) -> None:
+    """记录 (model, backend) 一次 404，用于后续选路时避开。"""
+    if not model or not backend_name:
+        return
+    MODEL_BACKEND_404[(str(model).strip().lower(), backend_name)] = time.monotonic()
+
+
+def _model_404_blacklisted(model: str | None, backend_name: str) -> bool:
+    """该 (model, backend) 是否在 404 黑名单 TTL 内。"""
+    if not model:
+        return False
+    ts = MODEL_BACKEND_404.get((str(model).strip().lower(), backend_name))
+    if ts is None:
+        return False
+    if time.monotonic() - ts > MODEL_404_TTL:
+        MODEL_BACKEND_404.pop((str(model).strip().lower(), backend_name), None)
+        return False
+    return True
+
+
+def pick_online_backend(
+    exclude: set[str] | None = None,
+    prefer: set[str] | None = None,
+    model: str | None = None,
+) -> str | None:
     order = [n for n in (prefer or []) if n in BACKENDS and BACKENDS[n].online]
     order += [n for n in MODELS if n in BACKENDS and BACKENDS[n].online and n not in order]
     now = time.monotonic()
+    # 先跳过近期对该模型 404 的后端（纯增量：无 404 记录时此过滤为空集）
+    order = [n for n in order if not _model_404_blacklisted(model, n)] + [
+        n for n in order if _model_404_blacklisted(model, n)
+    ]
     for name in order:
         backend = BACKENDS[name]
         if backend.online and name not in (exclude or set()) and now >= backend.rps_cooldown_until:
@@ -286,7 +320,7 @@ async def route(
         pinned = session_affinity_get(sid)
         if pinned and BACKENDS[pinned].online:
             prefer.add(pinned)
-    provider_name = pick_online_backend(exclude=exclude, prefer=prefer or None)
+    provider_name = pick_online_backend(exclude=exclude, prefer=prefer or None, model=raw_model)
     if provider_name is None:
         provider_name = _online_fallback_name()
     upstream = raw_model
@@ -527,6 +561,12 @@ async def _post_json_with_retry(
             if FAILOVER_ENABLED:
                 continue
             continue
+        if response.status_code == 404 and backend.online and FAILOVER_ENABLED:
+            # 该在线后端不承载此模型：记黑名单 + 换后端（下游不断流）
+            record_model_404(raw_model, name)
+            attempted.add(name)
+            print(f"[route] {name} 404 model={raw_model} -> record + failover")
+            continue
         if response.status_code >= 500 and FAILOVER_ENABLED:
             attempted.add(name)
             print(f"[route] {name} hard {response.status_code} -> failover")
@@ -711,6 +751,14 @@ async def _open_stream_with_retry(
             await response.aclose()
             await client.aclose()
             await asyncio.sleep(delay)
+            continue
+        if response.status_code == 404 and backend.online and FAILOVER_ENABLED:
+            # 该在线后端不承载此模型：记黑名单 + 换后端（首字节前重试，流保持打开）
+            record_model_404(raw_model, name)
+            attempted.add(name)
+            print(f"[route] {name} 404 model={raw_model} -> record + failover (stream held)")
+            await response.aclose()
+            await client.aclose()
             continue
         if response.status_code >= 500 and FAILOVER_ENABLED:
             attempted.add(name)
