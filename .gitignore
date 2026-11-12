@@ -1,0 +1,72 @@
+# ===== NekoOLMR .gitignore =====
+# 原则：跟踪源码 + 部署定义（deploy/ 下 ~/.config）；排除建造中、打包、权重、venv。
+
+# --- 模型权重 / 大二进制（一律不入库，用 weights/ 软链）---
+*.gguf
+*.safetensors
+*.pt
+*.pth
+*.onnx
+*.tflite
+*.ckpt
+*.npy
+*.npz
+*.parquet
+weights/*
+!weights/.gitkeep
+**/qat_out/
+**/qat_data/
+
+# --- Python 建造中 / 缓存 ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- 打包 / 依赖 ---
+*.tar.gz
+*.tgz
+*.zip
+*.whl
+node_modules/
+vendor/
+
+# --- 虚拟环境 ---
+.venv/
+venv/
+env/
+.conda/
+
+# --- 编辑器 / OS ---
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# --- 日志 / 临时 ---
+*.log
+*.tmp
+.cache/
+tmp/
+
+# --- 本地机密（key 永不入库）---
+*.key
+.env
+.env.*
+secrets/
+
+# --- 排除项说明 ---
+# registry.json / config.json 等定义系统行为的“配置”属源码，跟踪。
+# ~/.config/systemd + ~/.config/opencode 的 NekoOLMR 部署定义拷入 deploy/，跟踪。
