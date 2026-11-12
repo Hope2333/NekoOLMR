@@ -282,7 +282,8 @@
       "ctx": 131072,
       "base_url": "https://token.sensenova.cn/v1",
       "key_path": "~/.secrets/sensenova-api-key",
-      "note": "在线后端（Sensenova TokenHub）；网关解析不到本地注册模型名时默认回落到它"
+      "note": "在线后端（Sensenova TokenHub）。键名 sensenova-flash 是网关别名，upstream_model 才是真实上游名（该账号可用：sensenova-6.8-flash / deepseek-v4-flash / glm-5.3 / kimi-k3）",
+      "upstream_model": "sensenova-6.8-flash"
     },
     "agnes-agnes-3.0-flash": {
       "backend": "online",
@@ -322,6 +323,20 @@
       "ctx": 131072,
       "base_url": "https://api-inference.modelscope.cn/v1",
       "note": "在线后端（ModelScope 推理网关）"
+    },
+    "google-aistudio": {
+      "backend": "online",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1048576,
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "model_prefix": [
+        "gemini-",
+        "gemma-"
+      ],
+      "note": "在线后端（Google AI Studio，OpenAI 兼容端点；模型名透传）。proxy 指向本机 FlClash mixed-port；FlClash 未启动时快速失败",
+      "proxy": "http://127.0.0.1:7890"
     }
   }
 }

@@ -123,6 +123,17 @@ class Backend:
             return headers
         return {}
 
+    @property
+    def proxy(self) -> str | None:
+        """出站代理，仅对在线后端生效。
+
+        优先取该后端 cfg 里的 proxy，其次 GATEWAY_HTTP_PROXY 环境变量。
+        本地后端一律直连（127.0.0.1 走代理只会更慢且可能失败）。
+        """
+        if not self.online:
+            return None
+        return self.cfg.get("proxy") or os.environ.get("GATEWAY_HTTP_PROXY") or None
+
     def base(self) -> str:
         if self.static:
             return str(self.cfg["url"]).rstrip("/")
@@ -230,6 +241,12 @@ def resolve(name: str | None, ctx_hint: int = 0) -> str | None:
                     resolved = key
                     break
         if resolved is None:
+            for key, cfg in MODELS.items():
+                if cfg.get("backend") != "online":
+                    continue
+                prefixes = cfg.get("model_prefix") or []
+                if any(low.startswith(str(pfx).lower()) for pfx in prefixes):
+                    return key
             return None
     if resolved == "bonsai2-t1":
         return _pick_tier(ctx_hint)
@@ -341,7 +358,8 @@ async def route(
         return local, upstream, sid
     if local is not None:
         provider_name = local
-        upstream = raw_model
+        # registry 键是网关侧的别名时，用 upstream_model 映射到真实上游模型名
+        upstream = (MODELS.get(str(raw_model)) or {}).get("upstream_model") or raw_model
         if sid:
             session_affinity_set(sid, provider_name)
             print(f"[route] sid={sid} -> {provider_name} (online registry, new)")
@@ -523,7 +541,7 @@ async def post_json(backend: Backend, path: str, payload: dict[str, Any]) -> htt
     backend.active += 1
     backend.last_used = time.monotonic()
     try:
-        async with httpx.AsyncClient(timeout=1800.0) as client:
+        async with httpx.AsyncClient(timeout=1800.0, proxy=backend.proxy) as client:
             return await client.post(backend.base() + path, json=payload)
     finally:
         backend.active -= 1
@@ -538,7 +556,7 @@ async def post_json_root(root: str, path: str, payload: dict[str, Any]) -> httpx
 async def open_stream(backend: Backend, path: str, payload: dict[str, Any]):
     backend.active += 1
     backend.last_used = time.monotonic()
-    client = httpx.AsyncClient(timeout=httpx.Timeout(1800.0, connect=10.0))
+    client = httpx.AsyncClient(timeout=httpx.Timeout(1800.0, connect=10.0), proxy=backend.proxy)
     try:
         request = client.build_request("POST", backend.base() + path, json=payload, headers=backend.headers())
         response = await client.send(request, stream=True)
@@ -581,6 +599,28 @@ def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
     print(f"[route] {backend.name} 429/RPS cooldown {cooldown:.1f}s (attempt={attempt})")
 
 
+def _pinned_model(raw_model: str | None, name: str) -> bool:
+    """该模型是否被 registry（精确键或 model_prefix）钉死在 name 上。
+
+    钉死的模型无法 failover——换后端只会让上游对同一个模型名再 404 一次，
+    形成 request -> 404 -> 换后端 -> 又回到同一后端 的死循环。
+    """
+    try:
+        return resolve(raw_model) == name
+    except Exception:
+        return False
+
+
+def _transport_error(name: str, backend: Any, exc: Exception) -> str:
+    where = backend.proxy or "直连"
+    return f"{name} 不可达（{where}）：{type(exc).__name__}: {exc}"
+
+
+def _transport_failover(raw_model: str | None, name: str, backend: Any) -> bool:
+    """网络层失败是否该换后端：仅当该模型不是被 registry 精确/前缀钉到这个后端时。"""
+    return bool(backend.online and FAILOVER_ENABLED and resolve(raw_model) != name)
+
+
 async def _post_json_with_retry(
     path: str,
     payload: dict[str, Any],
@@ -601,10 +641,18 @@ async def _post_json_with_retry(
         backend.active += 1
         backend.last_used = time.monotonic()
         try:
-            async with httpx.AsyncClient(timeout=1800.0) as client:
-                response = await client.post(
-                    backend.base() + path, json=p, headers=backend.headers(),
-                )
+            try:
+                async with httpx.AsyncClient(timeout=1800.0, proxy=backend.proxy) as client:
+                    response = await client.post(
+                        backend.base() + path, json=p, headers=backend.headers(),
+                    )
+            except httpx.HTTPError as exc:
+                detail = _transport_error(name, backend, exc)
+                if _transport_failover(raw_model, name, backend):
+                    attempted.add(name)
+                    print(f"[route] {detail} -> failover")
+                    continue
+                raise RuntimeError(detail) from exc
         finally:
             backend.active -= 1
             backend.last_used = time.monotonic()
@@ -613,24 +661,32 @@ async def _post_json_with_retry(
         if not backend.online or response.status_code in (400, 401, 403):
             return _record_call(name, upstream, response, t0)
         text = response.text
+        pinned = _pinned_model(raw_model, name)
         if _is_rate_limit(response.status_code, text):
-            if backend.online:
-                attempted.add(name)
             _record_cooldown(backend, dict(response.headers), attempt)
             attempt += 1
+            if pinned and attempt >= 3:
+                print(f"[route] {name} rate-limited (pinned) -> give up after {attempt} tries")
+                return _record_call(name, upstream, response, t0)
             delay = _retry_delay(attempt - 1)
             print(f"[route] {name} rate-limited (status={response.status_code}) -> retry in {delay:.1f}s")
             await asyncio.sleep(delay)
-            if FAILOVER_ENABLED:
-                continue
+            if not pinned:
+                attempted.add(name)
             continue
         if response.status_code == 404 and backend.online and FAILOVER_ENABLED:
             # 该在线后端不承载此模型：记黑名单 + 换后端（下游不断流）
             record_model_404(raw_model, name)
+            if pinned:
+                print(f"[route] {name} 404 model={raw_model} (pinned) -> return without failover")
+                return _record_call(name, upstream, response, t0)
             attempted.add(name)
             print(f"[route] {name} 404 model={raw_model} -> record + failover")
             continue
         if response.status_code >= 500 and FAILOVER_ENABLED:
+            if pinned:
+                print(f"[route] {name} hard {response.status_code} (pinned) -> return without failover")
+                return _record_call(name, upstream, response, t0)
             attempted.add(name)
             print(f"[route] {name} hard {response.status_code} -> failover")
             continue
@@ -788,12 +844,22 @@ async def _open_stream_with_retry(
         p["model"] = upstream
         backend.active += 1
         backend.last_used = time.monotonic()
-        client = httpx.AsyncClient(timeout=httpx.Timeout(1800.0, connect=10.0))
+        client = httpx.AsyncClient(timeout=httpx.Timeout(1800.0, connect=10.0), proxy=backend.proxy)
         try:
             request = client.build_request(
                 "POST", backend.base() + path, json=p, headers=backend.headers(),
             )
             response = await client.send(request, stream=True)
+        except httpx.HTTPError as exc:
+            backend.active -= 1
+            backend.last_used = time.monotonic()
+            await client.aclose()
+            detail = _transport_error(name, backend, exc)
+            if _transport_failover(raw_model, name, backend):
+                attempted.add(name)
+                print(f"[route] {detail} -> failover")
+                continue
+            raise RuntimeError(detail) from exc
         except Exception:
             backend.active -= 1
             await client.aclose()
@@ -808,20 +874,29 @@ async def _open_stream_with_retry(
             return client, response, upstream
         raw_body = await response.aread()
         text = raw_body.decode("utf-8", "replace")
+        pinned = _pinned_model(raw_model, name)
         if _is_rate_limit(response.status_code, text):
-            if backend.online:
-                attempted.add(name)
             _record_cooldown(backend, dict(response.headers), attempt)
             attempt += 1
+            if pinned and attempt >= 3:
+                print(f"[route] {name} rate-limited (pinned) -> give up after {attempt} tries")
+                _record_call(name, upstream, response, t0)
+                return client, response, upstream
             delay = _retry_delay(attempt - 1)
             print(f"[route] {name} rate-limited (status={response.status_code}) -> retry in {delay:.1f}s (stream held)")
             await response.aclose()
             await client.aclose()
             await asyncio.sleep(delay)
+            if not pinned:
+                attempted.add(name)
             continue
         if response.status_code == 404 and backend.online and FAILOVER_ENABLED:
             # 该在线后端不承载此模型：记黑名单 + 换后端（首字节前重试，流保持打开）
             record_model_404(raw_model, name)
+            if pinned:
+                print(f"[route] {name} 404 model={raw_model} (pinned) -> return without failover")
+                _record_call(name, upstream, response, t0)
+                return client, response, upstream
             attempted.add(name)
             print(f"[route] {name} 404 model={raw_model} -> record + failover (stream held)")
             await response.aclose()
@@ -1540,7 +1615,7 @@ async def _probe_online(name: str) -> dict[str, Any]:
         headers["Authorization"] = f"Bearer {key}"
     t0 = time.monotonic()
     try:
-        async with httpx.AsyncClient(timeout=ONLINE_PROBE_TIMEOUT) as client:
+        async with httpx.AsyncClient(timeout=ONLINE_PROBE_TIMEOUT, proxy=backend.proxy) as client:
             resp = await client.get(url + "/models", headers=headers)
         result: dict[str, Any] = {
             "ok": resp.status_code < 400,
