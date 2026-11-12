@@ -1,0 +1,18 @@
+[Unit]
+Description=NekoOLMR OXR aggregator API (layout + model services on demand)
+After=network.target
+
+[Service]
+Type=simple
+# 配置从标准位置加载：用户态优先，其次系统级。缺失不报错。
+EnvironmentFile=-%h/.config/neko-olmr/oxr.env
+EnvironmentFile=-/etc/neko-olmr/oxr.env
+# WorkingDirectory 是 OXR 包安装位置（非本仓）；流水线 config 已入仓 config/oxr-config.yaml。
+WorkingDirectory=%h/opt/OXR
+Environment=PYTHONPATH=%h/opt/OXR
+ExecStart=%h/.venvs/oxr/bin/oxr serve --config %h/Projects/NekoOLMR/config/oxr-config.yaml
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

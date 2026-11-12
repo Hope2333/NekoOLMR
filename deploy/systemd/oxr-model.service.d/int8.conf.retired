@@ -1,0 +1,2 @@
+[Service]
+Environment=OXR_INT8_DIR=/home/miao/models/ocr_tools/oxr_int8
