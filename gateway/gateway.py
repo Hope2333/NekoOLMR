@@ -621,6 +621,40 @@ def _transport_failover(raw_model: str | None, name: str, backend: Any) -> bool:
     return bool(backend.online and FAILOVER_ENABLED and resolve(raw_model) != name)
 
 
+def _system_text(m: dict[str, Any]) -> str:
+    c = m.get("content")
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        return "\n".join(
+            b["text"] for b in c
+            if isinstance(b, dict) and isinstance(b.get("text"), str)
+        )
+    return ""
+
+
+def _normalize_system_first(messages: Any) -> Any:
+    """llama.cpp --jinja 模板常强制 system 必须是 messages[0]（如 q08-tern）。
+
+    opencode 续接/工具流可能把 system 放在中间或末尾，导致上游 500
+    'System message must be at the beginning'。这里把所有 system 合并成一条
+    提到最前（其余消息顺序不变），仅在本地后端转发前调用。
+    """
+    if not isinstance(messages, list) or not messages:
+        return messages
+    sys_msgs = [m for m in messages if isinstance(m, dict) and m.get("role") == "system"]
+    if not sys_msgs:
+        return messages
+    merged_text = "\n\n".join(
+        t for t in (_system_text(m) for m in sys_msgs) if t
+    )
+    rest = [m for m in messages if not (isinstance(m, dict) and m.get("role") == "system")]
+    merged = dict(sys_msgs[0])
+    merged["role"] = "system"
+    merged["content"] = merged_text
+    return [merged] + rest
+
+
 async def _post_json_with_retry(
     path: str,
     payload: dict[str, Any],
@@ -638,6 +672,8 @@ async def _post_json_with_retry(
         await ensure(name)
         p = dict(payload)
         p["model"] = upstream
+        if not backend.online:
+            p["messages"] = _normalize_system_first(p.get("messages"))
         backend.active += 1
         backend.last_used = time.monotonic()
         try:
@@ -842,6 +878,8 @@ async def _open_stream_with_retry(
         await ensure(name)
         p = dict(payload)
         p["model"] = upstream
+        if not backend.online:
+            p["messages"] = _normalize_system_first(p.get("messages"))
         backend.active += 1
         backend.last_used = time.monotonic()
         client = httpx.AsyncClient(timeout=httpx.Timeout(1800.0, connect=10.0), proxy=backend.proxy)

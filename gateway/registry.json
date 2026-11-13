@@ -279,7 +279,7 @@
       "backend": "online",
       "provider": "sensenova",
       "kind": "text",
-      "ctx": 1048576,
+      "ctx": 262144,
       "base_url": "https://token.sensenova.cn/v1",
       "key_path": "~/.secrets/sensenova-api-key",
       "upstream_model": "sensenova-6.8-flash",
@@ -293,16 +293,6 @@
       "base_url": "https://token.sensenova.cn/v1",
       "key_path": "~/.secrets/sensenova-api-key",
       "upstream_model": "sensenova-6.8-flash-lite",
-      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2"
-    },
-    "sensenova-u1.5-lite": {
-      "backend": "online",
-      "provider": "sensenova",
-      "kind": "text",
-      "ctx": 262144,
-      "base_url": "https://token.sensenova.cn/v1",
-      "key_path": "~/.secrets/sensenova-api-key",
-      "upstream_model": "sensenova-u1.5-lite",
       "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2"
     },
     "deepseek-flash": {
@@ -398,6 +388,18 @@
       ],
       "note": "在线后端（Google AI Studio，OpenAI 兼容端点；模型名透传）。proxy 指向本机 FlClash mixed-port；FlClash 未启动时快速失败",
       "proxy": "http://127.0.0.1:7890"
+    }
+  },
+  "image_models": {
+    "sensenova-u1.5-lite": {
+      "backend": "online",
+      "provider": "sensenova",
+      "kind": "text",
+      "ctx": 262144,
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "upstream_model": "sensenova-u1.5-lite",
+      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2"
     }
   }
 }
