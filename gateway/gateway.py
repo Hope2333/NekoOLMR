@@ -770,7 +770,9 @@ def model_card(name: str) -> dict[str, Any]:
         "object": "model",
         "created": 0,
         "owned_by": f"{GATEWAY_NAME}/{owned}" if not is_online else f"{GATEWAY_NAME}/{cfg.get('provider', owned)}",
-        "context_length": cfg.get("ctx", 32768),
+        "context_length": cfg.get("ctx") or max(
+            ((MODELS.get(t) or {}).get("ctx") or 0) for t in cfg.get("tiers", [name])
+        ) or 32768,
         "capabilities": ["completion", "chat"] + (["vision"] if cfg.get("mmproj") or cfg.get("kind") == "vision" else []),
         "meta": {"parameters": cfg.get("params"), "quantization": cfg.get("quant"), "backend": cfg.get("backend"), "provider": cfg.get("provider")},
     }
@@ -815,11 +817,29 @@ async def openai_models():
     return {"object": "list", "data": [model_card(name) for name in MODELS]}
 
 
+def _est_tokens(body: dict[str, Any]) -> int:
+    """粗估输入 token 数（~4 字符/token 启发式），供 T1 选档感知输入长度。"""
+    total = 0
+    for m in body.get("messages") or []:
+        if not isinstance(m, dict):
+            continue
+        c = m.get("content")
+        if isinstance(c, str):
+            total += len(c)
+        elif isinstance(c, list):
+            for b in c:
+                if isinstance(b, dict):
+                    t = b.get("text") or b.get("content")
+                    if isinstance(t, str):
+                        total += len(t)
+    return total // 4
+
+
 @app.post("/v1/chat/completions")
 async def openai_chat(request: Request):
     body = await request.json()
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
-    ctx_hint = body.get("max_tokens") or 0
+    ctx_hint = _est_tokens(body) + (body.get("max_tokens") or 0)
     if body.get("stream"):
         client, response, _up = await _open_stream_with_retry("/chat/completions", body, sid, body.get("model"), ctx_hint)
         if response.status_code >= 400:
