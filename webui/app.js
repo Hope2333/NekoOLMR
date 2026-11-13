@@ -48,7 +48,20 @@ function fmtInt(value) {
 function fmtCtx(value) {
   const n = Number(value);
   if (!n) return "—";
-  return n >= 1024 ? `${Math.round(n / 1024)}K` : String(n);
+  const isPow2 = (x) => Number.isInteger(x) && x >= 1 && (x & (x - 1)) === 0;
+  const mi = n / 1048576;
+  const ki = n / 1024;
+  // 2 的幂整数：用更大的干净单位
+  if (isPow2(mi)) return `${mi}Mi`;
+  if (isPow2(ki)) return `${ki}Ki`;
+  // 非 2 的幂：>=1Mi 时用 Mi 两位小数；若两位后仍恰为整 Mi（如 1.00，实际 1.001）则退位到 Ki
+  if (n >= 1048576) {
+    const mi2 = Math.round(mi * 100) / 100;
+    if (mi2 === Math.round(mi2)) return `${Math.round(ki)}Ki`;
+    return `${mi2}Mi`;
+  }
+  const ki2 = Math.round(ki * 100) / 100;
+  return `${ki2}Ki`;
 }
 
 function clockLabel(ts) {
