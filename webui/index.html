@@ -215,11 +215,17 @@
             <button class="btn primary" id="apis-add">＋ 添加 API</button>
           </div>
         </div>
+        <div class="bulk-bar" id="apis-bulk" hidden>
+          <span id="apis-bulk-txt">已选 0</span>
+          <button class="mini" id="apis-bulk-probe">批量探活</button>
+          <button class="mini warn" id="apis-bulk-del">批量删除</button>
+          <button class="mini" id="apis-bulk-clear">清除选择</button>
+        </div>
         <div class="card flush">
           <div class="table-wrap">
             <table class="data">
-              <thead><tr><th>名称</th><th>类型</th><th>ctx</th><th>说明 / 路径</th><th>状态</th><th class="ta-r">操作</th></tr></thead>
-              <tbody id="apis-body"><tr><td colspan="6" class="empty">加载中</td></tr></tbody>
+              <thead><tr><th class="chk"><input type="checkbox" id="apis-selall"></th><th>名称</th><th>类型</th><th>ctx</th><th>说明 / 路径</th><th>状态</th><th class="ta-r">操作</th></tr></thead>
+              <tbody id="apis-body"><tr><td colspan="7" class="empty">加载中</td></tr></tbody>
             </table>
           </div>
         </div>

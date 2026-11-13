@@ -219,6 +219,32 @@ def _pick_tier(ctx_hint: int = 0) -> str:
     return _tier_decision(ctx_hint)["tier"]
 
 
+def _pick_router_tier(name: str, cfg: dict[str, Any], ctx_hint: int = 0) -> str | None:
+    """通用 Router 选档：tiers（低→高）+ 可选 prefer（优先级序）+ ctx 门槛。
+
+    规则：按 prefer 优先、tiers 顺序取第一个 ctx 足够的档位；ctx_hint 为 0 时
+    直接取首选；全不满足时退到 ctx 最大的档。规则纯配置驱动、无副作用。
+    """
+    tiers = [t for t in (cfg.get("tiers") or []) if t in MODELS]
+    if not tiers:
+        return None
+    prefer = [p for p in (cfg.get("prefer") or []) if p in MODELS]
+    ordered = prefer + [t for t in tiers if t not in prefer]
+    if ctx_hint:
+        cands = [t for t in ordered if int(MODELS[t].get("ctx") or 0) >= ctx_hint]
+        if cands:
+            return cands[0]
+    if ordered:
+        if not ctx_hint:
+            return ordered[0]
+        return max(ordered, key=lambda t: int(MODELS[t].get("ctx") or 0))
+    return None
+
+
+def _is_router_cfg(cfg: dict[str, Any]) -> bool:
+    return cfg.get("backend") in ("router", "auto")
+
+
 def resolve(name: str | None, ctx_hint: int = 0) -> str | None:
     if not name:
         return REG["default"]
@@ -226,6 +252,8 @@ def resolve(name: str | None, ctx_hint: int = 0) -> str | None:
     low = raw.lower()
     if raw in MODELS:
         resolved = raw
+    elif low in ALIASES:
+        resolved = ALIASES[low]
     elif low in ALIASES:
         resolved = ALIASES[low]
     else:
@@ -250,6 +278,11 @@ def resolve(name: str | None, ctx_hint: int = 0) -> str | None:
             return None
     if resolved == "bonsai2-t1":
         return _pick_tier(ctx_hint)
+    if resolved in MODELS and _is_router_cfg(MODELS[resolved]) and resolved != "bonsai2-t1":
+        tier = _pick_router_tier(resolved, MODELS[resolved], ctx_hint)
+        if tier:
+            print(f"[router] {resolved} -> {tier} (ctx_hint={ctx_hint})")
+            return tier
     return resolved
 
 

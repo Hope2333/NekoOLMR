@@ -5,6 +5,8 @@ const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => (
   { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
 ));
 
+const TILE_DEFAULTS = ["gpu", "tier", "calls", "p95", "probes", "trend"];
+
 const state = {
   overview: null,
   metrics: null,
@@ -30,7 +32,6 @@ const TITLES = {
 };
 
 /* 总览磁贴布局：顺序 / 隐藏 / 展开态，持久化到 localStorage */
-const TILE_DEFAULTS = ["gpu", "tier", "calls", "p95", "probes", "trend"];
 
 function loadTiles() {
   const empty = { order: [...TILE_DEFAULTS], hidden: new Set(), open: new Set(), closed: new Set() };
@@ -211,7 +212,7 @@ function tileDefs(overview) {
 
 function trendSpark() {
   const m24 = state.metrics24h;
-  if (!m24 || !(m24.calls || []).length) return "";
+  if (!m24 || !(m24.calls || []).length) return '<span class="hint spark-empty">暂无 24h 调用</span>';
   const W = 240, H = 48, BUCKETS = 48;
   const now = Date.now() / 1000;
   const counts = new Array(BUCKETS).fill(0);
@@ -249,43 +250,78 @@ function trendSpark() {
 
 function tileCollapsed(key, defs) {
   const t = state.tiles;
+  const d = defs[key];
+  if (d?.chart) return t.closed.has(key);
   if (t.closed.has(key)) return true;
   if (t.open.has(key)) return false;
-  return Boolean(defs[key]?.foot);
+  return Boolean(d?.foot);
 }
 
+function buildTileEl(k, d, defs) {
+  const el = document.createElement("div");
+  el.className = "stat" + (d.wide ? " wide" : "");
+  el.dataset.key = k;
+  el.innerHTML = `
+    <div class="stat-body">
+      <div class="label"><span class="l-txt">${esc(d.label)}</span><span class="l-spark">${d.chart ? trendSpark() : ""}</span></div>
+      <div class="value"><span class="v-main">${esc(d.value)}</span>${d.unit ? `<small>${esc(d.unit)}</small>` : ""}</div>
+      ${d.chart ? "" : `<div class="foot">${esc(d.foot)}</div>`}
+    </div>
+    ${d.chart ? "" : '<button class="stat-chevron" title="折叠 / 展开">▾</button>'}
+    <div class="stat-tools">
+      <button class="tool-btn" title="磁贴管理">⋯</button>
+      <div class="stat-menu">
+        <button data-cmd="up">↑ 上移</button>
+        <button data-cmd="down">↓ 下移</button>
+        <button data-cmd="toggle">折叠</button>
+        <button data-cmd="hide">隐藏磁贴</button>
+      </div>
+    </div>`;
+  syncTileEl(el, k, d, defs);
+  return el;
+}
+
+function syncTileEl(el, k, d, defs) {
+  el.classList.toggle("collapsed", tileCollapsed(k, defs));
+  const toggle = el.querySelector('[data-cmd="toggle"]');
+  if (toggle) toggle.textContent = tileCollapsed(k, defs) ? "展开" : "折叠";
+}
+
+function updateTileEl(el, k, d, defs) {
+  el.querySelector(".l-txt").textContent = d.label;
+  if (d.chart) el.querySelector(".l-spark").innerHTML = trendSpark();
+  el.querySelector(".v-main").textContent = d.value;
+  const small = el.querySelector(".value small");
+  if (small) small.textContent = d.unit || "";
+  const foot = el.querySelector(".stat-body .foot");
+  if (foot) foot.textContent = d.foot || "";
+  syncTileEl(el, k, d, defs);
+}
+
+/* keyed diff：只更新文案与类名，不重建 DOM —— 4s 轮询重渲染不会毁掉 hover 的 ⋯ 菜单 */
 function renderStats(overview) {
   const defs = tileDefs(overview);
   const t = state.tiles;
+  const host = $("#stats");
   const visible = t.order.filter((k) => defs[k] && !t.hidden.has(k));
-  const html = visible.map((k) => {
+  const existing = new Map($$("#stats .stat").map((el) => [el.dataset.key, el]));
+  visible.forEach((k) => {
     const d = defs[k];
-    const col = tileCollapsed(k, defs);
-    const chevron = d.chart ? "" : `<button class="stat-chevron" data-key="${k}" title="折叠 / 展开">▾</button>`;
-    return `
-    <div class="stat${d.wide ? " wide" : ""}${col ? " collapsed" : ""}" data-key="${k}">
-      <div class="stat-body">
-        <div class="label">${esc(d.label)}${d.chart ? trendSpark() : ""}</div>
-        <div class="value">${esc(d.value)}${d.unit ? `<small>${esc(d.unit)}</small>` : ""}</div>
-        ${d.chart ? "" : `<div class="foot">${esc(d.foot)}</div>`}
-      </div>
-      ${chevron}
-      <div class="stat-tools" data-key="${k}">
-        <button class="tool-btn" title="磁贴管理">⋯</button>
-        <div class="stat-menu">
-          <button data-cmd="up">↑ 上移</button>
-          <button data-cmd="down">↓ 下移</button>
-          <button data-cmd="toggle">${col ? "展开" : "折叠"}</button>
-          <button data-cmd="hide">隐藏磁贴</button>
-        </div>
-      </div>
-    </div>`;
-  }).join("");
-  const hidden = t.order.filter((k) => defs[k] && t.hidden.has(k));
-  const chips = hidden.length
-    ? `<div class="tile-chips">${hidden.map((k) => `<button class="tile-chip" data-restore="${k}">＋ ${esc(defs[k].label)}</button>`).join("")}<button class="tile-chip" data-tile-reset>重置布局</button></div>`
-    : "";
-  $("#stats").innerHTML = html + chips;
+    const el = existing.get(k);
+    if (el) updateTileEl(el, k, d, defs);
+    else host.appendChild(buildTileEl(k, d, defs));
+  });
+  for (const [k, el] of existing) if (!visible.includes(k)) el.remove();
+  const hiddenKeys = t.order.filter((k) => defs[k] && t.hidden.has(k));
+  let chips = host.querySelector(".tile-chips");
+  if (hiddenKeys.length) {
+    if (!chips) {
+      chips = document.createElement("div");
+      chips.className = "tile-chips";
+      host.appendChild(chips);
+    }
+    chips.innerHTML = hiddenKeys.map((k) => `<button class="tile-chip" data-restore="${k}">＋ ${esc(defs[k].label)}</button>`).join("") + '<button class="tile-chip" data-tile-reset>重置布局</button>';
+  } else if (chips) chips.remove();
 }
 
 function renderLadder(overview) {
@@ -803,9 +839,10 @@ const REG_FIELD_DEFS = {
     ["mmproj", "mmproj（可选）", "text"],
     ["note", "说明", "text"],
   ],
-  auto: [
-    ["tiers", "tiers（逗号分隔，低→高）", "text"],
-    ["note", "说明", "text"],
+  router: [
+    ["tiers", "tiers（低→高，逗号分隔；必须已注册）", "text"],
+    ["prefer", "prefer（优先级覆盖，逗号分隔，可选）", "text"],
+    ["note", "说明（规则 = prefer 优先 + ctx 门槛门控）", "text"],
   ],
   image: [
     ["provider", "provider（sensenova-flash / agnes-3.0-flash / google-aistudio…）", "text"],
@@ -817,46 +854,66 @@ const REG_FIELD_DEFS = {
   ],
 };
 
-function regSectionOf(img) {
-  return img ? "image_models" : "models";
+const REG_GROUP_TITLE = { router: "Router · 规则自动选档" };
+const stateApis = { groups: new Set(), sel: new Set() };
+
+function regGroupOf(cfg) {
+  if (cfg.backend === "router" || cfg.backend === "auto") return "router";
+  if (cfg.backend === "online") {
+    let host = "unknown";
+    try { host = new URL(String(cfg.base_url || "")).host || "unknown"; } catch { /* 保持 unknown */ }
+    return "online|" + host;
+  }
+  return "local|" + String(cfg.backend || "static");
 }
 
-async function refreshRegistry() {
-  try {
-    state.registry = await jsonFetch("/api/ui/registry");
-    state.registryAt = Date.now();
-    if (state.nav === "apis") renderApis();
-  } catch {
-    /* 保留旧数据 */
-  }
+function regRow(name, cfg, runtime) {
+  const rt = runtime[name] || {};
+  const isRouter = cfg.backend === "router" || cfg.backend === "auto";
+  const isOnline = cfg.backend === "online";
+  const status = isRouter
+    ? "自动规则"
+    : isOnline ? "online" : rt.alive ? (rt.port ? `运行中 :${rt.port}` : "已加载") : "未启动";
+  let desc = cfg.note || (cfg.path ? String(cfg.path).replace(/^~\//, "~/") : (cfg.base_url ? String(cfg.base_url).replace(/^https?:\/\//, "") : ""));
+  if (isRouter) desc = `tiers ${Array.isArray(cfg.tiers) ? cfg.tiers.join(",") : "—"}${Array.isArray(cfg.prefer) && cfg.prefer.length ? " · prefer " + cfg.prefer.join(",") : ""}`;
+  return `<tr>
+    <td class="chk"><input type="checkbox" data-sel="${esc(name)}"${stateApis.sel.has(name) ? " checked" : ""}></td>
+    <td class="mono">${esc(name)}${name === regDefault() ? ' <span class="pill accent">default</span>' : ""}</td>
+    <td>${isRouter ? "router" : esc(cfg.backend || "?")}</td>
+    <td>${cfg.ctx ? esc(fmtCtx(cfg.ctx)) : "—"}</td>
+    <td class="hint">${esc(desc || "—")}</td>
+    <td>${esc(status)}</td>
+    <td class="row-acts">
+      ${!isRouter && !isOnline ? `<button class="mini" data-reg="${esc(name)}" data-op="start">启动</button><button class="mini" data-reg="${esc(name)}" data-op="stop">停止</button>` : ""}
+      <button class="mini" data-reg="${esc(name)}" data-op="edit">编辑</button>
+      <button class="mini warn" data-reg="${esc(name)}" data-op="del">删除</button>
+    </td></tr>`;
+}
+
+function regDefault() {
+  return state.registry?.registry?.default;
 }
 
 function renderApis() {
   const reg = state.registry?.registry || {};
   const runtime = state.registry?.runtime || {};
-  const rows = Object.entries(reg.models || {}).map(([name, cfg]) => {
-    const rt = runtime[name] || {};
-    const isOnline = cfg.backend === "online";
-    const isAuto = cfg.backend === "auto" || cfg.backend === "router";
-    const status = isOnline
-      ? "online"
-      : isAuto
-        ? "T1 路由器"
-        : rt.alive ? (rt.port ? `运行中 :${rt.port}` : "已加载") : "未启动";
-    const desc = cfg.note || (cfg.path ? String(cfg.path).replace(/^~\//, "~/") : (cfg.base_url ? String(cfg.base_url).replace(/^https?:\/\//, "") : ""));
-    return `<tr>
-      <td class="mono">${esc(name)}${name === reg.default ? ' <span class="pill accent">default</span>' : ""}</td>
-      <td>${esc(cfg.backend || "?")}</td>
-      <td>${cfg.ctx ? esc(fmtCtx(cfg.ctx)) : "—"}</td>
-      <td class="hint">${esc(desc || "—")}</td>
-      <td>${esc(status)}</td>
-      <td class="row-acts">
-        ${!isOnline && !isAuto ? `<button class="mini" data-reg="${esc(name)}" data-op="start">启动</button><button class="mini" data-reg="${esc(name)}" data-op="stop">停止</button>` : ""}
-        <button class="mini" data-reg="${esc(name)}" data-op="edit">编辑</button>
-        <button class="mini warn" data-reg="${esc(name)}" data-op="del">删除</button>
-      </td></tr>`;
+  const groups = new Map();
+  for (const [name, cfg] of Object.entries(reg.models || {})) {
+    const g = regGroupOf(cfg);
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push([name, cfg]);
+  }
+  const rank = (g) => (g === "router" ? 0 : g.startsWith("local") ? 1 : 2);
+  const order = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  const rows = order.map((g) => {
+    const title = REG_GROUP_TITLE[g] || (g.startsWith("online|") ? "在线 · " + g.slice(7) : "本地 · " + g.slice(6));
+    let html = `<tr class="grp"><td colspan="7"><button data-grp="${esc(g)}">${stateApis.groups.has(g) ? "▸" : "▾"}</button> ${esc(title)} <span class="hint">(${groups.get(g).length})</span></td></tr>`;
+    if (!stateApis.groups.has(g)) html += groups.get(g).map(([n, c]) => regRow(n, c, runtime)).join("");
+    return html;
   });
-  $("#apis-body").innerHTML = rows.join("") || '<tr><td colspan="6" class="empty">无后端模型</td></tr>';
+  $("#apis-body").innerHTML = rows.join("") || '<tr><td colspan="7" class="empty">无后端模型</td></tr>';
+  $("#apis-selall").checked = stateApis.sel.size > 0 && stateApis.sel.size === Object.keys(reg.models || {}).length;
+  renderBulkBar();
   const imgRows = Object.entries(reg.image_models || {}).map(([name, cfg]) => {
     const provider = cfg.provider || cfg.backend || "—";
     const keyState = cfg.key_path ? "自带 key" : (cfg.use_provider_key ? "借 provider" : "无 key");
@@ -873,25 +930,48 @@ function renderApis() {
   $("#apis-img-body").innerHTML = imgRows.join("") || '<tr><td colspan="5" class="empty">无图像模型</td></tr>';
 }
 
+function renderBulkBar() {
+  const n = stateApis.sel.size;
+  $("#apis-bulk").hidden = n === 0;
+  $("#apis-bulk-txt").textContent = `已选 ${n}`;
+}
+
+function regSectionOf(img) {
+  return img ? "image_models" : "models";
+}
+
+async function refreshRegistry() {
+  try {
+    state.registry = await jsonFetch("/api/ui/registry");
+    state.registryAt = Date.now();
+    if (state.nav === "apis") renderApis();
+  } catch {
+    /* 保留旧数据 */
+  }
+}
+
 function openRegModal(kind, name, img) {
   const section = regSectionOf(img);
   const cfg = (state.registry?.registry?.[section] || {})[name] || {};
-  const type = img ? "image" : (cfg.backend || "online");
+  const rawType = cfg.backend === "router" || cfg.backend === "auto" ? "router" : (cfg.backend || "online");
+  const type = img ? "image" : rawType;
   const isEdit = kind === "edit";
   const form = $("#modal-form");
+  const prefill = (k) => (Array.isArray(cfg[k]) ? cfg[k].join(",") : (cfg[k] ?? ""));
   const fields = REG_FIELD_DEFS[type] || [];
+  const typeLabel = { online: "online（在线 HTTP）", llama: "llama（本地 GGUF）", router: "router（规则自动选档）", image: "image" };
   $("#modal-title").textContent = `${isEdit ? "编辑" : "添加"} ${section === "image_models" ? "图像模型" : "后端模型"}${name ? ` · ${name}` : ""}`;
   form.innerHTML = `
     ${img ? "" : `
     <div class="frow"><label>类型</label>
       <select name="backend" data-fields>
-        ${["online", "llama", "auto"].map((t) => `<option value="${t}"${t === type ? " selected" : ""}>${t}</option>`).join("")}
+        ${["online", "llama", "router"].map((t) => `<option value="${t}"${t === type ? " selected" : ""}>${typeLabel[t]}</option>`).join("")}
       </select>
     </div>`}
     <div class="frow"><label>名称</label><input name="name" value="${esc(name)}" ${isEdit ? "disabled" : ""} required/></div>
     ${fields.map(([k, label, kind]) => `
-      <div class="frow"><label>${esc(label)}</label><input data-k="${k}" data-kind="${kind}" value="${esc(cfg[k] ?? "")}"/></div>`).join("")}
-    ${fields.length && !img ? '<div class="fhint">后端键 <code>backend</code> 自动填为所选类型（auto→router）；空值字段不写入。</div>' : ""}
+      <div class="frow"><label>${esc(label)}</label><input data-k="${k}" data-kind="${kind}" value="${esc(prefill(k))}"/></div>`).join("")}
+    ${!img ? '<div class="fhint">后端键 <code>backend</code> 自动填为所选类型（router→router+kind:auto）；空值字段不写入。</div>' : ""}
     <div class="factions">
       <button type="button" class="btn" data-modal-close>取消</button>
       <button type="submit" class="btn primary">${isEdit ? "保存" : "添加"}</button>
@@ -899,10 +979,9 @@ function openRegModal(kind, name, img) {
   if (!img) {
     form.querySelector("[data-fields]").addEventListener("change", (ev) => {
       const t = ev.target.value;
-      const cur = new FormData(form);
       form.querySelectorAll("[data-k]").forEach((i) => i.remove());
-      form.insertAdjacentHTML("beforeend", REG_FIELD_DEFS[t].map(([k, label, kind]) => `
-        <div class="frow"><label>${esc(label)}</label><input data-k="${k}" data-kind="${kind}" value="${esc(cfg[k] ?? "")}"/></div>`).join(""));
+      form.insertAdjacentHTML("beforeend", (REG_FIELD_DEFS[t] || []).map(([k, label, kind]) => `
+        <div class="frow"><label>${esc(label)}</label><input data-k="${k}" data-kind="${kind}" value="${esc(prefill(k))}"/></div>`).join(""));
     });
   }
   form.onsubmit = async (ev) => {
@@ -914,12 +993,14 @@ function openRegModal(kind, name, img) {
     for (const [k, v] of Object.entries(data)) {
       if (k === "name" || k === "backend") continue;
       if (v === "") continue;
-      out[numeric.has(k) ? k : k] = numeric.has(k) && v !== "" ? Number(v) : v;
+      out[k] = numeric.has(k) ? Number(v) : v;
     }
-    if (backendType === "auto") {
+    if (backendType === "router") {
       out.backend = "router";
       out.kind = "auto";
       out.tiers = String(out.tiers || "").split(",").map((s) => s.trim()).filter(Boolean);
+      if (out.prefer) out.prefer = String(out.prefer).split(",").map((s) => s.trim()).filter(Boolean);
+      else delete out.prefer;
     } else if (backendType === "llama") {
       out.backend = "llama";
     } else {
@@ -989,13 +1070,15 @@ function wire() {
     }
     const chev = ev.target.closest(".stat-chevron");
     if (chev) {
-      const k = chev.dataset.key;
       const el = chev.closest(".stat");
+      const k = el.dataset.key;
       const wasCollapsed = el.classList.contains("collapsed");
       if (wasCollapsed) { state.tiles.open.add(k); state.tiles.closed.delete(k); }
       else { state.tiles.closed.add(k); state.tiles.open.delete(k); }
       saveTiles();
       el.classList.toggle("collapsed", !wasCollapsed);
+      const toggle = el.querySelector('[data-cmd="toggle"]');
+      if (toggle) toggle.textContent = wasCollapsed ? "折叠" : "展开";
       return;
     }
     const menuBtn = ev.target.closest(".tool-btn");
@@ -1009,7 +1092,8 @@ function wire() {
     }
     const cmd = ev.target.closest(".stat-menu [data-cmd]");
     if (cmd) {
-      const k = cmd.closest("[data-key]").dataset.key;
+      const el = cmd.closest(".stat");
+      const k = el.dataset.key;
       const c = cmd.dataset.cmd;
       const order = state.tiles.order;
       if (c === "up" || c === "down") {
@@ -1042,6 +1126,13 @@ function wire() {
 
   $("#apis-add").addEventListener("click", () => openRegModal("add", "", false));
   $("#page-apis").addEventListener("click", (ev) => {
+    const grp = ev.target.closest("button[data-grp]");
+    if (grp) {
+      const g = grp.dataset.grp;
+      stateApis.groups.has(g) ? stateApis.groups.delete(g) : stateApis.groups.add(g);
+      renderApis();
+      return;
+    }
     const btn = ev.target.closest("button[data-reg]");
     if (!btn) return;
     const name = btn.dataset.reg;
@@ -1049,6 +1140,59 @@ function wire() {
     if (btn.dataset.op === "edit") openRegModal("edit", name, img);
     else if (btn.dataset.op === "del") delReg(name, img);
     else act(btn.dataset.op, name);
+  });
+  $("#page-apis").addEventListener("change", (ev) => {
+    const cb = ev.target.closest("input[data-sel]");
+    if (cb) {
+      cb.checked ? stateApis.sel.add(cb.dataset.sel) : stateApis.sel.delete(cb.dataset.sel);
+      renderBulkBar();
+      return;
+    }
+    if (ev.target.id === "apis-selall") {
+      stateApis.sel.clear();
+      if (ev.target.checked) Object.keys(state.registry?.registry?.models || {}).forEach((n) => stateApis.sel.add(n));
+      renderApis();
+    }
+  });
+  $("#apis-bulk-clear").addEventListener("click", () => {
+    stateApis.sel.clear();
+    renderApis();
+  });
+  $("#apis-bulk-probe").addEventListener("click", async () => {
+    const names = [...stateApis.sel];
+    let ok = 0;
+    for (const n of names) {
+      try {
+        const r = await jsonFetch("/api/ui/action", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "probe-online", name: n }),
+        });
+        if (r?.ok) ok += 1;
+      } catch { /* 单项失败不中断 */ }
+    }
+    toast(`批量探活 ${ok}/${names.length} 成功`);
+    stateApis.sel.clear();
+    await refreshRegistry();
+    refreshOverview();
+  });
+  $("#apis-bulk-del").addEventListener("click", async () => {
+    const names = [...stateApis.sel];
+    if (!names.length) return;
+    if (!confirm(`批量删除 ${names.length} 个模型？registry 会先自动备份。`)) return;
+    let ok = 0, fail = 0;
+    for (const n of names) {
+      try {
+        await jsonFetch("/api/ui/registry", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ op: "remove-model", name: n }),
+        });
+        ok += 1;
+      } catch { fail += 1; }
+    }
+    toast(`批量删除 ${ok} 成功${fail ? ` · ${fail} 失败` : ""}`);
+    stateApis.sel.clear();
+    await refreshRegistry();
+    refreshOverview();
   });
   $("#modal").addEventListener("click", (ev) => {
     if (ev.target === ev.currentTarget || ev.target.closest("[data-modal-close]")) $("#modal").hidden = true;

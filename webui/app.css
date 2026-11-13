@@ -905,6 +905,7 @@ svg.chart { display: block; width: 100%; height: 190px; overflow: visible; }
 .stat { position: relative; }
 .stat-body { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .stat.collapsed .stat-body { max-height: 64px; overflow: hidden; }
+.stat.collapsed { min-height: 0; }
 .stat-chevron {
   position: absolute; right: 10px; bottom: 10px;
   width: 24px; height: 24px; border: 0; border-radius: var(--r-sm);
@@ -978,7 +979,7 @@ table.data td.row-acts { text-align: right; white-space: nowrap; }
 }
 .modal[hidden] { display: none; }
 .modal-card {
-  width: min(560px, 92vw); max-height: 86vh; overflow: auto;
+  width: min(760px, 94vw); max-height: 90vh; overflow: auto;
   background: var(--surface-container, var(--surface-high));
   border: 1px solid var(--outline-variant); border-radius: var(--r-lg, 16px);
   padding: 18px 20px 20px;
@@ -996,3 +997,28 @@ table.data td.row-acts { text-align: right; white-space: nowrap; }
 .modal-form input:focus, .modal-form select:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
 .modal-form .fhint { font-size: 11px; color: var(--on-surface-variant); grid-column: 2; margin-top: -4px; }
 .modal-form .factions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+.spark-empty { display: block; height: 48px; line-height: 48px; color: var(--on-surface-variant); }
+.modal-form input, .modal-form select { width: 100%; min-width: 0; }
+.modal-form input[type="text"], .modal-form input:not([type]) { font-family: var(--font-mono); word-break: break-all; }
+
+/* APIs 页：分组行 + 批量操作条 */
+table.data tr.grp td {
+  background: var(--surface-high);
+  padding: 7px 12px;
+  font-size: 12px; font-weight: 700; color: var(--on-surface-variant);
+  border-top: 1px solid var(--outline-variant);
+}
+table.data tr.grp button {
+  border: 0; background: transparent; cursor: pointer;
+  color: var(--on-surface-variant); font-size: 12px; padding: 0 6px;
+}
+table.data tr.grp button:hover { color: var(--on-surface); }
+table.data td.chk { width: 26px; }
+table.data input[type="checkbox"] { accent-color: var(--primary); width: 15px; height: 15px; cursor: pointer; }
+.bulk-bar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; margin-bottom: 8px;
+  border: 1px solid var(--outline-variant); border-radius: var(--r-sm);
+  background: var(--surface-container-low);
+  font-size: 12px; color: var(--on-surface-variant);
+}
