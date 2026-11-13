@@ -1085,7 +1085,7 @@ function openRegModal(kind, name, img) {
         const d = await jsonFetch(`/api/ui/opencode-catalog?q=${encodeURIComponent(q)}&limit=8`);
         if (!d.items.length) { $("#oc-res").innerHTML = '<span class="hint">无匹配</span>'; return; }
         $("#oc-res").innerHTML = d.items.map((i) =>
-          `<button type="button" class="mini tpl-item" data-model="${esc(i.model)}" data-ctx="${i.ctx ?? ""}" data-note="${esc(i.provider)}·${esc(i.model_name)} ${esc(i.note)}" data-keyenv="${esc((i.key_env || []).join("/"))}">${esc(i.provider)}/${esc(i.model)} <span class="hint">ctx=${i.ctx ? fmtCtx(i.ctx) : "?"} out=${i.output ? fmtCtx(i.output) : "?"}</span></button>`
+          `<button type="button" class="mini tpl-item" data-model="${esc(i.model)}" data-ctx="${i.ctx ?? ""}" data-note="${esc(i.provider)}·${esc(i.model_name)} ${esc(i.note)}" data-keyenv="${esc((i.key_env || []).join("/"))}" data-keyhint="${esc(i.key_hint || "")}">${esc(i.provider)}/${esc(i.model)} <span class="hint">ctx=${i.ctx ? fmtCtx(i.ctx) : "?"} out=${i.output ? fmtCtx(i.output) : "?"}${i.key_hint ? " · key已备" : ""}</span></button>`
         ).join(" ");
         $("#oc-res").querySelectorAll(".tpl-item").forEach((b) => b.addEventListener("click", () => {
           const typeSel = form.querySelector("select[name=backend]");
@@ -1093,6 +1093,7 @@ function openRegModal(kind, name, img) {
           applyTemplate({
             upstream_model: b.dataset.model,
             ctx: b.dataset.ctx || undefined,
+            key_path: b.dataset.keyhint || undefined,
             note: `${b.dataset.note}（key env: ${b.dataset.keyenv || "?"}）`.trim(),
           }, "online");
         }));

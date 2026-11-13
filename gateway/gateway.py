@@ -2131,6 +2131,14 @@ def _load_opencode_catalog() -> dict:
     return data
 
 
+# provider -> 本机 ~/.secrets/ 下已知 key 文件（目录检索命中时直接回填 key_path）
+_KEY_FILE_HINTS: dict = {
+    "google": "~/.secrets/gemini-api-key",
+    "sensenova": "~/.secrets/sensenova-api-key",
+    "agnes": "~/.secrets/agnes-api-key",
+}
+
+
 @app.get("/api/ui/opencode-catalog")
 async def ui_opencode_catalog(q: str = "", limit: int = 40) -> dict:
     """检索 opencode 模型目录：任意 provider/model 的真实 ctx/output/说明。
@@ -2158,6 +2166,7 @@ async def ui_opencode_catalog(q: str = "", limit: int = 40) -> dict:
                     "ctx": lim.get("context"),
                     "output": lim.get("output"),
                     "key_env": (prov.get("env") or [])[:2],
+                    "key_hint": _KEY_FILE_HINTS.get(pid, ""),
                     "note": str(mv.get("description") or "")[:160],
                 })
                 if len(out) >= limit:

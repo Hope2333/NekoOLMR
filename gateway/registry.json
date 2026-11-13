@@ -660,7 +660,8 @@
         "ctx": 1048576,
         "proxy": "http://127.0.0.1:7890",
         "group": "主力",
-        "note": "Gemini 3.8 flash · ctx 1M · key: GOOGLE_API_KEY（需代理）"
+        "note": "Gemini 3.8 flash · ctx 1M · key: GOOGLE_API_KEY（需代理）",
+        "key_path": "~/.secrets/gemini-api-key"
       },
       "note": "gemini 主力"
     },
@@ -672,7 +673,8 @@
         "ctx": 524288,
         "proxy": "http://127.0.0.1:7890",
         "group": "备用",
-        "note": "本地推理类 Gemma 31B · key: GOOGLE_API_KEY（需代理）"
+        "note": "本地推理类 Gemma 31B · key: GOOGLE_API_KEY（需代理）",
+        "key_path": "~/.secrets/gemini-api-key"
       },
       "note": "gemma 备用"
     },
@@ -696,7 +698,8 @@
         "ctx": 1048576,
         "proxy": "http://127.0.0.1:7890",
         "group": "主力",
-        "note": "Sensenova 6.8 flash · 实测 ctx 1M · key: SENSENOVA_API_KEY（需代理）"
+        "note": "Sensenova 6.8 flash · 实测 ctx 1M · key: SENSENOVA_API_KEY（需代理）",
+        "key_path": "~/.secrets/sensenova-api-key"
       },
       "note": "sensenova 主力"
     },
@@ -708,7 +711,8 @@
         "ctx": 512000,
         "proxy": "http://127.0.0.1:7890",
         "group": "主力",
-        "note": "Agnes 3.0 flash · key: AGNES_API_KEY（需代理）"
+        "note": "Agnes 3.0 flash · key: AGNES_API_KEY（需代理）",
+        "key_path": "~/.secrets/agnes-api-key"
       },
       "note": "agnes 主力"
     },
@@ -720,7 +724,8 @@
         "ctx": 32768,
         "proxy": "http://127.0.0.1:7890",
         "group": "多模态",
-        "note": "Agnes 图像生成 · key: AGNES_API_KEY"
+        "note": "Agnes 图像生成 · key: AGNES_API_KEY",
+        "key_path": "~/.secrets/agnes-api-key"
       },
       "note": "agnes 图像"
     },
