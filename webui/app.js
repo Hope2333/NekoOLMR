@@ -796,6 +796,22 @@ async function refreshMetrics() {
 
 /* --------------------------------------------------------------- actions */
 
+async function testOnline(name) {
+  toast(`测试 ${name} …`);
+  try {
+    const r = await jsonFetch("/api/ui/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "probe-online", name }),
+    });
+    const s = r?.probe || r?.result || r || {};
+    if (s.ok) toast(`✓ ${name} · ${s.status} · ${s.ms}ms`);
+    else toast(`✗ ${name} · ${s.status || "—"} ${s.error || ""}`.trim(), "error");
+  } catch (err) {
+    toast(`测试失败：${err.message}`, "error");
+  }
+}
+
 async function act(action, name) {
   const key = name || action;
   if (state.busy.has(key)) return;
@@ -861,7 +877,7 @@ const REG_FIELD_DEFS = {
 };
 
 const REG_GROUP_TITLE = { router: "Router · 规则自动选档" };
-const stateApis = { groups: new Set(), sel: new Set() };
+const stateApis = { groups: new Set(), sel: new Set(), filter: "" };
 
 function regGroupOf(cfg) {
   if (cfg.backend === "router" || cfg.backend === "auto") return "router";
@@ -914,6 +930,7 @@ function regRow(name, cfg, runtime) {
     <td>${esc(status)}</td>
     <td class="row-acts">
       ${!isRouter && !isOnline ? `<button class="mini" data-reg="${esc(name)}" data-op="start">启动</button><button class="mini" data-reg="${esc(name)}" data-op="stop">停止</button>` : ""}
+      ${isOnline ? `<button class="mini" data-reg="${esc(name)}" data-op="test">测试</button>` : ""}
       <button class="mini" data-reg="${esc(name)}" data-op="edit">编辑</button>
       <button class="mini warn" data-reg="${esc(name)}" data-op="del">删除</button>
     </td></tr>`;
@@ -926,8 +943,11 @@ function regDefault() {
 function renderApis() {
   const reg = state.registry?.registry || {};
   const runtime = state.registry?.runtime || {};
+  const q = stateApis.filter.trim().toLowerCase();
+  const match = (n, c) => !q || `${n} ${c.backend || ""} ${c.note || ""} ${c.base_url || ""} ${c.group || ""}`.toLowerCase().includes(q);
   const groups = new Map();
   for (const [name, cfg] of Object.entries(reg.models || {})) {
+    if (!match(name, cfg)) continue;
     const g = regGroupOf(cfg);
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push([name, cfg]);
@@ -984,12 +1004,21 @@ async function refreshRegistry() {
   }
 }
 
+const REG_FIELD_HTML5 = {
+  base_url: { pattern: "https?://.+", title: "须以 http:// 或 https:// 开头" },
+  proxy: { pattern: "(https?|socks5)://.+", title: "须以 http(s):// 或 socks5:// 开头" },
+  ctx: { min: "1", title: "须为正整数" },
+};
+
 function regFieldHtml([k, label, kind], preVal) {
   if (kind === "group") {
     const opts = (state.registry?.registry?.online_groups || []).map((g) => `<option value="${esc(g)}"></option>`).join("");
     return `<div class="frow"><label>${esc(label)}</label><input data-k="${k}" list="group-list" value="${esc(preVal)}"/><datalist id="group-list">${opts}</datalist></div>`;
   }
-  return `<div class="frow"><label>${esc(label)}</label><input data-k="${k}" data-kind="${kind}" value="${esc(preVal)}"/></div>`;
+  const html5 = REG_FIELD_HTML5[k] || {};
+  const attrs = Object.entries(html5).map(([a, v]) => `${a}="${esc(v)}"`).join(" ");
+  const type = kind === "number" ? "number" : "text";
+  return `<div class="frow"><label>${esc(label)}</label><input data-k="${k}" data-kind="${kind}" type="${type}" value="${esc(preVal)}" ${attrs}/></div>`;
 }
 
 function openRegModal(kind, name, img) {
@@ -1277,6 +1306,7 @@ function wire() {
     const img = btn.dataset.img === "1";
     if (btn.dataset.op === "edit") openRegModal("edit", name, img);
     else if (btn.dataset.op === "del") delReg(name, img);
+    else if (btn.dataset.op === "test") testOnline(name);
     else act(btn.dataset.op, name);
   });
   $("#page-apis").addEventListener("change", (ev) => {
@@ -1296,16 +1326,25 @@ function wire() {
     stateApis.sel.clear();
     renderApis();
   });
+  $("#apis-filter").addEventListener("input", (ev) => {
+    stateApis.filter = ev.target.value;
+    renderApis();
+  });
   $("#apis-bulk-probe").addEventListener("click", async () => {
     const names = [...stateApis.sel];
     let ok = 0;
-    for (const n of names) {
+    const txt = $("#apis-bulk-txt");
+    for (let i = 0; i < names.length; i++) {
+      const n = names[i];
+      txt.textContent = `探活 ${i + 1}/${names.length} · ${n}`;
       try {
         const r = await jsonFetch("/api/ui/action", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "probe-online", name: n }),
         });
-        if (r?.ok) ok += 1;
+        const p = r?.probe || {};
+        if (p.ok) { ok += 1; toast(`✓ ${n} · ${p.status} · ${p.ms}ms`); }
+        else toast(`✗ ${n} · ${p.status || "—"} ${p.error || ""}`.trim(), "error");
       } catch { /* 单项失败不中断 */ }
     }
     toast(`批量探活 ${ok}/${names.length} 成功`);

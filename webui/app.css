@@ -530,6 +530,13 @@ table.data tbody tr:last-child td { border-bottom: 0; }
 
 table.data td.mono { font-family: var(--font-mono); font-size: 12px; }
 
+/* 说明/路径列限宽 + 省略号截断：避免长路径/base_url 把操作列挤出到滚动区外 */
+table.data td.hint {
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .row-err td:first-child { box-shadow: inset 2px 0 0 var(--error); }
 
 /* ---------------------------------------------------------------- model grid */

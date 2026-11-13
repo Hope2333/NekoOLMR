@@ -787,6 +787,15 @@
         "note": "经 OpenRouter OpenAI 兼容口调用 Claude · key: OPENROUTER_API_KEY（需代理）"
       },
       "note": "claude via openrouter"
+    },
+    "api5202030-openai-compat": {
+      "type": "online",
+      "fields": {
+        "key_path": "~/.secrets/api5202030-api-key",
+        "group": "备用",
+        "note": "api5202030 中转站 sk- key（registry 未引用）· base_url 待填该站 OpenAI 兼容口"
+      },
+      "note": "api5202030 闲置 sk- key（OpenAI 兼容格式）· base_url 需填该中转站地址"
     }
   }
 }

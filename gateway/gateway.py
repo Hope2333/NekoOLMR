@@ -2139,16 +2139,41 @@ _KEY_FILE_HINTS: dict = {
 }
 
 
+# 聚合/中转站：同名模型常与原生 provider 重复，检索排序时降权（仍保留，可展开看到）
+_AGGREGATOR_PROVIDERS = {
+    "crossmodel", "merge-gateway", "openrouter", "standardcompute", "auriko",
+    "tokenrouter", "opencode-go", "nano-gpt", "synthetic",
+}
+
+# 目录检索相关性排序：精确 provider/model 命中 > 原生 provider > 聚合站 > 其余；同档内 ctx 降序
+def _catalog_rank(pid: str, mid: str, mv: dict, qn: str) -> tuple:
+    model_l = mid.lower()
+    name_l = str(mv.get("name", "")).lower()
+    if qn and (pid == qn or model_l == qn):
+        tier = 0
+    elif qn and (model_l.startswith(qn) or name_l.startswith(qn)):
+        tier = 1
+    elif qn and qn in model_l:
+        tier = 2
+    else:
+        tier = 3
+    prov_tier = 0 if pid not in _AGGREGATOR_PROVIDERS else 1
+    ctx = (mv.get("limit") or {}).get("context") or 0
+    return (tier, prov_tier, -int(ctx), pid, model_l)
+
+
 @app.get("/api/ui/opencode-catalog")
-async def ui_opencode_catalog(q: str = "", limit: int = 40) -> dict:
+async def ui_opencode_catalog(q: str = "", limit: int = 60, dedupe: bool = True) -> dict:
     """检索 opencode 模型目录：任意 provider/model 的真实 ctx/output/说明。
 
-    q 匹配 provider id/name 与 model id/name/description；limit 截断（≤200）。
+    q 匹配 provider id/name 与 model id/name/description；结果按相关性排序
+    （精确 provider/model 命中 > 原生 provider > 聚合站 > 其余，同档 ctx 降序），
+    并按 model 去重（保留排位最高的 provider）；dedupe=false 关闭去重。limit 截断（≤200）。
     """
     data = _load_opencode_catalog()
     limit = max(1, min(limit, 200))
     qn = q.strip().lower()
-    out: list[dict] = []
+    hits: list[dict] = []
     if isinstance(data, dict):
         for pid, prov in data.items():
             prov = prov or {}
@@ -2158,7 +2183,7 @@ async def ui_opencode_catalog(q: str = "", limit: int = 40) -> dict:
                     if qn not in hay:
                         continue
                 lim = mv.get("limit") or {}
-                out.append({
+                hits.append({
                     "provider": pid,
                     "provider_name": prov.get("name", pid),
                     "model": mid,
@@ -2168,10 +2193,48 @@ async def ui_opencode_catalog(q: str = "", limit: int = 40) -> dict:
                     "key_env": (prov.get("env") or [])[:2],
                     "key_hint": _KEY_FILE_HINTS.get(pid, ""),
                     "note": str(mv.get("description") or "")[:160],
+                    "_rank": _catalog_rank(pid, mid, mv, qn),
                 })
-                if len(out) >= limit:
-                    return {"q": q, "count": len(out), "items": out, "source": "~/.cache/opencode/models.json", "truncated": True}
-    return {"q": q, "count": len(out), "items": out, "source": "~/.cache/opencode/models.json", "truncated": False}
+    hits.sort(key=lambda h: h["_rank"])
+    out: list[dict] = []
+    seen_models: set[str] = set()
+    truncated = False
+    for h in hits:
+        if dedupe:
+            if h["model"] in seen_models:
+                continue
+            seen_models.add(h["model"])
+        if len(out) >= limit:
+            truncated = True
+            break
+        out.append({k: v for k, v in h.items() if k != "_rank"})
+    return {"q": q, "count": len(out), "items": out, "source": "~/.cache/opencode/models.json",
+            "deduped": dedupe, "total_matches": len(hits), "truncated": truncated}
+
+
+def _validate_online_cfg(cfg: dict, is_image: bool):
+    """在线后端字段校验：base_url/proxy 须为合法 http(s) URL，ctx 须为正整数。
+
+    is_image 时 base_url/proxy 可留空（留空=借 provider）。返回 JSONResponse 或 None(通过)。
+    返回注解刻意不写 JSONResponse|None —— FastAPI 会把它当响应模型构建导致启动崩。
+    """
+    base = str(cfg.get("base_url") or "").strip()
+    if not is_image or base:
+        if not base:
+            return JSONResponse({"error": "base_url 必填（如 https://host/v1）"}, status_code=400)
+        if not base.startswith(("http://", "https://")):
+            return JSONResponse({"error": "base_url 须以 http:// 或 https:// 开头"}, status_code=400)
+    proxy = str(cfg.get("proxy") or "").strip()
+    if proxy and not proxy.startswith(("http://", "https://", "socks5://")):
+        return JSONResponse({"error": "proxy 须为 http(s):// 或 socks5:// 开头"}, status_code=400)
+    ctx = cfg.get("ctx")
+    if ctx not in (None, ""):
+        try:
+            if int(ctx) <= 0:
+                return JSONResponse({"error": "ctx 须为正整数"}, status_code=400)
+        except (ValueError, TypeError):
+            return JSONResponse({"error": "ctx 须为整数"}, status_code=400)
+    return None
 
 
 @app.post("/api/ui/registry")
@@ -2195,6 +2258,15 @@ async def ui_registry_edit(request: Request):
         return JSONResponse({"error": "name 必填且不可含 /"}, status_code=400)
     if core in ("add", "update") and (not isinstance(cfg, dict) or not cfg):
         return JSONResponse({"error": "cfg 须为非空对象"}, status_code=400)
+    backend_kind = str(cfg.get("backend") or "").strip().lower()
+    if core in ("add", "update") and backend_kind in ("online", "auto") and not is_image:
+        err = _validate_online_cfg(cfg, is_image=False)
+        if err is not None:
+            return err
+    if core in ("add", "update") and is_image and str(cfg.get("base_url") or "").strip():
+        err = _validate_online_cfg(cfg, is_image=True)
+        if err is not None:
+            return err
     table = REG.setdefault(section, {})
     if core not in ("add", "update", "remove"):
         return JSONResponse({"error": f"unknown op {op!r}"}, status_code=400)
