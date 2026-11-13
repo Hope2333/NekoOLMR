@@ -48,20 +48,14 @@ function fmtInt(value) {
 function fmtCtx(value) {
   const n = Number(value);
   if (!n) return "—";
-  const isPow2 = (x) => Number.isInteger(x) && x >= 1 && (x & (x - 1)) === 0;
-  const mi = n / 1048576;
-  const ki = n / 1024;
-  // 2 的幂整数：用更大的干净单位
-  if (isPow2(mi)) return `${mi}Mi`;
-  if (isPow2(ki)) return `${ki}Ki`;
-  // 非 2 的幂：>=1Mi 时用 Mi 两位小数；若两位后仍恰为整 Mi（如 1.00，实际 1.001）则退位到 Ki
-  if (n >= 1048576) {
-    const mi2 = Math.round(mi * 100) / 100;
-    if (mi2 === Math.round(mi2)) return `${Math.round(ki)}Ki`;
-    return `${mi2}Mi`;
-  }
-  const ki2 = Math.round(ki * 100) / 100;
-  return `${ki2}Ki`;
+  // 优先级（用户规则）：2 的幂相关（能整除 Mi/Ki 且为整数）→ Mi/Ki 无小数；
+  // 其次 10 的整数倍 → 十进制 K/M 无小数；一般数 → 十进制 K/M 取整无小数。
+  if (n >= 1048576 && n % 1048576 === 0) return `${n / 1048576}Mi`;
+  if (n >= 1024 && n % 1024 === 0) return `${n / 1024}Ki`;
+  if (n % 1000 === 0) return n >= 1000000 ? `${n / 1000000}M` : `${n / 1000}K`;
+  if (n >= 10000000) return `${Math.round(n / 1000000)}M`;
+  if (n >= 1000) return `${Math.round(n / 1000)}K`;
+  return `${n}`;
 }
 
 function clockLabel(ts) {
