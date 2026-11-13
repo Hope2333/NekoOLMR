@@ -1203,6 +1203,132 @@ async def anthropic_count_tokens(request: Request):
     return {"input_tokens": max(1, len(flat) // 3)}
 
 
+# 非文本模态（图像/视频）直通代理：上游这些模型不走 /chat/completions。
+# 连接配置复用同 provider 的在线 chat 后端，避免在 registry 重复存 key。
+IMAGE_MODELS: dict[str, dict[str, str]] = {
+    "sensenova-u1.5-lite":   {"provider": "sensenova", "upstream_model": "sensenova-u1.5-lite"},
+    "sensenova-u1.5-fast":   {"provider": "sensenova", "upstream_model": "sensenova-u1.5-fast"},
+    "agnes-image-2.0-flash": {"provider": "agnes", "upstream_model": "agnes-image-2.0-flash"},
+    "agnes-image-2.1-flash": {"provider": "agnes", "upstream_model": "agnes-image-2.1-flash"},
+    "agnes-image-2.5-flash": {"provider": "agnes", "upstream_model": "agnes-image-2.5-flash"},
+}
+VIDEO_MODELS: dict[str, dict[str, str]] = {
+    "agnes-video-2.5":       {"provider": "agnes", "upstream_model": "agnes-video-2.5"},
+    "agnes-video-2.5-flash": {"provider": "agnes", "upstream_model": "agnes-video-2.5-flash"},
+}
+
+
+def _provider_conn(provider: str) -> Backend | None:
+    for b in BACKENDS.values():
+        if b.online and b.cfg.get("provider") == provider:
+            return b
+    return None
+
+
+def _modal_target(body: dict[str, Any], catalog: dict[str, dict[str, str]]):
+    model = str(body.get("model") or "")
+    ent = catalog.get(model)
+    if ent is None:
+        return None, None, None
+    backend = _provider_conn(ent["provider"])
+    if backend is None:
+        return None, None, None
+    payload = dict(body)
+    payload["model"] = ent["upstream_model"]
+    return backend, payload, ent
+
+
+def _modal_unknown(model: Any, catalog: dict[str, dict[str, str]]) -> JSONResponse:
+    return JSONResponse(
+        {"error": {"message": f"unknown model: {model}", "available": sorted(catalog)}},
+        status_code=400,
+    )
+
+
+def _modal_no_provider(provider: str) -> JSONResponse:
+    return JSONResponse(
+        {"error": {"message": f"no online backend for provider '{provider}' (missing key/base_url?)"}},
+        status_code=503,
+    )
+
+
+@app.post("/v1/images/generations")
+async def images_generations(request: Request):
+    """文生图/图生图直通。sensenova 用 size 常量(2K/4K|WxH)；agnes 用 size 层级(1K-4K)+ratio，
+    img2img 走 extra_body.image，response_format 必须在 extra_body 内。"""
+    body = await request.json()
+    backend, payload, ent = _modal_target(body, IMAGE_MODELS)
+    if backend is None:
+        if ent is None:
+            return _modal_unknown(body.get("model"), IMAGE_MODELS)
+        return _modal_no_provider(ent["provider"])
+    t0 = time.monotonic()
+    async with httpx.AsyncClient(timeout=360.0, proxy=backend.proxy) as client:
+        resp = await client.post(
+            backend.base() + "/images/generations", json=payload, headers=backend.headers(),
+        )
+    _record_call(backend.name, payload["model"], resp, t0)
+    return JSONResponse(resp.json(), status_code=resp.status_code)
+
+
+@app.post("/v1/images/edits")
+async def images_edits(request: Request):
+    """图生图直通（sensenova /v1/images/edits；至多 5 张参考图 images[{image_url}]）。"""
+    body = await request.json()
+    backend, payload, ent = _modal_target(body, IMAGE_MODELS)
+    if backend is None:
+        if ent is None:
+            return _modal_unknown(body.get("model"), IMAGE_MODELS)
+        return _modal_no_provider(ent["provider"])
+    t0 = time.monotonic()
+    async with httpx.AsyncClient(timeout=360.0, proxy=backend.proxy) as client:
+        resp = await client.post(
+            backend.base() + "/images/edits", json=payload, headers=backend.headers(),
+        )
+    _record_call(backend.name, payload["model"], resp, t0)
+    return JSONResponse(resp.json(), status_code=resp.status_code)
+
+
+@app.post("/v1/videos")
+async def videos_create(request: Request):
+    """创建视频任务（Agnes 异步）。转发上游 POST /v1/videos，返回含 video_id 的任务对象。"""
+    body = await request.json()
+    backend, payload, ent = _modal_target(body, VIDEO_MODELS)
+    if backend is None:
+        if ent is None:
+            return _modal_unknown(body.get("model"), VIDEO_MODELS)
+        return _modal_no_provider(ent["provider"])
+    t0 = time.monotonic()
+    async with httpx.AsyncClient(timeout=120.0, proxy=backend.proxy) as client:
+        resp = await client.post(
+            backend.base() + "/videos", json=payload, headers=backend.headers(),
+        )
+    _record_call(backend.name, payload["model"], resp, t0)
+    return JSONResponse(resp.json(), status_code=resp.status_code)
+
+
+@app.get("/v1/videos/{video_id}")
+async def videos_status(video_id: str, model: str = "agnes-video-2.5"):
+    """查询视频任务状态。网关代为轮询上游 GET {root}/agnesapi?video_id=..&model_name=..，
+    返回原始任务对象（status=completed 时含 url）。客户端每 1-2s 调一次直到 completed/failed。"""
+    ent = VIDEO_MODELS.get(model)
+    if ent is None:
+        return _modal_unknown(model, VIDEO_MODELS)
+    backend = _provider_conn(ent["provider"])
+    if backend is None:
+        return _modal_no_provider(ent["provider"])
+    root = backend.base()[:-3] if backend.base().endswith("/v1") else backend.base()
+    t0 = time.monotonic()
+    async with httpx.AsyncClient(timeout=60.0, proxy=backend.proxy) as client:
+        resp = await client.get(
+            root + "/agnesapi",
+            params={"video_id": video_id, "model_name": ent["upstream_model"]},
+            headers=backend.headers(),
+        )
+    _record_call(backend.name, f"{ent['upstream_model']}:poll", resp, t0)
+    return JSONResponse(resp.json(), status_code=resp.status_code)
+
+
 @app.get("/api/tags")
 async def ollama_tags():
     cards = []
