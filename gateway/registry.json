@@ -279,7 +279,7 @@
       "backend": "online",
       "provider": "sensenova",
       "kind": "text",
-      "ctx": 262144,
+      "ctx": 1048576,
       "base_url": "https://token.sensenova.cn/v1",
       "key_path": "~/.secrets/sensenova-api-key",
       "upstream_model": "sensenova-6.8-flash",
