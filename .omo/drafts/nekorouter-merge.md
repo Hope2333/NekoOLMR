@@ -147,7 +147,7 @@ status: plan-written
 - 收口条件（收敛契约）：双 lane 均无条件批准（with-notes 算批准）→ 交接前 live canonical-path + sha256 复验匹配 9790e851…d4c41 → 双 receipt 齐备方可宣称「双复核通过」。
 
 ## Review ledger（R2）
-- R1 双 receipt 齐（momus APPROVE-with-notes / oracle BLOCK×3），收敛契约触发修复轮。R1 digest 9790e851…d4c41 作废。
+- R1 双 receipt 齐。⚠️ **更正**：momus lane 持久化 receipt（`.omo/plans/nekorouter-merge.review-R1.md`，10:29 落盘）实为 **BLOCK×5**（B1 todo#9 矛盾 · B2 IS-7 探针缺口 · B3 IS-5 无交付 todo · B4 依赖矩阵矛盾+wave 统计 · B5 todo#11 hedge）+ 6 note——此前因信封 rate-limit 误判「无裁决」。oracle lane = BLOCK×3（todo#9 / IS-5 / IS-4-F3）+ 5 note。**全量 R1 台账 = 6 条 eligible findings**（并集去重）。 R1 digest 9790e851…d4c41 作废。
 - **R1→R2 最小修复（不扩 scope，逐条对应 oracle blocker）**：
   - B1（todo#9 503/200 矛盾，两行）：What-to-do 行 + Acceptance 行均改为「GET 类（status/nodes）200 + available:false；POST 类（switch/refresh/ip）503 + 中文提示」，与 QA 场景一致（与 momus note #3 同源）。
   - B2（IS-5 无交付 todo）：Success-criteria 表 IS-5 行显式标 **deferred**，本计划只交付全局 mixed-port 默认 + schema 预留，按后端路由逻辑交叉引用 C11 后续 plan。
@@ -161,3 +161,15 @@ status: plan-written
 - **收敛判定**：R2 双 lane 均无新合格 blocker 且均批准（with-notes 算批准）→ 按契约 review 终止（stop_on: round_without_new_blocker_eligible_finding_or_ledger_blocker_closure 未触发——本轮闭合了全部 3 条台账阻塞项）。
 - **收口校验**：live sha256sum = d4dffe8399c8f2152f82636f1bcab858effcda7fd6dfe7e0fbc38e6298fa6fbb（匹配 R2 批准轮 digest）→ 双复核通过。
 - **执行携带 note（不阻塞，写进执行期 QA 关注）**：① F3 临时 state 目录须与活的 `~/.local/share/neko-olmr/net` 分离（独立 tmp 目录，勿复用生产 state_dir）；② 写 test_f3_realpath.py 时按 `mihomo -h` 实际旗标消歧（后台 vs 日志文件，`-d` 双用是笔误）；③ C11 为后续 plan 编号，执行期引用即可；④ R1 momus 6 条 + R1 oracle 5 条 note 随执行携带（含 todo#20 body_sha256 与 modelsync 富化冲突、IS-7 回归基线等）。
+
+## R2（窄台账 3 条）—— 有效但不构成全量收口
+- 修复 B1(todo#9)/B3(IS-5)/B3-oracle(IS-4/F3) → digest d4dffe83…fbb；R2-momus APPROVE（02:51:34，5 处 touched region 无回归，3 note）、R2-oracle APPROVE-WITH-NOTES（02:57:26，互认 momus 3 note）。live sha MATCH，commit 337d9c0。
+- ⚠️ R2 冻结的是误记的 3 条台账；momus 持久化 receipt 的 B2(IS-7)/B4(矩阵)/B5(todo#11) 未修 → R2 批准仅对该 3 条有效。
+
+## R3（全量台账 6 条）
+- 最小修复 11 条编辑 + 矩阵重写（digest d4dffe83…fbb → **bc86e62735f03ca029409b7b87f9faee99274363a5129f7f4ab3359a85fa3377**，commit 2c75f6c 起）：
+  - **B2（IS-7）**：t1 基线加 `baseline_commit` + `state_probes`（/api/ui/overview 的 sessions/blacklist 归一化集合）+ `routing_fingerprints`（gateway.py 五函数 `record_model_404`/`_model_404_blacklisted`/`pick_online_backend`/`session_affinity_get`/`session_affinity_set` 的 AST 源码 sha256）；t20 加两项零回归断言（学习态 ⊆ 不删 + 指纹相等）并入 regression-report；消 t1 验收「12 条全 200」自相矛盾。
+  - **B4（矩阵）**：依赖矩阵重写为 Todo|Depends|Blocks 两列（删「Can parallelize with」矛盾列），与 per-todo 行逐一一致 + 事实源规则 + intra-wave 顺序注；Wave 2 = 4 todos（7–10）；TL;DR 6→7 waves。
+  - **B5（todo#11）**：hedge 删除，截图 URL 钉死 `http://127.0.0.1:8100/ui#net`（app.js:635/652 hash 路由已存在；`?theme=light` 浅色）；What-to-do 同步声明。
+  - 非阻塞顺手三项（不扩 scope）：t14 去 hedge；F1 加 `ss -ltnpH 'sport = :8317'` 空输出探针；t19 验收 diff 限定 README.md。
+- 收口条件：R3 双 lane（momus 先行、oracle 串行，本地 9B）均无条件批准（with-notes 算）+ 全量 6 条台账逐条 CLOSED 复核 + live sha 匹配 bc86e627…377 → 方可宣称双复核通过。
