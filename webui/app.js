@@ -12,6 +12,9 @@ const state = {
   filter: "all",
   query: "",
   busy: new Set(),
+  sort: "name",
+  group: "provider",
+  collapsed: new Set(),
 };
 
 const TITLES = {
@@ -329,22 +332,39 @@ function modelStatus(model) {
   return ["idle", "未加载"];
 }
 
-function renderModels() {
-  const overview = state.overview;
-  if (!overview) return;
-  const models = overview.models.filter(modelMatches);
-  if (!models.length) {
-    $("#models").innerHTML = '<div class="empty">没有匹配的模型</div>';
-    return;
+function modelSortCmp(a, b) {
+  switch (state.sort) {
+    case "ctx":
+      return (Number(b.cfg.ctx) || 0) - (Number(a.cfg.ctx) || 0);
+    case "status": {
+      const rank = (m) => (m.runtime.running ? 0 : m.runtime.online ? 1 : m.runtime.static ? 2 : 3);
+      return rank(a) - rank(b) || a.id.localeCompare(b.id);
+    }
+    case "provider":
+      return (a.cfg.provider || a.cfg.backend || "").localeCompare(b.cfg.provider || b.cfg.backend || "");
+    default:
+      return a.id.localeCompare(b.id);
   }
-  $("#models").innerHTML = models.map((model) => {
-    const [tone, text] = modelStatus(model);
-    const rt = model.runtime;
-    const canStart = !rt.online && !rt.static && !rt.running;
-    const canStop = !rt.online && !rt.static && rt.running;
-    const busy = state.busy.has(model.id);
-    const badge = rt.online ? "online" : rt.static ? "static" : "local";
-    return `
+}
+
+function modelGroupKey(model) {
+  if (state.group === "backend") return model.runtime.online ? "在线" : model.runtime.static ? "常驻" : "本地";
+  if (state.group === "tier") return model.cfg.backend === "router" ? "T1 路由" : model.cfg.backend;
+  if (model.runtime.online) return model.cfg.provider || "在线";
+  if (model.runtime.static) return "常驻 (static)";
+  if (model.cfg.backend === "router") return "T1 路由";
+  const family = model.id.split(/[-\d]/)[0] || "本地";
+  return `本地 · ${family}`;
+}
+
+function modelCard(model) {
+  const [tone, text] = modelStatus(model);
+  const rt = model.runtime;
+  const canStart = !rt.online && !rt.static && !rt.running;
+  const canStop = !rt.online && !rt.static && rt.running;
+  const busy = state.busy.has(model.id);
+  const badge = rt.online ? "online" : rt.static ? "static" : "local";
+  return `
       <article class="model" data-model="${esc(model.id)}">
         <div class="head">
           <span class="status-dot ${tone}"></span>
@@ -370,6 +390,41 @@ function renderModels() {
           ${model.cfg.params ? `<span class="pill plain">${esc(model.cfg.params)}</span>` : ""}
         </div>
       </article>`;
+}
+
+function renderModels() {
+  const overview = state.overview;
+  if (!overview) return;
+  const models = overview.models.filter(modelMatches).sort(modelSortCmp);
+  const host = $("#models");
+  if (!models.length) {
+    host.innerHTML = '<div class="empty">没有匹配的模型</div>';
+    return;
+  }
+  if (state.group === "none") {
+    host.innerHTML = models.map(modelCard).join("");
+    return;
+  }
+  const groups = new Map();
+  for (const model of models) {
+    const key = modelGroupKey(model);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(model);
+  }
+  const keys = [...groups.keys()].sort((a, b) => a.localeCompare(b));
+  host.innerHTML = keys.map((key) => {
+    const items = groups.get(key);
+    const id = `grp-${esc(key)}`;
+    const isOpen = !state.collapsed.has(id);
+    return `
+      <section class="model-group" data-grp="${id}">
+        <button class="group-toggle" data-grp="${id}" aria-expanded="${isOpen}">
+          <span class="grp-caret">${isOpen ? "▾" : "▸"}</span>
+          <span class="grp-name">${esc(key)}</span>
+          <span class="grp-count">${items.length}</span>
+        </button>
+        <div class="group-body" ${isOpen ? "" : 'hidden'}>${items.map(modelCard).join("")}</div>
+      </section>`;
   }).join("");
 }
 
@@ -614,7 +669,43 @@ function wire() {
     renderModels();
   });
 
+  const sortSel = $("#model-sort");
+  if (sortSel) sortSel.addEventListener("change", (event) => {
+    state.sort = event.target.value;
+    renderModels();
+  });
+  const groupSel = $("#model-group");
+  if (groupSel) groupSel.addEventListener("change", (event) => {
+    state.group = event.target.value;
+    state.collapsed = new Set();
+    renderModels();
+  });
+  const collapseAll = $("#model-collapse-all");
+  if (collapseAll) collapseAll.addEventListener("click", () => {
+    const keys = [...new Set(state.group === "none" ? [] :
+      (state.overview?.models || []).filter(modelMatches).map(modelGroupKey))];
+    const collapsedCount = keys.filter((k) => state.collapsed.has(`grp-${k}`)).length;
+    const target = collapsedCount === 0 ? "collapse" : "expand";
+    keys.forEach((k) => {
+      const id = `grp-${k}`;
+      if (target === "collapse") state.collapsed.add(id); else state.collapsed.delete(id);
+    });
+    collapseAll.textContent = target === "collapse" ? "全展开" : "全折叠";
+    renderModels();
+  });
+
   $("#models").addEventListener("click", (event) => {
+    const grp = event.target.closest("button.group-toggle");
+    if (grp) {
+      const id = grp.dataset.grp;
+      if (state.collapsed.has(id)) state.collapsed.delete(id); else state.collapsed.add(id);
+      const body = grp.parentElement.querySelector(".group-body");
+      if (body) body.hidden = state.collapsed.has(id);
+      grp.setAttribute("aria-expanded", String(!state.collapsed.has(id)));
+      const caret = grp.querySelector(".grp-caret");
+      if (caret) caret.textContent = state.collapsed.has(id) ? "▸" : "▾";
+      return;
+    }
     const btn = event.target.closest("button[data-act]");
     if (!btn) return;
     const map = { start: "start", stop: "stop", pin: "pin-default" };

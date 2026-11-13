@@ -123,6 +123,25 @@
           <button class="chip" data-filter="online" aria-pressed="false">在线</button>
           <button class="chip" data-filter="vision" aria-pressed="false">视觉</button>
           <button class="chip" data-filter="running" aria-pressed="false">运行中</button>
+          <label class="ctrl">
+            <span>排序</span>
+            <select id="model-sort" class="sel" aria-label="排序">
+              <option value="name">名称</option>
+              <option value="ctx">上下文</option>
+              <option value="status">状态</option>
+              <option value="provider">提供商</option>
+            </select>
+          </label>
+          <label class="ctrl">
+            <span>分组</span>
+            <select id="model-group" class="sel" aria-label="分组">
+              <option value="none">不分组</option>
+              <option value="backend">按后端</option>
+              <option value="provider" selected>按提供商</option>
+              <option value="tier">按档位</option>
+            </select>
+          </label>
+          <button class="chip" id="model-collapse-all">全折叠</button>
         </div>
         <div class="models" id="models"></div>
       </section>
