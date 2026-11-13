@@ -1018,7 +1018,8 @@ function regFieldHtml([k, label, kind], preVal) {
   const html5 = REG_FIELD_HTML5[k] || {};
   const attrs = Object.entries(html5).map(([a, v]) => `${a}="${esc(v)}"`).join(" ");
   const type = kind === "number" ? "number" : "text";
-  return `<div class="frow"><label>${esc(label)}</label><input data-k="${k}" data-kind="${kind}" type="${type}" value="${esc(preVal)}" ${attrs}/></div>`;
+  const keyHintSpan = k === "key_path" ? '<span class="key-hint"></span>' : "";
+  return `<div class="frow"><label>${esc(label)}</label><input data-k="${k}" data-kind="${kind}" type="${type}" value="${esc(preVal)}" ${attrs}/>${keyHintSpan}</div>`;
 }
 
 function openRegModal(kind, name, img) {
@@ -1045,6 +1046,7 @@ function openRegModal(kind, name, img) {
         <input id="oc-q" placeholder="搜索真实 ctx（如 gemini-2.5-flash / sensenova / kimi-k3）" size="34"/>
         <button type="button" class="mini" id="oc-search">检索填入</button>
       </div>
+      <div id="tpl-preview" class="tpl-preview" hidden></div>
       <div id="oc-res" class="tpl-res" hidden></div>
     </div>` : "";
   form.innerHTML = `
@@ -1093,6 +1095,26 @@ function openRegModal(kind, name, img) {
       if (!tpl) return;
       applyTemplate(tpl.fields || {}, tpl.type);
     });
+    const renderTplPreview = () => {
+      const sel = $("#tpl-select");
+      const t = sel.value;
+      const box = $("#tpl-preview");
+      if (!box) return;
+      if (!t) { box.hidden = true; box.innerHTML = ""; return; }
+      const tpl = (state.registry?.registry?.templates || {})[t];
+      if (!tpl) { box.hidden = true; return; }
+      const f = tpl.fields || {};
+      const rows = [
+        ["base_url", f.base_url], ["upstream_model", f.upstream_model],
+        ["key_path", f.key_path], ["proxy", f.proxy], ["ctx", f.ctx],
+        ["model_prefix", f.model_prefix], ["在线组", f.group], ["note", f.note],
+      ].filter(([, v]) => v !== undefined && v !== "");
+      box.innerHTML = `<div class="tpl-preview-title">模板「${esc(t)}」将填 ${rows.length} 项${tpl.note ? ` · ${esc(tpl.note)}` : ""}</div>`
+        + rows.map(([k, v]) => `<div class="tpl-preview-row"><span class="k">${esc(k)}</span><span class="v">${esc(String(v))}</span></div>`).join("");
+      box.hidden = rows.length === 0;
+    };
+    $("#tpl-select").addEventListener("change", renderTplPreview);
+    renderTplPreview();
     $("#tpl-save").addEventListener("click", async () => {
       const n = prompt("模板名称：");
       if (!n || !n.trim()) return;
@@ -1131,6 +1153,22 @@ function openRegModal(kind, name, img) {
     $("#oc-search").addEventListener("click", searchCatalog);
     $("#oc-q")?.addEventListener("keydown", (ev) => { if (ev.key === "Enter") searchCatalog(); });
   }
+  const keyInput = form.querySelector('input[data-k="key_path"]');
+  const keyHint = keyInput?.parentElement.querySelector(".key-hint");
+  const checkKeyPath = async () => {
+    if (!keyInput || !keyHint) return true;
+    const v = keyInput.value.trim();
+    if (!v) { keyHint.textContent = ""; keyHint.className = "key-hint"; return true; }
+    try {
+      const r = await jsonFetch(`/api/ui/check-key?path=${encodeURIComponent(v)}`);
+      if (r.exists) { keyHint.textContent = `✓ key 文件存在（${r.bytes ?? "?"}B ${r.mode || ""}）`; keyHint.className = "key-hint ok"; return true; }
+      keyHint.textContent = "⚠ key 文件不存在（保存前请确认路径，否则鉴权会静默失败）";
+      keyHint.className = "key-hint warn";
+      return false;
+    } catch { keyHint.textContent = ""; keyHint.className = "key-hint"; return true; }
+  };
+  keyInput?.addEventListener("change", checkKeyPath);
+  keyInput?.addEventListener("blur", checkKeyPath);
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     const nameVal = (form.querySelector("input[name=name]")?.value || "").trim();
@@ -1148,6 +1186,9 @@ function openRegModal(kind, name, img) {
       out.backend = "online";
     }
     if (img) delete out.backend;
+    if (out.key_path && keyHint && keyHint.classList.contains("warn")) {
+      if (!confirm(`key 文件「${out.key_path}」当前不存在，保存后鉴权会静默失败。仍要保存吗？`)) return;
+    }
     const op = `${isEdit ? "update" : "add"}-${img ? "image-" : ""}model`;
     try {
       const res = await jsonFetch("/api/ui/registry", {

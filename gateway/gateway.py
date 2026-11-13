@@ -2162,6 +2162,24 @@ def _catalog_rank(pid: str, mid: str, mv: dict, qn: str) -> tuple:
     return (tier, prov_tier, -int(ctx), pid, model_l)
 
 
+@app.get("/api/ui/check-key")
+async def ui_check_key(path: str = "") -> dict:
+    """校验 key 文件是否存在（防静默鉴权失败）。~ 可用；不返回 key 内容。"""
+    p = str(path or "").strip()
+    if not p:
+        return {"ok": False, "exists": False, "error": "path 为空"}
+    fp = os.path.expanduser(p)
+    exists = os.path.isfile(fp)
+    out = {"ok": True, "path": p, "exists": exists}
+    if exists:
+        try:
+            out["bytes"] = os.path.getsize(fp)
+            out["mode"] = oct(os.stat(fp).st_mode & 0o777)
+        except OSError:
+            pass
+    return out
+
+
 @app.get("/api/ui/opencode-catalog")
 async def ui_opencode_catalog(q: str = "", limit: int = 60, dedupe: bool = True) -> dict:
     """检索 opencode 模型目录：任意 provider/model 的真实 ctx/output/说明。

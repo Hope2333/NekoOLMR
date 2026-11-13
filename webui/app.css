@@ -1067,3 +1067,23 @@ table.data input[type="checkbox"] { accent-color: var(--primary); width: 15px; h
   font-size: 12px; cursor: pointer;
 }
 .tpl-item:hover { border-color: var(--primary); color: var(--primary); }
+
+/* 模板预览：选中模板即显将填字段，不必先点采用 */
+.tpl-preview {
+  border: 1px solid var(--outline-variant); border-radius: var(--r-sm);
+  padding: 8px 10px; margin-top: 4px;
+  background: var(--surface-container); font-size: 12px;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.tpl-preview-title { color: var(--on-surface-variant); font-weight: 600; margin-bottom: 2px; }
+.tpl-preview-row { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: baseline; }
+.tpl-preview-row .k { color: var(--on-surface-variant); font-family: var(--font-mono); font-size: 11px; }
+.tpl-preview-row .v {
+  font-family: var(--font-mono); font-size: 11px; color: var(--on-surface);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* key 文件存在性提示：防静默鉴权失败 */
+.key-hint { grid-column: 2; font-size: 11px; min-height: 0; }
+.key-hint.ok { color: var(--tertiary, #4caf7d); }
+.key-hint.warn { color: var(--error, #ff6b6b); }
