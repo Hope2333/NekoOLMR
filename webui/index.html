@@ -36,6 +36,10 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
         <span>指标</span>
       </button>
+      <button class="rail-btn" data-nav="apis">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6 4 12l4 6M16 6l4 6-4 6M12 4v16"/></svg>
+        <span>APIs</span>
+      </button>
     </nav>
     <div class="rail-spacer"></div>
     <button class="rail-btn" id="theme-toggle" aria-label="切换主题">
@@ -202,7 +206,45 @@
         <div class="section-title"><h2>汇总</h2></div>
         <div class="stats" id="metric-stats"></div>
       </section>
+
+      <section class="page" id="page-apis">
+        <div class="section-title">
+          <h2>后端模型</h2>
+          <div class="row-actions">
+            <span class="hint">编辑即时热加载并持久化 registry.json（自动备份 .bak）</span>
+            <button class="btn primary" id="apis-add">＋ 添加 API</button>
+          </div>
+        </div>
+        <div class="card flush">
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>名称</th><th>类型</th><th>ctx</th><th>说明 / 路径</th><th>状态</th><th class="ta-r">操作</th></tr></thead>
+              <tbody id="apis-body"><tr><td colspan="6" class="empty">加载中</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="section-title">
+          <h2>图像模型</h2>
+          <span class="hint">POST /v1/images/* 直通端点使用；添加 / 编辑同样热加载</span>
+        </div>
+        <div class="card flush">
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>名称</th><th>提供商</th><th>说明</th><th>状态</th><th class="ta-r">操作</th></tr></thead>
+              <tbody id="apis-img-body"><tr><td colspan="5" class="empty">暂无</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </main>
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-card">
+    <h3 id="modal-title">添加 API</h3>
+    <form id="modal-form" class="modal-form" autocomplete="off"></form>
   </div>
 </div>
 

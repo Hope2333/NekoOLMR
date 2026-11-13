@@ -2000,6 +2000,97 @@ async def ui_action(request: Request):
     return JSONResponse({"error": f"unknown action {action}"}, status_code=400)
 
 
+@app.get("/api/ui/registry")
+async def ui_registry() -> dict[str, Any]:
+    """WebUI「APIs」页数据源：整份 registry + 各后端运行时状态。"""
+    return {"registry": REG, "runtime": {n: _backend_runtime(n) for n in BACKENDS}}
+
+
+def _registry_backup() -> str:
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    target = f"{REG_PATH}.bak-{stamp}"
+    try:
+        with open(REG_PATH, "rb") as src, open(target, "wb") as dst:
+            dst.write(src.read())
+        return target
+    except OSError:
+        return ""
+
+
+def _stop_backend_process(old: "Backend") -> None:
+    if old.online or old.static:
+        return
+    proc = old.proc
+    if proc is not None and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=8)
+        except Exception:
+            proc.kill()
+    old.proc = None
+
+
+@app.post("/api/ui/registry")
+async def ui_registry_edit(request: Request):
+    """registry 热编辑：add/update/remove × (model|image-model)，写盘(带备份)并热应用到 MODELS/BACKENDS。
+
+    在线后端无进程，直接换 Backend 对象；本地后端改动时先 terminate 旧进程（惰性重启）。
+    """
+    body = await request.json()
+    op = str(body.get("op", "")).strip()
+    name = str(body.get("name", "")).strip()
+    cfg = body.get("cfg") or {}
+    is_image = op.endswith("-image-model")
+    core = op[: -len("-image-model")] if is_image else (op[: -len("-model")] if op.endswith("-model") else op)
+    section = "image_models" if is_image else "models"
+    if core not in ("add", "update", "remove"):
+        return JSONResponse({"error": f"unknown op {op!r}"}, status_code=400)
+    if "/" in name or not name:
+        return JSONResponse({"error": "name 必填且不可含 /"}, status_code=400)
+    if core in ("add", "update") and (not isinstance(cfg, dict) or not cfg):
+        return JSONResponse({"error": "cfg 须为非空对象"}, status_code=400)
+    table = REG.setdefault(section, {})
+    if core not in ("add", "update", "remove"):
+        return JSONResponse({"error": f"unknown op {op!r}"}, status_code=400)
+    if core == "add" and name in table:
+        return JSONResponse({"error": f"{name} 已存在于 {section}"}, status_code=409)
+    if core in ("update", "remove") and name not in table:
+        return JSONResponse({"error": f"{name} 不在 {section}"}, status_code=404)
+    if core == "remove" and not is_image and name == REG.get("default"):
+        return JSONResponse({"error": "不能删除默认模型（先 pin-default 换一个）"}, status_code=409)
+    backup = _registry_backup()
+    if core == "add":
+        table[name] = cfg
+    elif core == "update":
+        table[name] = cfg
+    else:
+        del table[name]
+    try:
+        with open(REG_PATH, "w", encoding="utf-8") as fh:
+            json.dump(REG, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+    except OSError as exc:
+        if backup:
+            try:
+                os.replace(backup, REG_PATH)
+            except OSError:
+                pass
+        return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+    if not is_image:
+        old = BACKENDS.get(name)
+        if core == "remove":
+            MODELS.pop(name, None)
+            BACKENDS.pop(name, None)
+            if old is not None:
+                _stop_backend_process(old)
+        else:
+            MODELS[name] = cfg
+            BACKENDS[name] = Backend(name, cfg)
+            if old is not None:
+                _stop_backend_process(old)
+    return {"ok": True, "op": op, "name": name, "section": section, "backup": backup}
+
+
 if __name__ == "__main__":
     if os.environ.get("LISTEN_FDS"):
         uvicorn.run(app, fd=3, log_level="warning")
