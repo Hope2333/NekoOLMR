@@ -173,3 +173,17 @@ status: plan-written
   - **B5（todo#11）**：hedge 删除，截图 URL 钉死 `http://127.0.0.1:8100/ui#net`（app.js:635/652 hash 路由已存在；`?theme=light` 浅色）；What-to-do 同步声明。
   - 非阻塞顺手三项（不扩 scope）：t14 去 hedge；F1 加 `ss -ltnpH 'sport = :8317'` 空输出探针；t19 验收 diff 限定 README.md。
 - 收口条件：R3 双 lane（momus 先行、oracle 串行，本地 9B）均无条件批准（with-notes 算）+ 全量 6 条台账逐条 CLOSED 复核 + live sha 匹配 bc86e627…377 → 方可宣称双复核通过。
+
+## R3 收口（全量 6 条）—— 双 lane 批准
+- **R3-momus**：`ses_e2ced9384ffec4Y5Jcuotp4nAv` / `bg_1f4f79c1`，2026-11-13T04:02:53Z → **APPROVE-WITH-NOTES**。6/6 CLOSED；sweep 13/13 PASS；0 新 eligible blocker；receipt `.omo/plans/nekorouter-merge.review-R3.md`（逐字转录）。notes：F3 临时 state 目录须 mktemp -d 隔生产、mihomo `-d` 语义须 `mihomo -h` 消歧、C11 仅编号预留、t19 Blocks=20 与 t20 Depends 不含 19 的不对称边（非阻塞）。
+- **R3-oracle**（独立，未告知 momus 结论）：`ses_e2cead597ffebIy0FnY7KfZDYu` / `bg_b67260ed`，04:05:49Z → **APPROVE-WITH-NOTES**。6/6 CLOSED；sweep 13/13 PASS；0 新 eligible blocker；receipt `.omo/plans/nekorouter-merge.review-R3-oracle.md`（逐字转录）。notes：G-1 t9 Blocks 11,16,17 与 t11/16/17 Blocked by 8 非互反（wave 序保护，非阻塞）；G-2 F3 自愈在独立实例验证、生产为只读核对；G-3 state_probes ⊆ 依赖"学习态只增"，窗口内合法过期会误报。
+- **收敛判定**：R3 闭合全部台账 blocker、双 lane 无新 eligible finding 且均批准（with-notes 计批准）→ 按契约 review 终止。
+- **收口校验**：live sha256 = bc86e62735f03ca029409b7b87f9faee99274363a5129f7f4ab3359a85fa3377（与双 receipt 的 artifact_identity 一致）→ **双复核通过**。
+- **执行携带（非阻塞）**：R1 momus 6 note + R1 oracle 5 note + R2 3 note + R3 4 note + R3-oracle 3 note；其中实现期硬约束：F3 隔离 state 目录、`mihomo -h` 消歧 `-d`、modelsync 不删模型、`/api/net` GET 200/POST 503 语义、IS-7 指纹相等闸门。
+
+## 环境事实（本轮排障所得，供后续复用）
+- **生效 agent 配置 = 项目级 `/home/miao/.omo/omo.jsonc`**（cwd=/home/miao），优先于 `~/.config/opencode/oh-my-openagent.json`；agent 的 `model` 字段在此文件 `agents.<name>.model`。
+- 复核 lane 在本轮被限流/中断的根因：agents 绑定 `sensenova/deepseek-flash`（免费档）；长上下文复核会撞 tpm/rpm。已把 momus/oracle 改为 `neko-olmr/bonsai2-t1`（备份 `omo.jsonc.bak-review-model-20261113-115245`），**需重启 serve 才生效**；本轮未重启以免打断会话。
+- 子代理 session **不落 opencode.db**（session 表 count=0），仅存于 magazine kv.json → 结束后不可 resume；`task_id` 续接仅在同一 bg 任务存活期内可用。
+- 子代理回合边界：模型若输出**无工具调用的文本**（如"I'll start by reading…"），代理框架视为终局 → 复核类长任务须用「零工具 + 内联证据」或强制工具调用。
+- `BOULDER COMPLETE / VERIFICATION_REMINDER` 是已完成计划（organoid-colony-research）的**重放注入**，`boulder.json` 已不存在，无法从状态层清除；在子代理 prompt 中显式免疫。
