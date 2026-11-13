@@ -333,7 +333,8 @@
       "base_url": "https://apihub.agnes-ai.com/v1",
       "key_path": "~/.secrets/agnes-api-key",
       "upstream_model": "agnes-3.0-flash",
-      "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值"
+      "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+      "group": "主力"
     },
     "agnes-3.0-pro": {
       "backend": "online",

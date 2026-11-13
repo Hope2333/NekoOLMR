@@ -991,6 +991,15 @@ function renderBulkBar() {
   const n = stateApis.sel.size;
   $("#apis-bulk").hidden = n === 0;
   $("#apis-bulk-txt").textContent = `已选 ${n}`;
+  const gsel = $("#apis-bulk-group");
+  if (gsel) {
+    const prev = gsel.value;
+    const groups = state.registry?.registry?.online_groups || [];
+    gsel.innerHTML = '<option value="">— 选择在线组 —</option>'
+      + groups.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join("")
+      + '<option value="__none__">移出所有组</option>';
+    if ([...gsel.options].some((o) => o.value === prev)) gsel.value = prev;
+  }
 }
 
 function regSectionOf(img) {
@@ -1411,6 +1420,33 @@ function wire() {
       } catch { fail += 1; }
     }
     toast(`批量删除 ${ok} 成功${fail ? ` · ${fail} 失败` : ""}`);
+    stateApis.sel.clear();
+    await refreshRegistry();
+    refreshOverview();
+  });
+  $("#apis-bulk-group-btn").addEventListener("click", async () => {
+    const names = [...stateApis.sel];
+    const g = $("#apis-bulk-group").value;
+    if (!names.length) return;
+    if (!g) { toast("先在下拉里选一个在线组", "error"); return; }
+    const reg = state.registry?.registry?.models || {};
+    const online = names.filter((n) => (reg[n]?.backend === "online"));
+    const skipped = names.length - online.length;
+    if (!online.length) { toast("选中的没有在线模型（仅在线模型可归组）", "error"); return; }
+    let ok = 0, fail = 0;
+    for (const n of online) {
+      const cfg = { ...(reg[n] || {}) };
+      if (g === "__none__") delete cfg.group; else cfg.group = g;
+      try {
+        await jsonFetch("/api/ui/registry", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ op: "update-model", name: n, cfg }),
+        });
+        ok += 1;
+      } catch { fail += 1; }
+    }
+    const gtxt = g === "__none__" ? "移出所有组" : `组「${g}」`;
+    toast(`批量归组 ${ok}/${online.length} → ${gtxt}${skipped ? `（跳过 ${skipped} 非在线）` : ""}`);
     stateApis.sel.clear();
     await refreshRegistry();
     refreshOverview();
