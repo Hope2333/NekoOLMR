@@ -197,11 +197,11 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
 
 - [ ] 9. `/api/net/*` 五个端点（先写失败测试）
   Recommended task executor category: deep-low
-  What to do / Must NOT do: 在 `gateway/gateway.py` 新增：`GET /api/net/status` → `{available,running,pid,mixed_port,ec_url,nodes:{total,alive,selected},egress:{ip,country,ms},updated_at}`；`GET /api/net/nodes` → `[{name,type,alive,delay_ms,selected,group,budget_until}]`；`POST /api/net/switch` body `{group?,node}`；`POST /api/net/refresh` body `{source?}` → `{ok,total,alive,config_path,reload}`；`POST /api/net/ip` → `{ip,country,ms}`。全部 `available=false` 时返回 **503** 且 body 含可操作中文提示。不得复用 `/api/ui/action`；不得在这五个端点里做写 registry 的操作。
+  What to do / Must NOT do: 在 `gateway/gateway.py` 新增：`GET /api/net/status` → `{available,running,pid,mixed_port,ec_url,nodes:{total,alive,selected},egress:{ip,country,ms},updated_at}`；`GET /api/net/nodes` → `[{name,type,alive,delay_ms,selected,group,budget_until}]`；`POST /api/net/switch` body `{group?,node}`；`POST /api/net/refresh` body `{source?}` → `{ok,total,alive,config_path,reload}`；`POST /api/net/ip` → `{ip,country,ms}`。`available=false` 时：`GET` 类端点（status/nodes）返回 **200** 且 body 含 `available:false`（状态可观测）；`POST` 类端点（switch/refresh/ip）返回 **503** 且 body 含可操作中文提示。不得复用 `/api/ui/action`；不得在这五个端点里做写 registry 的操作。
   Closes: GAP-3, GAP-4, GAP-7(部分)
   Parallelization: Wave 2 | Blocked by: 8 | Blocks: 11,16,17
   References: `gateway/gateway.py`（现有端点风格、`ui_action` 的 RuntimeError→503 处理器）、`gateway/netctl.py`
-  Acceptance criteria: `pytest tests/test_api_net.py -q` → 0 failed（用 `fastapi.testclient.TestClient`，注入 fake NetLayer）；5 个端点 happy 路径 schema 断言；`available=false` 时 5 个端点均 503。
+  Acceptance criteria: `pytest tests/test_api_net.py -q` → 0 failed（用 `fastapi.testclient.TestClient`，注入 fake NetLayer）；5 个端点 happy 路径 schema 断言；`available=false` 时：`GET /api/net/status`、`GET /api/net/nodes` 返回 **200**（body 带 `available:false`，状态可观测），`POST /api/net/switch`、`POST /api/net/refresh`、`POST /api/net/ip` 返回 **503** 且 body 含可操作中文提示。
   QA scenarios: happy = `curl -s localhost:8100/api/net/status | jq -e '.nodes.total>=0'`；failure = 停掉 mihomo 后 `curl -s -o /dev/null -w '%{http_code}' localhost:8100/api/net/status` → 期望 200 且 `available:false`（状态可查），而 `POST /api/net/switch` → 503。Evidence `.omo/evidence/nekorouter-merge/task-9-nekorouter-merge.txt`
   Commit: Y | feat(gateway): /api/net 五个网络运维端点
 
@@ -323,9 +323,9 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
 - [ ] F2. Code quality review
   Recommended task executor category: unspecified-high
   No `as any`/`@ts-ignore`/empty catch; no hardcoded secrets; net layer has no import-time side effects; `pytest tests/ -q` 0 failed; `bun -e new Function(app.js)` clean; Python `py_compile` clean on all changed files.
-- [ ] F3. Real manual QA
+- [ ] F3. Real-path QA（agent-executed，零人工介入）
   Recommended task executor category: unspecified-high
-  On production 8100: `/ui` 第五页可用、切换节点生效（EC `get_proxy` 回读一致）、刷新后存活计数变化、`kill -9` mihomo 后 10s 自愈、`/v1` 调用全程可用；每条附 curl 输出与截图。
+  IS-4 自愈真实路径（kill -9 → supervisor 拉起）由 `tests/test_f3_realpath.py`（新增，随 todo 13 的验收一并写）agent 执行证明，不得依赖人工在生产机上操作：脚本内 `subprocess` 启动一次独立 mihomo（复用 `config/net.json` 的 `state_dir` 之外的临时 state 目录，`-d` 后台 + `-d` 日志落 `.omo/evidence/`），`kill -9` 其 pid，轮询 ≤10s 内 `ctlclient.get("get_version")` 或 `ProcessHandle.poll()` 恢复，断言 `net_restarts >= 1`；同脚本再对 8100 生产网关做无副作用只读核对：`/ui` 第五页可达（`curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8100/ui` = 200）、`/api/net/status` = 200、`/v1` 一次 200 调用。每条附 curl/pytest 输出到 `.omo/evidence/nekorouter-merge/f3-realpath.txt`。
 - [ ] F4. Ideal-state fidelity
   Recommended task executor category: unspecified-high
   Walk IS-1..IS-10 one by one against Success criteria rows; any shortfall becomes a new `- [ ] N.` todo, never a note.
@@ -347,8 +347,8 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
 | IS-1 | 8, 9, 10 | `/api/net/status` 与 `/v1/*` 同端口 200；8317 无监听 | `.omo/evidence/nekorouter-merge/task-9-nekorouter-merge.txt` |
 | IS-2 | 2,3,4,5,10,12,13 | 删掉仓外脚本后仍可启动与刷新 | `.omo/evidence/nekorouter-merge/task-12-nekorouter-merge.jsonl` |
 | IS-3 | 6,7,9,11 | 网络页显示 `alive/total`、延迟、预算、出口 IP | `.omo/evidence/nekorouter-merge/task-11-nekorouter-merge.png` |
-| IS-4 | 13 | `kill -9` 后 ≤10s 自愈 | `.omo/evidence/nekorouter-merge/task-13-nekorouter-merge.txt` |
-| IS-5 | 15（schema）+ 后续 plan | 加 `accounts` 后路由不变 | `.omo/evidence/nekorouter-merge/task-15-nekorouter-merge.txt` |
+| IS-4 | 13 + F3 | `kill -9` 后 ≤10s 自愈（agent 执行 `tests/test_f3_realpath.py`，零人工介入） | `.omo/evidence/nekorouter-merge/f3-realpath.txt` |
+| IS-5 | 15（schema 预留）· **deferred** | 本计划仅交付全局 mixed-port 默认 + schema 预留；「按后端指定独立出口节点」路由逻辑延期至后续 plan（C11，随 accounts/多帐号），届时加 `accounts` 后路由不变 | `.omo/evidence/nekorouter-merge/task-15-nekorouter-merge.txt` |
 | IS-6 | 12 | 刷新期间 20 并发调用 0 失败 | `.omo/evidence/nekorouter-merge/task-12-nekorouter-merge.jsonl` |
 | IS-7 | 1, 20 | regression-report FAIL=0 | `.omo/evidence/nekorouter-merge/regression-report.md` |
 | IS-8 | 2,3,4,5,6,7,12,13 | `pytest tests/ -q` 0 failed | `.omo/evidence/nekorouter-merge/task-2-nekorouter-merge.txt` |

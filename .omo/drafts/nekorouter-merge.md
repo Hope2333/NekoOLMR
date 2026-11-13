@@ -132,3 +132,32 @@ status: plan-written
 - 待用户选择：立即 `$ulw-execute`，或先跑双重高精度复核（momus + oracle）。
 - 用户以「按推荐默认且含我们的 P1/P2/P3」+ 后续 roadmap 明确批准。
 - 批准仅授权写计划；执行由 `$ulw-execute` 独立会话启动。
+## Review ledger（R1）
+- round_identity: R1 | launch_identity: launch_1794536281 | artifact sha256: 9790e851c4a22c879580b25b723bb01995fa13ee56b5cf1e038f31dabe1d4c41
+- 前两次尝试（momus bg_6758a9c3 / oracle bg_6cd3b50d，绑定 opencode/longcat-2.5-free）：tpm/rpm 限流，**无裁决，receipt 不成立，作废**。用户拍板方案 A：momus/oracle 换绑 `neko-olmr/bonsai2-t1`（备份 ~/.config/opencode/oh-my-openagent.json.bak-review-rebind；仅改两 agent 的 model 字段；本地 9B 类，零成本不限速；串行派发防 T1 running≥2 降档）。
+- **momus（native lane）**：session `ses_e2d3c7e4affeHDM7Q7Xa0UWM6Z`（bg_72d4339e）。**VERDICT: APPROVE（with notes），blocker 0 条**。取证：read 计划 + 2 次 bash（02:38:27 / 02:38:44，含哈希步骤）+ echo 六字段全字面 + 引证 todo 号均真实存在；裁决 02:39:34 生成；其后的 "inference exceeds tpm/rpm limit" 是旧 boulder nudge 注入触发的**裁决之后**的 infra 噪声，裁决文本完整保留在会话内。
+- momus 非阻塞 notes（6 条，执行时随任务派发，不改计划文件——改则 sha 漂移、双批准作废）：
+  1. todo#20/IS-7：`/v1/models` body_sha256 全量比对 vs modelsync(todo#14) 富化 ≥20 条冲突——建议把 `/v1/models` 加入「允许变化」路径白名单（一行改动的语义澄清，留执行期处理）。
+  2. todo#8：`ensure_running()` timeout=8s 冷盘可能偏紧（失败语义正确：available=false + /v1 仍 200），观察后调参。
+  3. todo#9：`/api/net/status` QA 期望 200+available:false，但验收句写「5 个端点均 503」——**真实矛盾**；执行期以「GET 类端点 200（带 available 字段）、POST 类 503」为准。
+  4. todo#15：exposure:'bogus' 验收「启动校验报错」vs 字段「预留=当前忽略」语义冲突；执行期以验收判据为准。
+  5. F4：缺中途补 todo 的机制说明（执行器追加 + orchestrator 勾选即可，无行动项）。
+  6. todo#11：键盘 1-5 切页加第 6 页后的编号细节。
+- **oracle（independent lane）**：session `ses_e2d38051affe7kPIKX6gsoZp6y`（bg_7475e928）— **运行中，待 receipt**。
+- 收口条件（收敛契约）：双 lane 均无条件批准（with-notes 算批准）→ 交接前 live canonical-path + sha256 复验匹配 9790e851…d4c41 → 双 receipt 齐备方可宣称「双复核通过」。
+
+## Review ledger（R2）
+- R1 双 receipt 齐（momus APPROVE-with-notes / oracle BLOCK×3），收敛契约触发修复轮。R1 digest 9790e851…d4c41 作废。
+- **R1→R2 最小修复（不扩 scope，逐条对应 oracle blocker）**：
+  - B1（todo#9 503/200 矛盾，两行）：What-to-do 行 + Acceptance 行均改为「GET 类（status/nodes）200 + available:false；POST 类（switch/refresh/ip）503 + 中文提示」，与 QA 场景一致（与 momus note #3 同源）。
+  - B2（IS-5 无交付 todo）：Success-criteria 表 IS-5 行显式标 **deferred**，本计划只交付全局 mixed-port 默认 + schema 预留，按后端路由逻辑交叉引用 C11 后续 plan。
+  - B3（IS-4 自愈唯一证明挂在人工生产 QA，违反零人工介入不变量）：F3 由 "Real manual QA" 改为 agent-executed "Real-path QA"——新增 `tests/test_f3_realpath.py`（独立 mihomo 子进程 + kill -9 + ≤10s 轮询恢复 + net_restarts≥1 断言 + 生产网关只读核对），证据落 `.omo/evidence/nekorouter-merge/f3-realpath.txt`；IS-4 行同步改指 F3。
+- R2 digest：d4dffe8399c8f2152f82636f1bcab858effcda7fd6dfe7e0fbc38e6298fa6fbb（live 复验须匹配此值；两 lane receipt 齐 + 无条件批准（with-notes 算批准）+ live sha 匹配 9790e851…d4c41 的 R2 后继 digest 方可宣称双复核通过）。
+- 派发策略：串行（R2-momus 先行；R2-oracle 待其 receipt 后派），本地 9B 满档。
+
+## Review ledger（R2 收口）
+- **R2-momus**（`ses_e2d308184ffeo9lFNGVvKoPb00`，2026-11-13 02:51:34）：**APPROVE**。B1/B2/B3 全 CLOSED（L200/204/206 GET-200/POST-503 三处一致；L351 IS-5 deferred+C11；L326–328 F3 agent-executed + L350 IS-4 指向 f3-realpath.txt）。5 处 touched region 无回归；0 新合格 blocker；3 条非阻塞 note（临时 state 目录措辞易误解析、`-d` 疑似日志旗标笔误、IS-5 C11 溯源）。
+- **R2-oracle**（`ses_e2d2bc462ffe3mi6d66dUgeEV1`→实为 `ses_e2d2bc462ffe3mi6m66dUgeEV1`，02:57:26）：**APPROVE-WITH-NOTES**。三条闭合独立复证（含 grep 全文件无残留 blanket-503）；0 新合格 blocker；4 条非阻塞 note 与 momus 三条完全互认、无分歧。
+- **收敛判定**：R2 双 lane 均无新合格 blocker 且均批准（with-notes 算批准）→ 按契约 review 终止（stop_on: round_without_new_blocker_eligible_finding_or_ledger_blocker_closure 未触发——本轮闭合了全部 3 条台账阻塞项）。
+- **收口校验**：live sha256sum = d4dffe8399c8f2152f82636f1bcab858effcda7fd6dfe7e0fbc38e6298fa6fbb（匹配 R2 批准轮 digest）→ 双复核通过。
+- **执行携带 note（不阻塞，写进执行期 QA 关注）**：① F3 临时 state 目录须与活的 `~/.local/share/neko-olmr/net` 分离（独立 tmp 目录，勿复用生产 state_dir）；② 写 test_f3_realpath.py 时按 `mihomo -h` 实际旗标消歧（后台 vs 日志文件，`-d` 双用是笔误）；③ C11 为后续 plan 编号，执行期引用即可；④ R1 momus 6 条 + R1 oracle 5 条 note 随执行携带（含 todo#20 body_sha256 与 modelsync 富化冲突、IS-7 回归基线等）。
