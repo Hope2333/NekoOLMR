@@ -46,16 +46,18 @@
 
   <div class="main">
     <header class="topbar">
-      <div>
-        <h1 id="page-title">总览</h1>
-        <div class="sub" id="page-sub">NekoOLMR · 本地 + 在线统一路由</div>
+      <div class="topbar-inner">
+        <div>
+          <h1 id="page-title">总览</h1>
+          <div class="sub" id="page-sub">NekoOLMR · 本地 + 在线统一路由</div>
+        </div>
+        <div class="topbar-spacer"></div>
+        <div class="gpu-meter" id="gpu-meter" title="GPU 显存">
+          <div class="bar"><i id="gpu-bar"></i></div>
+          <span class="txt" id="gpu-txt">GPU —</span>
+        </div>
+        <span class="pill mute" id="link-pill"><span class="dot"></span><span id="link-txt">连接中</span></span>
       </div>
-      <div class="topbar-spacer"></div>
-      <div class="gpu-meter" id="gpu-meter" title="GPU 显存">
-        <div class="bar"><i id="gpu-bar"></i></div>
-        <span class="txt" id="gpu-txt">GPU —</span>
-      </div>
-      <span class="pill mute" id="link-pill"><span class="dot"></span><span id="link-txt">连接中</span></span>
     </header>
 
     <main>
