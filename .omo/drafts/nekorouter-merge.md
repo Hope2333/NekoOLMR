@@ -1,0 +1,134 @@
+---
+slug: nekorouter-merge
+status: plan-written
+intent: clear
+review_required: false
+pending-action: await user choice - start $ulw-execute now, or run dual high-accuracy review (momus + oracle) first
+approach: 以 NekoOLMR 8100 为唯一网关，按用户裁定的 P1/P2/P3 分期吸收 NekoRouter 网络层：P1 迁 linkparser + net/{ctlclient,genconfig,process,nodeguard,ipcheck} 并由网关托管 mihomo 生命周期 + WebUI 网络页；P2 迁 supervisor + subscriptions 定时热刷 + modelsync（本地 opencode 模型库 → registry）；P3 迁 drift + usage 并入 METRICS + translate 按需。NekoRouter 的 aiohttp 网关、三套 TUI、跨平台 service 模板不迁。
+---
+
+# Draft: nekorouter-merge
+
+## Affected user and ideal state
+
+**受影响方**
+- **用户本人**：每天经 8100 调模型；需要 Gemini / OpenRouter / sensenova 稳定出网，节点失效能自动换，能在一个页面看到「多少节点活着、我现在从哪个 IP 出去」。
+- **opencode（程序消费者）**：经 `provider.neko-olmr` → `http://127.0.0.1:8100/v1`；合并后方言、SSE、`X-Session-ID` 亲和、404 黑名单行为**不得有任何回归**。
+- **本机 systemd（运维面）**：不能出现两个 mihomo 抢 7890/9090，unit 依赖关系必须自洽。
+- **未来接手的 agent/程序员**：能从仓内代码复现整条网络链路，不必猜测仓外脚本做过什么。
+
+**理想态（IS-n）**
+
+| id | 理想态属性 | 理由 |
+|---|---|---|
+| IS-1 | 只有 8100 一个网关入口，承载全部方言与网络运维 API | 用户不必记第二个端口 |
+| IS-2 | mihomo 的配置生成、启停、自愈、订阅刷新全部由仓内代码 + `deploy/systemd/` 表达 | 仓外脚本 = 换机即失传 |
+| IS-3 | 每节点延迟/存活/预算/出口 IP 可查，UI 显示真实计数 | 「代理开着但全死」是当前最大盲区 |
+| IS-4 | mihomo 崩溃或节点全失效时自动重建并重启，网关不返回 HTTP 000 挂死 | 现失败模式是客户端静默等 60s |
+| IS-5 | 默认全局 mixed-port；需要时可为单个在线后端指定独立出口节点 | Gemini 与 OpenRouter 最优出口不同 |
+| IS-6 | 订阅可热刷，刷新不打断在途请求 | 手改 YAML 重启会断流 |
+| IS-7 | 现有 18 端点、24 模型、T1、404 黑名单、session 亲和、四页零回归 | opencode 是每日依赖 |
+| IS-8 | net 层携带 pytest 迁入并跑绿 | 无测试的移植 = 重写风险 |
+| IS-9 | 模型上下文/能力元数据以 opencode 模型库为事实源固化进 registry | 现有 `ctx` 值与实际不符 |
+| IS-10 | README/AGENTS 标明能力溯源与 NekoRouter 私有仓地址 | 已发生「以为迁移丢了」的误判 |
+
+**差距（GAP-n）**
+
+| id | 差 | 由哪个 todo 关闭 |
+|---|---|---|
+| GAP-1 | net 层代码不在本仓 | T1, T2, T4 |
+| GAP-2 | mihomo unit 与 refresh 脚本在仓外 | T3, T6, T7 |
+| GAP-3 | 无持续节点健康探测 | T5 |
+| GAP-4 | 无出口 IP 视图 | T5, T8 |
+| GAP-5 | 无 supervisor 自愈 | T10 |
+| GAP-6 | 只能全局代理 | T9（schema）+ 后续 plan |
+| GAP-7 | 无订阅热刷 | T11 |
+| GAP-8 | WebUI 无网络页 | T8 |
+| GAP-9 | 无 net 层测试基线 | T1–T5 随迁测试 + T16 |
+| GAP-10 | registry 的 ctx 与真实不符 | T12 |
+| GAP-11 | 文档/记忆未标能力溯源 | T17 |
+
+## Components (topology ledger)
+
+| id | outcome | status | evidence path |
+|---|---|---|---|
+| C1 | `net/` 具备订阅解析、配置生成、进程管理、节点守护、出口检测 | active | `net/*.py`、`tests/test_net_*.py` |
+| C2 | mihomo 由网关托管（systemd unit 降级为可选 fallback） | active | `deploy/systemd/`、`docs/NET-LAYER.md` |
+| C3 | `/api/net/*` 网络运维端点 | active | `gateway/gateway.py` |
+| C4 | WebUI「网络」页 | active | `webui/*` |
+| C5 | supervisor 自愈 + 订阅定时热刷 | active | `net/supervisor.py`、`net/subscriptions.py` |
+| C6 | modelsync：opencode 模型库 → registry enrich | active | `tools/modelsync.py`、`.omo/evidence/nekorouter-merge/` |
+| C7 | drift 契约漂移 + usage 并入 METRICS | active | `gateway/gateway.py` |
+| C8 | 文档与记忆更正 | active | `README.md`、`AGENTS.md`、`docs/NET-LAYER.md` |
+| C9 | TUI 三套按新 WebUI 设计完全重设计 | deferred | 后续 plan `nekorouter-tui-redesign` |
+| C10 | 新内核（推理内核） | deferred | 后续 plan（未定义） |
+| C11 | 提供商多帐号同时注册 | deferred | 后续 plan `registry-multi-account`；本计划 T9 只做 schema 预留 |
+| C12 | 跨提供商同模型自动编组（自动出方案 + 人工确认 + 刷新重配） | deferred | 后续 plan `model-grouping`；本计划 T12 保证 schema 可承载（`canonical_model_id`） |
+| C13 | 裸提供商暴露开关 / 提供商优先级 / 后代版本能力继承策略 | deferred | 后续 plan `provider-exposure-policy` |
+
+## Open assumptions (announced defaults)
+
+| assumption | adopted default | rationale | reversible? |
+|---|---|---|---|
+| net 层异步库 | 保留 aiohttp（仅 nodeguard/ipcheck/supervisor/subscriptions 用） | 不改写 = 不引入重写风险 | 是 |
+| 生成配置的 socks-port | **取消**（只留 mixed-port 7890 + listeners 7891+） | `genconfig.LISTENER_BASE_PORT=7891` 与现网 `socks-port: 7891` 必然冲突 | 是 |
+| listener 端口基数 | 7891（保持 NekoRouter 语义） | 取消 socks-port 后无冲突 | 是 |
+| mihomo 二进制 | `/usr/bin/mihomo`，可用 `NEKO_MIHOMO_BIN` 覆盖 | 本机已存在，无需 `bin/get-mihomo.sh` | 是 |
+| 现有 `nekorouter-mihomo.service` | 网关托管后 **disable --now**，unit 文件保留为回滚路径 | 避免双进程抢端口 | 是 |
+| TUI | 不迁（另立重设计计划） | WebUI 已覆盖；重设计需新视觉语言 | 是 |
+| 8317 aiohttp 网关 | 不迁 | 与 8100 能力重叠 | 是 |
+| 跨平台 service 模板 | 不迁 | 本机只有 systemd | 是 |
+| gateway 层 usage/cache/agents/attach/telemetry | 不迁（usage 概念并入现有 METRICS） | 与现有实现重叠 | 是 |
+| modelsync 事实源 | 本地 `~/.cache/opencode/models.json`（9.1MB, 9128 条） | 用户指定；离线可重复 | 是 |
+| modelsync 对本地独有模型 | 保留原值并标 `ctx_source: "local"` | `sensenova-6.8-flash` 在目录 0 命中，删了就是回归 | 是 |
+
+## Findings (cited - path:lines)
+
+- `~/Projects/nekorouter/src/nekorouter/net/genconfig.py:62`：`LISTENER_BASE_PORT = 7891`；`:126-151` `_assign_listener_ports` 缺省 7891+序号并校验重复/与 mixed-port 冲突。
+- `~/Projects/nekorouter/src/nekorouter/net/ctlclient.py:84-104`：`get/put/get_proxies/get_proxy/put_proxy/get_connections`，**stdlib urllib**，零新依赖。
+- `~/Projects/nekorouter/src/nekorouter/net/nodeguard.py:124-221`：`NodeGuard`、`pool:auto` 单飞、`budget_exhausted_until()`。
+- `~/Projects/nekorouter/src/nekorouter/net/ipcheck.py:113-224`：`check_ip()` / `IpChecker.check_binding()` 经 listener 端口回显。
+- `~/Projects/nekorouter/src/nekorouter/net/{supervisor,process,subscriptions}.py`：90 / 242 / 276 行。
+- `~/Projects/nekorouter/pyproject.toml`：运行时依赖仅 `aiohttp` + `PyYAML`。
+- `~/.local/share/nekorouter/mihomo/config.yaml:1,5,1261`：`socks-port: 7891` / `external-controller: 127.0.0.1:9090` / `mixed-port: 7890`。
+- `~/.cache/opencode/models.json`（6.1MB）：236 provider / 9128 模型条目 / 7748 条带 `canonical_model_id` / `cost` 为 dict 的 8746 条 / context 分档 3950(≥1M) 2989(≥200k) 2042(<200k)；顶层结构 `{providerId: {id, env, npm, api, name, doc, models: {modelId: {id, name, description, family, attachment, reasoning, tool_call, temperature, knowledge, release_date, last_updated, modalities, open_weights, limit: {context, input, output}, cost, canonical_model_id}}}}`。
+- 目录抽样命中：`gemini-2.5-flash` 15 provider / `glm-5.2` 29 / `deepseek-v4-flash` 25 / `kimi-k3` 32 / **`sensenova-6.8-flash` 0**。
+- `~/Projects/NekoOLMR/gateway/gateway.py`：1823 行，18 端点（`/`、`/ui`、`/api/ui/{overview,metrics,action}`、`/health`、`/v1/*`、`/v1beta/models*`、`/api/{chat,generate,ps,show,tags}`）。
+- NekoRouter 计划：6 个计划 0 open；`freetier-independent` 35/4、`x86-portability` 13/4，未完成项**仅为 F1–F4 终验**。
+
+## Decisions (with rationale)
+
+- **D1 单一网关**：NekoOLMR 8100 唯一入口；不迁 8317（用户按推荐默认确认）。
+- **D2 按用户 P1/P2/P3 分期**：P1 = linkparser + net/{genconfig,nodeguard,ctlclient} + 网关托管 mihomo + UI 网络卡片；P2 = supervisor 自愈 + 订阅定时热刷 + modelsync；P3 = drift + usage 并入 METRICS + translate 按需。
+- **D3 P1 必须补 `process.py` 与 `ipcheck.py`**：前者是「生命周期交给网关」的必要件；后者是 P1 UI「出口 IP」的必要件。用户 P1 清单未列，但缺此二者 P1 目标不可达。
+- **D4 取消 socks-port**，解决 listener 7891 冲突。
+- **D5 测试随迁**：`tests/test_{genconfig,nodeguard,ctlclient?,linkparser,ipcheck,supervisor,subscriptions}.py` 按分期随代码迁入。
+- **D6 后续计划 deferred 登记在 C9–C13**，不在本计划实现；但 T9/T12 必须保证 schema 不堵死 C11/C12。
+- **D7 modelsync 只 enrich 不删改**；本地独有模型保护；写前备份 + diff 证据。
+
+## Scope IN
+
+P1：T1–T9；P2：T10–T14；P3：T15–T17。详见 `.omo/plans/nekorouter-merge.md`。
+
+## Scope OUT (Must NOT have)
+
+- 不迁 NekoRouter aiohttp 网关（`gateway/*` 全部），不保留 8317。
+- 不迁 TUI 三套（`tui/go`、`tui/rust`、`src/nekorouter/tui/`）。
+- 不迁 `etc/service/{launchd,initd,termux,windows}`。
+- 不迁 `bin/get-mihomo.sh`、`mihomo.lock` 或任何二进制。
+- 不改现有 18 端点/24 模型/T1/黑名单/亲和/WebUI 四页的外部行为。
+- 不引入 npm/打包链；WebUI 仍三文件 vanilla。
+- 不入库订阅 URL 的鉴权 token、节点头、API key。
+- 不在本计划实现多帐号、模型编组、裸提供商暴露（仅 schema 预留）。
+
+## Open questions
+
+已全部裁决（用户 2026-11-13 回复「按推荐默认且含我们的 P1/P2/P3」）：Q1 退役 / Q2 支持按后端绑定（默认全局）/ Q3 多源并存 FlClash 优先 / Q4 不保留 TUI。
+
+## Approval gate
+status: plan-written
+- 计划已写：`.omo/plans/nekorouter-merge.md`（355 行，20 实现 todo + F1–F5）。
+- 结构自查：20 行全部列零、编号 1–20 连续、每行含 `Recommended task executor category:`；F1–F5 位于 `## Final verification wave`。
+- 待用户选择：立即 `$ulw-execute`，或先跑双重高精度复核（momus + oracle）。
+- 用户以「按推荐默认且含我们的 P1/P2/P3」+ 后续 roadmap 明确批准。
+- 批准仅授权写计划；执行由 `$ulw-execute` 独立会话启动。
