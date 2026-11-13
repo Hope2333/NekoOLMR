@@ -2035,8 +2035,15 @@ async def ui_action(request: Request):
 
 @app.get("/api/ui/registry")
 async def ui_registry() -> dict[str, Any]:
-    """WebUI「APIs」页数据源：整份 registry + 各后端运行时状态。"""
-    return {"registry": REG, "runtime": {n: _backend_runtime(n) for n in BACKENDS}}
+    """WebUI「APIs」页数据源：整份 registry + 各后端运行时状态 + 在线后端最近一次探活结果。"""
+    runtime: dict[str, Any] = {}
+    for n in BACKENDS:
+        rt = _backend_runtime(n)
+        p = ONLINE_PROBE.get(n)
+        if p:
+            rt["probe"] = p
+        runtime[n] = rt
+    return {"registry": REG, "runtime": runtime}
 
 
 def _registry_backup() -> str:
@@ -2255,6 +2262,26 @@ def _validate_online_cfg(cfg: dict, is_image: bool):
     return None
 
 
+def _validate_router_cfg(cfg: dict):
+    """Router 校验：tiers 非空且每一档都指向已注册模型；prefer（如有）同理。
+
+    避免保存一个引用了不存在模型的规则，导致请求时才静默降级/报错。
+    """
+    tiers = cfg.get("tiers")
+    if not isinstance(tiers, list) or not [t for t in tiers if str(t).strip()]:
+        return JSONResponse({"error": "router tiers 须为非空列表（低→高，每项为已注册模型名）"}, status_code=400)
+    registered = set(MODELS.keys()) | set(REG.get("models", {}).keys())
+    bad = [str(t).strip() for t in tiers if str(t).strip() and str(t).strip() not in registered]
+    if bad:
+        return JSONResponse({"error": f"tiers 引用了未注册模型：{', '.join(bad)}"}, status_code=400)
+    prefer = cfg.get("prefer")
+    if isinstance(prefer, list):
+        badp = [str(t).strip() for t in prefer if str(t).strip() and str(t).strip() not in registered]
+        if badp:
+            return JSONResponse({"error": f"prefer 引用了未注册模型：{', '.join(badp)}"}, status_code=400)
+    return None
+
+
 @app.post("/api/ui/registry")
 async def ui_registry_edit(request: Request):
     """registry 热编辑：add/update/remove × (model|image-model)，写盘(带备份)并热应用到 MODELS/BACKENDS。
@@ -2283,6 +2310,10 @@ async def ui_registry_edit(request: Request):
             return err
     if core in ("add", "update") and is_image and str(cfg.get("base_url") or "").strip():
         err = _validate_online_cfg(cfg, is_image=True)
+        if err is not None:
+            return err
+    if core in ("add", "update") and backend_kind in ("router", "auto") and not is_image:
+        err = _validate_router_cfg(cfg)
         if err is not None:
             return err
     table = REG.setdefault(section, {})

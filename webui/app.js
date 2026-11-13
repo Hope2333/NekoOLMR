@@ -807,6 +807,7 @@ async function testOnline(name) {
     const s = r?.probe || r?.result || r || {};
     if (s.ok) toast(`✓ ${name} · ${s.status} · ${s.ms}ms`);
     else toast(`✗ ${name} · ${s.status || "—"} ${s.error || ""}`.trim(), "error");
+    await refreshRegistry();
   } catch (err) {
     toast(`测试失败：${err.message}`, "error");
   }
@@ -916,9 +917,11 @@ function regRow(name, cfg, runtime) {
   const rt = runtime[name] || {};
   const isRouter = cfg.backend === "router" || cfg.backend === "auto";
   const isOnline = cfg.backend === "online";
+  const pb = rt.probe;
+  const probeTxt = pb ? (pb.ok ? `探活✓ ${pb.status} · ${pb.ms}ms` : `探活✗ ${pb.status || "—"}${pb.error ? " " + String(pb.error).slice(0, 40) : ""}`) : "";
   const status = isRouter
     ? "自动规则"
-    : isOnline ? "online" : rt.alive ? (rt.port ? `运行中 :${rt.port}` : "已加载") : "未启动";
+    : isOnline ? (probeTxt || "online") : rt.alive ? (rt.port ? `运行中 :${rt.port}` : "已加载") : "未启动";
   let desc = cfg.note || (cfg.path ? String(cfg.path).replace(/^~\//, "~/") : (cfg.base_url ? String(cfg.base_url).replace(/^https?:\/\//, "") : ""));
   if (isRouter) desc = `tiers ${Array.isArray(cfg.tiers) ? cfg.tiers.join(",") : "—"}${Array.isArray(cfg.prefer) && cfg.prefer.length ? " · prefer " + cfg.prefer.join(",") : ""}`;
   return `<tr>
