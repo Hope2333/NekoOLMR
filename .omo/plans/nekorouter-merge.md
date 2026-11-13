@@ -18,7 +18,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
 
 ---
 
-> TL;DR (machine): XL / Medium — 20 todos across 6 waves: absorb NekoRouter net layer into NekoOLMR/net, gateway-owned mihomo lifecycle, /api/net/*, WebUI net page, modelsync from opencode catalog, then drift/usage/translate and full zero-regression proof.
+> TL;DR (machine): XL / Medium — 20 todos across 7 waves (0–6): absorb NekoRouter net layer into NekoOLMR/net, gateway-owned mihomo lifecycle, /api/net/*, WebUI net page, modelsync from opencode catalog, then drift/usage/translate and full zero-regression proof.
 
 ## Scope
 ### Affected user and ideal state
@@ -80,7 +80,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
 ### Parallel execution waves
 - **Wave 0** (1 todo): baseline capture before any change.
 - **Wave 1** (5 todos): net foundations — 2,3,4,5,6.
-- **Wave 2** (3 todos): orchestration + endpoints + config/unit.
+- **Wave 2** (4 todos，intra-wave 顺序 7→8→9→10): nodeguard + orchestration + endpoints + config/unit.
 - **Wave 3** (1 todo): WebUI net page.
 - **Wave 4** (4 todos): P2 — subscriptions, supervisor, modelsync, schema reservation.
 - **Wave 5** (3 todos): P3 — drift, usage, translate.
@@ -88,28 +88,30 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
 - **Final wave**: F1–F5 in parallel.
 
 ### Dependency matrix
-| Todo | Depends on | Blocks | Can parallelize with |
-| --- | --- | --- | --- |
-| 1 | — | 20 | — |
-| 2 | — | 7,8,12 | 3,4,5,6 |
-| 3 | — | 4,7,8 | 2,5,6 |
-| 4 | 3 | 8,13 | 2,5,6 |
-| 5 | 3 | 8 | 2,6 |
-| 6 | 3,5 | 8 | 2 |
-| 7 | 2,3,4,5,6 | 8,11 | — |
-| 8 | 7 | 11,16,17 | 9,10 |
-| 9 | 3 | 7,10 | 2,4,5,6 |
-| 10 | 7,9 | 11 | 8 |
-| 11 | 8 | 20 | 12,14,15 |
-| 12 | 2,4 | 20 | 11,14,15 |
-| 13 | 4 | 20 | 11,12,14 |
-| 14 | 4,13 | 20 | 11,12 |
-| 15 | — | 20 | 11,12,13,14 |
-| 16 | 8 | 20 | 17,18 |
-| 17 | 8 | 20 | 16,18 |
-| 18 | 8 | 20 | 16,17 |
-| 19 | 2–18 | 20 | — |
-| 20 | 1,11–18 | — | 19 |
+> 调度唯一事实源 = 各 todo 的 `Parallelization:` 行；下表为其生成视图（若不一致，以 per-todo 行为准并须更正本表）。intra-wave 执行顺序：被阻者在阻塞者之后（Wave 1：2,3 → 4,5,6；Wave 2：7 → 8 → 9 → 10；Wave 4：12,13 → 14,15）。
+
+| Todo | Depends on | Blocks |
+| --- | --- | --- |
+| 1 | — | 20 |
+| 2 | — | 7,8,12 |
+| 3 | — | 4,7,8 |
+| 4 | 3 | 8,13 |
+| 5 | 3 | 8 |
+| 6 | 3 | 8 |
+| 7 | 2,3,5,6 | 8 |
+| 8 | 7 | 9,11 |
+| 9 | 8 | 11,16,17 |
+| 10 | 7,9 | 11 |
+| 11 | 8 | 20 |
+| 12 | 2,4 | 20 |
+| 13 | 2,4 | 20 |
+| 14 | 4,13 | 20 |
+| 15 | 4,13 | 20 |
+| 16 | 8 | 20 |
+| 17 | 8 | 20 |
+| 18 | 8 | 20 |
+| 19 | 2–18 | 20 |
+| 20 | 1,11–18 | — |
 
 ## Todos
 > Implementation + Test = ONE todo. Never separate.
@@ -117,11 +119,11 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
 
 - [ ] 1. 基线快照：在任何改动前固化生产 8100 的 18 端点响应与 UI 四页截图
   Recommended task executor category: unspecified-low
-  What to do / Must NOT do: 新建 `tools/baseline.py`（stdlib only），对 `http://127.0.0.1:8100` 依次请求并记录 `{path, method, status, elapsed_ms, body_sha256, body_head_200}`：`/`、`/health`、`/v1/models`、`/v1beta/models`、`/api/ps`、`/api/tags`、`/api/show`、`/api/ui/overview`、`/api/ui/metrics`、`/ui`、`/ui/assets/app.css`、`/ui/assets/app.js`；另用 `chromium --headless=new` 抓 `/ui`（1440x1000 dark）、`/ui?theme=light`、`390x844` 三张图存 `.omo/evidence/nekorouter-merge/baseline/`。输出 `.omo/evidence/nekorouter-merge/baseline.json`。**只读**：不得调用任何 `POST` 动作端点，不得重启服务。
+  What to do / Must NOT do: 新建 `tools/baseline.py`（stdlib only），对 `http://127.0.0.1:8100` 依次请求并记录 `{path, method, status, elapsed_ms, body_sha256, body_head_200}`：`/`、`/health`、`/v1/models`、`/v1beta/models`、`/api/ps`、`/api/tags`、`/api/show`、`/api/ui/overview`、`/api/ui/metrics`、`/ui`、`/ui/assets/app.css`、`/ui/assets/app.js`；另用 `chromium --headless=new` 抓 `/ui`（1440x1000 dark）、`/ui?theme=light`、`390x844` 三张图存 `.omo/evidence/nekorouter-merge/baseline/`。输出 `.omo/evidence/nekorouter-merge/baseline.json`，其中另记三个键：`baseline_commit`（`git rev-parse HEAD`）；`state_probes`：从 `GET /api/ui/overview` 响应的 `sessions`/`blacklist` 数组提取并归一化为集合 `sorted[(sid,backend)]` / `sorted[(model,backend)]`；`routing_fingerprints`：对 `gateway/gateway.py` 中 `record_model_404`、`_model_404_blacklisted`、`pick_online_backend`、`session_affinity_get`、`session_affinity_set` 五个函数用 `ast.get_source_segment` 提取源码并各记 `sha256`（404 黑名单与会话亲和逻辑的指纹）。**只读**：不得调用任何 `POST` 动作端点，不得重启服务。
   Closes: IS-7（提供比较基准）
   Parallelization: Wave 0 | Blocked by: — | Blocks: 20
   References: `gateway/gateway.py` 端点清单（`/`、`/ui`、`/api/ui/{overview,metrics,action}`、`/health`、`/v1/*`、`/v1beta/models*`、`/api/{chat,generate,ps,show,tags}`）；现有截图流程见 `/tmp/uishot/` 用法：`chromium --headless=new --disable-gpu --no-sandbox --hide-scrollbars --user-data-dir=<tmp> --window-size=W,H --screenshot=<out> --virtual-time-budget=7000 <url>`
-  Acceptance criteria: `~/.venvs/oxr/bin/python tools/baseline.py --out .omo/evidence/nekorouter-merge/baseline.json` 退出码 0；JSON 中 12 条记录 status 全为 200（`/api/show` 与 `/api/ps` 允许 405/400，需在 JSON 中如实记录）；3 张 PNG 均 > 20KB。
+  Acceptance criteria: `~/.venvs/oxr/bin/python tools/baseline.py --out .omo/evidence/nekorouter-merge/baseline.json` 退出码 0；JSON 中 12 条记录均成功捕获 status：除 `/api/show`、`/api/ps` 外 10 条必须 200，`/api/show`、`/api/ps` 允许 405/400（如实记录）；`state_probes` 两集合与 `routing_fingerprints` 5 个键均非空；3 张 PNG 均 > 20KB。
   QA scenarios: happy = 上述命令 + `python -c "import json;d=json.load(open('.omo/evidence/nekorouter-merge/baseline.json'));print(len(d))"` 输出 ≥12；failure = 临时把 `--base http://127.0.0.1:8199`（无服务）跑一次，断言脚本以非 0 退出且 JSON 不写入半成品。Evidence `.omo/evidence/nekorouter-merge/task-1-nekorouter-merge.json`
   Commit: Y | chore(tools): 基线快照脚本与生产 18 端点/四页基准
 
@@ -217,11 +219,11 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
 
 - [ ] 11. WebUI 第五页「网络」（存活计数 / 节点表 / 出口 IP / 切换 / 刷新）
   Recommended task executor category: visual-engineering
-  What to do / Must NOT do: `webui/index.html` 增 `page-net` 与导航项（`data-nav="net"`，图标用现有 stroke 风格 SVG），`webui/app.css` 增网络页样式（复用 Prism token，**不引入新色值**），`webui/app.js` 增 `renderNet()` + `netAct()`；页面含四张统计卡（存活节点 `alive/total`、出口 IP+国家、mixed-port/EC 状态、当前选中节点）、节点表（名称/类型/延迟/存活/预算/操作）、三个动作按钮（刷新订阅 / 检测出口 IP / 切换选中节点）。键盘 `5` 切页。移动端底栏现有 5 项 → 增为 6 项后必须重新验证不溢出（历史缺陷：`nav{width:100%}` 把末项挤出视口）。不得改其它四页结构；不得引入图表库。
+  What to do / Must NOT do: `webui/index.html` 增 `page-net` 与导航项（`data-nav="net"`，图标用现有 stroke 风格 SVG），`webui/app.css` 增网络页样式（复用 Prism token，**不引入新色值**），`webui/app.js` 增 `renderNet()` + `netAct()`；页面含四张统计卡（存活节点 `alive/total`、出口 IP+国家、mixed-port/EC 状态、当前选中节点）、节点表（名称/类型/延迟/存活/预算/操作）、三个动作按钮（刷新订阅 / 检测出口 IP / 切换选中节点）。键盘 `5` 切页；切页接入 `webui/app.js` 现有 hash 路由（`location.hash` 初始页 L635/652、`history.replaceState` L100），不新增路由机制（截图经 `/ui#net` 直达）。移动端底栏现有 5 项 → 增为 6 项后必须重新验证不溢出（历史缺陷：`nav{width:100%}` 把末项挤出视口）。不得改其它四页结构；不得引入图表库。
   Closes: GAP-8
   Parallelization: Wave 3 | Blocked by: 8 | Blocks: 20
   References: `webui/index.html`（`.rail` 导航、`section.page` 结构、`#online-grid` 卡片范式）、`webui/app.css`（Prism token、`.online`/`.probe` 卡片、`@media (max-width:600px)` 块内 `.rail nav{flex:1 1 auto;width:auto;min-width:0}`）、`webui/app.js`（`renderOnline`/`renderProbes`/`act`/`jsonFetch`）
-  Acceptance criteria: `curl -s localhost:8100/api/net/status` 有数据时，`chromium --headless=new ... --window-size=1440,1200 --screenshot` 抓 `/ui` 后按 `5`（用 `--virtual-time-budget` + JS 注入不可行，改为直接请求 `?page=net` 若实现支持）或改用 `/ui#net`；三种视口（1440x1200 dark、light、390x844）截图 `look_at` 均无裁切/重叠/空洞；`bun -e 'new Function(require("fs").readFileSync("webui/app.js","utf8"))'` 无异常。
+  Acceptance criteria: `curl -s localhost:8100/api/net/status` 有数据时，`chromium --headless=new ... --window-size=1440,1200 --screenshot` 截图 URL 固定为 `http://127.0.0.1:8100/ui#net`（hash 路由已由 `webui/app.js:635/652` 支持；dark 为默认、`?theme=light` 为浅色）；三种视口（1440x1200 dark、light、390x844）截图 `look_at` 均无裁切/重叠/空洞；`bun -e 'new Function(require("fs").readFileSync("webui/app.js","utf8"))'` 无异常。
   QA scenarios: happy = 三视口截图 + `look_at` 全 OK；failure = 把 `/api/net/nodes` 人为返回 503（`NEKO_NET_DISABLED=1`），断言页面显示错误态文案且不白屏。Evidence `.omo/evidence/nekorouter-merge/task-11-nekorouter-merge.png`
   Commit: Y | feat(webui): 网络页（节点/出口 IP/切换/刷新）+ 移动端 6 项导航适配
 
@@ -249,7 +251,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   Recommended task executor category: deep-low
   What to do / Must NOT do: 新建 `tools/modelsync.py`（stdlib only）：读 `~/.cache/opencode/models.json`（6.1MB，236 provider / 9128 条）；对 `gateway/registry.json` 每个模型按顺序匹配：① 精确 model id 全 provider 命中 → ② `canonical_model_id` 相同 → ③ 归一化别名（小写、去 `-latest`/日期后缀）；把命中项写入 `ctx`（`limit.context`）、`ctx_source:"models.dev"`、`max_output`（`limit.output`）、`canonical_model_id`、`reasoning`、`tool_call`、`attachment`、`modalities`、`cost`；**未命中者保留原值并写 `ctx_source:"local"`**。`--dry-run` 打印逐模型 diff 并写 `.omo/evidence/nekorouter-merge/modelsync-diff.json`；`--apply` 写前备份 `gateway/registry.json.bak-<ts>`。不得删除/重命名任何模型；不得改 `backend`/`base_url`/`key_path`/`proxy`/`model_prefix`；不得联网。
   Closes: GAP-10
-  Parallelization: Wave 4 | Blocked by: 4,13(可放宽为独立) | Blocks: 20
+  Parallelization: Wave 4 | Blocked by: 4,13 | Blocks: 20
   References: `~/.cache/opencode/models.json` 结构 `{providerId:{id,env,npm,api,name,doc,models:{modelId:{id,name,description,family,attachment,reasoning,tool_call,temperature,knowledge,release_date,last_updated,modalities,open_weights,limit:{context,input,output},cost,canonical_model_id}}}}`；抽样命中：`gemini-2.5-flash` 15 provider / `glm-5.2` 29 / `deepseek-v4-flash` 25 / `kimi-k3` 32 / `sensenova-6.8-flash` **0**；`gateway/registry.json` 现有 24 模型
   Acceptance criteria: `~/.venvs/oxr/bin/python tools/modelsync.py --dry-run --catalog ~/.cache/opencode/models.json` 退出 0 且 diff 中 `enriched >= 20`；`sensenova-6.8-flash` 条目 `ctx_source == "local"` 且 `ctx` 未被改动；`--apply` 后再跑 `--dry-run` 输出 `changes: 0`（幂等）；`git diff --stat gateway/registry.json` 仅 `ctx*/max_output/canonical_model_id/reasoning/tool_call/attachment/modalities/cost` 类字段变化。
   QA scenarios: happy = 上述四条；failure = 用截断为 10 条的假 catalog 跑 `--apply`，断言不删除任何现有模型（`len(models)` 不变）且退出码 0。Evidence `.omo/evidence/nekorouter-merge/modelsync-diff.json`
@@ -301,17 +303,17 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   Closes: GAP-11, IS-10
   Parallelization: Wave 6 | Blocked by: 2–18 | Blocks: 20
   References: `README.md`（现有架构表/WebUI 章节/UI API 表）、`~/.config/opencode/AGENTS.md`（`# Workspace memory (2026-11-13)` 三段）
-  Acceptance criteria: `grep -c 'api/net' README.md` ≥ 1；`grep -c 'nekorouter' README.md` ≥ 1；`grep -c 'nekorouter' ~/.config/opencode/AGENTS.md` ≥ 1；`git diff --stat` 仅这两个文件。
+  Acceptance criteria: `grep -c 'api/net' README.md` ≥ 1；`grep -c 'nekorouter' README.md` ≥ 1；`grep -c 'nekorouter' ~/.config/opencode/AGENTS.md` ≥ 1；`git diff --stat` 仅 `README.md`（AGENTS.md 在仓外 `~/.config/opencode/AGENTS.md`，以 grep 核验，不参与 git diff）。
   QA scenarios: happy = 上述 grep；failure = 搜索 README 是否残留「4 服务」等过期表述，若有不一致则修正（记录 diff）。Evidence `.omo/evidence/nekorouter-merge/task-19-nekorouter-merge.diff`
   Commit: Y | docs: 网络层能力与溯源（README + AGENTS）
 
 - [ ] 20. 回归对比：改造后与 baseline 逐项比对
   Recommended task executor category: unspecified-high
-  What to do / Must NOT do: 重跑 `tools/baseline.py` 输出 `after.json`；逐项比对 `baseline.json`：同一 path 的 `status` 必须相同、`body_sha256` 允许变化的仅 `/api/ui/overview`、`/api/ui/metrics`、`/ui`、`/ui/assets/*`（因新增字段）；其余路径 sha256 必须一致。3 张 UI 截图重拍并 `look_at` 对照有无回归。输出 `regression-report.md` 列每项 PASS/FAIL。不得为了让报告通过而放宽比对范围。
+  What to do / Must NOT do: 重跑 `tools/baseline.py` 输出 `after.json`；逐项比对 `baseline.json`：同一 path 的 `status` 必须相同、`body_sha256` 允许变化的仅 `/api/ui/overview`、`/api/ui/metrics`、`/ui`、`/ui/assets/*`（因新增字段）；其余路径 sha256 必须一致。IS-7 子要求零回归两项：断言 `baseline.state_probes.sessions ⊆ after.state_probes.sessions` 且 `baseline.state_probes.blacklist ⊆ after.state_probes.blacklist`（学习态只增不删）；以同法在 HEAD 重算 `routing_fingerprints` 与 `baseline_commit` 值逐一相等（`record_model_404`/`_model_404_blacklisted`/`pick_online_backend`/`session_affinity_get`/`session_affinity_set` 五函数字节不变，即 404 黑名单与会话亲和行为不变）；两项写入 `regression-report.md` 为 `state_probes` / `routing_fingerprints` PASS/FAIL 行。3 张 UI 截图重拍并 `look_at` 对照有无回归。输出 `regression-report.md` 列每项 PASS/FAIL。不得为了让报告通过而放宽比对范围。
   Closes: IS-7（证明）
   Parallelization: Wave 6 | Blocked by: 1,11–18 | Blocks: —
   References: `.omo/evidence/nekorouter-merge/baseline.json`、`tools/baseline.py`
-  Acceptance criteria: `regression-report.md` 中 FAIL 数 = 0；`/v1/models` 模型数 ≥ 24；`/api/ui/overview` 中 `t1.decision.tier` 与 baseline 同为 `bonsai-9b`（或记录环境变化原因）。
+  Acceptance criteria: `regression-report.md` 中 FAIL 数 = 0（含 `state_probes` ⊆ 断言与 `routing_fingerprints` 相等两项）；`/v1/models` 模型数 ≥ 24；`/api/ui/overview` 中 `t1.decision.tier` 与 baseline 同为 `bonsai-9b`（或记录环境变化原因）。
   QA scenarios: happy = FAIL=0；failure = 人为修改某端点返回（如临时删一个模型），断言报告如实标 FAIL（证明比对有牙），随即还原。Evidence `.omo/evidence/nekorouter-merge/regression-report.md`
   Commit: Y | test(regression): 改造前后 18 端点与 UI 四页零回归报告
 
@@ -319,7 +321,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
 > Runs in parallel after ALL todos. ALL must APPROVE. Surface results and wait for the user's explicit okay before declaring complete.
 - [ ] F1. Plan compliance audit
   Recommended task executor category: unspecified-high
-  Verify every todo row is checked with an evidence file that exists; every commit message matches its todo; no scope creep into Must-NOT-have list (grep for `gateway/forward.py`, `tui/`, `get-mihomo.sh`, `8317` in the diff).
+  Verify every todo row is checked with an evidence file that exists; every commit message matches its todo; no scope creep into Must-NOT-have list (grep for `gateway/forward.py`, `tui/`, `get-mihomo.sh`, `8317` in the diff); 另 `ss -ltnpH 'sport = :8317'` 输出为空（IS-1：8317 无残留监听）.
 - [ ] F2. Code quality review
   Recommended task executor category: unspecified-high
   No `as any`/`@ts-ignore`/empty catch; no hardcoded secrets; net layer has no import-time side effects; `pytest tests/ -q` 0 failed; `bun -e new Function(app.js)` clean; Python `py_compile` clean on all changed files.
