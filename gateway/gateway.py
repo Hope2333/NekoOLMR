@@ -2063,6 +2063,108 @@ def _stop_backend_process(old: "Backend") -> None:
     old.proc = None
 
 
+async def _registry_meta_op(op: str, name: str, body: dict) -> Any:
+    if not name:
+        return JSONResponse({"error": "name 必填"}, status_code=400)
+    if op == "add-online-group":
+        groups = REG.setdefault("online_groups", [])
+        if name in groups:
+            return JSONResponse({"error": f"在线组 {name} 已存在"}, status_code=409)
+        groups.append(name)
+        groups.sort()
+        cleared = None
+    elif op == "remove-online-group":
+        groups = REG.get("online_groups", [])
+        if name not in groups:
+            return JSONResponse({"error": f"在线组 {name} 不存在"}, status_code=404)
+        groups.remove(name)
+        # 组删了，引用它的在线模型清掉 group 字段
+        for c in REG.get("models", {}).values():
+            if c.get("group") == name:
+                c.pop("group", None)
+    elif op == "save-template":
+        fields = body.get("fields") or body.get("cfg") or {}
+        if not isinstance(fields, dict) or not fields:
+            return JSONResponse({"error": "fields 须为非空对象"}, status_code=400)
+        t = REG.setdefault("templates", {})
+        t[name] = {"type": str(body.get("type") or "online"), "fields": fields, "note": str(body.get("note") or "")}
+    elif op == "remove-template":
+        t = REG.get("templates", {})
+        if name not in t:
+            return JSONResponse({"error": f"模板 {name} 不存在"}, status_code=404)
+        del t[name]
+    else:
+        return JSONResponse({"error": f"unknown meta op {op!r}"}, status_code=400)
+    backup = _registry_backup()
+    try:
+        with open(REG_PATH, "w", encoding="utf-8") as fh:
+            json.dump(REG, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+    except OSError as exc:
+        if backup:
+            try:
+                os.replace(backup, REG_PATH)
+            except OSError:
+                pass
+        return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+    return {"ok": True, "op": op, "name": name, "backup": backup}
+
+
+_CATALOG = {"mtime": -1.0, "data": None}
+
+
+def _load_opencode_catalog() -> dict:
+    p = os.path.expanduser("~/.cache/opencode/models.json")
+    try:
+        mtime = os.path.getmtime(p)
+    except OSError:
+        return {}
+    if _CATALOG["data"] is not None and _CATALOG["mtime"] == mtime:
+        return _CATALOG["data"]
+    try:
+        with open(p, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, json.JSONDecodeError):
+        return {}
+    _CATALOG["mtime"] = mtime
+    _CATALOG["data"] = data
+    return data
+
+
+@app.get("/api/ui/opencode-catalog")
+async def ui_opencode_catalog(q: str = "", limit: int = 40) -> dict:
+    """检索 opencode 模型目录：任意 provider/model 的真实 ctx/output/说明。
+
+    q 匹配 provider id/name 与 model id/name/description；limit 截断（≤200）。
+    """
+    data = _load_opencode_catalog()
+    limit = max(1, min(limit, 200))
+    qn = q.strip().lower()
+    out: list[dict] = []
+    if isinstance(data, dict):
+        for pid, prov in data.items():
+            prov = prov or {}
+            for mid, mv in (prov.get("models") or {}).items():
+                if qn:
+                    hay = f"{pid} {prov.get('name','')} {mid} {mv.get('name','')} {mv.get('description','')}".lower()
+                    if qn not in hay:
+                        continue
+                lim = mv.get("limit") or {}
+                out.append({
+                    "provider": pid,
+                    "provider_name": prov.get("name", pid),
+                    "model": mid,
+                    "model_name": mv.get("name", mid),
+                    "ctx": lim.get("context"),
+                    "output": lim.get("output"),
+                    "key_env": (prov.get("env") or [])[:2],
+                    "note": str(mv.get("description") or "")[:160],
+                })
+                if len(out) >= limit:
+                    return {"q": q, "count": len(out), "items": out, "source": "~/.cache/opencode/models.json", "truncated": True}
+    return {"q": q, "count": len(out), "items": out, "source": "~/.cache/opencode/models.json", "truncated": False}
+
+
 @app.post("/api/ui/registry")
 async def ui_registry_edit(request: Request):
     """registry 热编辑：add/update/remove × (model|image-model)，写盘(带备份)并热应用到 MODELS/BACKENDS。
@@ -2073,6 +2175,8 @@ async def ui_registry_edit(request: Request):
     op = str(body.get("op", "")).strip()
     name = str(body.get("name", "")).strip()
     cfg = body.get("cfg") or {}
+    if op in ("add-online-group", "remove-online-group", "save-template", "remove-template"):
+        return await _registry_meta_op(op, name, body)
     is_image = op.endswith("-image-model")
     core = op[: -len("-image-model")] if is_image else (op[: -len("-model")] if op.endswith("-model") else op)
     section = "image_models" if is_image else "models"

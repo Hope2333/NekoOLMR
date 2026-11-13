@@ -128,6 +128,7 @@ function cycleTheme() {
 /* --------------------------------------------------------------- nav */
 
 function showPage(name) {
+  const bootHash = location.hash; // replaceState 前捕获，深链 #apis&new 才生效
   state.nav = name;
   $$(".page").forEach((page) => {
     if (page.id === `page-${name}`) page.dataset.active = "1";
@@ -143,7 +144,11 @@ function showPage(name) {
   if (location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
   if (name === "metrics") refreshMetrics();
   if (name === "models") renderModels();
-  if (name === "apis") refreshRegistry();
+  if (name === "apis") {
+    refreshRegistry();
+    // 深链 #apis&new = 打开「添加 API」模态（取证/直达）
+    if (bootHash.endsWith("&new")) setTimeout(() => openRegModal("add", "", false), 350);
+  }
 }
 
 /* --------------------------------------------------------------- overview */
@@ -825,6 +830,7 @@ const REG_FIELD_DEFS = {
     ["proxy", "proxy（如 http://127.0.0.1:7890）", "text"],
     ["ctx", "ctx（token）", "number"],
     ["model_prefix", "model_prefix（逗号分隔）", "text"],
+    ["group", "在线组（可选）", "group"],
     ["note", "说明", "text"],
   ],
   llama: [
@@ -860,11 +866,34 @@ const stateApis = { groups: new Set(), sel: new Set() };
 function regGroupOf(cfg) {
   if (cfg.backend === "router" || cfg.backend === "auto") return "router";
   if (cfg.backend === "online") {
+    if (cfg.group) return "online-group|" + String(cfg.group);
     let host = "unknown";
     try { host = new URL(String(cfg.base_url || "")).host || "unknown"; } catch { /* 保持 unknown */ }
     return "online|" + host;
   }
   return "local|" + String(cfg.backend || "static");
+}
+
+async function regMeta(op, name, extra) {
+  const body = Object.assign({ op, name }, extra || {});
+  const res = await jsonFetch("/api/ui/registry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return res;
+}
+
+function renderGroupsChips() {
+  const el = $("#groups-chips");
+  if (!el) return;
+  const reg = state.registry?.registry || {};
+  const groups = reg.online_groups || [];
+  const tpls = Object.keys(reg.templates || {});
+  let html = groups.length
+    ? groups.map((g) => `<span class="chip"><b>${esc(g)}</b><button class="mini warn" data-gdel="${esc(g)}">×</button></span>`).join(" ")
+    : '<span class="hint">（暂无命名组，在线模型按 host 自动分组）</span>';
+  html += '<span class="hint tpl-chip-sep">模板</span>';
+  html += tpls.length
+    ? tpls.map((t) => `<span class="chip"><b>${esc(t)}</b><button class="mini warn" data-tpldel="${esc(t)}">×</button></span>`).join(" ")
+    : '<span class="hint">（无）</span>';
+  el.innerHTML = html;
 }
 
 function regRow(name, cfg, runtime) {
@@ -903,15 +932,20 @@ function renderApis() {
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push([name, cfg]);
   }
-  const rank = (g) => (g === "router" ? 0 : g.startsWith("local") ? 1 : 2);
+  const rank = (g) => (g === "router" ? 0 : g.startsWith("local") ? 1 : g.startsWith("online-group") ? 2 : 3);
   const order = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   const rows = order.map((g) => {
-    const title = REG_GROUP_TITLE[g] || (g.startsWith("online|") ? "在线 · " + g.slice(7) : "本地 · " + g.slice(6));
-    let html = `<tr class="grp"><td colspan="7"><button data-grp="${esc(g)}">${stateApis.groups.has(g) ? "▸" : "▾"}</button> ${esc(title)} <span class="hint">(${groups.get(g).length})</span></td></tr>`;
+    let title = g.startsWith("online-group") ? "在线组 · " + g.slice("online-group|".length)
+      : g.startsWith("online|") ? "在线 · " + g.slice(7) : "本地 · " + g.slice(6);
+    const named = g.startsWith("online-group");
+    let html = `<tr class="grp"><td colspan="7"><button data-grp="${esc(g)}">${stateApis.groups.has(g) ? "▸" : "▾"}</button> ${esc(title)} <span class="hint">(${groups.get(g).length})</span>`;
+    if (named) html += ` <button class="mini warn" data-gdel="${esc(g.slice("online-group|".length))}">删除组</button>`;
+    html += `</td></tr>`;
     if (!stateApis.groups.has(g)) html += groups.get(g).map(([n, c]) => regRow(n, c, runtime)).join("");
     return html;
   });
   $("#apis-body").innerHTML = rows.join("") || '<tr><td colspan="7" class="empty">无后端模型</td></tr>';
+  renderGroupsChips();
   $("#apis-selall").checked = stateApis.sel.size > 0 && stateApis.sel.size === Object.keys(reg.models || {}).length;
   renderBulkBar();
   const imgRows = Object.entries(reg.image_models || {}).map(([name, cfg]) => {
@@ -950,6 +984,14 @@ async function refreshRegistry() {
   }
 }
 
+function regFieldHtml([k, label, kind], preVal) {
+  if (kind === "group") {
+    const opts = (state.registry?.registry?.online_groups || []).map((g) => `<option value="${esc(g)}"></option>`).join("");
+    return `<div class="frow"><label>${esc(label)}</label><input data-k="${k}" list="group-list" value="${esc(preVal)}"/><datalist id="group-list">${opts}</datalist></div>`;
+  }
+  return `<div class="frow"><label>${esc(label)}</label><input data-k="${k}" data-kind="${kind}" value="${esc(preVal)}"/></div>`;
+}
+
 function openRegModal(kind, name, img) {
   const section = regSectionOf(img);
   const cfg = (state.registry?.registry?.[section] || {})[name] || {};
@@ -958,9 +1000,24 @@ function openRegModal(kind, name, img) {
   const isEdit = kind === "edit";
   const form = $("#modal-form");
   const prefill = (k) => (Array.isArray(cfg[k]) ? cfg[k].join(",") : (cfg[k] ?? ""));
-  const fields = REG_FIELD_DEFS[type] || [];
   const typeLabel = { online: "online（在线 HTTP）", llama: "llama（本地 GGUF）", router: "router（规则自动选档）", image: "image" };
   $("#modal-title").textContent = `${isEdit ? "编辑" : "添加"} ${section === "image_models" ? "图像模型" : "后端模型"}${name ? ` · ${name}` : ""}`;
+  const tpls = Object.keys(state.registry?.registry?.templates || {});
+  const tplPanel = (!img && !isEdit) ? `
+    <div class="tpl-panel">
+      <div class="tpl-row">
+        <label>模板</label>
+        <select id="tpl-select"><option value="">— 选择已存模板 —</option>${tpls.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select>
+        <button type="button" class="mini" id="tpl-apply">采用</button>
+        <button type="button" class="mini" id="tpl-save">存当前为模板</button>
+      </div>
+      <div class="tpl-row">
+        <label>opencode 目录</label>
+        <input id="oc-q" placeholder="搜索真实 ctx（如 gemini-2.5-flash / sensenova / kimi-k3）" size="34"/>
+        <button type="button" class="mini" id="oc-search">检索填入</button>
+      </div>
+      <div id="oc-res" class="tpl-res" hidden></div>
+    </div>` : "";
   form.innerHTML = `
     ${img ? "" : `
     <div class="frow"><label>类型</label>
@@ -968,33 +1025,87 @@ function openRegModal(kind, name, img) {
         ${["online", "llama", "router"].map((t) => `<option value="${t}"${t === type ? " selected" : ""}>${typeLabel[t]}</option>`).join("")}
       </select>
     </div>`}
+    ${tplPanel}
     <div class="frow"><label>名称</label><input name="name" value="${esc(name)}" ${isEdit ? "disabled" : ""} required/></div>
-    ${fields.map(([k, label, kind]) => `
-      <div class="frow"><label>${esc(label)}</label><input data-k="${k}" data-kind="${kind}" value="${esc(prefill(k))}"/></div>`).join("")}
+    ${(REG_FIELD_DEFS[type] || []).map(([k, label, kind]) => regFieldHtml([k, label, kind], prefill(k))).join("")}
     ${!img ? '<div class="fhint">后端键 <code>backend</code> 自动填为所选类型（router→router+kind:auto）；空值字段不写入。</div>' : ""}
     <div class="factions">
       <button type="button" class="btn" data-modal-close>取消</button>
       <button type="submit" class="btn primary">${isEdit ? "保存" : "添加"}</button>
     </div>`;
+  const collectFields = () => {
+    const out = {};
+    form.querySelectorAll("input[data-k]").forEach((i) => {
+      const v = i.value.trim();
+      if (v === "") return;
+      const k = i.dataset.k;
+      out[k] = i.dataset.kind === "number" ? Number(v) : v;
+    });
+    return out;
+  };
   if (!img) {
     form.querySelector("[data-fields]").addEventListener("change", (ev) => {
       const t = ev.target.value;
-      form.querySelectorAll("[data-k]").forEach((i) => i.remove());
-      form.insertAdjacentHTML("beforeend", (REG_FIELD_DEFS[t] || []).map(([k, label, kind]) => `
-        <div class="frow"><label>${esc(label)}</label><input data-k="${k}" data-kind="${kind}" value="${esc(prefill(k))}"/></div>`).join(""));
+      form.querySelectorAll(".frow:has(> input[data-k]), .frow:has(> input[list]").forEach((r) => r.remove());
+      form.insertAdjacentHTML("beforebegin", (REG_FIELD_DEFS[t] || []).map(([k, label, kind]) => regFieldHtml([k, label, kind], prefill(k))).join(""));
     });
+  }
+  if (tplPanel) {
+    const applyTemplate = (fields, backendType) => {
+      if (backendType) { const sel = form.querySelector("select[name=backend]"); if (sel && ["online", "llama", "router"].includes(backendType)) sel.value = backendType; }
+      form.querySelectorAll("input[data-k]").forEach((i) => { if (fields[i.dataset.k] !== undefined) i.value = Array.isArray(fields[i.dataset.k]) ? fields[i.dataset.k].join(",") : String(fields[i.dataset.k]); });
+      toast("已填入");
+    };
+    $("#tpl-apply").addEventListener("click", () => {
+      const sel = $("#tpl-select");
+      const t = sel.value;
+      if (!t) { toast("先选一个模板", "error"); return; }
+      const tpl = (state.registry?.registry?.templates || {})[t];
+      if (!tpl) return;
+      applyTemplate(tpl.fields || {}, tpl.type);
+    });
+    $("#tpl-save").addEventListener("click", async () => {
+      const n = prompt("模板名称：");
+      if (!n || !n.trim()) return;
+      const fields = collectFields();
+      fields.name = form.querySelector("input[name=name]")?.value.trim() || "";
+      const backend = form.querySelector("select[name=backend]")?.value || "online";
+      try {
+        await regMeta("save-template", n.trim(), { type: img ? "image" : backend, fields, note: form.querySelector("input[data-k=note]")?.value || "" });
+        toast(`模板 ${n.trim()} 已保存`);
+        refreshRegistry();
+      } catch (err) { toast(`保存模板失败：${err.message}`, "error"); }
+    });
+    const searchCatalog = async () => {
+      const q = $("#oc-q").value.trim();
+      if (!q) { toast("输入要检索的模型/provider", "error"); return; }
+      $("#oc-res").hidden = false;
+      $("#oc-res").innerHTML = '<span class="hint">检索中…</span>';
+      try {
+        const d = await jsonFetch(`/api/ui/opencode-catalog?q=${encodeURIComponent(q)}&limit=8`);
+        if (!d.items.length) { $("#oc-res").innerHTML = '<span class="hint">无匹配</span>'; return; }
+        $("#oc-res").innerHTML = d.items.map((i) =>
+          `<button type="button" class="mini tpl-item" data-model="${esc(i.model)}" data-ctx="${i.ctx ?? ""}" data-note="${esc(i.provider)}·${esc(i.model_name)} ${esc(i.note)}" data-keyenv="${esc((i.key_env || []).join("/"))}">${esc(i.provider)}/${esc(i.model)} <span class="hint">ctx=${i.ctx ? fmtCtx(i.ctx) : "?"} out=${i.output ? fmtCtx(i.output) : "?"}</span></button>`
+        ).join(" ");
+        $("#oc-res").querySelectorAll(".tpl-item").forEach((b) => b.addEventListener("click", () => {
+          const typeSel = form.querySelector("select[name=backend]");
+          if (typeSel && typeSel.value !== "online") typeSel.value = "online";
+          applyTemplate({
+            upstream_model: b.dataset.model,
+            ctx: b.dataset.ctx || undefined,
+            note: `${b.dataset.note}（key env: ${b.dataset.keyenv || "?"}）`.trim(),
+          }, "online");
+        }));
+      } catch (err) { $("#oc-res").innerHTML = `<span class="hint">检索失败：${esc(err.message)}</span>`; }
+    };
+    $("#oc-search").addEventListener("click", searchCatalog);
+    $("#oc-q")?.addEventListener("keydown", (ev) => { if (ev.key === "Enter") searchCatalog(); });
   }
   form.onsubmit = async (ev) => {
     ev.preventDefault();
-    const data = Object.fromEntries(new FormData(form).entries());
-    const backendType = img ? null : data.backend;
-    const out = {};
-    const numeric = new Set(["ctx", "n_gpu_layers", "threads"]);
-    for (const [k, v] of Object.entries(data)) {
-      if (k === "name" || k === "backend") continue;
-      if (v === "") continue;
-      out[k] = numeric.has(k) ? Number(v) : v;
-    }
+    const nameVal = (form.querySelector("input[name=name]")?.value || "").trim();
+    const backendType = img ? null : (form.querySelector("select[name=backend]")?.value || "online");
+    const out = collectFields();
     if (backendType === "router") {
       out.backend = "router";
       out.kind = "auto";
@@ -1012,7 +1123,7 @@ function openRegModal(kind, name, img) {
       const res = await jsonFetch("/api/ui/registry", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ op, name: data.name, cfg: out }),
+        body: JSON.stringify({ op, name: nameVal, cfg: out }),
       });
       toast(`${res.op} ${res.name} ok${res.backup ? "（已备份）" : ""}`);
       $("#modal").hidden = true;
@@ -1125,7 +1236,33 @@ function wire() {
   });
 
   $("#apis-add").addEventListener("click", () => openRegModal("add", "", false));
+  $("#group-add").addEventListener("click", async () => {
+    const inp = $("#group-new");
+    const g = inp.value.trim();
+    if (!g) { toast("输入组名", "error"); return; }
+    if (!/^[\w\u4e00-\u9fa5-]{1,40}$/.test(g)) { toast("组名只允许 字/数/下划线/连字符", "error"); return; }
+    try {
+      await regMeta("add-online-group", g);
+      toast(`在线组 ${g} 已创建`);
+      inp.value = "";
+      await refreshRegistry();
+    } catch (err) { toast(`创建失败：${err.message}`, "error"); }
+  });
   $("#page-apis").addEventListener("click", (ev) => {
+    const gd = ev.target.closest("button[data-gdel]");
+    if (gd) {
+      const g = gd.dataset.gdel;
+      if (!confirm(`删除在线组「${g}」？引用它的在线模型将自动移出组（模型本身保留）。`)) return;
+      regMeta("remove-online-group", g).then(() => { toast(`在线组 ${g} 已删除`); return refreshRegistry(); })
+        .catch((err) => toast(`删除失败：${err.message}`, "error"));
+      return;
+    }
+    const td = ev.target.closest("button[data-tpldel]");
+    if (td) {
+      regMeta("remove-template", td.dataset.tpldel).then(() => { toast(`模板 ${td.dataset.tpldel} 已删除`); return refreshRegistry(); })
+        .catch((err) => toast(`删除失败：${err.message}`, "error"));
+      return;
+    }
     const grp = ev.target.closest("button[data-grp]");
     if (grp) {
       const g = grp.dataset.grp;
@@ -1284,7 +1421,7 @@ function boot() {
   const requested = new URLSearchParams(location.search).get("theme");
   applyTheme(THEMES.some((t) => t.id === requested) ? requested : (localStorage.getItem("neko-theme") || "dark"));
   wire();
-  const initial = location.hash.replace("#", "");
+  const initial = location.hash.replace("#", "").split("&")[0];
   showPage(TITLES[initial] ? initial : "overview");
   refreshOverview();
   refreshMetrics();

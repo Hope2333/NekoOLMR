@@ -1022,3 +1022,41 @@ table.data input[type="checkbox"] { accent-color: var(--primary); width: 15px; h
   background: var(--surface-container-low);
   font-size: 12px; color: var(--on-surface-variant);
 }
+
+.group-chips {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 8px 12px; margin-bottom: 8px;
+  border: 1px solid var(--outline-variant); border-radius: var(--r-sm);
+  background: var(--surface-container-low);
+  font-size: 12px;
+}
+.group-chips .ctrl {
+  background: var(--surface-container-high); color: var(--on-surface);
+  border: 1px solid var(--outline-variant); border-radius: var(--r-sm);
+  padding: 4px 8px; font-size: 12px;
+}
+.group-chips .chip { margin: 0; display: inline-flex; align-items: center; gap: 4px; }
+.group-chips .chip button { border: 0; background: transparent; cursor: pointer; color: var(--on-surface-variant); }
+.group-chips .chip button:hover { color: var(--error, #ff6b6b); }
+.tpl-chip-sep { margin-left: 10px; }
+
+.tpl-panel {
+  border: 1px dashed var(--outline-variant); border-radius: var(--r-sm);
+  padding: 10px 12px; margin: 10px 0;
+  display: flex; flex-direction: column; gap: 8px;
+  background: var(--surface-container-low);
+}
+.tpl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.tpl-row > label { color: var(--on-surface-variant); min-width: 70px; }
+.tpl-row select, .tpl-row input {
+  background: var(--surface-container-high); color: var(--on-surface);
+  border: 1px solid var(--outline-variant); border-radius: var(--r-sm);
+  padding: 4px 8px; font-size: 12px;
+}
+.tpl-res { display: flex; flex-wrap: wrap; gap: 6px; }
+.tpl-item {
+  border: 1px solid var(--outline-variant); background: var(--surface-container-high);
+  color: var(--on-surface); border-radius: var(--r-sm); padding: 4px 8px;
+  font-size: 12px; cursor: pointer;
+}
+.tpl-item:hover { border-color: var(--primary); color: var(--primary); }

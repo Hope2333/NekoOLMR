@@ -632,5 +632,22 @@
       "upstream_model": "gemini-nano-banana-2.1",
       "note": "Google 图像生成（/v1/images/*）"
     }
+  },
+  "online_groups": [
+    "主力"
+  ],
+  "templates": {
+    "gemini-2.5-flash": {
+      "type": "online",
+      "fields": {
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "upstream_model": "gemini-2.5-flash",
+        "ctx": 1048576,
+        "proxy": "http://127.0.0.1:7890",
+        "group": "主力",
+        "note": "来自 opencode 目录：ctx=1M 输出 65536"
+      },
+      "note": "gemini 2.5 flash 标准在线"
+    }
   }
 }
