@@ -275,54 +275,115 @@
       "quant": "PTQ1_0 b64（仅 ffn_down 三值, ~5.07bpw）",
       "estimate": "0.5G 权重；局部三值实验产品, 40x512 PPL≈未测"
     },
-    "sensenova-flash": {
+    "sensenova-6.8-flash": {
       "backend": "online",
       "provider": "sensenova",
       "kind": "text",
-      "ctx": 131072,
+      "ctx": 1048576,
       "base_url": "https://token.sensenova.cn/v1",
       "key_path": "~/.secrets/sensenova-api-key",
-      "note": "在线后端（Sensenova TokenHub）。键名 sensenova-flash 是网关别名，upstream_model 才是真实上游名（该账号可用：sensenova-6.8-flash / deepseek-v4-flash / glm-5.3 / kimi-k3）",
-      "upstream_model": "sensenova-6.8-flash"
+      "upstream_model": "sensenova-6.8-flash",
+      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2"
     },
-    "agnes-agnes-3.0-flash": {
+    "sensenova-6.8-flash-lite": {
+      "backend": "online",
+      "provider": "sensenova",
+      "kind": "text",
+      "ctx": 262144,
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "upstream_model": "sensenova-6.8-flash-lite",
+      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2"
+    },
+    "sensenova-u1.5-lite": {
+      "backend": "online",
+      "provider": "sensenova",
+      "kind": "text",
+      "ctx": 262144,
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "upstream_model": "sensenova-u1.5-lite",
+      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2"
+    },
+    "deepseek-flash": {
+      "backend": "online",
+      "provider": "sensenova",
+      "kind": "text",
+      "ctx": 1048576,
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "upstream_model": "deepseek-flash",
+      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2"
+    },
+    "kimi-k3": {
+      "backend": "online",
+      "provider": "sensenova",
+      "kind": "text",
+      "ctx": 1048576,
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "upstream_model": "kimi-k3",
+      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2"
+    },
+    "glm-5.3": {
+      "backend": "online",
+      "provider": "sensenova",
+      "kind": "text",
+      "ctx": 1048576,
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "upstream_model": "glm-5.3",
+      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2"
+    },
+    "agnes-3.0-flash": {
       "backend": "online",
       "provider": "agnes",
       "kind": "text",
-      "ctx": 131072,
+      "ctx": 524288,
       "base_url": "https://apihub.agnes-ai.com/v1",
       "key_path": "~/.secrets/agnes-api-key",
-      "note": "在线后端（Agnes API Hub）"
+      "upstream_model": "agnes-3.0-flash",
+      "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值"
     },
-    "bailing-llm": {
+    "agnes-3.0-pro": {
       "backend": "online",
-      "provider": "bailing",
+      "provider": "agnes",
       "kind": "text",
-      "ctx": 131072,
-      "base_url": "https://api.ant-ling.com/v1",
-      "note": "在线后端（Ant Ling / Bailing 云），未配置 key 时上游会 401"
+      "ctx": 1048576,
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
+      "upstream_model": "agnes-3.0-pro",
+      "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值"
     },
-    "opencode-go": {
+    "agnes-2.5-flash": {
       "backend": "online",
+      "provider": "agnes",
       "kind": "text",
-      "base_url": "https://opencode.ai/zen/go/v1",
-      "ctx": 131072,
-      "note": "NekoOLMR 在线后端：OpenAI 兼容，无需 key；模型名透传"
+      "ctx": 524288,
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
+      "upstream_model": "agnes-2.5-flash",
+      "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值"
     },
-    "openrouter": {
+    "agnes-2.5-pro-alpha": {
       "backend": "online",
+      "provider": "agnes",
       "kind": "text",
-      "base_url": "https://openrouter.ai/api/v1",
-      "ctx": 131072,
-      "note": "NekoOLMR 在线后端：OpenAI 兼容，无需 key；模型名透传"
+      "ctx": 1048576,
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
+      "upstream_model": "agnes-2.5-pro-alpha",
+      "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值"
     },
-    "modelscope-online": {
+    "agnes-2.5-pro-beta": {
       "backend": "online",
-      "provider": "modelscope",
+      "provider": "agnes",
       "kind": "text",
-      "ctx": 131072,
-      "base_url": "https://api-inference.modelscope.cn/v1",
-      "note": "在线后端（ModelScope 推理网关）"
+      "ctx": 1048576,
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
+      "upstream_model": "agnes-2.5-pro-beta",
+      "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值"
     },
     "google-aistudio": {
       "backend": "online",
