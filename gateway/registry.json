@@ -634,7 +634,10 @@
     }
   },
   "online_groups": [
-    "主力"
+    "主力",
+    "备用",
+    "多模态",
+    "长文"
   ],
   "templates": {
     "gemini-2.5-flash": {
@@ -648,6 +651,136 @@
         "note": "来自 opencode 目录：ctx=1M 输出 65536"
       },
       "note": "gemini 2.5 flash 标准在线"
+    },
+    "google-gemini-flash": {
+      "type": "online",
+      "fields": {
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "upstream_model": "gemini-3.8-flash",
+        "ctx": 1048576,
+        "proxy": "http://127.0.0.1:7890",
+        "group": "主力",
+        "note": "Gemini 3.8 flash · ctx 1M · key: GOOGLE_API_KEY（需代理）"
+      },
+      "note": "gemini 主力"
+    },
+    "google-gemma": {
+      "type": "online",
+      "fields": {
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "upstream_model": "gemma-4-31b-it",
+        "ctx": 524288,
+        "proxy": "http://127.0.0.1:7890",
+        "group": "备用",
+        "note": "本地推理类 Gemma 31B · key: GOOGLE_API_KEY（需代理）"
+      },
+      "note": "gemma 备用"
+    },
+    "openai-gpt": {
+      "type": "online",
+      "fields": {
+        "base_url": "https://api.openai.com/v1",
+        "upstream_model": "gpt-5.6-terra",
+        "ctx": 1048576,
+        "proxy": "http://127.0.0.1:7890",
+        "group": "备用",
+        "note": "GPT 5.6 Terra · key: OPENAI_API_KEY（需代理）"
+      },
+      "note": "openai 主力"
+    },
+    "sensenova-flash": {
+      "type": "online",
+      "fields": {
+        "base_url": "https://token.sensenova.cn/v1",
+        "upstream_model": "sensenova-6.8-flash",
+        "ctx": 1048576,
+        "proxy": "http://127.0.0.1:7890",
+        "group": "主力",
+        "note": "Sensenova 6.8 flash · 实测 ctx 1M · key: SENSENOVA_API_KEY（需代理）"
+      },
+      "note": "sensenova 主力"
+    },
+    "agnes-flash": {
+      "type": "online",
+      "fields": {
+        "base_url": "https://apihub.agnes-ai.com/v1",
+        "upstream_model": "agnes-3.0-flash",
+        "ctx": 512000,
+        "proxy": "http://127.0.0.1:7890",
+        "group": "主力",
+        "note": "Agnes 3.0 flash · key: AGNES_API_KEY（需代理）"
+      },
+      "note": "agnes 主力"
+    },
+    "agnes-image": {
+      "type": "image",
+      "fields": {
+        "base_url": "https://apihub.agnes-ai.com/v1",
+        "upstream_model": "agnes-image-2.5-flash",
+        "ctx": 32768,
+        "proxy": "http://127.0.0.1:7890",
+        "group": "多模态",
+        "note": "Agnes 图像生成 · key: AGNES_API_KEY"
+      },
+      "note": "agnes 图像"
+    },
+    "deepseek-chat": {
+      "type": "online",
+      "fields": {
+        "base_url": "https://api.deepseek.com",
+        "upstream_model": "deepseek-chat",
+        "ctx": 65536,
+        "group": "备用",
+        "note": "DeepSeek · key: DEEPSEEK_API_KEY（直连）"
+      },
+      "note": "deepseek 备用"
+    },
+    "zai-glm": {
+      "type": "online",
+      "fields": {
+        "base_url": "https://api.z.ai/api/paas/v4",
+        "upstream_model": "glm-5.3-flash",
+        "ctx": 1000000,
+        "group": "长文",
+        "note": "智谱 GLM · 1M ctx · key: ZHIPU_API_KEY（直连）"
+      },
+      "note": "GLM 长文"
+    },
+    "qwen-max": {
+      "type": "online",
+      "fields": {
+        "base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+        "upstream_model": "qwen3-max",
+        "ctx": 262144,
+        "proxy": "http://127.0.0.1:7890",
+        "group": "长文",
+        "note": "通义千问国际版 · key: DASHSCOPE_API_KEY"
+      },
+      "note": "qwen 长文"
+    },
+    "xai-grok": {
+      "type": "online",
+      "fields": {
+        "base_url": "https://api.x.ai/v1",
+        "upstream_model": "grok-4.20-0309-non-reasoning",
+        "ctx": 1048576,
+        "proxy": "http://127.0.0.1:7890",
+        "group": "备用",
+        "note": "xAI Grok 4.20 非推理 · key: XAI_API_KEY（需代理）"
+      },
+      "note": "grok 备用"
+    },
+    "openrouter-claude": {
+      "type": "online",
+      "fields": {
+        "base_url": "https://openrouter.ai/api/v1",
+        "upstream_model": "anthropic/claude-sonnet-5",
+        "ctx": 1000000,
+        "proxy": "http://127.0.0.1:7890",
+        "group": "备用",
+        "note": "经 OpenRouter OpenAI 兼容口调用 Claude · key: OPENROUTER_API_KEY（需代理）"
+      },
+      "note": "claude via openrouter"
     }
   }
 }
