@@ -1087,3 +1087,32 @@ table.data input[type="checkbox"] { accent-color: var(--primary); width: 15px; h
 .key-hint { grid-column: 2; font-size: 11px; min-height: 0; }
 .key-hint.ok { color: var(--tertiary, #4caf7d); }
 .key-hint.warn { color: var(--error, #ff6b6b); }
+
+/* ---------------------------------------------------------------- net */
+
+.net-degraded {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface-container));
+}
+
+.net-degraded[hidden] { display: none; }
+
+.net-degraded-icon { color: var(--warning); flex: 0 0 auto; margin-top: 2px; }
+
+.net-degraded-txt { display: flex; flex-direction: column; gap: 4px; }
+
+.net-degraded-txt strong { font-size: 13px; color: var(--on-surface); }
+
+.net-degraded-txt span { font-size: 12px; line-height: 18px; color: var(--on-surface-variant); }
+
+.net-degraded-txt code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--surface-high);
+  border-radius: var(--r-sm);
+  padding: 1px 6px;
+}

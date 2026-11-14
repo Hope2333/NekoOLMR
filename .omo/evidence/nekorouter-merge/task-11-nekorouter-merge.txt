@@ -1,0 +1,50 @@
+task-11 WebUI 网络页 — evidence receipt (receipt-first, 落盘先于报告)
+
+== A 文件清单 (ls -la 实证) ==
+-rw-r--r-- 1 miao users 65734 11月14日 14:42 .omo/evidence/nekorouter-merge/task-11-nekorouter-merge.png-1.png
+-rw-r--r-- 1 miao users 67242 11月14日 14:42 .omo/evidence/nekorouter-merge/task-11-nekorouter-merge.png-2.png
+-rw-r--r-- 1 miao users 53013 11月14日 14:42 .omo/evidence/nekorouter-merge/task-11-nekorouter-merge.png-3.png
+-rw-r--r-- 1 miao users 32191 11月14日 14:41 webui/app.css
+-rw-r--r-- 1 miao users 73352 11月14日 14:40 webui/app.js
+-rw-r--r-- 1 miao users 15806 11月14日 14:38 webui/index.html
+
+== B 关键行 grep ==
+[index.html rail 第6键]
+43:      <button class="rail-btn" data-nav="net">
+45:        <span>网络</span>
+260:      <section class="page" id="page-net">
+261:        <div class="net-degraded card" id="net-degraded" hidden>
+271:        <div class="stats" id="net-cards">
+299:            <select id="net-switch-node" class="sel" aria-label="选择节点">
+315:              <tbody id="net-node-body"><tr><td colspan="6" class="empty">加载中</td></tr></tbody>
+[app.js TITLES.net / showPage / 键盘6 / refreshNet / netAct]
+32:  net: ["网络", "节点 / 出口 IP / 切换与刷新"],
+148:  if (name === "net") refreshNet();
+1244:function netFetch(url, options) {
+1256:async function refreshNet() {
+1258:    netFetch("/api/net/status"),
+1259:    netFetch("/api/net/nodes"),
+1343:async function netAct(action, node) {
+1361:    const res = await netFetch(url, {
+1683:    if (event.key === "6") showPage("net");
+[app.css net 段 — 全部 var() token 无新色值]
+1098:  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
+1099:  background: color-mix(in srgb, var(--warning) 10%, var(--surface-container));
+1102:.net-degraded[hidden] { display: none; }
+1104:.net-degraded-icon { color: var(--warning); flex: 0 0 auto; margin-top: 2px; }
+1106:.net-degraded-txt { display: flex; flex-direction: column; gap: 4px; }
+1108:.net-degraded-txt strong { font-size: 13px; color: var(--on-surface); }
+1110:.net-degraded-txt span { font-size: 12px; line-height: 18px; color: var(--on-surface-variant); }
+1112:.net-degraded-txt code {
+
+== C 三视口截图 + 溢出结论 ==
+- png-1: 1440x1200 dark  http://127.0.0.1:8199/ui#net            → 网络页降级态全元素渲染（banner/4磁贴/动作条/6列表格）；rail 6 项 + 主题钮，无溢出
+- png-2: 1440x1200 light http://127.0.0.1:8199/ui?theme=light#net → 同上，亮色对比度正常
+- png-3: 390x844   dark  同 png-1 URL                            → 移动端底栏；PIL 扫描底栏 (y=780..838) 最右内容 x=368 < 390，7 项（6 nav + theme）不溢出
+- 溢出结论：390px 无溢出；历史缺陷（nav width:100% 挤末项）未复现，因 @media 内 .rail nav { flex:1 1 auto; width:auto; min-width:0 } 仍生效
+- 取证实例：NEKO_NET_DISABLED=1 GATEWAY_PORT=8199 python gateway/gateway.py（注意 env 是 GATEWAY_PORT 非 PORT，gateway.py:43）；curl /api/net/status=200 available:false；结束已 kill，未动 8100 生产
+- 验收：bun -e 'new Function(readFileSync webui/app.js)' → PARSE OK
+
+== D commit (subject；sha 与逐文件 stat 用 git log/show 现场核实，避免自引用 amend 漂移) ==
+commit message: feat(webui): 网络页（节点/出口 IP/切换/刷新）+ 移动端 6 项导航适配
+scope: 仅 webui/{index.html,app.js,app.css} + .omo/evidence/nekorouter-merge/task-11-*（禁 git add -A；ocr/mcp_server.py、task-8 receipt、boulder.json 未卷入）
