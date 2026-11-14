@@ -1,0 +1,37 @@
+todo #3 — port mihomo EC client + central constants into NekoOLMR net/
+
+== Commands (PYTHON=/usr/bin/python3, pytest 9.2) ==
+Note: env has a broken pytest xdist plugin (execnet missing). Run with
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 to skip autoload; tests are pure stdlib and unaffected.
+
+$ cd /home/miao/Projects/NekoOLMR
+$ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -m pytest tests/test_net_ctlclient.py -q
+....                                                                     [100%]
+4 passed in 0.07s
+
+$ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -m pytest tests/test_net_store.py tests/test_net_linkparser.py tests/test_net_log.py tests/test_net_ctlclient.py -q
+........................................................................ [ 29%]
+........................................................................ [ 59%]
+....................................................................s... [ 88%]
+............................                                             [100%]
+243 passed, 1 skipped in 0.28s
+
+(prior baseline todo 2: 239 passed, 1 skipped; +4 new ctlclient tests = 243/1 — no regression)
+
+== Key assertions covered (tests/test_net_ctlclient.py) ==
+- test_put_proxy_issues_put_with_body: real ThreadingHTTPServer captures request line;
+  asserts method==PUT, path==/proxies/G, json body == {"name":"n1"}.
+- test_secret_carries_bearer_header: server enforces secret; asserts
+  captured Authorization header == "Bearer s3cret".
+- test_401_raises_with_status_in_message: server returns 401; asserts MihomoError raised
+  and "401" in str(exc).
+- test_closed_port_raises_not_none: bind a port then close the socket; client.get_proxies()
+  raises MihomoError (not None); message contains 连接被拒绝 and/or __cause__ is URLError.
+
+== Import resolution note ==
+Source ctlclient.py imported `from nekorouter.net.genconfig import CONTROLLER_ADDR`
+(genconfig NOT ported). genconfig.py:61 CONTROLLER_ADDR = "127.0.0.1:9090" →
+DEFAULT_BASE_URL = "http://127.0.0.1:9090", byte-identical to new constants.EC_URL.
+Resolution: substituted the single dependency with `from net.constants import EC_URL`
+and DEFAULT_BASE_URL = EC_URL — an import-path swap with identical value, no logic change.
+All Chinese error strings kept verbatim. Kept stdlib urllib (no httpx/aiohttp).
