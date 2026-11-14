@@ -232,3 +232,11 @@ status: plan-written
 - t15 `93ed510`（subagent quick 交付成功）：gateway.py +37（_RESERVED_FIELDS + _validate_reserved_fields + 启动校验环 + ui_registry_edit 400）；tests/test_registry_schema.py 115 行 13 测；docs/REGISTRY-SCHEMA.md 70 行。验收：全量 pytest 390 passed/4 skipped（orchestrator 自跑 neko-test venv 复核）；bogus exposure 子进程 import 报 ValueError（实测）；scratch 8199+8198 双实例对账 `/v1/models` 45=45 且 `[route]` 行完全一致（accounts 不参与路由铁证）；gateway.py diff 路由区零触碰（grep 复核）。
   - 偏差在案：计划锚「24 模型」实测 45（本地系已并入，按现状处理）；notepad 目录 worker 自建（未 commit）
 - 勾选 commit 见本条；t16（bg_8b3af6fb/ses_e26feb2b4ffe0iZIHJMk3mW8sw）+ t17（bg_fd711f9b/ses_e26fe3f7affeHuoNcfBIOPabhJ）并行运行中，gateway.py 区段隔离指令已发（t16=/api/net/ip 后新增区段，t17=METRICS 区段）；t18 待两者收口后串行派发
+
+## ledger 2026-11-14 16:04 — math-assets-mirror 真实状态纠正（推翻 156b99a 的「用户已验收」误记）
+- 实盘核验（~/.omo/plans/math-assets-mirror.md + ~/Projects/wsprobe/data/math-assets/）：
+  - todo 勾选 11/16；**todo 11 = [~] partial**（README/刷新流程「始终可用」未收口）
+  - boulder `math-assets-mirror-064d1d37` = **BLOCKED 待用户决策**：todo 11 的子代理（bg_f1e9d12e/ses_e281021c4ffe）幻影交付——commit f73e299 不存在、git 历史无 math-assets 提交；在盘资产（README.md/index/corpus.jsonl/probes_*/lean/pdf/text/manifest.json/fetch.sh/guard.sh/tools/）存在但**未提交**
+  - F1–F5 全未开始（被 todo 11 阻塞）
+  - 选项（boulder 原文）：「换新子代理」（重派 todo 11 收口）或「你自己来」（orchestrator 直接写 README/STATUS.json/refresh.sh 三产物并提交）
+- 处置：按纪律不代用户决策（非用户命令禁止新派子代理）→ 上表用户拍板。在此之前 math-assets-mirror 维持暂停，本仓 boulder 提醒视为该 paused 工作的重放。
