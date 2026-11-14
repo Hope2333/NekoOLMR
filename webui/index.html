@@ -9,6 +9,8 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 29 26H3z' fill='none' stroke='%239ec5ff' stroke-width='2'/%3E%3Cpath d='M16 10v16' stroke='%23b48cff' stroke-width='1.5'/%3E%3C/svg%3E">
 </head>
 <body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<noscript><p style="padding:24px;font-family:monospace">NekoOLMR 控制台需要 JavaScript。</p></noscript>
 <div class="shell">
 
   <aside class="rail">
@@ -20,6 +22,7 @@
       </svg>
     </div>
     <nav aria-label="主导航">
+      <i class="rail-active" aria-hidden="true"></i>
       <button class="rail-btn" data-nav="overview" aria-current="page">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h4l2 5 4-12 2 7h6"/></svg>
         <span>总览</span>
@@ -64,11 +67,11 @@
           <div class="bar"><i id="gpu-bar"></i></div>
           <span class="txt" id="gpu-txt">GPU —</span>
         </div>
-        <span class="pill mute" id="link-pill"><span class="dot"></span><span id="link-txt">连接中</span></span>
+        <span class="pill mute" id="link-pill" role="status" aria-live="polite"><span class="dot"></span><span id="link-txt">连接中</span></span>
       </div>
     </header>
 
-    <main>
+    <main id="main" style="view-transition-name: page-content">
       <section class="page" id="page-overview" data-active>
         <div class="stats" id="stats"></div>
 
@@ -93,7 +96,7 @@
         <div class="card flush">
           <div class="table-wrap">
             <table class="data">
-              <thead><tr><th>时间</th><th>档位</th><th>空闲显存</th><th>并行</th><th>原因</th></tr></thead>
+              <thead><tr><th scope="col">时间</th><th scope="col">档位</th><th scope="col">空闲显存</th><th scope="col">并行</th><th scope="col">原因</th></tr></thead>
               <tbody id="tier-history-body"><tr><td colspan="5" class="empty">暂无档位切换</td></tr></tbody>
             </table>
           </div>
@@ -118,7 +121,7 @@
         <div class="card flush">
           <div class="table-wrap">
             <table class="data">
-              <thead><tr><th>时间</th><th>模型</th><th>后端</th><th>状态</th><th>耗时</th></tr></thead>
+              <thead><tr><th scope="col">时间</th><th scope="col">模型</th><th scope="col">后端</th><th scope="col">状态</th><th scope="col">耗时</th></tr></thead>
               <tbody id="recent-body"><tr><td colspan="5" class="empty">暂无调用</td></tr></tbody>
             </table>
           </div>
@@ -164,7 +167,7 @@
         <div class="card flush">
           <div class="table-wrap">
             <table class="data">
-              <thead><tr><th>Session ID</th><th>固定后端</th><th>保持时长</th></tr></thead>
+              <thead><tr><th scope="col">Session ID</th><th scope="col">固定后端</th><th scope="col">保持时长</th></tr></thead>
               <tbody id="session-body"></tbody>
             </table>
           </div>
@@ -177,7 +180,7 @@
         <div class="card flush">
           <div class="table-wrap">
             <table class="data">
-              <thead><tr><th>模型</th><th>后端</th><th>记录时长</th></tr></thead>
+              <thead><tr><th scope="col">模型</th><th scope="col">后端</th><th scope="col">记录时长</th></tr></thead>
               <tbody id="blacklist-body"></tbody>
             </table>
           </div>
@@ -237,7 +240,7 @@
         <div class="card flush">
           <div class="table-wrap">
             <table class="data">
-              <thead><tr><th class="chk"><input type="checkbox" id="apis-selall"></th><th>名称</th><th>类型</th><th>ctx</th><th>说明 / 路径</th><th>状态</th><th class="ta-r">操作</th></tr></thead>
+              <thead><tr><th class="chk" scope="col"><input type="checkbox" id="apis-selall"></th><th scope="col">名称</th><th scope="col">类型</th><th scope="col">ctx</th><th scope="col">说明 / 路径</th><th scope="col">状态</th><th class="ta-r" scope="col">操作</th></tr></thead>
               <tbody id="apis-body"><tr><td colspan="7" class="empty">加载中</td></tr></tbody>
             </table>
           </div>
@@ -250,7 +253,7 @@
         <div class="card flush">
           <div class="table-wrap">
             <table class="data">
-              <thead><tr><th>名称</th><th>提供商</th><th>说明</th><th>状态</th><th class="ta-r">操作</th></tr></thead>
+              <thead><tr><th scope="col">名称</th><th scope="col">提供商</th><th scope="col">说明</th><th scope="col">状态</th><th class="ta-r" scope="col">操作</th></tr></thead>
               <tbody id="apis-img-body"><tr><td colspan="5" class="empty">暂无</td></tr></tbody>
             </table>
           </div>
@@ -311,7 +314,7 @@
         <div class="card flush">
           <div class="table-wrap">
             <table class="data">
-              <thead><tr><th>名称</th><th>类型</th><th>延迟</th><th>存活</th><th>预算</th><th class="ta-r">操作</th></tr></thead>
+              <thead><tr><th scope="col">名称</th><th scope="col">类型</th><th scope="col">延迟</th><th scope="col">存活</th><th scope="col">预算</th><th class="ta-r" scope="col">操作</th></tr></thead>
               <tbody id="net-node-body"><tr><td colspan="6" class="empty">加载中</td></tr></tbody>
             </table>
           </div>
@@ -322,13 +325,30 @@
 </div>
 
 <div class="modal" id="modal" hidden>
-  <div class="modal-card">
-    <h3 id="modal-title">添加 API</h3>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-head">
+      <h3 id="modal-title">添加 API</h3>
+      <div class="spacer"></div>
+      <button type="button" class="modal-x" data-modal-close aria-label="关闭">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
     <form id="modal-form" class="modal-form" autocomplete="off"></form>
   </div>
 </div>
 
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="modal" id="dialog" hidden>
+  <div class="modal-card modal-sm" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title" aria-describedby="dialog-text">
+    <div class="modal-head"><h3 id="dialog-title">确认</h3></div>
+    <p class="modal-text" id="dialog-text"></p>
+    <div class="factions" style="display:flex;justify-content:flex-end;gap:10px">
+      <button type="button" class="btn" id="dialog-cancel">取消</button>
+      <button type="button" class="btn primary" id="dialog-ok">确定</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="/ui/assets/app.js"></script>
 </body>
 </html>

@@ -131,7 +131,7 @@ FlClash 的核心手法：**层次靠色调，不靠阴影**。
 
 **档位阶梯（T1 专属可视化）**
 - 垂直 5 档：27B-long / 27B / 9B / 4B / 2B
-- 当前命中档用 `--primary` 填充 + 左侧 2px 竖条；其余档用 `--surface-high`
+- 当前命中档用 `--primary-container` 填充 + `--on-primary-container` 文字 + 勾号，1px `--primary` 34% 描边；其余档用 `--surface-high`（**禁止任何彩色侧边竖条**）
 - 每档右侧显示 `需要 ≥X MiB` 与 `自由 Y MiB`，命中档打勾
 
 **Pill（状态/延迟）**
@@ -145,7 +145,7 @@ FlClash 的核心手法：**层次靠色调，不靠阴影**。
 
 **表格/日志**
 - 行高 36px，斑马纹用 `--surface-container-low`，等宽时间戳，hover 整行高亮
-- 错误行左侧 2px `--error` 竖条
+- 错误行整行 `--error` 7% 洗色 + 首列文字 `--error`（**禁止彩色侧边竖条**）
 
 ## 8. 动效
 
@@ -155,11 +155,12 @@ FlClash 的核心手法：**层次靠色调，不靠阴影**。
 --dur: 200ms;
 ```
 
-- 基础时长 200ms；大面板进出 240ms；**不使用弹跳/回弹**（仪器感，不玩具感）。
+- token：`--dur-fast:120ms` / `--dur:200ms` / `--dur-slow:260ms`；`--ease-standard:cubic-bezier(.2,0,0,1)`、`--ease-emph:cubic-bezier(.2,.8,.2,1)`。**不使用弹跳/回弹**（仪器感）。
+- 可用动效清单：页面 fade-through（旧 90ms / 新 220ms）、侧栏指示器位移 260ms、模型卡 hover 抬一阶、按钮 `:active scale(.97)`、菜单 140ms、模态 scrim 240ms + 卡 220ms、toast 堆叠 3.6s 进度线、图表首次绘制 700ms、骨架 shimmer 1.6s。
 - 页面切换：fade-through（旧内容淡出 90ms → 新内容淡入缩放 0.98→1）。
 - 数值变化：数字滚动（只对 hero 数字，≤300ms）。
 - 数据流：会话亲和连线的流动用 stroke-dashoffset 8s 线性循环（唯一允许的循环动画）。
-- `prefers-reduced-motion: reduce` → 全部降为 0ms，仅保留颜色变化。
+- `prefers-reduced-motion: reduce` → 位置/缩放/位移类动效禁用（`transform:none`、View Transitions 跳过），仅保留 opacity 与颜色 120ms 交叉淡化；图表直接呈现终态。
 
 ## 9. 必须避免（AI slop 清单）
 

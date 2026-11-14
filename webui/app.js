@@ -58,13 +58,136 @@ function saveTiles() {
   }));
 }
 
+const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 function toast(message, kind = "ok") {
-  const node = $("#toast");
-  node.textContent = message;
+  const host = $("#toast");
+  if (!host) return;
+  const node = document.createElement("div");
+  node.className = "toast";
   node.dataset.kind = kind;
-  node.dataset.show = "1";
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { delete node.dataset.show; }, 3600);
+  node.innerHTML = '<span class="t-dot" aria-hidden="true"></span><span class="t-msg"></span><span class="t-progress" aria-hidden="true"></span>';
+  node.querySelector(".t-msg").textContent = message;
+  host.appendChild(node);
+  while (host.children.length > 4) host.firstElementChild.remove();
+  requestAnimationFrame(() => { node.dataset.show = "1"; });
+  setTimeout(() => {
+    delete node.dataset.show;
+    node.dataset.leaving = "1";
+    setTimeout(() => node.remove(), 240);
+  }, 3600);
+}
+
+/* ---------- overlays: focus trap + restore + promise dialogs ---------- */
+
+const overlayStack = [];
+let dialogDone = null;
+
+function focusables(root) {
+  return [...root.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]
+    .filter((el) => el.offsetParent !== null);
+}
+
+function openOverlay(el, focusSel) {
+  if (overlayStack.some((m) => m.el === el)) return;
+  overlayStack.push({ el, prev: document.activeElement });
+  el.hidden = false;
+  document.body.style.overflow = "hidden";
+  requestAnimationFrame(() => {
+    const target = focusSel ? el.querySelector(focusSel) : null;
+    (target || focusables(el)[0] || el).focus?.();
+  });
+}
+
+function closeOverlay(el) {
+  if (!el || el.hidden || el.dataset.closing) return;
+  const idx = overlayStack.findIndex((m) => m.el === el);
+  const prev = idx >= 0 ? overlayStack[idx].prev : null;
+  if (idx >= 0) overlayStack.splice(idx, 1);
+  const finish = () => {
+    el.hidden = true;
+    delete el.dataset.closing;
+    if (!overlayStack.length) document.body.style.overflow = "";
+    prev?.focus?.();
+  };
+  if (reduceMotion()) { finish(); return; }
+  el.dataset.closing = "1";
+  setTimeout(finish, 140);
+}
+
+function finishDialog(value) {
+  const done = dialogDone;
+  dialogDone = null;
+  closeOverlay($("#dialog"));
+  done?.(value);
+}
+
+function prepareDialog(title, message) {
+  const dlg = $("#dialog");
+  $("#dialog-title").textContent = title;
+  const text = $("#dialog-text");
+  text.hidden = false;
+  text.textContent = message;
+  const row = dlg.querySelector(".dialog-input-row");
+  if (row) row.hidden = true;
+  $("#dialog-cancel").hidden = false;
+  return dlg;
+}
+
+function askConfirm(message, opts = {}) {
+  return new Promise((resolve) => {
+    const dlg = prepareDialog(opts.title || "确认", message);
+    const ok = $("#dialog-ok");
+    ok.textContent = opts.okText || "确定";
+    ok.className = `btn ${opts.danger ? "danger" : "primary"}`;
+    dialogDone = resolve;
+    openOverlay(dlg, "#dialog-cancel");
+  });
+}
+
+function askText(title, value = "", placeholder = "") {
+  return new Promise((resolve) => {
+    const dlg = prepareDialog(title, "");
+    $("#dialog-text").hidden = true;
+    let row = dlg.querySelector(".dialog-input-row");
+    if (!row) {
+      row = document.createElement("div");
+      row.className = "dialog-input-row";
+      row.innerHTML = '<input id="dialog-input" type="text" autocomplete="off"/>';
+      $("#dialog-text").insertAdjacentElement("afterend", row);
+    }
+    row.hidden = false;
+    const input = row.querySelector("input");
+    input.value = value;
+    input.placeholder = placeholder;
+    $("#dialog-ok").textContent = "确定";
+    $("#dialog-ok").className = "btn primary";
+    dialogDone = (okay) => {
+      row.hidden = true;
+      $("#dialog-text").hidden = false;
+      resolve(okay ? input.value.trim() : null);
+    };
+    openOverlay(dlg, "#dialog-input");
+    input.select?.();
+  });
+}
+
+function trapKeys(ev) {
+  const top = overlayStack[overlayStack.length - 1];
+  if (!top) return;
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    if (top.el.id === "dialog") finishDialog(false);
+    else closeOverlay(top.el);
+    return;
+  }
+  if (ev.key !== "Tab") return;
+  const list = focusables(top.el);
+  if (!list.length) return;
+  const first = list[0];
+  const last = list[list.length - 1];
+  if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+  else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
 }
 
 function rel(seconds) {
@@ -117,6 +240,7 @@ function applyTheme(id) {
   root.dataset.theme = theme.id === "amoled" ? "dark" : theme.id;
   if (theme.id === "amoled") root.dataset.amoled = "1"; else delete root.dataset.amoled;
   $("#theme-label").textContent = theme.label;
+  $("#theme-toggle").setAttribute("aria-label", `切换主题（当前：${theme.label}）`);
   localStorage.setItem("neko-theme", theme.id);
 }
 
@@ -128,7 +252,31 @@ function cycleTheme() {
 
 /* --------------------------------------------------------------- nav */
 
+function positionRail() {
+  const nav = $(".rail nav");
+  const active = $('.rail-btn[aria-current="page"]');
+  const ind = $(".rail-active");
+  if (!nav || !ind) return;
+  if (!active) { ind.style.opacity = "0"; return; }
+  ind.style.opacity = "1";
+  const nr = nav.getBoundingClientRect();
+  const ar = active.getBoundingClientRect();
+  if (window.matchMedia("(max-width: 600px)").matches) {
+    ind.style.setProperty("--rail-x", `${ar.left - nr.left}px`);
+    ind.style.width = `${ar.width}px`;
+  } else {
+    ind.style.setProperty("--rail-y", `${ar.top - nr.top}px`);
+    ind.style.width = "";
+  }
+}
+
 function showPage(name) {
+  const apply = () => applyPage(name);
+  if (document.startViewTransition && !reduceMotion()) document.startViewTransition(apply);
+  else apply();
+}
+
+function applyPage(name) {
   const bootHash = location.hash; // replaceState 前捕获，深链 #apis&new 才生效
   state.nav = name;
   $$(".page").forEach((page) => {
@@ -143,7 +291,12 @@ function showPage(name) {
   $("#page-title").textContent = title;
   $("#page-sub").textContent = sub;
   if (location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
-  if (name === "metrics") refreshMetrics();
+  positionRail();
+  if (name === "metrics") {
+    const chart = $("#chart");
+    if (chart) delete chart.dataset.drawn;
+    refreshMetrics();
+  }
   if (name === "models") renderModels();
   if (name === "net") refreshNet();
   if (name === "apis") {
@@ -256,12 +409,7 @@ function trendSpark() {
 }
 
 function tileCollapsed(key, defs) {
-  const t = state.tiles;
-  const d = defs[key];
-  if (d?.chart) return t.closed.has(key);
-  if (t.closed.has(key)) return true;
-  if (t.open.has(key)) return false;
-  return Boolean(d?.foot);
+  return state.tiles.closed.has(key);
 }
 
 function buildTileEl(k, d, defs) {
@@ -294,10 +442,32 @@ function syncTileEl(el, k, d, defs) {
   if (toggle) toggle.textContent = tileCollapsed(k, defs) ? "展开" : "折叠";
 }
 
+function animateNumber(el, next) {
+  const prev = el.dataset.raw ?? "";
+  el.dataset.raw = next;
+  const clean = /^[\d,]+$/.test(String(next));
+  const a = Number(String(prev).replace(/,/g, ""));
+  const b = Number(String(next).replace(/,/g, ""));
+  if (!clean || reduceMotion() || prev === next || !Number.isFinite(a) || !Number.isFinite(b) || a === b) {
+    el.textContent = next;
+    return;
+  }
+  const t0 = performance.now();
+  const dur = 300;
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    el.textContent = Math.round(a + (b - a) * e).toLocaleString("en-US");
+    if (k < 1) requestAnimationFrame(step);
+    else el.textContent = next;
+  };
+  requestAnimationFrame(step);
+}
+
 function updateTileEl(el, k, d, defs) {
   el.querySelector(".l-txt").textContent = d.label;
   if (d.chart) el.querySelector(".l-spark").innerHTML = trendSpark();
-  el.querySelector(".v-main").textContent = d.value;
+  animateNumber(el.querySelector(".v-main"), d.value);
   const small = el.querySelector(".value small");
   if (small) small.textContent = d.unit || "";
   const foot = el.querySelector(".stat-body .foot");
@@ -310,6 +480,7 @@ function renderStats(overview) {
   const defs = tileDefs(overview);
   const t = state.tiles;
   const host = $("#stats");
+  if (host.dataset.skel) { host.innerHTML = ""; delete host.dataset.skel; }
   const visible = t.order.filter((k) => defs[k] && !t.hidden.has(k));
   const existing = new Map($$("#stats .stat").map((el) => [el.dataset.key, el]));
   visible.forEach((k) => {
@@ -538,9 +709,9 @@ function modelCard(model) {
             <div class="file" title="${esc(model.cfg.host || model.cfg.file || "")}">${esc(model.cfg.host || model.cfg.file || model.cfg.provider || "")}</div>
           </div>
           <div class="actions">
-            ${canStart ? `<button class="btn primary" data-act="start" data-name="${esc(model.id)}" ${busy ? "disabled" : ""}>加载</button>` : ""}
-            ${canStop ? `<button class="btn danger" data-act="stop" data-name="${esc(model.id)}" ${busy ? "disabled" : ""}>卸载</button>` : ""}
-            <button class="btn" data-act="pin" data-name="${esc(model.id)}" title="设为默认模型">设为默认</button>
+            ${canStart ? `<button class="btn primary" data-act="start" data-name="${esc(model.id)}" aria-label="加载 ${esc(model.id)}" ${busy ? "disabled" : ""}>加载</button>` : ""}
+            ${canStop ? `<button class="btn danger" data-act="stop" data-name="${esc(model.id)}" aria-label="卸载 ${esc(model.id)}" ${busy ? "disabled" : ""}>卸载</button>` : ""}
+            <button class="btn" data-act="pin" data-name="${esc(model.id)}" title="设为默认模型" aria-label="将 ${esc(model.id)} 设为默认模型">设为默认</button>
           </div>
         </div>
         <div class="nums">
@@ -559,7 +730,16 @@ function modelCard(model) {
 
 function renderModels() {
   const overview = state.overview;
-  if (!overview) return;
+  if (!overview) {
+    const host = $("#models");
+    if (host && !host.dataset.skel) {
+      host.dataset.skel = "1";
+      host.innerHTML = Array.from({ length: 8 }, () => '<div class="skeleton card"></div>').join("");
+    }
+    return;
+  }
+  const host0 = $("#models");
+  if (host0?.dataset.skel) { host0.innerHTML = ""; delete host0.dataset.skel; }
   const models = overview.models.filter(modelMatches).sort(modelSortCmp);
   const host = $("#models");
   if (!models.length) {
@@ -707,6 +887,16 @@ function renderChart(metrics) {
     <text x="0" y="11" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${Math.round(peak)} ms</text>
   `;
   $("#p95-value").textContent = fmtInt(metrics.summary.p95_ms);
+
+  if (!svg.dataset.drawn) {
+    const lineEl = svg.querySelector("path[stroke]");
+    if (lineEl && !reduceMotion() && typeof lineEl.getTotalLength === "function") {
+      const len = Math.ceil(lineEl.getTotalLength());
+      lineEl.style.setProperty("--len", len);
+      lineEl.classList.add("draw");
+    }
+    svg.dataset.drawn = "1";
+  }
 }
 
 function renderBars(metrics) {
@@ -934,10 +1124,10 @@ function regRow(name, cfg, runtime) {
     <td class="hint">${esc(desc || "—")}</td>
     <td>${esc(status)}</td>
     <td class="row-acts">
-      ${!isRouter && !isOnline ? `<button class="mini" data-reg="${esc(name)}" data-op="start">启动</button><button class="mini" data-reg="${esc(name)}" data-op="stop">停止</button>` : ""}
-      ${isOnline ? `<button class="mini" data-reg="${esc(name)}" data-op="test">测试</button>` : ""}
-      <button class="mini" data-reg="${esc(name)}" data-op="edit">编辑</button>
-      <button class="mini warn" data-reg="${esc(name)}" data-op="del">删除</button>
+      ${!isRouter && !isOnline ? `<button class="mini" data-reg="${esc(name)}" data-op="start" aria-label="启动 ${esc(name)}">启动</button><button class="mini" data-reg="${esc(name)}" data-op="stop" aria-label="停止 ${esc(name)}">停止</button>` : ""}
+      ${isOnline ? `<button class="mini" data-reg="${esc(name)}" data-op="test" aria-label="测试 ${esc(name)}">测试</button>` : ""}
+      <button class="mini" data-reg="${esc(name)}" data-op="edit" aria-label="编辑 ${esc(name)}">编辑</button>
+      <button class="mini warn" data-reg="${esc(name)}" data-op="del" aria-label="删除 ${esc(name)}">删除</button>
     </td></tr>`;
 }
 
@@ -982,8 +1172,8 @@ function renderApis() {
       <td class="hint">${esc(cfg.note || "—")}</td>
       <td>${esc(keyState)}</td>
       <td class="row-acts">
-        <button class="mini" data-reg="${esc(name)}" data-op="edit" data-img="1">编辑</button>
-        <button class="mini warn" data-reg="${esc(name)}" data-op="del" data-img="1">删除</button>
+        <button class="mini" data-reg="${esc(name)}" data-op="edit" data-img="1" aria-label="编辑 ${esc(name)}">编辑</button>
+        <button class="mini warn" data-reg="${esc(name)}" data-op="del" data-img="1" aria-label="删除 ${esc(name)}">删除</button>
       </td></tr>`;
   });
   $("#apis-img-body").innerHTML = imgRows.join("") || '<tr><td colspan="5" class="empty">无图像模型</td></tr>';
@@ -1130,8 +1320,8 @@ function openRegModal(kind, name, img) {
     $("#tpl-select").addEventListener("change", renderTplPreview);
     renderTplPreview();
     $("#tpl-save").addEventListener("click", async () => {
-      const n = prompt("模板名称：");
-      if (!n || !n.trim()) return;
+      const n = await askText("模板名称", "", "如 google-gemini-flash");
+      if (!n) return;
       const fields = collectFields();
       fields.name = form.querySelector("input[name=name]")?.value.trim() || "";
       const backend = form.querySelector("select[name=backend]")?.value || "online";
@@ -1201,7 +1391,8 @@ function openRegModal(kind, name, img) {
     }
     if (img) delete out.backend;
     if (out.key_path && keyHint && keyHint.classList.contains("warn")) {
-      if (!confirm(`key 文件「${out.key_path}」当前不存在，保存后鉴权会静默失败。仍要保存吗？`)) return;
+      const goOn = await askConfirm(`key 文件「${out.key_path}」当前不存在，保存后鉴权会静默失败。仍要保存吗？`, { okText: "仍要保存" });
+      if (!goOn) return;
     }
     const op = `${isEdit ? "update" : "add"}-${img ? "image-" : ""}model`;
     try {
@@ -1211,19 +1402,19 @@ function openRegModal(kind, name, img) {
         body: JSON.stringify({ op, name: nameVal, cfg: out }),
       });
       toast(`${res.op} ${res.name} ok${res.backup ? "（已备份）" : ""}`);
-      $("#modal").hidden = true;
+      closeOverlay($("#modal"));
       await refreshRegistry();
       refreshOverview();
     } catch (err) {
       toast(`保存失败：${err.message}`, "error");
     }
   };
-  $("#modal").hidden = false;
-  form.querySelector("input:not([disabled])")?.focus();
+  openOverlay($("#modal"), "input[name=name]");
 }
 
 async function delReg(name, img) {
-  if (!confirm(`删除 ${name}？registry 会先自动备份。`)) return;
+  const okDel = await askConfirm(`删除 ${name}？registry 会先自动备份。`, { okText: "删除", danger: true });
+  if (!okDel) return;
   const op = img ? "remove-image-model" : "remove-model";
   try {
     const res = await jsonFetch("/api/ui/registry", {
@@ -1478,11 +1669,11 @@ function wire() {
       await refreshRegistry();
     } catch (err) { toast(`创建失败：${err.message}`, "error"); }
   });
-  $("#page-apis").addEventListener("click", (ev) => {
+  $("#page-apis").addEventListener("click", async (ev) => {
     const gd = ev.target.closest("button[data-gdel]");
     if (gd) {
       const g = gd.dataset.gdel;
-      if (!confirm(`删除在线组「${g}」？引用它的在线模型将自动移出组（模型本身保留）。`)) return;
+      if (!(await askConfirm(`删除在线组「${g}」？引用它的在线模型将自动移出组（模型本身保留）。`, { okText: "删除组", danger: true }))) return;
       regMeta("remove-online-group", g).then(() => { toast(`在线组 ${g} 已删除`); return refreshRegistry(); })
         .catch((err) => toast(`删除失败：${err.message}`, "error"));
       return;
@@ -1555,7 +1746,7 @@ function wire() {
   $("#apis-bulk-del").addEventListener("click", async () => {
     const names = [...stateApis.sel];
     if (!names.length) return;
-    if (!confirm(`批量删除 ${names.length} 个模型？registry 会先自动备份。`)) return;
+    if (!(await askConfirm(`批量删除 ${names.length} 个模型？registry 会先自动备份。`, { okText: "批量删除", danger: true }))) return;
     let ok = 0, fail = 0;
     for (const n of names) {
       try {
@@ -1599,7 +1790,13 @@ function wire() {
     refreshOverview();
   });
   $("#modal").addEventListener("click", (ev) => {
-    if (ev.target === ev.currentTarget || ev.target.closest("[data-modal-close]")) $("#modal").hidden = true;
+    if (ev.target === ev.currentTarget || ev.target.closest("[data-modal-close]")) closeOverlay($("#modal"));
+  });
+
+  $("#dialog-ok").addEventListener("click", () => finishDialog(true));
+  $("#dialog-cancel").addEventListener("click", () => finishDialog(false));
+  $("#dialog").addEventListener("click", (ev) => {
+    if (ev.target === ev.currentTarget) finishDialog(false);
   });
 
   $$(".chip[data-filter]").forEach((chip) => {
@@ -1674,15 +1871,20 @@ function wire() {
   });
 
   document.addEventListener("keydown", (event) => {
+    if (overlayStack.length) { trapKeys(event); return; }
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName || "");
     if (event.key === "r" && (event.metaKey || event.ctrlKey)) return;
+    if (event.key === "Escape") return;
+    if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === "1") showPage("overview");
     if (event.key === "2") showPage("models");
     if (event.key === "3") showPage("sessions");
     if (event.key === "4") showPage("metrics");
     if (event.key === "5") showPage("apis");
     if (event.key === "6") showPage("net");
-    if (event.key === "Escape") $("#modal").hidden = true;
   });
+
+  window.addEventListener("resize", positionRail);
 }
 
 function boot() {
@@ -1691,6 +1893,12 @@ function boot() {
   wire();
   const initial = location.hash.replace("#", "").split("&")[0];
   showPage(TITLES[initial] ? initial : "overview");
+  const statsHost = $("#stats");
+  if (!state.overview && statsHost) {
+    statsHost.dataset.skel = "1";
+    statsHost.innerHTML = Array.from({ length: 6 }, () => '<div class="skeleton tile"></div>').join("");
+  }
+  requestAnimationFrame(positionRail);
   refreshOverview();
   refreshMetrics();
   setInterval(refreshOverview, 4000);

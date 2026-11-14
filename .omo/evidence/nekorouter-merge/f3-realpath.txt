@@ -1,8 +1,8 @@
-# F3 realpath kill-9 selfheal  2026-11-14 16:25:03
-spawn pid=2867570 log=/home/miao/Projects/NekoOLMR/.omo/evidence/nekorouter-merge/f3-mihomo.log
-initial EC ready=True (pid=2867570)
-killed -9 pid=2867570
-recovered=True new_pid=2867602
+# F3 realpath kill-9 selfheal  2026-11-14 20:02:49
+spawn pid=3116852 log=/home/miao/Projects/NekoOLMR/.omo/evidence/nekorouter-merge/f3-mihomo.log
+initial EC ready=True (pid=3116852)
+killed -9 pid=3116852
+recovered=True new_pid=3116876
 net_restarts=1
 prod /ui -> 200 (200 ok)
 prod /api/net/status -> 200 (200 ok)
