@@ -1,0 +1,26 @@
+{
+  "enabled": true,
+  "mihomo_bin": "/usr/bin/mihomo",
+  "mixed_port": 7890,
+  "socks_port": null,
+  "ec_url": "http://127.0.0.1:9090",
+  "state_dir": "~/.local/share/neko-olmr/net",
+  "subscription_sources": [
+    {
+      "id": "flclash",
+      "kind": "file",
+      "path": "~/.local/share/com.follow.clash/profiles/342551272508887040.yaml",
+      "priority": 1
+    },
+    {
+      "id": "nekorouter",
+      "kind": "url",
+      "url": "http://132.226.169.119/clash.yaml",
+      "priority": 2
+    }
+  ],
+  "probe": { "threads": 16, "timeout_ms": 1600 },
+  "health": { "budget_ttl_s": 3600 },
+  "refresh": { "interval_s": 3600 },
+  "privacy": { "full_ip": false }
+}

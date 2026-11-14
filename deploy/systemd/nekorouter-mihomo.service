@@ -1,0 +1,18 @@
+[Unit]
+Description=NekoRouter mihomo egress proxy (mixed-port 7890)
+After=network-online.target
+Wants=network-online.target
+# 降级为 fallback：网关（NekoOLMR）接管 mihomo 生命周期时写哨兵
+# ~/.local/share/neko-olmr/net/.gateway-owned，本 unit 自动让位。
+ConditionPathExists=!%h/.local/share/neko-olmr/net/.gateway-owned
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/mihomo -d %h/.local/share/nekorouter/mihomo -f %h/.local/share/nekorouter/mihomo/config.yaml
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65535
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

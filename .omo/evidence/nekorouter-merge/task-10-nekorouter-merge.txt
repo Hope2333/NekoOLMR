@@ -1,0 +1,24 @@
+# task 10 evidence — config/net.json + unit 降级 + NET-LAYER.md
+执行者: orchestrator 内联（t10 子代理 bg_d11b0c44 三次幻影后收回）
+
+## A. FlClash 当前 profile 实查
+- refresh-from-flclash.py:20 逻辑 = shared_preferences["flutter.config"].currentProfileId；
+  实查 profiles 目录 mtime 最新且 39KB 164 节点者为 342551272508887040.yaml（11/14 07:25 更新）
+  → config/net.json subscription_sources[0].path 采用之
+
+## B. 验收
+- json load: `~/.venvs/oxr/bin/python -c "import json;json.load(open('config/net.json'))"` → "config/net.json valid"
+- systemd-analyze verify deploy/systemd/nekorouter-mihomo.service → exit=0（仅系统级 zram-swap/local-fs ordering cycle 警告，与本 unit 无关）
+- docs 三节: `grep -c '^## ' docs/NET-LAYER.md` = 4（接管/回滚/端口表/订阅源与优先级）;「接管」「回滚」「端口」全部命中
+
+## C. QA failure 场景（哨兵 Condition 实测，安全子集）
+- 一次性 condtest 副本（换 unit 名，避免动生产 unit 状态）：
+  touch .gateway-owned → systemctl --user start nekorouter-mihomo.condtest →
+  ConditionResult=no + ActiveState=inactive（mihomo 未启动，Condition 跳过成立）
+- rm 哨兵还原 + condtest unit 清理；生产 nekorouter-mihomo 仍 active
+- 注：生产 unit 本体（装好降级版 + cutover 双开协调）留 F3 后统一做（t8 handoff 约定）
+
+## D. 偏差记录
+- 订阅 URL 无 token（实查），保持原样；文档注明「若带 token 走 env，永不入库」
+- 哨兵 QA 用 condtest 副本而非生产 unit：避免 7890/9090 双开 mihomo 崩循环；生产安装留 cutover
+- config/net.json enabled=true 为设计默认；生产实际启用受 gateway.env 降级位门禁（cutover 前不开 mihomo）
