@@ -227,7 +227,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 三视口截图 + `look_at` 全 OK；failure = 把 `/api/net/nodes` 人为返回 503（`NEKO_NET_DISABLED=1`），断言页面显示错误态文案且不白屏。Evidence `.omo/evidence/nekorouter-merge/task-11-nekorouter-merge.png`
   Commit: Y | feat(webui): 网络页（节点/出口 IP/切换/刷新）+ 移动端 6 项导航适配
 
-- [ ] 12. `net/subscriptions.py` 迁入 + 定时热刷（不打断在途请求）
+- [x] 12. `net/subscriptions.py` 迁入 + 定时热刷（不打断在途请求）
   Recommended task executor category: deep-low
   What to do / Must NOT do: 迁入 `subscriptions.py`（276 行）；在 lifespan 内注册 `asyncio` 定时任务（interval 取 `config/net.json` 的 `refresh.interval_s`，默认 1800s）；热刷流程：多源按 priority 取最新 → `linkparser` 解析 → `genconfig.write_config` 到临时文件 → `mihomo -t` 校验 → `ctlclient.put("/configs?force=true", {"path": tmp})` → 成功则替换正式文件；失败回退 `process.stop/start`。每次刷新追加 `.omo/evidence/nekorouter-merge/refresh-history.jsonl`（`{ts,source,total,alive,reload,error}`）。不得在刷新期间持有 httpx 客户端；不得阻塞事件循环（用 `asyncio.to_thread` 包同步 IO）。
   Closes: GAP-7
@@ -237,7 +237,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述并发测试；failure = 把订阅源指向不存在的文件，断言端点返回 503 且 history 记录 `error`，mihomo 仍在运行（旧配置未被破坏）。Evidence `.omo/evidence/nekorouter-merge/task-12-nekorouter-merge.jsonl`
   Commit: Y | feat(net): 订阅快照/热刷 + 定时刷新任务
 
-- [ ] 13. `net/supervisor.py` 迁入 + 自愈（崩溃重建、全节点失效重建配置）
+- [x] 13. `net/supervisor.py` 迁入 + 自愈（崩溃重建、全节点失效重建配置）
   Recommended task executor category: deep-low
   What to do / Must NOT do: 迁入 `supervisor.py`（90 行）并扩展：每 30s 检查 `ProcessHandle.poll()`；进程死 → `start_mihomo` 重建；连续 3 次探活无存活节点 → 强制 `refresh()` 一次；每次动作记 warning 日志与 METRICS（复用现有 `_record_call` 之外的新计数键 `net_restarts`）。不得与 systemd unit 同时管理（哨兵文件存在时 unit 不启）；不得无限快速重启（指数退避 3/6/12/30s 封顶）。
   Closes: GAP-5

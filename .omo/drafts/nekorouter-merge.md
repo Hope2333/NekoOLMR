@@ -216,3 +216,8 @@ status: plan-written
 - 三视口截图取证（scratch 8199 GATEWAY_PORT，8100 未动）：1440 dark/light + 390 mobile（PIL 复扫：非背景 7.0/7.1/15.9%，底栏最右 x=368/390 不溢出，末项未挤出）
 - /api/net 端点 t9 后已可用（scratch 实例 200+available:false 降级态）；生产 8100 重启（加载 t9-t11 代码）留 cutover/F3 前统一做
 - math-assets-mirror boulder F1 审查残留：重跑 ses_e27f591c6ffeQi2Vno6BECKKjd 取明确 VERDICT（与该计划收口后 boulder 陈化状态一并清理）
+
+## ledger 2026-11-14 15:30 — task 12/13 completed (48fea1b / da470f3, 双子代理并行)
+- t12（48fea1b，5 文件 +1055）：net/subscriptions.py 525 行（唯一功能改动 import 改 net 域 + refresh_subscriptions 热刷编排：priority 取源→解析→临时配置 mihomo -t→PUT /configs?force=true→原子替换/回退，同步 IO 全 to_thread）+ tests 391 行（上游 17 + 8 新增）+ gateway.py +53（lifespan `_subscription_refresher`，interval 读 config/net.json，降级 no-op）。验收：并发 20 请求 0 失败、failure 场景 503+history error+旧配置完好。偏差：LSP 损坏改 py_compile 验证、并发验收函数级探针+降级 scratch。
+- t13（da470f3，5 文件 +795）：net/supervisor.py 267 行（退避 3/6/12/30 封顶、net_restarts/net_force_refresh COUNTERS、哨兵判位、连续 3 空探活 force refresh）+ test_net_supervisor 259 行（11）+ test_f3_realpath.py 227 行。F3 真实路径：spawn→kill -9→10s 内 recovered new_pid、net_restarts=1、生产 /ui=200、/api/net 404=已知态。偏差：S6 serve 外层守护未迁（归 cutover）、METRICS 落本模块 COUNTERS（cutover 并网关）、f3-mihomo.log 被 gitignore 挡（证据走 txt）。
+- 并行域隔离核验：两 commit 文件面零交叉；合跑 37 passed（subscriptions 17+8 + supervisor 11 + f3 1）。工作树剩：f3/task-12 证据 M（复跑回填）+ task-8 M + ocr legacy。
