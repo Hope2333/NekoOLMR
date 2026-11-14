@@ -246,3 +246,8 @@ status: plan-written
 - **t17**（1f87d7b）：/api/ui/metrics 增 usage 键（METRICS entry 内联 tokens_in/out，_usage_rollup 按 {backend,model} 聚合 calls/tokens/errors/p50/p95/last_ts；scratch 8299 3 调 calls==3 tokens_in=387；entries≤1500 语义不变；test_usage_rollup.py 9 测）。
 - **共享文件暂存碰撞**（已定性，不做历史手术）：53b8a42 全文件暂存把 t17 在途的 gateway.py 区段裹入同一 commit（git log -S 证实 _usage_rollup 首现于 53b8a42）；t17 的 1f87d7b 只落了 evidence+test。代码态一致且 402 全绿——归属瑕疵记此，后续并行任务改「区段过滤 patch 或串行提交」纪律。
 - t18（translate 按需：3 跨方言用例证缺口，无失败 N/A 关）派发中。
+
+## ledger 2026-11-14 16:52 — task 18/19 收口（18/20 [x]）
+- **t18 = N/A 关**（3fe52c3）：3 跨方言探针（TestClient+猴补，未打生产）：(a) Anthropic tool_use→OpenAI tool_calls **真缺口**（assistant tool_use 块被 anthropic_to_openai 丢弃、tools 不透传、tool_result 降 text；上游 translate.py 仅文本且**显式拒 tools**→迁它修不了，N/A 不迁；缺口如实记录留独立后续项）；(b) image_url↔image/source 已工作；(c) **简报「无 Gemini 端点」与事实不符**——/v1beta/models/{path} 在 gateway.py:1777，text/inlineData 已工作。402 passed=基线。
+- **t19 = docs**（1311607）：README「网络层」（端点表 6/端口表/降级位如实）+「能力溯源」16 行表；AGENTS.md 47–51 行更正；grep 验收 api/net=9/nekorouter=3/AGENTS=1，git diff 仅 README.md，无 token 泄漏、无「已接管」声称；「4 服务」核实仍准确（net 不新增第 5 服务）。
+- t20（零回归对比 + regression-report）派发中。

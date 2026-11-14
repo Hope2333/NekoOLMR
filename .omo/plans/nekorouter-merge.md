@@ -287,7 +287,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述断言；failure = 上游不返回 `usage`（mock），断言 `tokens_in/out == 0` 且不抛。Evidence `.omo/evidence/nekorouter-merge/task-17-nekorouter-merge.json`
   Commit: Y | feat(gateway): usage 聚合视图并入 METRICS
 
-- [ ] 18. translate 按需：先证明缺口，再决定是否迁入
+- [x] 18. translate 按需：先证明缺口，再决定是否迁入
   Recommended task executor category: deep-low
   What to do / Must NOT do: 先写失败用例：构造 3 类跨方言请求（Anthropic `tool_use` → OpenAI `tool_calls`、OpenAI `image_url` → Anthropic `image/source`、Gemini `parts` ↔ 两者），打到现有 `/v1/messages` 与 `/v1/chat/completions` 交叉路径，记录实际失败点。**仅在确有失败时**迁入 `~/Projects/nekorouter/src/nekorouter/gateway/translate.py`（112 行）并接线；若无失败，本 todo 以 `N/A` 关闭并把证据写入 `task-18-nekorouter-merge.md`（含 3 个用例的实际响应）。不得为了「以后可能用到」而预先迁入。
   Closes: IS-7（按需）
@@ -297,7 +297,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 3 用例全部成功或明确记录为 N/A；failure = 迁入后某用例仍失败 → 断言该失败被如实记录（不得标记通过）。Evidence `.omo/evidence/nekorouter-merge/task-18-nekorouter-merge.md`
   Commit: Y | feat(gateway): 按需补齐跨方言字段翻译（或记录 N/A）
 
-- [ ] 19. README + AGENTS.md 能力溯源更正
+- [x] 19. README + AGENTS.md 能力溯源更正
   Recommended task executor category: writing
   What to do / Must NOT do: `README.md` 增「网络层」章节（能力清单、`/api/net/*` 表、端口表 7890/7891+/9090、接管与回滚）与「能力溯源」表（哪项来自 NekoRouter 私有仓 `Hope2333/nekorouter`，哪项本仓新建）；`AGENTS.md` 的 Workspace memory 段更正：NekoRouter 已合入 net 层、8317 未迁、TUI deferred、modelsync 事实源路径。不得写订阅 URL 的 token；不得声称未验证的能力。
   Closes: GAP-11, IS-10
