@@ -1,0 +1,79 @@
+task-4 (Wave 1) — 迁入 mihomo 配置生成 + 二进制预检并固化监听端口安全断言
+=========================================================================
+
+变更文件
+--------
+- net/genconfig.py      —— 由 ~/Projects/nekorouter/src/nekorouter/net/genconfig.py 原样迁入
+- net/preflight.py      —— 由 ~/Projects/nekorouter/src/nekorouter/preflight.py 原样迁入
+- tests/test_net_genconfig.py   —— 原 tests/test_genconfig.py 迁入 + 新增 4 条端口安全断言
+- tests/test_net_preflight.py   —— 原 tests/test_preflight.py 迁入
+- .omo/evidence/nekorouter-merge/task-4-nekorouter-merge.txt  —— 本文件
+
+仅改 import 路径（语义零改动）
+------------------------------
+net/genconfig.py：
+  from nekorouter import store                                      → from net import store
+  from nekorouter.preflight import find_mihomo_binary, missing_mihomo_hint
+                                                                   → from net.preflight import find_mihomo_binary, missing_mihomo_hint
+  生成 YAML 头部自引用路径 src/nekorouter/net/genconfig.py → net/genconfig.py
+net/preflight.py：仅 `from .store import data_dir`（net/ 内部成立，无需改动）
+tests/test_net_genconfig.py：nekorouter.* → net.*
+tests/test_net_preflight.py：nekorouter.* → net.*；`from nekorouter.__main__ import run_preflight`
+  —— run_preflight 本身是 CLI 编排（在 nekorouter.__main__，不随 net/ 迁入），按原实现内联为
+     测试本地 helper，两个 run_preflight 测试的 monkeypatch 目标与断言完全不变。
+
+LISTENER_BASE_PORT 保持 7891（未改）。
+
+安全关键改动：每 listener 同时写 listen + bind-address
+------------------------------------------------------
+原源码 listener dict 只带 `listen: BIND_ADDRESS`；mihomo 的 listener 缺省绑 0.0.0.0（LAN 暴露），
+模块 docstring 的安全红线即“必须显式写死 127.0.0.1”。任务验收要求 `l["bind-address"]=="127.0.0.1"`，
+故在 generate_config 的 listener dict 中补 `"bind-address": BIND_ADDRESS`（保留 listen 供 mihomo 与
+原结构测试断言）。这把 GAP-2 的“禁止 listener 绑 0.0.0.0”固化为序列化 YAML 里的显式键。
+
+VERIFY 1 — 新增/迁入两套测试
+----------------------------
+$ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -m pytest tests/test_net_genconfig.py tests/test_net_preflight.py -q
+.............sss.....................                                    [100%]
+34 passed, 3 skipped in 0.19s
+
+VERIFY 2 — 全 net 套件回归
+--------------------------
+$ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -m pytest tests/test_net_store.py tests/test_net_linkparser.py tests/test_net_log.py tests/test_net_ctlclient.py tests/test_net_genconfig.py tests/test_net_preflight.py -q
+........................................................................ [ 25%]
+........................................................................ [ 51%]
+....................................................................s... [ 76%]
+.........................................sss.....................        [100%]
+277 passed, 4 skipped in 2.05s
+（迁入前基线 243 passed / 1 skipped；本次净增 34 passed / 3 skipped，0 failed）
+
+VERIFY 3 — 安全断言实测输出（demo config/state）
+------------------------------------------------
+$ /usr/bin/python3（PYTEST_DISABLE_PLUGIN_AUTOLOAD=1）内联脚本
+socks-port not in cfg: True
+unique listener ports: True
+all bind-address==127.0.0.1: True
+  对应测试：test_generated_config_has_no_socks_port / test_listener_ports_are_unique /
+           test_listener_bind_address_is_loopback
+
+VERIFY 3b — failure 牙齿：两个 binding 指派同一端口
+---------------------------------------------------
+duplicate-port ValueError message: listener 端口重复或与 mixed-port 冲突：7891（bindings.work）
+contains 重复: True
+  对应测试：test_duplicate_listener_port_teeth（另 test_duplicate_port_raises_valueerror 覆盖
+           generate_config 与 write_config 双入口）
+
+VERIFY 4 — import 期零副作用
+----------------------------
+$ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -c "from net.genconfig import *; from net.preflight import *; print('ok')"
+ok
+~/.local/share unchanged（find -maxdepth 1 指纹导入前后一致）
+~/.config unchanged（find -maxdepth 1 指纹导入前后一致）
+
+结论
+----
+新迁入两套测试 34 passed / 3 skipped；全 net 套件 277 passed / 4 skipped，0 failed；
+socks-port 取消、监听端口唯一、bind-address 全为 127.0.0.1 三条安全断言通过；
+重复端口以 ValueError（消息含“重复”）硬失败；import 期零副作用。无越界改动（仅限
+net/genconfig.py、net/preflight.py、tests/test_net_genconfig.py、tests/test_net_preflight.py、
+.omo/evidence/），无新依赖，未重启服务。
