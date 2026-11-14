@@ -240,3 +240,9 @@ status: plan-written
   - F1–F5 全未开始（被 todo 11 阻塞）
   - 选项（boulder 原文）：「换新子代理」（重派 todo 11 收口）或「你自己来」（orchestrator 直接写 README/STATUS.json/refresh.sh 三产物并提交）
 - 处置：按纪律不代用户决策（非用户命令禁止新派子代理）→ 上表用户拍板。在此之前 math-assets-mirror 维持暂停，本仓 boulder 提醒视为该 paused 工作的重放。
+
+## ledger 2026-11-14 16:38 — task 16/17 收口（53b8a42 + 1f87d7b）
+- **t16**（53b8a42）：GET /api/net/contract-drift（28 后端真实漂移：google-aistudio d=18 a=64 miss=1 extra=47；`models/` 前缀已归一化防假漂移；坏 base_url 记 error 整体 200；`git diff gateway/registry.json` 空只读铁证；395→402 passed）。
+- **t17**（1f87d7b）：/api/ui/metrics 增 usage 键（METRICS entry 内联 tokens_in/out，_usage_rollup 按 {backend,model} 聚合 calls/tokens/errors/p50/p95/last_ts；scratch 8299 3 调 calls==3 tokens_in=387；entries≤1500 语义不变；test_usage_rollup.py 9 测）。
+- **共享文件暂存碰撞**（已定性，不做历史手术）：53b8a42 全文件暂存把 t17 在途的 gateway.py 区段裹入同一 commit（git log -S 证实 _usage_rollup 首现于 53b8a42）；t17 的 1f87d7b 只落了 evidence+test。代码态一致且 402 全绿——归属瑕疵记此，后续并行任务改「区段过滤 patch 或串行提交」纪律。
+- t18（translate 按需：3 跨方言用例证缺口，无失败 N/A 关）派发中。

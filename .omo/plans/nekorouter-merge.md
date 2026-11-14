@@ -267,7 +267,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述三条；failure = 写入 `exposure:"bogus"`，断言启动时给出明确校验错误（不静默接受）。Evidence `.omo/evidence/nekorouter-merge/task-15-nekorouter-merge.txt`
   Commit: Y | feat(gateway): registry 预留 accounts/exposure/priority/canonical_model_id
 
-- [ ] 16. contract drift：registry 声明 vs 上游 `/models` 实际（只报告）
+- [x] 16. contract drift：registry 声明 vs 上游 `/models` 实际（只报告）
   Recommended task executor category: deep-low
   What to do / Must NOT do: 新建 `GET /api/net/contract-drift`（或并入 `/api/ui/overview.contract_drift`），对每个 online 后端拉 `{base_url}/models`（带 key，6s 超时），输出 `{backend, declared:[...], actual:[...], missing:[...], extra:[...], checked_at}`。只读：**不得**自动改 registry、不得自动禁用模型。失败后端记 `error` 不抛。
   Closes: GAP-10（验证侧）
@@ -277,7 +277,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述两条；failure = 把一个后端 `base_url` 改成不可达，断言该项返回 `error` 且整体仍 200。Evidence `.omo/evidence/nekorouter-merge/task-16-nekorouter-merge.json`
   Commit: Y | feat(gateway): 上游模型契约漂移只读报告
 
-- [ ] 17. usage 并入现有 METRICS（不新增第二套计数）
+- [x] 17. usage 并入现有 METRICS（不新增第二套计数）
   Recommended task executor category: deep-low
   What to do / Must NOT do: 复用 `METRICS` 环形缓冲，增加聚合视图 `usage`：按 `{backend, model}` 汇总 `calls/tokens_in/tokens_out/errors/p50_ms/p95_ms/last_ts`（token 数从上游 `usage` 字段取，缺失记 0）；暴露在 `GET /api/ui/metrics` 的 `usage` 键。不得新建第二个缓冲区；不得改变现有 `entries/max` 语义；不得把 usage 写入 registry。
   Closes: IS-7（保持单一事实源）
