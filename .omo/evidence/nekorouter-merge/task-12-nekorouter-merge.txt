@@ -64,9 +64,23 @@ happy 路径样例行：{"ts": 1.0, "source": "flclash", "total": 2, "alive": 2,
 D. git 提交（commit 后回填真实 sha）
 --------------------------
 $ git log -1 --format=%H
-<BACKFILL_SHA>
+48fea1b480c10b34f2fc84157430c1201dbd608d
 $ git show --stat HEAD
-<BACKFILL_STAT>
+commit 48fea1b480c10b34f2fc84157430c1201dbd608d
+Author: Hope2333 <u0catmiao@proton.me>
+Date:   Sat Nov 14 15:17:03 2026 +0800
+
+    feat(net): 订阅快照/热刷 + 定时刷新任务
+
+ .../task-12-nekorouter-merge.jsonl                 |   1 +
+ .../nekorouter-merge/task-12-nekorouter-merge.txt  |  85 ++++
+ gateway/gateway.py                                 |  53 +++
+ net/subscriptions.py                               | 525 +++++++++++++++++++++
+ tests/test_net_subscriptions.py                    | 391 +++++++++++++++
+ 5 files changed, 1055 insertions(+)
+
+$ git log --oneline -1
+48fea1b feat(net): 订阅快照/热刷 + 定时刷新任务
 
 
 E. 偏差清单

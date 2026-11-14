@@ -179,7 +179,9 @@ VERIFY 汇总（全过）
         legacy ocr/mcp_server.py 与 ?? .omo/boulder.json 不入库。
   commit message：feat(gateway): netctl 编排层与 lifespan 接线（网络层失效不影响模型转发）
 
-  commit sha：__COMMIT_SHA_PLACEHOLDER__（commit 后由 git log --oneline -1 回填，反幻影）
+  commit sha：f6a17fd
+    git log --oneline -1 → f6a17fd feat(gateway): netctl 编排层与 lifespan 接线（网络层失效不影响模型转发）
+    git show --stat f6a17fd → 4 files changed（netctl.py / gateway.py / test_netctl.py / 本证据）
 
 ================================================================================
 cleanup：scratch 8199 实例已 kill（pid 2288351）；生产 llm-gateway / nekorouter-mihomo

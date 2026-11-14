@@ -40,3 +40,16 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/ 
 
 ## E. 偏差
 - 无。计划原文 3 项全部完成；未实现多帐号轮换/编组/未改 /v1/models 形状；未动 tools/modelsync.py、gateway/registry.json、ocr/mcp_server.py、.omo/boulder.json。
+
+## D. sha + show --stat（commit 后）
+commit 93ed510181b108f197b4df9a5d896b0d6c05ca92
+Author: Hope2333 <u0catmiao@proton.me>
+Date:   Sat Nov 14 15:34:19 2026 +0800
+
+    feat(gateway): registry 预留 accounts/exposure/priority/canonical_model_id
+
+ .../nekorouter-merge/task-15-nekorouter-merge.txt  |  42 ++++++++
+ docs/REGISTRY-SCHEMA.md                            |  70 +++++++++++++
+ gateway/gateway.py                                 |  37 +++++++
+ tests/test_registry_schema.py                      | 115 +++++++++++++++++++++
+ 4 files changed, 264 insertions(+)
