@@ -2381,6 +2381,193 @@ async def ui_registry_edit(request: Request):
     return {"ok": True, "op": op, "name": name, "section": section, "backup": backup}
 
 
+# --------------------------------------------------------------------------- #
+# 网络运维端点 /api/net/*（todo 9）：全部委托 gateway.netctl 的模块级单例 netlayer，
+# 不写 registry、不复用 /api/ui/action。available=false 分治（R1 裁决固化）：
+#   GET（status/nodes）→ 200 + body 含 available:false（状态可观测）；
+#   POST（switch/refresh/ip）→ 503 + 可操作中文提示（说明网络层不可用 + 恢复方法）。
+# netctl 内部已吞异常，但为双保险：任何 netctl 异常不得让端点 5xx 崩——
+# GET 转 available:false 降级形态，POST 转 503 提示。只 import net.constants（stdlib+常量）。
+# --------------------------------------------------------------------------- #
+
+from net.constants import EC_URL as _NET_EC_URL, MIXED_PORT as _NET_MIXED_PORT  # noqa: E402
+
+
+def _net_down_hint() -> str:
+    return (
+        "网络层不可用：无法完成该操作。请确认 mihomo 正在运行（systemctl --user status "
+        "nekorouter-mihomo），或检查 ~/.local/share/neko-olmr/net 下配置/订阅；若为临时禁用，"
+        "请移除 NEKO_NET_DISABLED=1 后重启网关恢复网络层。"
+    )
+
+
+def _net_unavailable_error(exc: Exception) -> str:
+    return f"网络层调用异常：{type(exc).__name__}: {exc}；请检查 mihomo/EC(127.0.0.1:9090) 状态后重试。"
+
+
+def _node_delay(p: dict[str, Any]) -> int:
+    """取节点延迟 ms：优先 group(extra.<g>.history) 末条 delay，否则节点 history 末条；无则 0。"""
+
+    def _last_delay(hist: Any) -> int | None:
+        if isinstance(hist, list) and hist and isinstance(hist[-1], dict):
+            try:
+                return int(hist[-1].get("delay", 0) or 0)
+            except (TypeError, ValueError):
+                return None
+        return None
+
+    extra = p.get("extra") if isinstance(p.get("extra"), dict) else {}
+    for gi in extra.values():
+        if isinstance(gi, dict):
+            d = _last_delay(gi.get("history"))
+            if d is not None:
+                return d
+    d = _last_delay(p.get("history"))
+    return d if d is not None else 0
+
+
+@app.get("/api/net/status")
+async def net_status() -> dict[str, Any]:
+    """网络层总览：可用性/进程/端口/EC/节点计数/出口，available=false 时仍 200（可观测）。"""
+    try:
+        st = netlayer.status()
+        avail = bool(netlayer.available)
+        pid = st.get("pid")
+        nodes_info: dict[str, Any] = {"total": 0, "alive": 0, "selected": ""}
+        if avail:
+            nd = netlayer.nodes()
+            if not nd.get("error"):
+                proxies = nd.get("proxies", {}) or {}
+                nodes_info["total"] = len(proxies)
+                nodes_info["alive"] = sum(1 for p in proxies.values() if p.get("alive"))
+                sel = next((n for n, p in proxies.items() if p.get("selected")), "")
+                nodes_info["selected"] = sel
+            eg = netlayer.egress_ip() or {}
+            if eg.get("error"):
+                egress: dict[str, Any] = {"ip": "", "country": "", "ms": 0}
+            else:
+                egress = {
+                    "ip": str(eg.get("ip", "")),
+                    "country": str(eg.get("country", "")),
+                    "ms": int(eg.get("latency_ms", 0) or 0),
+                }
+        else:
+            egress = {"ip": "", "country": "", "ms": 0}
+        return {
+            "available": avail,
+            "running": bool(avail and pid),
+            "pid": pid,
+            "mixed_port": _NET_MIXED_PORT,
+            "ec_url": _NET_EC_URL,
+            "nodes": nodes_info,
+            "egress": egress,
+            "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        }
+    except Exception as exc:  # noqa: BLE001 - netctl 异常降级，不 5xx 崩
+        return {
+            "available": False,
+            "running": False,
+            "pid": None,
+            "mixed_port": _NET_MIXED_PORT,
+            "ec_url": _NET_EC_URL,
+            "nodes": {"total": 0, "alive": 0, "selected": ""},
+            "egress": {"ip": "", "country": "", "ms": 0},
+            "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "error": _net_unavailable_error(exc),
+        }
+
+
+@app.get("/api/net/nodes")
+async def net_nodes():
+    """节点列表（happy 返回裸 list，匹配计划 schema）；available=false 时 200 + {available:false,...}
+    （bare list 无处放标志位，故降级形态用对象承载 available:false，状态可观测）。"""
+    try:
+        if not netlayer.available:
+            return {"available": False, "nodes": []}
+        nd = netlayer.nodes()
+        if nd.get("error"):
+            return {"available": False, "nodes": [], "error": str(nd["error"])}
+        rows: list[dict[str, Any]] = []
+        for name, p in (nd.get("proxies", {}) or {}).items():
+            if not isinstance(p, dict):
+                continue
+            extra = p.get("extra") if isinstance(p.get("extra"), dict) else {}
+            group = next((g for g, gi in extra.items() if isinstance(gi, dict) and gi.get("selected")), "")
+            selected = bool(p.get("selected") or group)
+            delay = _node_delay(p)
+            rows.append({
+                "name": name,
+                "type": str(p.get("type", "")),
+                "alive": bool(p.get("alive")),
+                "delay_ms": delay,
+                "selected": selected,
+                "group": group,
+                "budget_until": p.get("budget_until"),
+            })
+        return rows
+    except Exception as exc:  # noqa: BLE001
+        return {"available": False, "nodes": [], "error": _net_unavailable_error(exc)}
+
+
+@app.post("/api/net/switch")
+async def net_switch(request: Request):
+    """切换节点（可指定 group）。available=false → 503 + 中文提示。"""
+    if not netlayer.available:
+        return JSONResponse({"ok": False, "error": _net_down_hint()}, status_code=503)
+    body = await request.json()
+    node = str(body.get("node", "")).strip()
+    group = str(body.get("group", "")).strip() or None
+    if not node:
+        return JSONResponse({"ok": False, "error": "node 必填"}, status_code=400)
+    try:
+        result = await netlayer.switch(group, node)
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": _net_unavailable_error(exc)}, status_code=503)
+    if not result.get("ok"):
+        return JSONResponse({"ok": False, "error": f"切换失败：{result.get('error', '未知错误')}"}, status_code=502)
+    return {"ok": True, "group": group, "node": node}
+
+
+@app.post("/api/net/refresh")
+async def net_refresh(request: Request):
+    """刷新订阅并重载。available=false → 503 + 中文提示。"""
+    if not netlayer.available:
+        return JSONResponse({"ok": False, "error": _net_down_hint()}, status_code=503)
+    body = await request.json()
+    source = str(body.get("source", "")).strip() or None
+    try:
+        result = await netlayer.refresh(source)
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": _net_unavailable_error(exc)}, status_code=503)
+    if not result.get("ok"):
+        return JSONResponse({"ok": False, "error": f"刷新失败：{result.get('error', '未知错误')}"}, status_code=502)
+    return {
+        "ok": True,
+        "total": int(result.get("nodes", 0) or 0),
+        "alive": int(result.get("nodes", 0) or 0),
+        "config_path": str(result.get("path", "")),
+        "reload": "proxy",
+    }
+
+
+@app.post("/api/net/ip")
+async def net_ip():
+    """出口 IP 检测。available=false → 503 + 中文提示。"""
+    if not netlayer.available:
+        return JSONResponse({"ok": False, "error": _net_down_hint()}, status_code=503)
+    try:
+        eg = netlayer.egress_ip() or {}
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": _net_unavailable_error(exc)}, status_code=503)
+    if eg.get("error"):
+        return JSONResponse({"ok": False, "error": f"出口检测失败：{eg['error']}"}, status_code=503)
+    return {
+        "ip": str(eg.get("ip", "")),
+        "country": str(eg.get("country", "")),
+        "ms": int(eg.get("latency_ms", 0) or 0),
+    }
+
+
 if __name__ == "__main__":
     if os.environ.get("LISTEN_FDS"):
         uvicorn.run(app, fd=3, log_level="warning")

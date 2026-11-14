@@ -1,0 +1,101 @@
+================================================================================
+TASK 9 — NekoOLMR「NekoRouter 网络层合入」执行计划 · todo 9
+Wave 2 / 网络运维端点：gateway.py /api/net/* 五端点（先写失败测试）
+日期：2026-11-14    执行：Sisyphus-Junior worker
+================================================================================
+
+交付物
+  - gateway/gateway.py（修改，+187 行，0 删除）：ui_registry_edit 之后追加
+    5 个端点 + 3 个 helper（_net_down_hint/_net_unavailable_error/_node_delay）；
+    只新增函数+路由声明，未触碰 T1 选档(170)/404 黑名单/session 亲和/18 端点契约。
+  - tests/test_api_net.py（新增）：15 个测试（TestClient 注入 FakeNetLayer）。
+
+核心设计（R1 裁决固化，勿再改回）
+  - 全部委托 gateway.netctl 模块级单例 netlayer；不写 registry、不复用 /api/ui/action。
+  - available=false 分治：
+      GET(status/nodes) → 200 + body 含 available:false（状态可观测）；
+      POST(switch/refresh/ip) → 503 + 可操作中文提示（说明网络层不可用 + 恢复方法）。
+  - netctl 内部已吞异常，双保险：任何 netctl 异常 → GET 转 available:false 降级形态，
+    POST 转 503 提示，绝不 5xx 崩。
+  - nodes happy 返回裸 list（匹配计划 schema [{...}]）；available=false 时 bare list
+    无处放标志位，降级形态用对象 {available:false,...} 承载（计划 vs R1 冲突的取舍已记录
+    在端点 docstring）。
+  - _node_delay：优先 group(extra.<g>.history) 末条 delay，否则节点 history 末条。
+  - mid-file import：from net.constants import EC_URL/MIXED_PORT（# noqa: E402，沿用本文件
+    netlayer import 的既有模式）；updated_at 用 datetime.now(timezone.utc)（沿用 _now_iso 风格）。
+
+--------------------------------------------------------------------------------
+V1 — 测试（先红后绿）
+--------------------------------------------------------------------------------
+环境注：/usr/bin/python3(3.14) 无 fastapi，~/.venvs/oxr(3.12) 无 pytest；端点测试需两者，
+故建临时 venv /tmp/opencode/nettest-venv（py3.14 --system-site-packages + fastapi/uvicorn），
+兼顾 pytest(系统) 与 fastapi(网关栈)。纯 netctl 测试仍走 /usr/bin/python3（无 fastapi 依赖）。
+
+先红（端点未实现）：
+  PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /tmp/opencode/nettest-venv/bin/python -m pytest \
+    tests/test_api_net.py -q
+  → 15 failed（全部 404：5 端点未实现）
+
+实现后绿：
+  PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /tmp/opencode/nettest-venv/bin/python -m pytest \
+    tests/test_api_net.py -q
+  → 15 passed in 0.64s
+
+全套件无回归：
+  PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /tmp/opencode/nettest-venv/bin/python -m pytest tests/ -q
+  → 340 passed, 4 skipped in 1.96s
+  （基线 325 passed + 4 skipped；本任务 +15 = 340 passed，skip 不变）
+
+测试覆盖（tests/test_api_net.py）：
+  1. test_status_happy — 200；available/running/pid/mixed_port(7890)/ec_url/nodes{total,alive,selected}/
+     egress{ip,country,ms}/updated_at 全字段形状。
+  2. test_nodes_happy — 200；裸 list；节点字段 name/type/alive/delay_ms(group 优先)/selected/group/
+     budget_until。
+  3. test_switch_happy — 200 {ok,group,node}。
+  4. test_refresh_happy — 200 {ok,total,alive,config_path,reload:"proxy"}。
+  5. test_ip_happy — 200 {ip,country,ms}。
+  6. test_status_down / test_nodes_down — available=false → 200 + available:false。
+  7. test_post_down_503[switch/refresh/ip] — available=false → 503 + 「网络层不可用」+ 恢复提示。
+  8. test_status_boom_degrades / test_nodes_boom_degrades — netctl 抛异常 → 200 降级形态。
+  9. test_post_boom_503[switch/refresh] / test_ip_boom_503 — netctl 抛异常 → 503。
+
+编译检查（pyright LSP 本机不可用，见 deviations #8，用 py_compile 替代）：
+  ~/.venvs/oxr/bin/python -m py_compile gateway/gateway.py tests/test_api_net.py
+  → COMPILE_OK（2 文件）
+
+--------------------------------------------------------------------------------
+V2 — 双验收
+--------------------------------------------------------------------------------
+(A) 双解释器 import（NEKO_NET_DISABLED=1）：
+  NEKO_NET_DISABLED=1 ~/.venvs/oxr/bin/python -c "import gateway.gateway"
+  → IMPORT_OK（3.12 生产解释器）
+  NEKO_NET_DISABLED=1 /tmp/opencode/nettest-venv/bin/python -c "import gateway.gateway"
+  → IMPORT_OK_NETTEST（3.14 测试解释器）
+
+(B) 生产实测（scratch，因不得重启生产 llm-gateway）：
+  生产 8100 跑的是 todo9 之前代码，curl /api/net/status → 404（符合预期，改动未上线）。
+  改用 scratch 实例（生产 oxr 解释器 + NEKO_NET_DISABLED=1）：
+    NEKO_NET_DISABLED=1 PORT=8199 nohup ~/.venvs/oxr/bin/python -m uvicorn \
+      gateway.gateway:app --host 127.0.0.1 --port 8199 --log-level warning
+  curl -s localhost:8199/api/net/status → HTTP 200
+    {"available":false,"running":false,"pid":null,"mixed_port":7890,
+     "ec_url":"http://127.0.0.1:9090","nodes":{"total":0,"alive":0,"selected":""},
+     "egress":{"ip":"","country":"","ms":0},"updated_at":"2026-11-14T02:53:34Z"}
+  curl /api/net/nodes → HTTP 200 {"available":false,"nodes":[]}
+  POST /api/net/switch → HTTP 503 + 中文提示（网络层不可用 + mihomo/NEKO_NET_DISABLED 恢复方法）
+  POST /api/net/ip    → HTTP 503 + 同上提示
+  实测毕即 kill scratch（8199 已 down，未触碰生产 8100）。
+
+--------------------------------------------------------------------------------
+Diffs 自证
+--------------------------------------------------------------------------------
+git diff --numstat gateway/gateway.py → 187 0（纯新增，0 删除；未改任何既有行）
+git diff gateway/gateway.py | grep '^-[^-]' → 空（无删除行）
+
+Deviations
+  #9 /usr/bin/python3 缺 fastapi，端点测试用临时 venv /tmp/opencode/nettest-venv
+     (py3.14+fastapi/uvicorn) 兼容 pytest+fastapi；纯 netctl 测试仍走 /usr/bin/python3。
+     测试标准命令的意图（0 failed）在含 fastapi 的解释器下达成。
+  #10 nodes 端点 happy=裸 list（计划 schema）与 available:false 须入 body（R1）冲突；
+     取舍：happy 返回裸 list，降级返回 {available:false,...}，理由记录在 docstring。
+================================================================================
