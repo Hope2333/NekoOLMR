@@ -1,0 +1,40 @@
+{
+  "task": 17,
+  "title": "usage 聚合视图并入现有 METRICS",
+  "timestamp": "2026-11-14T15:58:39.305379",
+  "scope_files": [
+    "gateway/gateway.py",
+    "tests/test_usage_rollup.py"
+  ],
+  "allowed_sections_touched": [
+    "METRICS/_record_call/_extract_tokens (L453-495)",
+    "_usage_rollup (L2080)",
+    "ui_metrics usage key (L2139)"
+  ],
+  "not_touched": [
+    "新增路由端点区段",
+    "net/*",
+    "lifespan",
+    "registry.json",
+    "ocr/mcp_server.py",
+    "second metrics buffer"
+  ],
+  "implementation": {
+    "_extract_tokens": "L458 — OpenAI usage{prompt_tokens,completion_tokens}（兼容 input/output_tokens 别名），缺失/异常→(0,0) 不抛",
+    "_record_call": "L480-489 — tokens_in/tokens_out 落入同一 METRICS entry（不建第二缓冲区）",
+    "_usage_rollup": "L2080 — 按 {backend,model} 汇总 calls/tokens_in/tokens_out/errors/p50_ms/p95_ms/last_ts",
+    "ui_metrics": "L2139 — 响应新增 usage 键"
+  },
+  "acceptance": {
+    "1_usage_length_ge_1_and_calls_eq_3": "PASS — scratch 8299 三次 sensenova-6.8-flash-lite 调用 → usage[{model:sensenova-6.8-flash-lite, calls:3, tokens_in:387, tokens_out:15, errors:0, p50_ms:1215.7, p95_ms:1260.3}]",
+    "2_entries_semantics_unchanged": "PASS — METRICS_MAX=1500 不变；overview {entries:3,max:1500}；未新建第二缓冲区",
+    "3_qa_failure_missing_usage": "PASS — _extract_tokens 对无 usage/.json()抛/非dict usage 一律返回 (0,0) 不抛（单测覆盖 test_extract_tokens_missing_usage_returns_zero / no_json_body / non_dict）",
+    "4_pytest": "PASS — 399 passed, 4 skipped, 0 failed（新增 9 个 usage 单测）",
+    "scratch_port": "8299（8199 被并行 t16 占用；8100 生产全程未触碰，已确认 ALIVE）"
+  },
+  "anomaly": {
+    "issue": "我的 4 个 gateway.py hunks（139 行 usage 实现）被并行 t16 的整文件 git add 扫入提交 53b8a42（'上游模型契约漂移只读报告'）",
+    "evidence": "git show 53b8a42:gateway/gateway.py 含 _extract_tokens(L458)/_usage_rollup(L2080)/usage key(L2139)；53b8a42 --stat 显示 gateway/gateway.py +139",
+    "resolution": "不重写共享历史（t16 并行在途）；实现已在 HEAD，本次提交补 tests/test_usage_rollup.py + 本证据，commit message 标注实现落点"
+  }
+}
