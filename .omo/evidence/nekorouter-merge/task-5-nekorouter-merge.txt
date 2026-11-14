@@ -1,0 +1,73 @@
+# Task 5 evidence — port mihomo process lifecycle into NekoOLMR net/
+
+Date: 2026-11-14. Python: /usr/bin/python3, PYTEST_DISABLE_PLUGIN_AUTOLOAD=1.
+Source ported: ~/Projects/nekorouter/src/nekorouter/net/process.py → net/process.py
+(only changes: import paths nekorouter.* → net.*; runtime dirs now derived from
+net.constants.STATE_DIR = ~/.local/share/neko-olmr/net/{mihomo,logs,run} via
+store.ensure_runtime_dirs(STATE_DIR); default config written to STATE_DIR/run/mihomo.yaml).
+
+## 1. tests/test_net_process.py
+Command: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -m pytest tests/test_net_process.py -q
+Result tail:
+```
+.....                                                                    [100%]
+5 passed in 0.15s
+```
+
+## 2. Full net suite regression
+Command: ... pytest tests/test_net_store.py tests/test_net_linkparser.py tests/test_net_log.py \
+  tests/test_net_ctlclient.py tests/test_net_genconfig.py tests/test_net_preflight.py \
+  tests/test_net_process.py -q
+Result tail:
+```
+........................................................................ [ 25%]
+........................................................................ [ 50%]
+....................................................................s... [ 75%]
+.........................................sss..........................   [100%]
+282 passed, 4 skipped in 1.02s
+```
+282 passed ≥ 277 required; 0 failed.
+
+## 3. happy 1 — `mihomo -t -f <genconfig 生成配置>` exit code 0
+Generated via net.genconfig.write_config(store.DEFAULT_CONFIG, store.new_state(), path=tmp/'mihomo.yaml').
+```
+config: /tmp/tmpun97bc5a/mihomo.yaml
+exit code: 0
+--- output (tail) ---
+configuration file /tmp/tmpun97bc5a/mihomo.yaml test is successful
+```
+(Real /usr/bin/mihomo binary; config NOT weakened to a fake yaml.)
+
+## 4. happy 2 — bad binary → ProcessError within 1s (no hang)
+test_start_mihomo_bad_binary_raises_fast: find_mihomo_binary stubbed to None (the real
+branch that fires ProcessError; /bin/false is itself a valid executable so Popen would
+spawn it). Assert elapsed < 1.0s with a 3s threading.Timer watchdog (not tripped).
+```
+5 passed (includes this test; elapsed well under 1s, no hang)
+```
+
+## 5. failure — missing config path
+test_start_mihomo_missing_config_reports_path: Popen OSError (missing binary path
+"/no/such/mihomo-binary") wrapped into ProcessError; message contains the path.
+```
+assert "/no/such/mihomo-binary" in str(excinfo.value)  # passes
+```
+
+## 6. import side-effect check
+Command: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -c "from net.process import *; print('ok')"
+```
+before: local_share_neko-olmr=0 config_neko=3
+ok
+after:  local_share_neko-olmr=0 config_neko=3
+```
+No new files/dirs under ~/.local/share or ~/.config on import — state dir creation only
+happens when start_mihomo is CALLED (store.ensure_runtime_dirs(STATE_DIR)), never at import.
+
+## Notes
+- stop_mihomo on a dead/repeated handle: returns early when _stopped, swallows
+  ProcessLookupError, closes log writer — asserted no uncaught raise (tests 4–5 cover
+  stop on an already-exited /bin/false child + idempotent second stop).
+- No systemd units written; not run as root; no binary/config written into the repo.
+- Constraints honored: only net/process.py, tests/test_net_process.py, this evidence file
+  touched; no git add -A (legacy ocr/mcp_server.py left unstaged); no service restarts;
+  no new deps.
