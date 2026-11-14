@@ -177,7 +177,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述 pytest；failure = stub 返回 500/超时，断言函数返回 `{"error": ...}` 而不是抛出。Evidence `.omo/evidence/nekorouter-merge/task-6-nekorouter-merge.txt`
   Commit: Y | feat(net): 迁入出口 IP 检测与脱敏
 
-- [ ] 7. `net/nodeguard.py` 迁入（节点备援池、`pool:auto` 单飞、预算）
+- [x] 7. `net/nodeguard.py` 迁入（节点备援池、`pool:auto` 单飞、预算）
   Recommended task executor category: deep-low
   What to do / Must NOT do: 迁入 `nodeguard.py`（378 行）为 `net/nodeguard.py`，保留 `ProbeResult`/`NodeHealth`/`PoolUnavailable`/`NodeGuard`；预算与 `free_tier_rotate_ttl` 从 `config/net.json` 的 `health` 段读取，缺省沿用原代码默认；保留「先测再用」「单飞解析」语义。不得引入后台线程常驻探活（那属于 todo 13 的 supervisor）。
   Closes: GAP-3
