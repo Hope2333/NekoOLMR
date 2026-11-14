@@ -117,7 +117,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
 > Implementation + Test = ONE todo. Never separate.
 <!-- APPEND TASK BATCHES BELOW THIS LINE WITH edit/apply_patch - never rewrite the headers above. -->
 
-- [ ] 1. 基线快照：在任何改动前固化生产 8100 的 18 端点响应与 UI 四页截图
+- [x] 1. 基线快照：在任何改动前固化生产 8100 的 18 端点响应与 UI 四页截图
   Recommended task executor category: unspecified-low
   What to do / Must NOT do: 新建 `tools/baseline.py`（stdlib only），对 `http://127.0.0.1:8100` 依次请求并记录 `{path, method, status, elapsed_ms, body_sha256, body_head_200}`：`/`、`/health`、`/v1/models`、`/v1beta/models`、`/api/ps`、`/api/tags`、`/api/show`、`/api/ui/overview`、`/api/ui/metrics`、`/ui`、`/ui/assets/app.css`、`/ui/assets/app.js`；另用 `chromium --headless=new` 抓 `/ui`（1440x1000 dark）、`/ui?theme=light`、`390x844` 三张图存 `.omo/evidence/nekorouter-merge/baseline/`。输出 `.omo/evidence/nekorouter-merge/baseline.json`，其中另记三个键：`baseline_commit`（`git rev-parse HEAD`）；`state_probes`：从 `GET /api/ui/overview` 响应的 `sessions`/`blacklist` 数组提取并归一化为集合 `sorted[(sid,backend)]` / `sorted[(model,backend)]`；`routing_fingerprints`：对 `gateway/gateway.py` 中 `record_model_404`、`_model_404_blacklisted`、`pick_online_backend`、`session_affinity_get`、`session_affinity_set` 五个函数用 `ast.get_source_segment` 提取源码并各记 `sha256`（404 黑名单与会话亲和逻辑的指纹）。**只读**：不得调用任何 `POST` 动作端点，不得重启服务。
   Closes: IS-7（提供比较基准）
@@ -127,17 +127,17 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述命令 + `python -c "import json;d=json.load(open('.omo/evidence/nekorouter-merge/baseline.json'));print(len(d))"` 输出 ≥12；failure = 临时把 `--base http://127.0.0.1:8199`（无服务）跑一次，断言脚本以非 0 退出且 JSON 不写入半成品。Evidence `.omo/evidence/nekorouter-merge/task-1-nekorouter-merge.json`
   Commit: Y | chore(tools): 基线快照脚本与生产 18 端点/四页基准
 
-- [ ] 2. `net/` 包骨架 + `linkparser.py` + `log.py` 迁入并跑通原测试
+- [x] 2. `net/` 包骨架 + `linkparser.py` + `log.py` 迁入并跑通原测试
   Recommended task executor category: deep-low
-  What to do / Must NOT do: 新建 `/home/miao/Projects/NekoOLMR/net/__init__.py`（导出 `parse_subscription` 等公开名）、`net/linkparser.py`、`net/log.py`；把 `~/Projects/nekorouter/src/nekorouter/linkparser.py`、`log.py` 原样迁入，**只**改包内相对导入（`from .log` / `from net.log`）与 `__all__`；新增 `pytest.ini`（`[pytest]` / `testpaths = tests` / `pythonpath = .`）。测试迁入 `tests/test_net_linkparser.py`、`tests/test_net_log.py`，仅允许改 import 路径与临时目录 fixture，**不得削弱任何断言**。不得改解析逻辑、不得删协议支持、不得引入新依赖。
+  What to do / Must NOT do: 新建 `/home/miao/Projects/NekoOLMR/net/__init__.py`（导出 `parse_subscription` 等公开名）、`net/linkparser.py`、`net/log.py`、`net/store.py`；把 `~/Projects/nekorouter/src/nekorouter/linkparser.py`、`log.py`、`store.py` 原样迁入，**只**改包内相对导入（`from .log` / `from . import store` / `from net.log`）与 `__all__`；新增 `pytest.ini`（`[pytest]` / `testpaths = tests` / `pythonpath = .`）。测试迁入 `tests/test_net_linkparser.py`、`tests/test_net_log.py`、`tests/test_net_store.py`，仅允许改 import 路径与临时目录 fixture，**不得削弱任何断言**。不得改解析逻辑、不得删协议支持、不得引入新依赖。〔orchestrator 补入 store.py：log/genconfig/process/ipcheck/subscriptions 均 `from . import store`，为地基依赖，Must-have 原漏列〕
   Closes: GAP-1, GAP-9
   Parallelization: Wave 1 | Blocked by: — | Blocks: 7,8,12
   References: `~/Projects/nekorouter/src/nekorouter/linkparser.py`（660 行，7 协议解析 + 去重）、`~/Projects/nekorouter/src/nekorouter/log.py`（282 行，stdlib logging + 脱敏 + 轮转）、`~/Projects/nekorouter/tests/test_linkparser.py`、`~/Projects/nekorouter/tests/test_log.py`
-  Acceptance criteria: `~/.venvs/oxr/bin/python -m pytest tests/test_net_linkparser.py tests/test_net_log.py -q` → `0 failed`，通过数 ≥ 170；`~/.venvs/oxr/bin/python -c "from net.linkparser import *; from net.log import *; print('ok')"` 输出 `ok`。
+  Acceptance criteria: `~/.venvs/oxr/bin/python -m pytest tests/test_net_linkparser.py tests/test_net_log.py tests/test_net_store.py -q` → `0 failed`，通过数 ≥ 170；`~/.venvs/oxr/bin/python -c "from net.linkparser import *; from net.log import *; from net.store import *; print('ok')"` 输出 `ok`；`net/` 三模块 import 期无副作用（不建目录/不写文件/不起进程）。
   QA scenarios: happy = 上述 pytest；failure = 故意把某断言改为 `assert False` 跑一次确认红，再还原（证明测试有牙）。Evidence `.omo/evidence/nekorouter-merge/task-2-nekorouter-merge.txt`
   Commit: Y | feat(net): 迁入 linkparser 7 协议解析 + log 脱敏轮转（含原测试）
 
-- [ ] 3. `net/ctlclient.py` + `net/constants.py` 迁入（mihomo external-controller 客户端）
+- [x] 3. `net/ctlclient.py` + `net/constants.py` 迁入（mihomo external-controller 客户端）
   Recommended task executor category: deep-low
   What to do / Must NOT do: 迁入 `~/Projects/nekorouter/src/nekorouter/net/ctlclient.py`（105 行，stdlib urllib）为 `net/ctlclient.py`；新建 `net/constants.py` 集中默认值：`MIXED_PORT=7890`、`EC_URL="http://127.0.0.1:9090"`、`LISTENER_BASE_PORT=7891`、`STATE_DIR=Path.home()/".local/share/neko-olmr/net"`、`MIHOMO_BIN=os.environ.get("NEKO_MIHOMO_BIN","/usr/bin/mihomo")`。不得改为 httpx/aiohttp；不得删除 `_network_error`/`_format_error` 的中文可读错误。
   Closes: GAP-1
@@ -147,13 +147,13 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述测试；failure = 把临时服务器关掉后调用 `get_proxies()`，断言抛出的错误消息含 `连接失败` 或 `URLError` 字样（不吞异常）。Evidence `.omo/evidence/nekorouter-merge/task-3-nekorouter-merge.txt`
   Commit: Y | feat(net): 迁入 mihomo EC 客户端与集中常量
 
-- [ ] 4. `net/genconfig.py` 迁入 + 端口安全断言（取消 socks-port，消除 7891 冲突）
+- [x] 4. `net/genconfig.py` 迁入 + 端口安全断言（取消 socks-port，消除 7891 冲突）
   Recommended task executor category: deep-low
-  What to do / Must NOT do: 迁入 `genconfig.py`（303 行）为 `net/genconfig.py`，保留 `_atomic_write`/`generate_config`/`render_yaml`/`write_config`/`validate_config`/`_assign_listener_ports` 全部语义；补一条显式断言：生成结果**不含** `socks-port` 键，且 `listeners[*].port` 唯一、均 ≠ `mixed-port`、每个 listener 带 `bind-address: 127.0.0.1`。不得改 `LISTENER_BASE_PORT`（保持 7891）；不得允许 listener 绑 `0.0.0.0`。
+  What to do / Must NOT do: 迁入 `genconfig.py`（303 行）为 `net/genconfig.py`，保留 `_atomic_write`/`generate_config`/`render_yaml`/`write_config`/`validate_config`/`_assign_listener_ports` 全部语义；**另迁 `preflight.py`（195 行）为 `net/preflight.py`**（orchestrator 补入：genconfig:38 与 process:28 均 `from nekorouter.preflight import find_mihomo_binary, missing_mihomo_hint`；preflight 自身只依赖已迁的 store + stdlib，测试 `tests/test_preflight.py` 一并迁入）；补一条显式断言：生成结果**不含** `socks-port` 键，且 `listeners[*].port` 唯一、均 ≠ `mixed-port`、每个 listener 带 `bind-address: 127.0.0.1`。不得改 `LISTENER_BASE_PORT`（保持 7891）；不得允许 listener 绑 `0.0.0.0`。
   Closes: GAP-1, GAP-2
   Parallelization: Wave 1 | Blocked by: 3 | Blocks: 8,13
   References: `~/Projects/nekorouter/src/nekorouter/net/genconfig.py:62`（`LISTENER_BASE_PORT=7891`）、`:126-151`（`_assign_listener_ports` 校验）、`:152-235`（`generate_config`：`"mixed-port": MIXED_PORT` 在 :216、`"listeners"` 在 :233）、`:236-265`（`render_yaml/write_config`）、`:266+`（`validate_config`）
-  Acceptance criteria: `pytest tests/test_net_genconfig.py -q` → 0 failed；追加断言测试：`cfg=generate_config(demo_config, demo_state)` 后 `"socks-port" not in cfg`、`len({l["port"] for l in cfg["listeners"]})==len(cfg["listeners"])`、`all(l["bind-address"]=="127.0.0.1" for l in cfg["listeners"])`。
+  Acceptance criteria: `pytest tests/test_net_genconfig.py tests/test_net_preflight.py -q` → 0 failed；追加断言测试：`cfg=generate_config(demo_config, demo_state)` 后 `"socks-port" not in cfg`、`len({l["port"] for l in cfg["listeners"]})==len(cfg["listeners"])`、`all(l["bind-address"]=="127.0.0.1" for l in cfg["listeners"])`。
   QA scenarios: happy = 上述 pytest；failure = 构造两个 binding 指派同一端口，断言抛 `ValueError` 且消息含 `重复`。Evidence `.omo/evidence/nekorouter-merge/task-4-nekorouter-merge.txt`
   Commit: Y | feat(net): 迁入 mihomo 配置生成并固化监听端口安全断言
 
@@ -169,7 +169,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
 
 - [ ] 6. `net/ipcheck.py` 迁入（出口 IP 与地理信息）
   Recommended task executor category: deep-low
-  What to do / Must NOT do: 迁入 `ipcheck.py`（280 行）为 `net/ipcheck.py`，保留 `check_ip`/`IpChecker`/`normalize_geoip`/`_redact_ip`；默认回显 URL 保持 `IPSB_URL`，允许 `net.json` 覆盖；保留缓存与失败返回 `{"error": ...}` 不抛的契约。不得在日志中输出完整 IP（除非 `privacy.full_ip=true`）。
+  What to do / Must NOT do: 迁入 `ipcheck.py`（280 行）为 `net/ipcheck.py`，保留 `check_ip`/`IpChecker`/`normalize_geoip`/`_redact_ip`；默认回显 URL 保持 `IPSB_URL`，允许 `net.json` 覆盖；保留缓存与失败返回 `{"error": ...}` 不抛的契约。不得在日志中输出完整 IP（除非 `privacy.full_ip=true`）。**〔orchestrator 补：传输层 aiohttp→httpx 1:1 替换〕** `~/.venvs/oxr`（网关运行时）无 aiohttp 且「不得引入新依赖」，而 httpx 0.28.1 双解释器齐备且已是网关既有依赖：`aiohttp.ClientSession(proxy=None, trust_env=False, cookie_jar=DummyCookieJar(), timeout=ClientTimeout(total=X))` → `httpx.AsyncClient(proxy=None, cookies=None, timeout=httpx.Timeout(X))`；`aiohttp.ClientError` → `httpx.HTTPError`。除此映射外不得改任何行为/解析/脱敏/缓存语义；原 test_ipcheck.py 中 3 处 aiohttp 引用同步换。
   Closes: GAP-4
   Parallelization: Wave 1 | Blocked by: 3 | Blocks: 8
   References: `~/Projects/nekorouter/src/nekorouter/net/ipcheck.py:113`（`check_ip`）、`:170-224`（`IpChecker.__init__/check_binding`）
