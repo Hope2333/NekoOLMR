@@ -66,7 +66,40 @@ with open(REG_PATH) as fh:
 
 def expand(path: Any) -> str:
     return os.path.expanduser(str(path))
+
+
+# --------------------------------------------------------------------------- #
+# registry schema 预留字段（todo 15）：多帐号 / 编组 / 暴露策略 —— 只接受不实现。
+# 这些字段被允许写入并原样保留，但**不参与**路由决策（路由仍按 backend/
+# model_prefix/resolve）。默认值仅语义（accounts=[]、exposure="group"、
+# priority=0），不注入、不读取。非法值启动即报错，不静默接受。
+# --------------------------------------------------------------------------- #
+_RESERVED_FIELDS = ("accounts", "exposure", "priority", "canonical_model_id")
+
+
+def _validate_reserved_fields(cfg: dict, name: str = "") -> str | None:
+    """校验预留字段类型。返回错误消息或 None（通过）。"""
+    tag = f"（模型 {name}）" if name else ""
+    accounts = cfg.get("accounts")
+    if accounts is not None and not isinstance(accounts, list):
+        return f"accounts 须为 list（预留字段，当前忽略）{tag}"
+    exposure = cfg.get("exposure")
+    if exposure is not None and exposure not in ("group", "raw"):
+        return f"exposure 须为 'group' 或 'raw'（预留字段，当前忽略）{tag}"
+    priority = cfg.get("priority")
+    if priority is not None and (not isinstance(priority, int) or isinstance(priority, bool)):
+        return f"priority 须为 int（预留字段，当前忽略）{tag}"
+    canonical = cfg.get("canonical_model_id")
+    if canonical is not None and not isinstance(canonical, str):
+        return f"canonical_model_id 须为 str（预留字段，当前忽略）{tag}"
+    return None
+
+
 MODELS: dict[str, Any] = REG["models"]
+for _mname, _mcfg in list(REG.get("models", {}).items()) + list(REG.get("image_models", {}).items()):
+    _merr = _validate_reserved_fields(_mcfg, _mname)
+    if _merr:
+        raise ValueError(f"registry 校验失败: {_merr}")
 IDLE = float(os.environ.get("GATEWAY_IDLE", REG.get("idle_seconds", 300)))
 POOL = REG.get("port_pool", [8310, 8399])
 ALIASES = {
@@ -2392,6 +2425,10 @@ async def ui_registry_edit(request: Request):
         err = _validate_router_cfg(cfg)
         if err is not None:
             return err
+    if core in ("add", "update"):
+        err = _validate_reserved_fields(cfg, name)
+        if err is not None:
+            return JSONResponse({"error": err}, status_code=400)
     table = REG.setdefault(section, {})
     if core not in ("add", "update", "remove"):
         return JSONResponse({"error": f"unknown op {op!r}"}, status_code=400)

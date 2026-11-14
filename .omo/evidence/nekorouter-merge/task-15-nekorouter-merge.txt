@@ -1,0 +1,42 @@
+# Task 15 — registry schema 预留（accounts/exposure/priority/canonical_model_id）
+# 只接受不实现：字段被校验并保留，但不参与路由决策。
+# 日期: 2026-11-14
+
+## A. 文件清单（ls -la）
+-rw-r--r-- 1 miao users   3897 11月14日 15:28 docs/REGISTRY-SCHEMA.md
+-rw-r--r-- 1 miao users 110361 11月14日 15:27 gateway/gateway.py
+-rw-r--r-- 1 miao users   3320 11月14日 15:29 tests/test_registry_schema.py
+
+## B. 关键行 grep（4 字段接受点 + bogus 校验点）
+gateway/gateway.py:
+  77: _RESERVED_FIELDS = ("accounts", "exposure", "priority", "canonical_model_id")
+  80: def _validate_reserved_fields(cfg: dict, name: str = "") -> str | None:
+  83-94: accounts 须为 list / exposure 须为 'group'|'raw' / priority 须为 int（非 bool）/ canonical_model_id 须为 str
+  102: raise ValueError(f"registry 校验失败: {_merr}")   # 启动循环，非法值不静默接受
+  2429: err = _validate_reserved_fields(cfg, name)        # ui_registry_edit 校验
+
+## C. 验收输出
+### C1. happy：加 accounts:[{},{}] 后 /v1/models 200 且模型数不变
+- scratch 实例（GATEWAY_PORT=8199, GATEWAY_REGISTRY=/tmp/t15/reg_scratch.json，sensenova-6.8-flash 加 accounts:[{},{}]）
+- GET /v1/models -> HTTP 200, object=list, count=45（与基线一致）
+- 基线实例（GATEWAY_PORT=8198, GATEWAY_REGISTRY=gateway/registry.json，无 accounts）count=45
+- 结论：模型数不变（45 == 45）
+
+### C2. happy：/v1/chat/completions 仍按原后端路由（backend 名不变）
+- scratch（有 accounts）: [route] model=sensenova-6.8-flash -> sensenova-6.8-flash (online registry)
+- 基线（无 accounts）:   [route] model=sensenova-6.8-flash -> sensenova-6.8-flash (online registry)
+- 两行完全一致 -> backend 名不变，accounts 不参与路由决策
+- 两次 chat 均 HTTP 200（真实 SenseNova 响应）
+
+### C3. pytest 全量
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/ -q
+-> 390 passed, 4 skipped, 0 failed（含新增 tests/test_registry_schema.py 13 个）
+
+### C4. failure：exposure:"bogus" 启动即明确报错
+子进程启动校验（bogus registry）-> ValueError: registry 校验失败: exposure 须为 'group' 或 'raw'（预留字段，当前忽略）（模型 m）
+合法预留字段 registry -> 启动通过；真实 registry -> 45 models 通过
+
+## D. sha + show --stat（commit 后追加）
+
+## E. 偏差
+- 无。计划原文 3 项全部完成；未实现多帐号轮换/编组/未改 /v1/models 形状；未动 tools/modelsync.py、gateway/registry.json、ocr/mcp_server.py、.omo/boulder.json。
