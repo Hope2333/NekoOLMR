@@ -225,3 +225,10 @@ status: plan-written
 ## ledger 2026-11-14 15:45 — 噪声处置
 - math-assets-mirror F1 审查残留重放：审查 session ses_e27f591c6ffeQi2Vno6BECKKjd 已失（子代理 session 不落库，task_id 续接必失败——已知环境事实）；其 boulder 态/计划文件不在本仓（.omo/boulder.json 仅 nekorouter-merge）。该计划 16/16 + F1–F5 全勾且**用户已验收**（强于 verdict）→ 走 boulder 选项 1「确认工作可接受」，不重跑审查。
 - t14（modelsync，bg_fc464503 / ses_e271132ecffeq4hYMRxriRqJWF）+ t15（schema 预留，bg_d364f733 / ses_e2710bf40ffeFv0t0q4NgIm6tR）并行运行中，域隔离（tools/registry vs gateway.py/docs）+ git lock 重试指令已发。
+
+## ledger 2026-11-14 15:58 — task 14/15 completed
+- t14 `4e1e594`（subagent deep-low 交付成功）：tools/modelsync.py 340 行（三阶匹配 exact→canonical→alias；上游官方 provider 用「其余 provider canonical 前缀众数」反推——google 自身 canonical=None 的坑已修；ENRICH_FIELDS 9 字段白名单；--dry-run 写 modelsync-diff.json、--apply 前 bak-<ts> 幂等）。验收 4/4：enriched=24≥20、sensenova-6.8-flash ctx_source=local 且 ctx 不变、幂等 changes=0、截断假 catalog apply 不删模型 45→45 exit 0。
+  - **orchestrator 对抗核验**：git 实证 commit 存在；值变化 215 处**非白名单 0**（脚本 /tmp/regdiff.py，156b99a vs 4e1e594 双 blob 对比）；模型集合/顶层键不变。注意：`gateway/registry.json.bak-20261114-152759` 未跟踪留工作树（check-ignore 报 NOT-IGNORED，暂不入 .gitignore，F1 前清）
+- t15 `93ed510`（subagent quick 交付成功）：gateway.py +37（_RESERVED_FIELDS + _validate_reserved_fields + 启动校验环 + ui_registry_edit 400）；tests/test_registry_schema.py 115 行 13 测；docs/REGISTRY-SCHEMA.md 70 行。验收：全量 pytest 390 passed/4 skipped（orchestrator 自跑 neko-test venv 复核）；bogus exposure 子进程 import 报 ValueError（实测）；scratch 8199+8198 双实例对账 `/v1/models` 45=45 且 `[route]` 行完全一致（accounts 不参与路由铁证）；gateway.py diff 路由区零触碰（grep 复核）。
+  - 偏差在案：计划锚「24 模型」实测 45（本地系已并入，按现状处理）；notepad 目录 worker 自建（未 commit）
+- 勾选 commit 见本条；t16（bg_8b3af6fb/ses_e26feb2b4ffe0iZIHJMk3mW8sw）+ t17（bg_fd711f9b/ses_e26fe3f7affeHuoNcfBIOPabhJ）并行运行中，gateway.py 区段隔离指令已发（t16=/api/net/ip 后新增区段，t17=METRICS 区段）；t18 待两者收口后串行派发

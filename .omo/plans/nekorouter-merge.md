@@ -247,7 +247,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述 kill 恢复；failure = 让重建持续失败（`MIHOMO_BIN=/bin/false`），断言退避生效（10s 内重启尝试 ≤ 3 次）且不占满 CPU（`ps -o %cpu` < 50）。Evidence `.omo/evidence/nekorouter-merge/task-13-nekorouter-merge.txt`
   Commit: Y | feat(net): supervisor 自愈与指数退避
 
-- [ ] 14. `tools/modelsync.py`：opencode 模型库 → registry enrich（只增改不删）
+- [x] 14. `tools/modelsync.py`：opencode 模型库 → registry enrich（只增改不删）
   Recommended task executor category: deep-low
   What to do / Must NOT do: 新建 `tools/modelsync.py`（stdlib only）：读 `~/.cache/opencode/models.json`（6.1MB，236 provider / 9128 条）；对 `gateway/registry.json` 每个模型按顺序匹配：① 精确 model id 全 provider 命中 → ② `canonical_model_id` 相同 → ③ 归一化别名（小写、去 `-latest`/日期后缀）；把命中项写入 `ctx`（`limit.context`）、`ctx_source:"models.dev"`、`max_output`（`limit.output`）、`canonical_model_id`、`reasoning`、`tool_call`、`attachment`、`modalities`、`cost`；**未命中者保留原值并写 `ctx_source:"local"`**。`--dry-run` 打印逐模型 diff 并写 `.omo/evidence/nekorouter-merge/modelsync-diff.json`；`--apply` 写前备份 `gateway/registry.json.bak-<ts>`。不得删除/重命名任何模型；不得改 `backend`/`base_url`/`key_path`/`proxy`/`model_prefix`；不得联网。
   Closes: GAP-10
@@ -257,7 +257,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述四条；failure = 用截断为 10 条的假 catalog 跑 `--apply`，断言不删除任何现有模型（`len(models)` 不变）且退出码 0。Evidence `.omo/evidence/nekorouter-merge/modelsync-diff.json`
   Commit: Y | feat(tools): modelsync 以 opencode 模型库 enrich registry（幂等/不删）
 
-- [ ] 15. registry schema 预留（多帐号 / 编组 / 暴露策略）——只接受不实现
+- [x] 15. registry schema 预留（多帐号 / 编组 / 暴露策略）——只接受不实现
   Recommended task executor category: quick
   What to do / Must NOT do: 在 `gateway/gateway.py` 的 registry 校验处允许并保留可选字段：`accounts: list`（默认 `[]`）、`exposure: "group"|"raw"`（默认 `"group"`）、`priority: int`（默认 0）、`canonical_model_id: str`；这些字段**不参与**路由决策（路由仍按现有 `backend`/`model_prefix`/`resolve`）。在 `docs/REGISTRY-SCHEMA.md` 记录字段与「预留=当前忽略」语义。不得实现多帐号轮换；不得实现编组；不得改 `/v1/models` 输出形状（除非加透传字段且默认关闭）。
   Closes: GAP-6（schema 部分）
