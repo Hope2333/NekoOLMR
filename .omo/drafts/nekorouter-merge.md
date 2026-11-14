@@ -221,3 +221,7 @@ status: plan-written
 - t12（48fea1b，5 文件 +1055）：net/subscriptions.py 525 行（唯一功能改动 import 改 net 域 + refresh_subscriptions 热刷编排：priority 取源→解析→临时配置 mihomo -t→PUT /configs?force=true→原子替换/回退，同步 IO 全 to_thread）+ tests 391 行（上游 17 + 8 新增）+ gateway.py +53（lifespan `_subscription_refresher`，interval 读 config/net.json，降级 no-op）。验收：并发 20 请求 0 失败、failure 场景 503+history error+旧配置完好。偏差：LSP 损坏改 py_compile 验证、并发验收函数级探针+降级 scratch。
 - t13（da470f3，5 文件 +795）：net/supervisor.py 267 行（退避 3/6/12/30 封顶、net_restarts/net_force_refresh COUNTERS、哨兵判位、连续 3 空探活 force refresh）+ test_net_supervisor 259 行（11）+ test_f3_realpath.py 227 行。F3 真实路径：spawn→kill -9→10s 内 recovered new_pid、net_restarts=1、生产 /ui=200、/api/net 404=已知态。偏差：S6 serve 外层守护未迁（归 cutover）、METRICS 落本模块 COUNTERS（cutover 并网关）、f3-mihomo.log 被 gitignore 挡（证据走 txt）。
 - 并行域隔离核验：两 commit 文件面零交叉；合跑 37 passed（subscriptions 17+8 + supervisor 11 + f3 1）。工作树剩：f3/task-12 证据 M（复跑回填）+ task-8 M + ocr legacy。
+
+## ledger 2026-11-14 15:45 — 噪声处置
+- math-assets-mirror F1 审查残留重放：审查 session ses_e27f591c6ffeQi2Vno6BECKKjd 已失（子代理 session 不落库，task_id 续接必失败——已知环境事实）；其 boulder 态/计划文件不在本仓（.omo/boulder.json 仅 nekorouter-merge）。该计划 16/16 + F1–F5 全勾且**用户已验收**（强于 verdict）→ 走 boulder 选项 1「确认工作可接受」，不重跑审查。
+- t14（modelsync，bg_fc464503 / ses_e271132ecffeq4hYMRxriRqJWF）+ t15（schema 预留，bg_d364f733 / ses_e2710bf40ffeFv0t0q4NgIm6tR）并行运行中，域隔离（tools/registry vs gateway.py/docs）+ git lock 重试指令已发。
