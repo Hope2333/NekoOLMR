@@ -319,19 +319,19 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
 
 ## Final verification wave
 > Runs in parallel after ALL todos. ALL must APPROVE. Surface results and wait for the user's explicit okay before declaring complete.
-- [ ] F1. Plan compliance audit
+- [x] F1. Plan compliance audit
   Recommended task executor category: unspecified-high
   Verify every todo row is checked with an evidence file that exists; every commit message matches its todo; no scope creep into Must-NOT-have list (grep for `gateway/forward.py`, `tui/`, `get-mihomo.sh`, `8317` in the diff); 另 `ss -ltnpH 'sport = :8317'` 输出为空（IS-1：8317 无残留监听）.
-- [ ] F2. Code quality review
+- [x] F2. Code quality review
   Recommended task executor category: unspecified-high
   No `as any`/`@ts-ignore`/empty catch; no hardcoded secrets; net layer has no import-time side effects; `pytest tests/ -q` 0 failed; `bun -e new Function(app.js)` clean; Python `py_compile` clean on all changed files.
-- [ ] F3. Real-path QA（agent-executed，零人工介入）
+- [x] F3. Real-path QA（agent-executed，零人工介入）
   Recommended task executor category: unspecified-high
   IS-4 自愈真实路径（kill -9 → supervisor 拉起）由 `tests/test_f3_realpath.py`（新增，随 todo 13 的验收一并写）agent 执行证明，不得依赖人工在生产机上操作：脚本内 `subprocess` 启动一次独立 mihomo（复用 `config/net.json` 的 `state_dir` 之外的临时 state 目录，`-d` 后台 + `-d` 日志落 `.omo/evidence/`），`kill -9` 其 pid，轮询 ≤10s 内 `ctlclient.get("get_version")` 或 `ProcessHandle.poll()` 恢复，断言 `net_restarts >= 1`；同脚本再对 8100 生产网关做无副作用只读核对：`/ui` 第五页可达（`curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8100/ui` = 200）、`/api/net/status` = 200、`/v1` 一次 200 调用。每条附 curl/pytest 输出到 `.omo/evidence/nekorouter-merge/f3-realpath.txt`。
-- [ ] F4. Ideal-state fidelity
+- [x] F4. Ideal-state fidelity
   Recommended task executor category: unspecified-high
   Walk IS-1..IS-10 one by one against Success criteria rows; any shortfall becomes a new `- [ ] N.` todo, never a note.
-- [ ] F5. Docs and provenance truth check
+- [x] F5. Docs and provenance truth check
   Recommended task executor category: writing
   README/AGENTS claims matched against actual endpoints/paths by scripted grep; no claim without a passing test; NekoRouter repo URL recorded.
 
