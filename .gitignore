@@ -73,3 +73,6 @@ secrets/
 
 # gateway/modelsync 运行时备份（不入库）
 gateway/registry.json.bak-*
+
+# 模态工具输出（图片/视频）
+outputs/

@@ -1,11 +1,15 @@
 # 后续计划单（NEXT-STEPS）
 
 > 生成于 2026-11-13。覆盖 NekoOLMR 网关（8100）当前已完成后的待办。
-> 已落地：在线模型路由（12 在线 + Gemini 17 + 本地）、第一层非文本模态直通端点、T1 路由 bug 修复、WebUI 排序/折叠/fmtCtx。
+> 已落地：在线模型路由（12 在线 + Gemini 17 + 本地）、非文本模态两层（直通 + function-calling 注入）、T1 路由 bug 修复、WebUI 排序/折叠/fmtCtx/Prism v2。
 
 ---
 
-## P0 — 非文本模态工具化（第二层 function-calling 注入）
+## P0 — 非文本模态工具化（第二层 function-calling 注入）✅ 已完成 2026-11-14
+
+> 交付：registry `tool_mode`（inject/passthrough/none）+ 4 个注入工具（generate_image / edit_image / generate_video / video_status）+ ≤4 轮工具循环 + `/outputs` 落盘静态服务 + 在线后端限定 + 400 fail-open + WebUI 开关 + 19 项测试（`tests/test_modality_tools.py`）。
+> 实测：在线模型（gemini-2.5-flash）自主调用 generate_image → 落盘 2048×2048 PNG → `/outputs/*` 200 → 模型回复文件路径。
+> 代码面：`gateway/gateway.py`（`_modality_tool_specs` / `_with_modality_tools` / `_exec_modality_tool` / `_modality_tool_loop` / `set-tool-mode`）。
 
 第一层（`/v1/images/*`、`/v1/videos` 直通端点）已通。第二层 = 把图像/视频能力作为**工具**挂到 chat 上，让模型自己决定调用。
 
@@ -71,6 +75,7 @@
 ---
 
 ## 优先级
-1. **P0**（用户主诉，非文本模态工具化）— 最高
-2. **P1**（网络层迁入）— 次高，依赖 nekorouter 适配
-3. P2/P3 在 P1 稳定后
+1. ~~**P0**（非文本模态工具化）~~ — ✅ 2026-11-14 完成
+2. ~~**P1**（网络层迁入）~~ — ✅ 2026-11-14 完成（25/25，生产仍 `NEKO_NET_DISABLED=1` 降级位）
+3. ~~P2~~ supervisor/热刷/modelsync — ✅ 完成
+4. ~~**P3**~~ drift/usage — ✅ 完成；余项：视频余额、`ocr/mcp_server.py` 归属、cutover

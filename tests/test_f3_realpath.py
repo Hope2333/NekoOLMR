@@ -110,9 +110,9 @@ def _http_status(url: str, timeout: float = 3.0) -> tuple[int, str]:
         return 0, f"{type(exc).__name__}: {exc}"
 
 
-def _write_evidence(lines: list[str]) -> None:
-    EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
-    EVIDENCE_TXT.write_text("\n".join(lines) + "\n")
+def _write_evidence(lines: list[str], target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\n".join(lines) + "\n")
 
 
 def test_f3_realpath_kill9_selfheal(tmp_path):
@@ -121,6 +121,7 @@ def test_f3_realpath_kill9_selfheal(tmp_path):
         pytest.skip("mihomo 二进制缺失，F3 真实路径无法执行")
 
     reset_counters()
+    evidence = EVIDENCE_TXT if os.environ.get("NEKO_F3_EVIDENCE") else tmp_path / "f3-realpath.txt"
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     log_path = EVIDENCE_DIR / "f3-mihomo.log"
     lines: list[str] = [f"# F3 realpath kill-9 selfheal  {time.strftime('%F %T')}"]
@@ -224,4 +225,4 @@ def test_f3_realpath_kill9_selfheal(tmp_path):
         lines.append(f"NOTE /v1 状态 {v1_status}（非 200/503，记录实际，不判 FAIL）")
     lines.append(f"# mihomo 隔离日志：{log_path}")
 
-    _write_evidence(lines)
+    _write_evidence(lines, evidence)

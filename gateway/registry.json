@@ -1369,5 +1369,6 @@
       },
       "note": "api5202030 闲置 sk- key（OpenAI 兼容格式）· base_url 需填该中转站地址"
     }
-  }
+  },
+  "tool_mode": "inject"
 }

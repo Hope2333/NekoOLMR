@@ -1202,6 +1202,9 @@ async function refreshRegistry() {
   try {
     state.registry = await jsonFetch("/api/ui/registry");
     state.registryAt = Date.now();
+    const modeSel = $("#tool-mode");
+    const mode = state.registry?.registry?.tool_mode || "inject";
+    if (modeSel && modeSel.value !== mode) modeSel.value = mode;
     if (state.nav === "apis") renderApis();
   } catch {
     /* 保留旧数据 */
@@ -1720,6 +1723,16 @@ function wire() {
   $("#apis-filter").addEventListener("input", (ev) => {
     stateApis.filter = ev.target.value;
     renderApis();
+  });
+  $("#tool-mode").addEventListener("change", async (ev) => {
+    const mode = ev.target.value;
+    const res = await regMeta("set-tool-mode", "", { mode });
+    if (res?.error) {
+      toast(res.error, "error");
+      return;
+    }
+    toast(mode === "inject" ? "已开启非文本工具注入" : mode === "passthrough" ? "已切为仅透传（模型不感知模态工具）" : "已关闭非文本工具", "ok");
+    refreshRegistry();
   });
   $("#apis-bulk-probe").addEventListener("click", async () => {
     const names = [...stateApis.sel];

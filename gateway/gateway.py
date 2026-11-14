@@ -21,7 +21,7 @@ from typing import Any
 import httpx
 import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1012,8 +1012,30 @@ async def openai_chat(request: Request):
             await client.aclose()
             return JSONResponse(json.loads(raw or b"{}"), status_code=response.status_code)
         return StreamingResponse(_relay_sse(response, client), media_type="text/event-stream")
+    body, injected = _with_modality_tools(body)
+    ctx_hint = _est_tokens(body) + (body.get("max_tokens") or 0)
     response = await _post_json_with_retry("/chat/completions", body, sid, body.get("model"), ctx_hint)
-    return JSONResponse(response.json(), status_code=response.status_code)
+    try:
+        data = response.json()
+    except ValueError:
+        return JSONResponse(
+            {"error": {"message": "upstream returned non-JSON"}}, status_code=502
+        )
+    if injected and response.status_code == 400:
+        payload = _strip_modality_tools(body)
+        retry = await _post_json_with_retry(
+            "/chat/completions", payload, sid, payload.get("model"), _est_tokens(payload)
+        )
+        try:
+            data = retry.json()
+        except ValueError:
+            data = {"error": {"message": "upstream returned non-JSON"}}
+        if retry.status_code < 400:
+            body, injected, response = payload, False, retry
+    if injected and response.status_code < 400:
+        data, status = await _modality_tool_loop(body, data, sid, response.status_code)
+        return JSONResponse(data, status_code=status)
+    return JSONResponse(data, status_code=response.status_code)
 
 
 async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
@@ -1691,6 +1713,373 @@ async def videos_status(video_id: str, model: str = "agnes-video-2.5"):
     return JSONResponse(resp.json(), status_code=resp.status_code)
 
 
+# --------------------------------------------------------------------------- #
+# 非文本模态工具（function-calling 注入）
+#
+# 让纯文本对话模型也能"生成图片/视频"：把图像/视频直通端点包成 OpenAI function
+# 工具，在**非流式** /v1/chat/completions 请求中注入；模型返回 tool_calls 时由
+# 网关执行、结果以 role=tool 回灌，最多 4 轮。
+#
+# 取舍：
+# - 只对非流式注入。流式客户端若意外收到 tool_calls 会中断输出，而流式回灌要重开
+#   上游（语义复杂且易挂），故 stream 路径保持纯透传。
+# - 仅当 tool_calls **全部**属于本网关工具时才执行；混入调用方自定义工具时原样
+#   返回，避免劫持客户端自己的工具链。
+# - registry 顶层 tool_mode 控制：inject（默认）/ passthrough / none。
+# --------------------------------------------------------------------------- #
+
+MODALITY_MAX_ROUNDS = 4
+MODALITY_TOOL_MODE_DEFAULT = "inject"
+MODALITY_TOOL_MODES = ("inject", "passthrough", "none")
+MODALITY_OUTPUT_DIR = Path(
+    os.environ.get("GATEWAY_OUTPUT_DIR") or os.path.join(_REPO, "outputs")
+)
+MODALITY_TOOL_NAMES = frozenset(
+    {"generate_image", "edit_image", "generate_video", "video_status"}
+)
+
+
+def _tool_mode() -> str:
+    mode = str(REG.get("tool_mode") or MODALITY_TOOL_MODE_DEFAULT)
+    return mode if mode in MODALITY_TOOL_MODES else MODALITY_TOOL_MODE_DEFAULT
+
+
+def _modality_tool_specs() -> list[dict[str, Any]]:
+    image_choices = sorted(IMAGE_MODELS)
+    video_choices = sorted(VIDEO_MODELS)
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": "generate_image",
+                "description": (
+                    "Generate an image from a text prompt. Returns saved local file "
+                    "paths (served under /outputs) and/or upstream URLs."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "prompt": {"type": "string", "description": "Image description."},
+                        "model": {"type": "string", "enum": image_choices},
+                        "size": {"type": "string", "description": "e.g. 1024x1024 / 2K / 4K."},
+                        "ratio": {"type": "string", "description": "Aspect ratio, e.g. 16:9."},
+                        "n": {"type": "integer", "minimum": 1, "maximum": 4},
+                    },
+                    "required": ["prompt"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "edit_image",
+                "description": "Edit an existing image with a text instruction (image-to-image).",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "prompt": {"type": "string"},
+                        "image_url": {
+                            "type": "string",
+                            "description": "Public image URL or data: URI.",
+                        },
+                        "model": {"type": "string", "enum": image_choices},
+                    },
+                    "required": ["prompt", "image_url"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "generate_video",
+                "description": (
+                    "Start an asynchronous video generation job. Returns video_id; "
+                    "poll it with video_status."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "prompt": {"type": "string"},
+                        "model": {"type": "string", "enum": video_choices},
+                        "duration": {"type": "number", "description": "Seconds."},
+                        "ratio": {"type": "string"},
+                    },
+                    "required": ["prompt"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "video_status",
+                "description": "Poll a video job started by generate_video.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "video_id": {"type": "string"},
+                        "model": {"type": "string", "enum": video_choices},
+                    },
+                    "required": ["video_id"],
+                },
+            },
+        },
+    ]
+
+
+def _model_is_online(model: Any) -> bool:
+    name = str(model or REG.get("default") or "")
+    cfg = MODELS.get(name)
+    if cfg is None:
+        alias = ALIASES.get(name) if isinstance(ALIASES, dict) else None
+        cfg = MODELS.get(str(alias)) if alias else None
+    if not isinstance(cfg, dict):
+        return False
+    return str(cfg.get("backend") or "").lower() == "online"
+
+
+def _strip_modality_tools(payload: dict[str, Any]) -> dict[str, Any]:
+    tools = payload.get("tools")
+    if not isinstance(tools, list):
+        return payload
+    kept = [
+        t
+        for t in tools
+        if ((t or {}).get("function") or {}).get("name") not in MODALITY_TOOL_NAMES
+    ]
+    out = dict(payload)
+    if kept:
+        out["tools"] = kept
+    else:
+        out.pop("tools", None)
+    return out
+
+
+def _with_modality_tools(body: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """返回 (payload, injected)；不改动入参。"""
+    if body.get("stream") or _tool_mode() != "inject":
+        return body, False
+    if not IMAGE_MODELS and not VIDEO_MODELS:
+        return body, False
+    if not _model_is_online(body.get("model")):
+        return body, False
+    specs = _modality_tool_specs()
+    existing = body.get("tools")
+    payload = dict(body)
+    if isinstance(existing, list) and existing:
+        have: set[str] = set()
+        for tool in existing:
+            fn = (tool or {}).get("function") or {}
+            if fn.get("name"):
+                have.add(str(fn["name"]))
+        added = [s for s in specs if s["function"]["name"] not in have]
+        if added:
+            payload["tools"] = list(existing) + added
+        return payload, True
+    payload["tools"] = specs
+    return payload, True
+
+
+def _parse_tool_args(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict):
+        return raw
+    if not isinstance(raw, str) or not raw.strip():
+        return {}
+    try:
+        val = json.loads(raw)
+    except (TypeError, ValueError):
+        return {}
+    return val if isinstance(val, dict) else {}
+
+
+def _save_output(data: bytes, ext: str) -> str:
+    MODALITY_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    name = f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}{ext}"
+    (MODALITY_OUTPUT_DIR / name).write_bytes(data)
+    return f"/outputs/{name}"
+
+
+def _exec_error(message: str, **extra: Any) -> dict[str, Any]:
+    return {"ok": False, "error": message, **extra}
+
+
+async def _exec_modality_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    """永不抛出；失败也返回结构化 {ok: false, error}。"""
+    try:
+        if name in ("generate_image", "edit_image"):
+            catalog = IMAGE_MODELS
+            model = str(args.get("model") or next(iter(catalog), ""))
+            ent = catalog.get(model)
+            if ent is None:
+                return _exec_error(f"unknown model {model!r}", available=sorted(catalog))
+            backend = _provider_conn(ent["provider"])
+            if backend is None:
+                return _exec_error(f"no online backend for provider {ent['provider']!r}")
+            payload: dict[str, Any] = {
+                "model": ent["upstream_model"],
+                "prompt": str(args.get("prompt") or ""),
+            }
+            if args.get("size"):
+                payload["size"] = args["size"]
+            if args.get("ratio"):
+                payload["ratio"] = args["ratio"]
+            if args.get("n"):
+                try:
+                    payload["n"] = max(1, min(4, int(args["n"])))
+                except (TypeError, ValueError):
+                    pass
+            if name == "edit_image":
+                payload["extra_body"] = {"image": args.get("image_url")}
+            path = "/images/edits" if name == "edit_image" else "/images/generations"
+            t0 = time.monotonic()
+            async with httpx.AsyncClient(timeout=360.0, proxy=backend.proxy) as client:
+                resp = await client.post(
+                    backend.base() + path, json=payload, headers=backend.headers()
+                )
+            _record_call(backend.name, payload["model"], resp, t0)
+            try:
+                data = resp.json()
+            except ValueError:
+                return _exec_error(
+                    f"upstream {resp.status_code} non-JSON", status=resp.status_code
+                )
+            if resp.status_code >= 400:
+                return {"ok": False, "status": resp.status_code, "error": data}
+            files: list[str] = []
+            urls: list[str] = []
+            for item in data.get("data") or []:
+                if not isinstance(item, dict):
+                    continue
+                b64 = item.get("b64_json")
+                if b64:
+                    try:
+                        import base64
+
+                        files.append(_save_output(base64.b64decode(b64), ".png"))
+                    except Exception:
+                        pass
+                if item.get("url"):
+                    urls.append(str(item["url"]))
+            out: dict[str, Any] = {"ok": True, "model": model, "files": files, "urls": urls}
+            if data.get("usage"):
+                out["usage"] = data["usage"]
+            return out
+
+        if name == "generate_video":
+            catalog = VIDEO_MODELS
+            model = str(args.get("model") or next(iter(catalog), ""))
+            ent = catalog.get(model)
+            if ent is None:
+                return _exec_error(f"unknown model {model!r}", available=sorted(catalog))
+            backend = _provider_conn(ent["provider"])
+            if backend is None:
+                return _exec_error(f"no online backend for provider {ent['provider']!r}")
+            payload = {"model": ent["upstream_model"], "prompt": str(args.get("prompt") or "")}
+            if args.get("duration"):
+                payload["duration"] = args["duration"]
+            if args.get("ratio"):
+                payload["ratio"] = args["ratio"]
+            t0 = time.monotonic()
+            async with httpx.AsyncClient(timeout=120.0, proxy=backend.proxy) as client:
+                resp = await client.post(
+                    backend.base() + "/videos", json=payload, headers=backend.headers()
+                )
+            _record_call(backend.name, payload["model"], resp, t0)
+            try:
+                data = resp.json()
+            except ValueError:
+                return _exec_error(
+                    f"upstream {resp.status_code} non-JSON", status=resp.status_code
+                )
+            if resp.status_code >= 400:
+                return {"ok": False, "status": resp.status_code, "error": data}
+            keep = ("id", "video_id", "status", "created_at", "progress", "url")
+            return {"ok": True, "model": model, **{k: data[k] for k in keep if k in data}}
+
+        if name == "video_status":
+            catalog = VIDEO_MODELS
+            model = str(args.get("model") or next(iter(catalog), ""))
+            ent = catalog.get(model)
+            if ent is None:
+                return _exec_error(f"unknown model {model!r}", available=sorted(catalog))
+            backend = _provider_conn(ent["provider"])
+            if backend is None:
+                return _exec_error(f"no online backend for provider {ent['provider']!r}")
+            video_id = str(args.get("video_id") or "")
+            if not video_id:
+                return _exec_error("video_id 必填")
+            root = backend.base()[:-3] if backend.base().endswith("/v1") else backend.base()
+            t0 = time.monotonic()
+            async with httpx.AsyncClient(timeout=60.0, proxy=backend.proxy) as client:
+                resp = await client.get(
+                    root + "/agnesapi",
+                    params={"video_id": video_id, "model_name": ent["upstream_model"]},
+                    headers=backend.headers(),
+                )
+            _record_call(backend.name, f"{ent['upstream_model']}:poll", resp, t0)
+            try:
+                data = resp.json()
+            except ValueError:
+                return _exec_error(
+                    f"upstream {resp.status_code} non-JSON", status=resp.status_code
+                )
+            if resp.status_code >= 400:
+                return {"ok": False, "status": resp.status_code, "error": data}
+            keep = ("id", "video_id", "status", "progress", "url", "error")
+            return {"ok": True, "model": model, **{k: data[k] for k in keep if k in data}}
+
+        return _exec_error(f"unknown modality tool {name!r}")
+    except Exception as exc:  # noqa: BLE001 - 工具层绝不让网关 500
+        return _exec_error(f"{type(exc).__name__}: {exc}")
+
+
+async def _modality_tool_loop(
+    body: dict[str, Any], data: dict[str, Any], sid: str | None, status: int
+) -> tuple[dict[str, Any], int]:
+    rounds = 0
+    while rounds < MODALITY_MAX_ROUNDS and status < 400:
+        choices = data.get("choices") or []
+        message = (choices[0].get("message") if choices else None) or {}
+        calls = message.get("tool_calls") or []
+        if not calls:
+            return data, status
+        ours = [c for c in calls if ((c.get("function") or {}).get("name") in MODALITY_TOOL_NAMES)]
+        if not ours or len(ours) != len(calls):
+            # 混合了调用方自己的工具：原样返回，不代执行。
+            return data, status
+        history = list(body.get("messages") or [])
+        history.append(
+            {"role": "assistant", "content": message.get("content"), "tool_calls": calls}
+        )
+        for call in ours:
+            fn = call.get("function") or {}
+            tool_name = str(fn.get("name"))
+            result = await _exec_modality_tool(tool_name, _parse_tool_args(fn.get("arguments")))
+            history.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call.get("id") or f"call_{uuid.uuid4().hex[:12]}",
+                    "name": tool_name,
+                    "content": json.dumps(result, ensure_ascii=False)[:8000],
+                }
+            )
+        payload = dict(body)
+        payload["messages"] = history
+        ctx = _est_tokens(payload) + (payload.get("max_tokens") or 0)
+        response = await _post_json_with_retry(
+            "/chat/completions", payload, sid, payload.get("model"), ctx
+        )
+        status = response.status_code
+        try:
+            data = response.json()
+        except ValueError:
+            return {"error": {"message": "upstream returned non-JSON during tool loop"}}, 502
+        body = payload
+        rounds += 1
+    if rounds >= MODALITY_MAX_ROUNDS:
+        data.setdefault("neko", {})["tool_rounds_exhausted"] = True
+    return data, status
+
+
 @app.get("/api/tags")
 async def ollama_tags():
     cards = []
@@ -2187,11 +2576,10 @@ def _backend_runtime(name: str) -> dict[str, Any]:
     }
 
 
-@app.get("/ui")
-async def ui_index():
+def _ui_entry_html() -> str | None:
     entry = os.path.join(WEBUI_DIR, "index.html")
     if not os.path.isfile(entry):
-        return JSONResponse({"error": "webui not built", "expected": entry}, status_code=503)
+        return None
     with open(entry, encoding="utf-8") as fh:
         html = fh.read()
     for asset in ("app.css", "app.js"):
@@ -2200,11 +2588,32 @@ async def ui_index():
         except OSError:
             continue
         html = html.replace(f"/ui/assets/{asset}", f"/ui/assets/{asset}?v={stamp}")
+    return html
+
+
+@app.get("/ui")
+async def ui_index():
+    html = _ui_entry_html()
+    if html is None:
+        return JSONResponse(
+            {"error": "webui not built", "expected": os.path.join(WEBUI_DIR, "index.html")},
+            status_code=503,
+        )
     return HTMLResponse(html)
 
 
 if os.path.isdir(WEBUI_DIR):
     app.mount("/ui/assets", StaticFiles(directory=WEBUI_DIR), name="ui-assets")
+    app.mount(
+        "/outputs",
+        StaticFiles(directory=str(MODALITY_OUTPUT_DIR), check_dir=False),
+        name="outputs",
+    )
+
+    @app.get("/ui/{frag:path}")
+    async def ui_deeplink(frag: str):
+        """深链 /ui/apis → /ui#apis（前端 hash 路由；必须在 /ui/assets 之后注册）。"""
+        return RedirectResponse(url=f"/ui#{frag}", status_code=307)
 
 
 @app.get("/api/ui/overview")
@@ -2636,6 +3045,26 @@ async def ui_registry_edit(request: Request):
     op = str(body.get("op", "")).strip()
     name = str(body.get("name", "")).strip()
     cfg = body.get("cfg") or {}
+    if op == "set-tool-mode":
+        mode = str(body.get("mode") or "").strip()
+        if mode not in MODALITY_TOOL_MODES:
+            return JSONResponse(
+                {"error": "mode 须为 inject|passthrough|none"}, status_code=400
+            )
+        backup = _registry_backup()
+        REG["tool_mode"] = mode
+        try:
+            with open(REG_PATH, "w", encoding="utf-8") as fh:
+                json.dump(REG, fh, ensure_ascii=False, indent=2)
+                fh.write("\n")
+        except OSError as exc:
+            if backup:
+                try:
+                    os.replace(backup, REG_PATH)
+                except OSError:
+                    pass
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        return {"ok": True, "op": op, "tool_mode": mode, "backup": backup}
     if op in ("add-online-group", "remove-online-group", "save-template", "remove-template"):
         return await _registry_meta_op(op, name, body)
     is_image = op.endswith("-image-model")

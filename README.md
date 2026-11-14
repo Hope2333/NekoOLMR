@@ -58,6 +58,29 @@
 
 **接管与回滚**：见 `docs/NET-LAYER.md`「接管」「回滚」两节。当前生产位 `NEKO_NET_DISABLED=1` 降级运行（网络层 no-op，`/api/net/*` GET 200+`available:false`、POST 503，`/v1/*` 不受影响）；生产 cutover **未执行**，由 F3 后统一做。网络层**不新增服务**——`deploy/systemd/nekorouter-mihomo.service` 已降级为 fallback（哨兵存在时 systemd 跳过），非第 5 个常驻服务。
 
+## 非文本模态（图像 / 视频）
+
+网关把图像与视频端点包成 OpenAI function 工具，注入**非流式** `/v1/chat/completions`，让纯文本模型也能"画图/出片"。控制开关在 registry 顶层 `tool_mode`（`inject` 默认 / `passthrough` / `none`），WebUI「后端模型」页右上角可切换。
+
+**直通端点**（原有，客户端可直接调）：
+
+| 端点 | 方法 | 说明 |
+|---|---|---|
+| `/v1/images/generations` | POST | 文生图（sensenova `size` 常量；agnes `size` 层级 + `ratio`） |
+| `/v1/images/edits` | POST | 图生图（agnes 走 `extra_body.image`） |
+| `/v1/videos` | POST | 创建异步视频任务，返回 `video_id` |
+| `/v1/videos/{video_id}` | GET | 轮询任务状态（`status=completed` 时含 `url`） |
+| `/outputs/*` | GET | 模态工具落盘产物（`GATEWAY_OUTPUT_DIR`，默认 `<repo>/outputs`） |
+
+**注入工具**：`generate_image` / `edit_image` / `generate_video` / `video_status`。
+
+规则：
+- 仅 **在线后端** 注入（本地 llama-server 未必支持 `tools`，`backend=llama|router` 跳过）。
+- 仅当上游返回的 `tool_calls` **全部**属于上述四个工具时才由网关执行；混入调用方自定义工具则原样返回，不劫持。
+- 最多 4 轮；超限在响应里标 `neko.tool_rounds_exhausted`。
+- 上游对注入返回 400 时自动剥离注入工具重试一次（fail-open），不影响原请求。
+- 流式请求不注入（客户端可能不预期 `tool_calls`），保持纯透传。
+
 ## WebUI
 
 浏览器打开 <http://127.0.0.1:8100/ui>（无需登录，仅绑定本机时安全）。

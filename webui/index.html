@@ -219,6 +219,14 @@
           <h2>后端模型</h2>
           <div class="row-actions">
             <span class="hint">编辑即时热加载并持久化 registry.json（自动备份 .bak）</span>
+            <label class="ctrl-wrap" title="非文本工具注入：纯文本模型可调用网关的图像/视频端点">
+              <span class="sr-only">非文本工具模式</span>
+              <select id="tool-mode" class="ctrl" aria-label="非文本工具模式">
+                <option value="inject">工具注入</option>
+                <option value="passthrough">仅透传</option>
+                <option value="none">关闭</option>
+              </select>
+            </label>
             <input type="text" id="apis-filter" class="ctrl" placeholder="搜索 名称 / 类型 / 说明 / 在线组" size="24"/>
             <button class="btn primary" id="apis-add">＋ 添加 API</button>
           </div>
