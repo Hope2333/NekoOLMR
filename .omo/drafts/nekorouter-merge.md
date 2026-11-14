@@ -210,3 +210,9 @@ status: plan-written
 - unit：deploy/systemd/nekorouter-mihomo.service 迁入 + ConditionPathExists=!哨兵（condtest 副本实测 ConditionResult=no 跳过成立；生产 unit 状态未动，双开协调留 cutover）
 - docs/NET-LAYER.md 5 节（接管/回滚/端口表/订阅源优先级/NEKO_NET_DISABLED 关系）；systemd-analyze verify exit=0（仅系统级 zram ordering 警告，与本 unit 无关）
 - 纪律记录：t9/t10 连续子代理幻影 → t11 起视觉类任务改 orchestrator 主导（截图验收必须 look_at 实证，子代理自报截图不可信）
+
+## ledger 2026-11-14 14:52 — task 11 completed (4bdc0ce, subagent visual-engineering)
+- webui 三文件 +292 行：rail 第 6 键（globe SVG）+ page-net（降级条/4 磁贴/动作条/6 列节点表）；TITLES.net、键盘 6（plan 原文「键盘 5」已失配——5 被 apis 页占用，amended 为 6，无其它冲突）、refreshNet/netAct、全 var() token 零新色值
+- 三视口截图取证（scratch 8199 GATEWAY_PORT，8100 未动）：1440 dark/light + 390 mobile（PIL 复扫：非背景 7.0/7.1/15.9%，底栏最右 x=368/390 不溢出，末项未挤出）
+- /api/net 端点 t9 后已可用（scratch 实例 200+available:false 降级态）；生产 8100 重启（加载 t9-t11 代码）留 cutover/F3 前统一做
+- math-assets-mirror boulder F1 审查残留：重跑 ses_e27f591c6ffeQi2Vno6BECKKjd 取明确 VERDICT（与该计划收口后 boulder 陈化状态一并清理）

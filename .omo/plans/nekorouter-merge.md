@@ -217,7 +217,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述三条；failure = 临时创建哨兵文件后 `systemctl --user start nekorouter-mihomo` 应被 Condition 跳过（`systemctl --user show -p ActiveState` 非 active），随后删除哨兵还原。Evidence `.omo/evidence/nekorouter-merge/task-10-nekorouter-merge.txt`
   Commit: Y | chore(net): net.json 配置 + mihomo unit 降级为 fallback + 运维文档
 
-- [ ] 11. WebUI 第五页「网络」（存活计数 / 节点表 / 出口 IP / 切换 / 刷新）
+- [x] 11. WebUI 第五页「网络」（存活计数 / 节点表 / 出口 IP / 切换 / 刷新）
   Recommended task executor category: visual-engineering
   What to do / Must NOT do: `webui/index.html` 增 `page-net` 与导航项（`data-nav="net"`，图标用现有 stroke 风格 SVG），`webui/app.css` 增网络页样式（复用 Prism token，**不引入新色值**），`webui/app.js` 增 `renderNet()` + `netAct()`；页面含四张统计卡（存活节点 `alive/total`、出口 IP+国家、mixed-port/EC 状态、当前选中节点）、节点表（名称/类型/延迟/存活/预算/操作）、三个动作按钮（刷新订阅 / 检测出口 IP / 切换选中节点）。键盘 `5` 切页；切页接入 `webui/app.js` 现有 hash 路由（`location.hash` 初始页 L635/652、`history.replaceState` L100），不新增路由机制（截图经 `/ui#net` 直达）。移动端底栏现有 5 项 → 增为 6 项后必须重新验证不溢出（历史缺陷：`nav{width:100%}` 把末项挤出视口）。不得改其它四页结构；不得引入图表库。
   Closes: GAP-8
