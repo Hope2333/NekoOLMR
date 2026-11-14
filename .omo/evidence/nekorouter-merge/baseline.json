@@ -1,0 +1,114 @@
+{
+  "captured_at": "2026-11-14T00:56:45.455796+00:00",
+  "base": "http://127.0.0.1:8100",
+  "targets": [
+    {
+      "path": "/",
+      "method": "GET",
+      "status": 200,
+      "elapsed_ms": 17.2,
+      "body_sha256": "1245ac1651ef7502873e1fe2c2c3b2a7767ff1027865a088ca2d166e7315abdb",
+      "body_head_200": "{\"service\":\"NekoOLMR\",\"ui\":\"/ui\",\"models\":[\"bonsai2-t1\",\"bonsai-2b\",\"bonsai-4b\",\"bonsai-9b\",\"bonsai-27b\",\"oxr\",\"bonsai-27b-long\",\"qwen35-4b\",\"qwen35-08b-wsp\",\"bonsai-9b-fast\",\"lfm25-24b\",\"lfm25-24b-25"
+    },
+    {
+      "path": "/health",
+      "method": "GET",
+      "status": 200,
+      "elapsed_ms": 1.6,
+      "body_sha256": "57ca5bc66bd8411018b47981c1b7fef0273309c13ae1ca1f0b8837dbcd140714",
+      "body_head_200": "{\"status\":\"ok\",\"backends\":{\"bonsai2-t1\":{\"static\":false,\"running\":false,\"port\":null,\"active\":0,\"idle_seconds\":33739.2},\"bonsai-2b\":{\"static\":false,\"running\":false,\"port\":null,\"active\":0,\"idle_seconds\""
+    },
+    {
+      "path": "/v1/models",
+      "method": "GET",
+      "status": 200,
+      "elapsed_ms": 1.7,
+      "body_sha256": "03b281be03fd9590283e4df0a6c1f92b832d21604e87ae1b80d21d84fa5eb488",
+      "body_head_200": "{\"object\":\"list\",\"data\":[{\"id\":\"bonsai2-t1\",\"object\":\"model\",\"created\":0,\"owned_by\":\"NekoOLMR/local\",\"context_length\":262144,\"capabilities\":[\"completion\",\"chat\"],\"meta\":{\"parameters\":null,\"quantizatio"
+    },
+    {
+      "path": "/v1beta/models",
+      "method": "GET",
+      "status": 200,
+      "elapsed_ms": 1.9,
+      "body_sha256": "c3312a93715410bdbc7c14d2ed23e1eb87c43741d763fcc9725c04b524816117",
+      "body_head_200": "{\"models\":[{\"name\":\"models/bonsai2-t1\",\"displayName\":\"bonsai2-t1\",\"description\":\"local\",\"inputTokenLimit\":32768,\"outputTokenLimit\":8192,\"supportedGenerationMethods\":[\"generateContent\",\"streamGenerateC"
+    },
+    {
+      "path": "/api/ps",
+      "method": "GET",
+      "status": 200,
+      "elapsed_ms": 0.7,
+      "body_sha256": "11aa0451a26b0e8878c89d0ca1851375c1ef8953a3fc7ce1eb0f7ee0ba317c0b",
+      "body_head_200": "{\"models\":[{\"name\":\"oxr\",\"model\":\"oxr\",\"size\":0,\"digest\":\"\",\"details\":{\"parameter_size\":\"\"}}]}"
+    },
+    {
+      "path": "/api/tags",
+      "method": "GET",
+      "status": 200,
+      "elapsed_ms": 1.9,
+      "body_sha256": "6c2ac6d04afadf180f002a627a7e766e70d253b5386d4d3b1aaeca6a780a8bbe",
+      "body_head_200": "{\"models\":[{\"name\":\"bonsai2-t1\",\"model\":\"bonsai2-t1\",\"modified_at\":\"2026-11-14T00:56:45.392748Z\",\"size\":0,\"digest\":\"\",\"details\":{\"parent_model\":\"\",\"format\":\"gguf\",\"family\":\"qwen35\",\"families\":[\"qwen35"
+    },
+    {
+      "path": "/api/show",
+      "method": "GET",
+      "status": 405,
+      "elapsed_ms": 1.3,
+      "body_sha256": "83c09ba9a8daedb136f90b17a294caa90ad471a016e430df6e229acb5a81e100",
+      "body_head_200": "{\"detail\":\"Method Not Allowed\"}"
+    },
+    {
+      "path": "/api/ui/overview",
+      "method": "GET",
+      "status": 200,
+      "elapsed_ms": 54.7,
+      "body_sha256": "1b3fa34f4b857113ffbf9f8b75d06003574dc2d5750d6b5b1c8da4a4c268913f",
+      "body_head_200": "{\"service\":\"NekoOLMR\",\"uptime_seconds\":33739.2,\"default\":\"bonsai-9b\",\"gpu\":{\"available\":true,\"name\":\"NVIDIA GeForce RTX 4060 Laptop GPU\",\"total_mib\":8188,\"used_mib\":156,\"free_mib\":7733,\"util_pct\":0},\""
+    },
+    {
+      "path": "/api/ui/metrics",
+      "method": "GET",
+      "status": 200,
+      "elapsed_ms": 0.9,
+      "body_sha256": "a3f7d92240fa4dc21fd037ef4594325c480981637a3dd6809d65ba787781854c",
+      "body_head_200": "{\"window_seconds\":900,\"calls\":[],\"summary\":{\"total\":0,\"errors\":0,\"avg_ms\":0.0,\"p50_ms\":0.0,\"p95_ms\":0.0,\"max_ms\":0.0,\"by_backend\":{}}}"
+    },
+    {
+      "path": "/ui",
+      "method": "GET",
+      "status": 200,
+      "elapsed_ms": 0.7,
+      "body_sha256": "9eb9b970bcc0b006e18d8d46bcf053c46c02e098f9a0fc7d7885ebaf31f7aa78",
+      "body_head_200": "<!DOCTYPE html>\n<html lang=\"zh-CN\" data-theme=\"dark\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n<meta name=\"color-scheme\" c"
+    },
+    {
+      "path": "/ui/assets/app.css",
+      "method": "GET",
+      "status": 200,
+      "elapsed_ms": 1.2,
+      "body_sha256": "408c3fa8bc49ee4125449c07ccb96a73b0b9a5e97283fb7931a83b9a9589d96f",
+      "body_head_200": "/* NekoOLMR · Prism design language — see docs/DESIGN-LANGUAGE.md */\n\n:root {\n  --surface: #101014;\n  --surface-container-low: #16161a;\n  --surface-container: #1a1a1f;\n  --surface-high: #232329;\n  --s"
+    },
+    {
+      "path": "/ui/assets/app.js",
+      "method": "GET",
+      "status": 200,
+      "elapsed_ms": 2.2,
+      "body_sha256": "6c31f17eba85e30855a2d10f2ce4608fb8d20178b3ff756bc0895b3f5f5e3e0d",
+      "body_head_200": "const $ = (sel, root = document) => root.querySelector(sel);\nconst $$ = (sel, root = document) => [...root.querySelectorAll(sel)];\n\nconst esc = (value) => String(value ?? \"\").replace(/[&<>\"']/g, (ch) "
+    }
+  ],
+  "baseline_commit": "e52d19bebb288cc038136131437284f43c1c9da7",
+  "state_probes": {
+    "sessions": [],
+    "blacklist": []
+  },
+  "routing_fingerprints": {
+    "record_model_404": "5303637e24a814e41088e288d2fa7b3dbde5ba19550685796d2f03ece427189d",
+    "_model_404_blacklisted": "d440b958c254d59681175c56e631647f5cbd0086b977d38ca210d9f6ad251df9",
+    "pick_online_backend": "224f3e382bf3b3931c524e3eac9c87aabb5c3ac97bb1443bf9bb7d3f70381bb3",
+    "session_affinity_get": "94b92414ccc6ed627c264e7e80e6ed8cfd0aa6d44e49fcb41aca1225230370eb",
+    "session_affinity_set": "4538eb53ce2d70791bee22705d3a8af9414cdaac207315fade0ee9d9a1119e43"
+  }
+}
