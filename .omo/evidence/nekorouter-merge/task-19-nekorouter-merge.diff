@@ -1,0 +1,79 @@
+commit 131160747f8f163f82b03868f6b43381a084d99e
+Author: Hope2333 <u0catmiao@proton.me>
+Date:   Sat Nov 14 16:09:30 2026 +0800
+
+    docs: 网络层能力与溯源（README + AGENTS）
+
+diff --git a/README.md b/README.md
+index efde523..43b46fa 100644
+--- a/README.md
++++ b/README.md
+@@ -23,6 +23,41 @@
+ - **亲和**：`X-Session-ID` → 固定后端/档位，均摊并行、提缓存命中与连续性
+ - **韧性**：上游 429/RPS 立即重试（SSE 不断流）+ 跨后端 failover
+ 
++## 网络层
++
++网关（8100）是 mihomo 出站代理的**生命周期属主**：订阅解析 → 配置生成 → 节点池健康 → 进程监管 → 出口核查。完整运维说明见 `docs/NET-LAYER.md`（5 节，本仓权威），此处只列能力清单与端点。
++
++**能力清单**（`net/` 模块，全部迁自 NekoRouter 私有仓并换型）：
++
++- 订阅解析（`linkparser`，7 协议）+ 快照/热刷（`subscriptions`，定时 `refresh.interval_s=3600`）
++- 配置生成（`genconfig`，listener 基址 7891+，socks-port 弃用）+ 二进制预检（`preflight`）
++- 节点两级探测（`nodeguard`，`pool:auto` 解析）+ 健康预算（`health.budget_ttl_s=3600`）
++- 进程监管（`process`）+ 自愈指数退避（`supervisor`，3/6/12/30s，`net_restarts` 计数）
++- EC 客户端（`ctlclient`）+ 出口 IP 检测与脱敏（`ipcheck`，`privacy.full_ip=false`）
++- 状态/日志（`store`/`log`，脱敏轮转）+ 集中常量（`constants`）
++
++**运维端点**（`/api/net/*`，全部委托 `gateway/netctl.py` 单例，不写 registry）：
++
++| 端点 | 方法 | 语义 |
++|---|---|---|
++| `/api/net/status` | GET | 总览：可用性/进程/端口/EC/节点计数/出口；降级态 200 + `available:false`（可观测） |
++| `/api/net/nodes` | GET | 节点列表（name/type/alive/delay_ms/selected/group）；降级态 200 + `{available:false,nodes:[]}` |
++| `/api/net/switch` | POST | 切换节点（可指定 group）；降级态 503 + 中文提示 |
++| `/api/net/refresh` | POST | 热刷订阅并重载；降级态 503 + 中文提示 |
++| `/api/net/ip` | POST | 出口 IP 检测；降级态 503 + 中文提示 |
++| `/api/net/contract-drift` | GET | 只读：registry 声明模型 vs 上游 `/models` 实际（missing/extra），恒 200，绝不改 registry |
++
++**端口表**：
++
++| 端口 | 用途 | 状态 |
++|---|---|---|
++| 7890 | mihomo mixed（HTTP+SOCKS），网关/在线后端 `proxy` 指向 | 在用 |
++| 7891 | legacy `socks-port` | 已弃用（`config/net.json` `socks_port:null`） |
++| 7891+ | 每 binding 独立 listener（NekoRouter 设计基址 `LISTENER_BASE_PORT`） | 按 `bindings` 启用 |
++| 9090 | mihomo 外部控制器（EC，仅 127.0.0.1） | 在用 |
++
++**接管与回滚**：见 `docs/NET-LAYER.md`「接管」「回滚」两节。当前生产位 `NEKO_NET_DISABLED=1` 降级运行（网络层 no-op，`/api/net/*` GET 200+`available:false`、POST 503，`/v1/*` 不受影响）；生产 cutover **未执行**，由 F3 后统一做。网络层**不新增服务**——`deploy/systemd/nekorouter-mihomo.service` 已降级为 fallback（哨兵存在时 systemd 跳过），非第 5 个常驻服务。
++
+ ## WebUI
+ 
+ 浏览器打开 <http://127.0.0.1:8100/ui>（无需登录，仅绑定本机时安全）。
+@@ -72,3 +107,26 @@ UI 后端 API（全部只读 GET + 单个 POST 动作入口）：
+ - **旧源归档**：`~/models/_neko_migrated_backup_<ts>/`；`~/models/ocr_tools` 为软链（QAT 产物 `qat_out`/`oxr_int8` 待 QAT 完成后迁入仓）
+ 
+ opencode 侧 `provider.neko-olmr` + `mcp.ocr-tools` 已改指本仓（片段见 `deploy/opencode/`），需重开 TUI 生效。
++
++## 能力溯源
++
++| 能力 | 来源 | 说明 |
++|---|---|---|
++| `net/linkparser` 7 协议解析 | NekoRouter 私有仓 `Hope2333/nekorouter` | 迁入（`729e7f0`） |
++| `net/store` 地基 + `net/log` 脱敏轮转 | NekoRouter | 迁入（`729e7f0`；store 为 orchestrator 补入地基依赖） |
++| `net/ctlclient` EC 客户端 + `net/constants` 集中常量 | NekoRouter | 迁入（`c6e5454`） |
++| `net/genconfig` 配置生成 + 二进制预检 + 监听端口安全断言 | NekoRouter | 迁入（`8a8792d`，含原测试） |
++| `net/process` mihomo 进程生命周期 | NekoRouter | 迁入（`274815f`，本仓状态目录） |
++| `net/ipcheck` 出口 IP 检测与脱敏 | NekoRouter | 迁入（`1547c11`，aiohttp→httpx 1:1 换型） |
++| `net/nodeguard` 节点守护 + `pool:auto` 解析 | NekoRouter | 迁入（`a584d55`） |
++| `net/supervisor` 自愈与指数退避 | NekoRouter | 迁入（`da470f3`） |
++| `net/subscriptions` 订阅快照/热刷 + 定时刷新 | NekoRouter | 迁入（`48fea1b`） |
++| `gateway/netctl.py` 编排层（NetLayer 单例） | **本仓新建** | 装配 net.* 为网关单一入口；路径收敛到本仓 `STATE_DIR`；`NEKO_NET_DISABLED` 降级 |
++| `/api/net/*` 运维端点 | **本仓新建** | 委托 netctl；GET 降级 200+`available:false`、POST 降级 503 中文提示 |
++| `config/net.json` | **本仓新建** | 订阅源/端口/探测/健康/刷新/隐私配置 |
++| `docs/NET-LAYER.md` | **本仓新建** | 网络层权威运维说明（5 节） |
++| `deploy/systemd/nekorouter-mihomo.service` 降级哨兵 | **本仓新建** | `ConditionPathExists=!~/.local/share/neko-olmr/net/.gateway-owned` |
++| `tools/modelsync.py` enrich registry | **本仓新建** | 以 opencode 模型库 enrich registry（幂等/不删） |
++| `registry` schema 预留（accounts/exposure/priority/canonical_model_id） | **本仓新建** | 路由零触碰 |
++
++**迁移裁决**：aiohttp→httpx 1:1 换型（`1547c11`）；socks-port 弃用（`config/net.json` `socks_port:null`，listener 独占 7891+，见 t4 双 ValueError 实测）。
