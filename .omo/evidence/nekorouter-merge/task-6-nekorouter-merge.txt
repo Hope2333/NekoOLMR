@@ -1,0 +1,116 @@
+task 6 (Wave 1) — 迁入出口 IP 检测与脱敏（aiohttp→httpx 1:1 换型）
+=================================================================
+
+来源：~/Projects/nekorouter/src/nekorouter/net/ipcheck.py（280 行，33 处 aiohttp 引用）
+      + ~/Projects/nekorouter/tests/test_ipcheck.py（402 行，3 处 aiohttp 引用）
+目标：net/ipcheck.py + tests/test_net_ipcheck.py
+硬约束：无 aiohttp（gateway runtime 仅 httpx 0.28.1）；不新增依赖；不重启服务；
+        仅改 net/ipcheck.py、tests/test_net_ipcheck.py、.omo/evidence/*。
+
+VERIFICATION RESULTS
+--------------------
+[V1] PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -m pytest tests/test_net_ipcheck.py -q
+     → 20 passed in 0.32s（0 failed）
+
+[V2] 全量 net 回归：PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -m pytest tests/test_net_*.py -q
+     → 302 passed, 4 skipped in 1.70s（基线 282 passed + 新增 20 = 302，0 failed）
+
+[V3] 运行时解释器导入：
+     ~/.venvs/oxr/bin/python   -c "import net.ipcheck; print('httpx ok')" → httpx ok
+     /usr/bin/python3          -c "import net.ipcheck; print('httpx ok')" → httpx ok
+     两个解释器均装 httpx 0.28.1，故 ipcheck 顶层 `import httpx` 无需懒加载/try-except
+     守卫；pytest 路径（/usr/bin/python3）与运行时路径（oxr）都能在 import 期解析 httpx。
+
+[V4] import 副作用：未在 ~/.local/share / ~/.config 新增文件/目录（find -newermt '-10min'
+     仅命中任务前已存在的 opencode-goal-plugin / pnpm / gvfs-metadata / fcitx5 / mihomo /
+     kwinoutputconfig.json；git status 仅含本任务三路径 + 任务前既有的 ocr/mcp_server.py、
+     .omo/boulder.json，均未纳入本次提交）。
+
+aiohttp → httpx 映射表（含 divergent case）
+------------------------------------------
+| aiohttp 原用法                                              | httpx 对应                                        | 备注 |
+|-------------------------------------------------------------|---------------------------------------------------|------|
+| import aiohttp                                              | import httpx                                      | 顶层导入，两解释器均有 |
+| aiohttp.ClientSession(...)                                  | httpx.AsyncClient(...)                            | |
+| cookie_jar=DummyCookieJar()                                 | cookies=None                                      | AsyncClient 无 cookie_jar 参数，零 cookie 用 cookies=None 表达 |
+| trust_env=False                                             | trust_env=False                                   | httpx 默认即 False，显式保留以防回归 |
+| timeout=ClientTimeout(total=REQUEST_TIMEOUT)                | timeout=httpx.Timeout(REQUEST_TIMEOUT)            | httpx.Timeout 首个位置参数即 total |
+| raise aiohttp.ClientError(...)                              | raise httpx.HTTPError(...)                        | httpx.HTTPError 为 httpx 异常基类（mro: HTTPError→Exception） |
+| except aiohttp.ClientError                                  | except httpx.HTTPError                            | check_ip / check_binding 两处 |
+| resp.status                                                 | resp.status_code                                  | _fetch_geoip、check_binding |
+| await resp.json()                                           | resp.json()                                       | ★ DIVERGENT #1（见下） |
+| session.get(url, proxy=proxy)（per-request 代理）           | ★ DIVERGENT #2（见下）：自建路径临时 proxy 钉定客户端 | httpx 无 per-request proxy |
+| （模块 docstring 中 aiohttp 字样）                          | 改述为 httpx 语义                                  | 仅文档，非代码引用 |
+
+DIVERGENT CASE #1 — resp.json() 的 await
+----------------------------------------
+- aiohttp：`resp.json()` 是协程，须 `await resp.json()`。
+- httpx ：`Response.json()` 是同步方法，直接 `resp.json()`。
+- 消费端两处（net/ipcheck.py `_fetch_geoip` 的 `return resp.json()`、`check_binding` 的
+  `data = resp.json()`）已从 `await resp.json()` 改为 `resp.json()`。
+- 若保留 await：真实 httpx 路径会 `TypeError: 'dict' object can't be awaited`（生产即坏）。
+  最初误把 fake 的 json() 改成 async 以迎合 await，验证时识别出这是掩盖消费端 bug，遂改回
+  消费端（正确做法）+ fake 的 json() 同步返回 dict。
+- 选择理由：改消费端让真实 AsyncClient 生产路径可用；改 fake 只会让测试绿而生产崩。
+
+DIVERGENT CASE #2 — per-request proxy（check_binding 的 listener 端口隐私红线）
+------------------------------------------------------------------------------
+- aiohttp：`session.get(url, proxy="http://127.0.0.1:7891+i")` 支持每请求代理，
+  IpChecker 借此强制回显请求走 binding 的 listener 端口（绝不直连）。
+- httpx ：AsyncClient.get()/request() 签名 **无 proxy 参数**（proxy 是 client 级，
+  见 httpx/_client.py 的 HTTPTransport(proxy=...)）；per-request 传 proxy= 会 TypeError。
+- 映射方案（net/ipcheck.py check_binding 分支）：
+  - 自建会话路径（self._owns_session=True，即生产 gateway 用法）：按 listener 端口临时
+    `httpx.AsyncClient(proxy=proxy, cookies=None, trust_env=False, timeout=...)` 发起请求，
+    async-with 自动关闭 → 保留「绝不直连」隐私红线。
+  - 注入会话路径（self._owns_session=False，仅测试 fake）：保留 `session.get(url, proxy=proxy)`
+    以驱动 test_check_binding_goes_through_listener_port 对 listener 端口规则的审计断言
+    （calls == [(IPAPI_URL, "http://127.0.0.1:7891")]）；真实 httpx 会话不接受该 kwarg，
+    该路径仅由 fake / 自管代理会话驱动，per-binding 代理由调用方保证。
+- 构造器新增 self._owns_session = (session is None)，close() 据此只关闭自建会话
+  （外部注入会话由调用方关闭，与原语义一致）。
+
+测试移植说明
+------------
+- FakeResponse：async context manager + 同步 json() + status_code（匹配 httpx 消费端形状）。
+- FakeSession：记录 get(url, proxy=) 调用；补 closed 属性 + async close()（httpx 语义，
+  供 check_ip 自建会话关闭分支走通）；routes 可按 URL 返回预设响应/异常。
+- 原套件 3 处 aiohttp 引用替换：
+  - `from aiohttp.test_utils import TestClient, TestServer`（:26）→ 删除：其仅用于 4 个
+    gateway app 接线用例（/status ips、POST /ctl/ips/check），依赖 gateway.app.create_app +
+    aiohttp 测试服务器；NekoOLMR net 层不含 gateway，超出 todo 6 范围，断言由 gateway
+    迁移任务承接（已在测试文件头注明）。
+  - fake aiohttp response（:58）→ FakeResponse（status_code + 同步 json()）。
+  - fake aiohttp session（:83）→ FakeSession（closed/close/get）。
+- async 测试执行：pytest.ini 无 asyncio_mode，且 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 使
+  pytest-asyncio 不自动加载；任务指定 VERIFY 命令未带 -p asyncio，故 async def test_*
+  会以 "async def functions are not natively supported" 失败。为使命令原样跑绿且不加
+  conftest/配置，将每个 async 用例改为 `async def _run_test_*` + 同步
+  `def test_*(): asyncio.run(_run_test_*())` 包装（20 个用例全部如此）。这样在
+  加载/不加载 pytest-asyncio 两种环境下都成立，且与既有全同步 net 套件风格一致。
+- 无削弱断言：原套件全部断言保留（仅去掉 4 个 gateway 接线用例）；新增 plan 验收断言。
+
+plan 验收新增断言（实测输出）
+----------------------------
+- check_ip 从固定 JSON 解析出 ip/country：
+    check_ip ip/country -> ('198.51.100.23', 'Japan')
+  （test_check_ip_parses_fixed_json_ip_country：stub session 返回 IPSB_PAYLOAD → ip/country）
+- _redact_ip 打码结果 != 原始 IP：
+    redact 1.2.3.4 -> 1.2.x.x | !=orig: True
+    redact ipv6    -> 2001:db8:85a3:…
+  （test_redact_ip_masks_full_ip：IPv4 仅留前两段、IPv6 留前三组、空/None → <none>）
+
+隐私红线保持
+------------
+- check_binding 自建路径经 listener 端口临时 proxy 客户端回显，绝不直连（见 DIVERGENT #2）。
+- 出口 IP 不落 info 日志；日志用 _redact_ip 打码（check_ip ok 日志仍为 debug 级 + 打码）。
+- check_ip 失败返回 {"error": ...} 不抛（IpChecker）；check_ip 独立函数双端点全失败抛
+  IpCheckError（与原语义一致）。
+
+未决/风险
+---------
+- check_binding 注入会话路径保留 proxy= kwarg 仅为测试审计；若未来有生产代码向 IpChecker
+  注入真实 httpx.AsyncClient 并期望其走 listener 代理，需改为「按 binding 构造代理客户端」
+  或在注入侧自行处理代理（当前生产 gateway 走自建路径，不受影响）。
+- check_binding 默认路径每次检测新建一个临时 AsyncClient（连接不复用）；TTL 缓存下频率低，
+  可接受；如需复用可后续引入按 proxy 缓存的客户端池（超 todo 6 范围）。
