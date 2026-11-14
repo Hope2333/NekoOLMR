@@ -1,0 +1,7 @@
+# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证
+# trojan 语料（2 有效变体 + 1 畸形）
+# 全部取值均为明显伪造的占位值（example.com / FAKEtrojanPw0X）
+trojan://FAKEtrojanPw01@trojan-a.example.com:443?sni=sni.example.com&alpn=h2%2Chttp%2F1.1#trojan-a
+trojan://FAKEtrojanPw02@trojan-b.example.com:8443?sni=sni.example.com&type=ws&host=cdn.example.com&path=%2Ftrojan-ws-path#trojan-b-ws
+# 畸形：缺 password 与端口（期望 InvalidLink）
+trojan://trojan-broken.example.com

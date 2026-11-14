@@ -1,0 +1,9 @@
+# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证
+# ssr 语料（2 有效变体 + 1 畸形）
+# 全部取值均为明显伪造的占位值（example.com / FAKEssrPwXYZ）
+# 载荷形态：base64url(host:port:protocol:method:obfs:base64url(password)/?obfsparam=&protoparam=&remarks=&group=)
+# 变体 1 = 无 padding 的 base64url；变体 2 = 带 "=" padding 的 base64url（两者都须接受）
+ssr://c3NyLWEuZXhhbXBsZS5jb206ODM4OTphdXRoX3NoYTFfdjQ6YWVzLTI1Ni1jZmI6dGxzMS4yX3RpY2tldF9hdXRoOlJrRkxSWE56Y2xCM01ERXkvP29iZnNwYXJhbT1iMkptY3k1bGVHRnRjR3hsTG1OdmJRJnByb3RvcGFyYW09ZFhObGNqRSZyZW1hcmtzPWMzTnlMV0UmZ3JvdXA9UmtGTFJXZHliM1Z3
+ssr://c3NyLWIuZXhhbXBsZS5jb206ODM5MDpvcmlnaW46Y2hhY2hhMjAtaWV0ZjpwbGFpbjpSa0ZMUlhOemNsQjNNRE0wLz9yZW1hcmtzPWMzTnlMV0k=
+# 畸形：base64url 可解但缺少 host:port:protocol:method:obfs:password 结构（期望 InvalidLink）
+ssr://bm90LWFuLXNzci1saW5r

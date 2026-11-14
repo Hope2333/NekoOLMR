@@ -1,0 +1,7 @@
+# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证
+# vless 语料（2 有效变体 + 1 畸形）
+# 全部取值均为明显伪造的占位值（example.com / 00000000-0000-4000-8000-00000000001X）
+vless://00000000-0000-4000-8000-000000000011@vless-ws.example.com:443?encryption=none&security=tls&sni=sni.example.com&type=ws&host=cdn.example.com&path=%2Fvless-ws-path&alpn=h2%2Chttp%2F1.1#vless-ws-tls
+vless://00000000-0000-4000-8000-000000000012@vless-tcp.example.com:8443?encryption=none&security=tls&sni=sni.example.com&type=tcp&flow=xtls-rprx-vision#vless-tcp-vision
+# 畸形：缺 uuid 与端口（期望 InvalidLink）
+vless://vless-broken.example.com

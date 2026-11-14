@@ -1,0 +1,15 @@
+# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证（全部取值为明显伪造的占位值）
+# 去重语料：key = protocol + server + port（重复项跳过并记事件）
+#
+# 本文件的行号断言不写死数字——tests/test_linkparser.py 用 splitlines().index(...) 现算，
+# 免得改注释头就弄坏断言。四类样例依次为：
+#   1) trojan dup.example.com:443 首次出现                 -> 接受
+#   2) trojan dup.example.com:443 再次出现（remark 不同）  -> 重复，跳过
+#   3) vmess  dup.example.com:443                          -> 协议不同 => key 不同，必须接受（去重键含协议的负控）
+#   4) vless  dup.example.com:443 首次出现                 -> 接受
+#   5) vless  dup.example.com:443 再次出现                 -> 重复，跳过
+trojan://FAKEdupPw01@dup.example.com:443?sni=sni.example.com#dup-trojan-first
+trojan://FAKEdupPw01@dup.example.com:443?sni=sni.example.com#dup-trojan-again
+vmess://eyJ2IjoiMiIsInBzIjoiZHVwLXZtZXNzLW90aGVycHJvdG8iLCJhZGQiOiJkdXAuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDMiLCJhaWQiOiIwIiwic2N5IjoiYXV0byIsIm5ldCI6InRjcCIsInR5cGUiOiJub25lIiwiaG9zdCI6IiIsInBhdGgiOiIiLCJ0bHMiOiIiLCJzbmkiOiIifQ==
+vless://00000000-0000-4000-8000-000000000031@dup.example.com:443?encryption=none&security=tls&sni=sni.example.com#dup-vless-first
+vless://00000000-0000-4000-8000-000000000032@dup.example.com:443?encryption=none&security=tls&sni=sni.example.com#dup-vless-again

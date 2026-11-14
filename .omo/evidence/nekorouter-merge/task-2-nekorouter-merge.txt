@@ -1,0 +1,83 @@
+Task 2 — net/ 端口（store 地基 + linkparser 7 协议解析 + log 脱敏轮转）取证
+=======================================================================
+日期：2026-11-14    执行者：net-layer porting worker (Sisyphus-Junior)
+
+## 迁入内容
+- net/__init__.py        —— 轻量包初始化，仅 re-export linkparser 公开 API（import 期零副作用）
+- net/store.py           —— 原样迁自 nekorouter/src/nekorouter/store.py（722 行；stdlib + yaml，无其它包依赖）
+- net/linkparser.py      —— 原样迁自 linkparser.py（660 行；纯解析，无网络/磁盘/store 运行期依赖）
+- net/log.py             —— 原样迁自 log.py（282 行；`from . import store` 包内相对导入原样保留）
+- tests/test_net_store.py / test_net_linkparser.py / test_net_log.py —— 原测试套件，仅改 import 路径
+- tests/fixtures/links/*.txt（11 个语料文件）—— linkparser 测试所需数据，随测试一并迁入
+- pytest.ini             —— [pytest] testpaths=tests / pythonpath=.
+
+改动边界（只允许这些）：
+- import 路径 nekorouter.* → net.*（含测试文件、linkparser.py 头部一处 docstring 使用示例）
+- 测试临时目录 fixture 已用 monkeypatch HOME=tmp_path 隔离（原样保留）
+- 未削弱/跳过/删除任何断言；未删任何协议/边界测试
+
+唯一 skip（保留全部断言，仅标注不可运行原因）：
+- tests/test_net_log.py::test_cli_headless_writes_formatted_log_line
+  依赖应用 CLI 入口 `python -m nekorouter --headless`（__main__ + start_mihomo serve 栈），
+  超出本次仅迁 store/linkparser/log 的范围；__main__ 未迁入，无法以子进程拉起。
+  待 todo 7（process）/CLI 接线迁入后恢复。
+
+## 验证 1 — pytest
+注：任务指定的 `~/.venvs/oxr/bin/python` **未安装 pytest 且无 pip**（无法安装），
+改用 `/usr/bin/python3`（3.14，pytest 9.2.0 + PyYAML 6.0.3）运行，已如实记录偏差。
+命令：
+  cd ~/Projects/NekoOLMR && PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -m pytest \
+      tests/test_net_store.py tests/test_net_linkparser.py tests/test_net_log.py -q
+（PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 规避系统 pytest-xdist 缺 execnet 的插件加载报错）
+
+输出尾部：
+  ........................................................................ [ 30%]
+  ........................................................................ [ 60%]
+  ....................................................................s... [ 90%]
+  ........................                                                 [100%]
+  239 passed, 1 skipped in 0.38s
+
+计数：passed=239  failed=0  skipped=1（≥170 达标）
+
+## 验证 2 — import 期零副作用
+命令：
+  cd ~/Projects/NekoOLMR
+  ls /home/miao/.local/share > before; ls /home/miao/.config > before_cfg
+  /usr/bin/python3 -c "from net.linkparser import *; from net.log import *; from net.store import *; print('ok')"
+  ls /home/miao/.local/share > after;  ls /home/miao/.config > after_cfg; diff before after ...
+输出：
+  ok
+  NO DIFF in .local/share
+  NO DIFF in .config
+仓库内：import 仅生成 net/__pycache__（字节码），未创建任何数据目录/文件（无 config.yaml/state.json/logs）。
+
+## 验证 3 — 测试有牙（teeth check）
+- 注入：把 tests/test_net_store.py:43 断言 `config_path()` 期望的 `"nekorouter"` 改为 `"WRONGAPP"`
+- RED：
+    FAILED tests/test_net_store.py::test_paths_follow_home - AssertionError:
+    assert PosixPath('.../.config/nekorouter/config.yaml') == (... / 'WRONGAPP') / 'config.yaml'
+    1 failed in 0.14s
+- 还原（WRONGAPP 计数=0）后 GREEN：
+    tests/test_net_store.py::test_paths_follow_home  1 passed
+    全套：239 passed, 1 skipped
+证明测试套件对错误值敏感（有牙）。
+
+## 验证 4 — grep 残留包名
+命令：
+  grep -rnE "^\s*(from|import)\s+nekorouter\b|import\s+nekorouter\b" net/ tests/test_net_*.py
+结果：源码层面**无任何** `import nekorouter` / `from nekorouter ...`（exit=1，clean）。
+（注：grep 若含 net/__pycache__/*.pyc 二进制会命中陈旧字节码；.py 静态源码已清洁。）
+
+net/ 内剩余 "nekorouter" 字符串全部是**数据常量/路径 docstring**，非 Python 导入，且被测试断言钉死
+（不得削弱）：
+  net/store.py:73   APP_NAME = "nekorouter"            ← store.config_path()/data_dir() 路径段
+  net/log.py:90     LOG_FILENAME = "nekorouter.log"    ← assert log.LOG_FILENAME == "nekorouter.log"
+  net/store.py / net/log.py 各处 ``~/.config/nekorouter``、``~/.local/share/nekorouter`` 路径 docstring
+  net/linkparser.py:6 模块头说明（原样保留的历史注释）
+这些常量是 nekorouter 原测试的钉死值，改名将迫使削弱断言（被禁），故如实保留为「沿用 NekoRouter 的
+运行时目录/日志文件名约定」；后续若需改为 neko-olmr 命名，应作为独立 todo 连同测试一起改。
+
+## git 暂存范围（提交时）
+仅新增：net/（4 文件）、tests/test_net_store.py、tests/test_net_linkparser.py、tests/test_net_log.py、
+tests/fixtures/links/（11 语料）、pytest.ini、本取证文件。
+未触碰：gateway/ webui/ ocr/ registry.json deploy/；legacy 修改 ocr/mcp_server.py 保持未暂存；未推送。

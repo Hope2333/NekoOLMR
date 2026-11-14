@@ -1,0 +1,9 @@
+# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证
+# hysteria2 语料（2 有效变体 + 1 畸形）
+# 全部取值均为明显伪造的占位值（example.com / FAKEhy2Pw0X / FAKEobfsPw02）
+# 变体 1 携带 URI 参数 insecure=1 —— 这是「分享链接」侧的名字，
+# mihomo 侧对应字段是 skip-cert-verify（实证见模块头注释出处），必须做映射而不是原样透传。
+hysteria2://FAKEhy2Pw01@hy2-a.example.com:443/?sni=sni.example.com&insecure=1#hy2-a
+hysteria2://FAKEhy2Pw02@hy2-b.example.com:8443?sni=sni.example.com&obfs=salamander&obfs-password=FAKEobfsPw02#hy2-b
+# 畸形：缺 password（期望 InvalidLink）
+hysteria2://hy2-broken.example.com:443#hy2-broken

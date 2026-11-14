@@ -1,0 +1,8 @@
+# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证
+# 非 7 协议语料：必须抛 UnsupportedScheme（特定的、可断言的异常），不得静默丢弃
+# 全部取值均为明显伪造的占位值（example.com / FAKE*）
+# 注意 hysteria（v1）与 hysteria2 是两个不同协议，v1 不在本计划的 7 协议内。
+socks5://FAKEsocksUser:FAKEsocksPw@socks.example.com:1080#socks5-node
+snell://FAKEsnellPw@snell.example.com:8388#snell-node
+hysteria://hy1.example.com:443?auth=FAKEauthPw&peer=sni.example.com#hysteria-v1-node
+wireguard://FAKEwgPw@wg.example.com:51820#wireguard-node

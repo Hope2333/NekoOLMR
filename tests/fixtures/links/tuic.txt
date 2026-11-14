@@ -1,0 +1,7 @@
+# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证
+# tuic 语料（2 有效变体 + 1 畸形）
+# 全部取值均为明显伪造的占位值（example.com / 00000000-0000-4000-8000-00000000002X）
+tuic://00000000-0000-4000-8000-000000000021:FAKEtuicPw01@tuic-a.example.com:443?sni=sni.example.com&alpn=h3&congestion_control=bbr&udp_relay_mode=native#tuic-a
+tuic://00000000-0000-4000-8000-000000000022:FAKEtuicPw02@tuic-b.example.com:8443?sni=sni.example.com&alpn=h3%2Ch2&udp_relay_mode=quic#tuic-b
+# 畸形：只有 uuid 没有 password（期望 InvalidLink）
+tuic://00000000-0000-4000-8000-000000000023@tuic-broken.example.com:443?sni=sni.example.com#tuic-broken

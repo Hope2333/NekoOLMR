@@ -1,0 +1,5 @@
+# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证
+# 订阅语料：http(s):// 归 subscriptions，绝不当作节点
+# token 为明显伪造的占位值，非任何真实订阅凭证
+https://sub.example.com/api/v1/client/subscribe?token=FAKETOKENnotreal000000
+http://sub2.example.com/link/FAKECLASH

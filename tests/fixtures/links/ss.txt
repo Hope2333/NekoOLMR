@@ -1,0 +1,8 @@
+# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证
+# ss 语料（2 有效变体 + 1 畸形）
+# 全部取值均为明显伪造的占位值（example.com / FAKEssPw0X）
+# 变体 1 = SIP002 base64url(userinfo)，无 plugin；变体 2 = SIP002 + obfs-local plugin
+ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@ss-a.example.com:8388#ss-a
+ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpGQUtFc3NQdzAy@ss-b.example.com:8389/?plugin=obfs-local%3Bobfs%3Dhttp%3Bobfs-host%3Dbing.com#ss-b-obfs
+# 畸形：userinfo base64 可解但没有 "method:password" 形态（期望 InvalidLink）
+ss://ZmFrZQ@ss-broken.example.com:8388#ss-broken

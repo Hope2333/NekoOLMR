@@ -1,0 +1,11 @@
+# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证
+# 名称唯一性语料（mihomo 要求 proxies[].name 必填且唯一）
+# 全部取值均为明显伪造的占位值（example.com / FAKEnamePw0X）
+#
+# 前三条 server 各不相同但 #remark 都是 "shared-name"：三条都必须被接受（去重键不同），
+# 且产出的 name 必须两两唯一（后缀形态不做断言，只断言唯一性这一属性）。
+# 第四条 remark 为空 -> name 取默认值 "<type>-<server>:<port>"。
+trojan://FAKEnamePw01@name-a.example.com:443?sni=sni.example.com#shared-name
+trojan://FAKEnamePw02@name-b.example.com:443?sni=sni.example.com#shared-name
+trojan://FAKEnamePw03@name-c.example.com:443?sni=sni.example.com#shared-name
+trojan://FAKEnamePw04@name-e.example.com:8443#
