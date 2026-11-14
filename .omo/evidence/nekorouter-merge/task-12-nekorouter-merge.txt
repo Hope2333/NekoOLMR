@@ -1,0 +1,85 @@
+task-12 订阅迁移 + 热刷 交付证据（receipt）
+==============================================
+commit msg: feat(net): 订阅快照/热刷 + 定时刷新任务
+date: 2026-11-14
+interpreter: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python
+
+
+A. 文件清单（ls -la 实证）
+--------------------------
+-rw-r--r-- 1 miao users  20570 11月14日 15:06 net/subscriptions.py          (新迁入；276 上游 + 246 热刷 = 522 行)
+-rw-r--r-- 1 miao users  14951 11月14日 15:07 tests/test_net_subscriptions.py (新；上游 17 测试 + 8 热刷/interval 测试)
+-rw-r--r-- 1 miao users 108344 11月14日 15:08 gateway/gateway.py             (改；lifespan 注册 _subscription_refresher)
+config/net.json 未改（t10 已提交，refresh.interval_s=3600、订阅源 flclash file 优先 + nekorouter url）。
+
+
+B. 关键行（grep -n 实证）
+-------------------------
+# 迁入后 store 导入修正（避免环形依赖，与 net/genconfig.py `from net import store` 风格一致）：
+net/subscriptions.py:153:    from net import store  # 局部导入避免环形依赖（迁入 neko-olmr）
+net/subscriptions.py:462:    from net import store  # 局部导入避免环形依赖（同 record_history）
+
+# 热刷编排（订阅快照/热刷）：
+net/subscriptions.py:298:def append_refresh_history(
+net/subscriptions.py:317:def refresh_interval_seconds(net_config, default=1800.0) -> float
+net/subscriptions.py:356:def _select_source(           # 按 priority 升序取第一个能取到节点的源
+net/subscriptions.py:418:async def refresh_subscriptions(   # 取源→解析→临时配置+mihomo -t→PUT /configs?force=true→替换/回退；同步 IO 走 to_thread
+
+# 定时任务（gateway lifespan 注册，netlayer 降级 no-op）：
+gateway/gateway.py:579:_NET_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "net.json"
+gateway/gateway.py:589:async def _subscription_refresher() -> None:
+gateway/gateway.py:628:    refresh_task = asyncio.create_task(_subscription_refresher())
+
+
+C. 验收输出
+--------------------------
+# C1 pytest（0 failed、通过数 25 ≥ 上游 17）
+$ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/test_net_subscriptions.py -q
+.........................                                                [100%]
+25 passed in 0.11s
+
+# C1b 无回归（订阅 + netctl + api_net）
+$ ... -m pytest tests/test_net_subscriptions.py tests/test_netctl.py tests/test_api_net.py -q
+47 passed, 1 warning in 0.88s
+
+# C2 并发（refresh 期间 20 并发请求不被打断；事件循环不被阻塞）
+$ PYTHONPATH=. ... python /tmp/opencode/conc12.py   # refresh_subscriptions + 20 并发 chat-like 协程
+REFRESH_RESULT {"ok": true, "source": "flclash", "total": 2, "alive": 2, "reload": "hot", "error": null}
+CONCURRENT done=20/20 fail=0 max_latency=11.35ms
+HISTORY_LINES 1 -> {"ts": 1.0, "source": "flclash", "total": 2, "alive": 2, "reload": "hot", "error": null}
+说明：生产 8100 / 真实后端按 brief 禁止触碰，故并发验收在函数级事件循环探针 + 降级 scratch 完成。
+refresh 全程 asyncio.to_thread 包裹同步 IO，事件循环持续调度（max 延迟 11ms），20 请求 0 失败。
+
+# C3 failure 场景（降级 scratch + 函数级）
+$ NEKO_NET_DISABLED=1 GATEWAY_PORT=8199 python gateway/gateway.py   # scratch，勿动 8100
+$ curl -X POST :8199/api/net/refresh → HTTP 503 {"ok":false,"error":"网络层不可用..."}
+$ curl :8199/api/net/status → HTTP 200 {"available":false,...}
+函数级（test_refresh_subscriptions_missing_file_records_error）：订阅源指向不存在文件 →
+result.ok=false、error="no available subscription source"、history 记 error、mihomo_yaml 未被替换。
+
+# C4 refresh-history.jsonl 每轮追加一行 {ts,source,total,alive,reload,error}
+happy 路径样例行：{"ts": 1.0, "source": "flclash", "total": 2, "alive": 2, "reload": "hot", "error": null}
+
+
+D. git 提交（commit 后回填真实 sha）
+--------------------------
+$ git log -1 --format=%H
+<BACKFILL_SHA>
+$ git show --stat HEAD
+<BACKFILL_STAT>
+
+
+E. 偏差清单
+--------------------------
+1. LSP/pyright 守护进程在本环境损坏（libada.so.3 缺失）→ 无法跑 lsp_diagnostics；
+   改用 py_compile（net/subscriptions.py、gateway/gateway.py 均 OK）+ 全量 pytest + import 检查作验证。
+2. 并发验收：brief 允许降级态 503 证 failure 场景、happy 需真 mihomo 可选。生产 8100 / 真实后端
+   禁止触碰，故 C2 在函数级事件循环探针完成（refresh 不阻塞循环、20 请求 0 失败）；
+   C3 在 NEKO_NET_DISABLED=1 scratch（:8199）完成（refresh→503，status→available:false）。
+   未起独立 mihomo 进程做端到端 hot-reload（避免碰 7890/9090 systemd 服务）。
+3. 证据 D 段 sha 为 commit 后回填（receipt-first 要求 sha 必须是 `git log -1 --format=%H` 真实输出），
+   故 HEAD 中证据文件 D 段为占位、工作区回填真实值。
+4. 定时任务 _subscription_refresher 首轮先 sleep(interval) 再刷新（不对齐启动即刷），
+   网络层降级时 continue no-op，符合"降级不 5xx、不打断转发"。
+5. merge_nodes 复用上游 manual 受保护池逻辑；热刷将新源节点并入 store config.nodes 后经
+   genconfig.generate_config（nodes 项 `_mihomo` 字段）生成 mihomo 配置，与 netctl 既有路径一致。

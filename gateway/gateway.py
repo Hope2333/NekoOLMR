@@ -15,6 +15,7 @@ import uuid
 from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -571,9 +572,60 @@ except ModuleNotFoundError as _netctl_mnfe:  # noqa: F821
     from netctl import netlayer  # type: ignore[no-redef]  # noqa: E402
 
 
+# 订阅定时热刷（todo 12）：读 config/net.json 的 refresh.interval_s 周期热刷订阅，
+# netlayer 不可用（NEKO_NET_DISABLED=1 / mihomo 未起）→ no-op；任何异常吞掉，绝不 5xx、
+# 绝不影响模型转发。委托 net.subscriptions.refresh_subscriptions（同步 IO 走 to_thread，
+# 刷新期间不阻塞事件循环、不打断在途请求）。history 追加到 .omo/evidence/nekorouter-merge/。
+_NET_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "net.json"
+
+
+def _load_net_json() -> dict[str, Any]:
+    try:
+        return json.loads(_NET_CONFIG_PATH.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001 - 缺省/损坏配置 → 空表，刷新降级为 no-source
+        return {}
+
+
+async def _subscription_refresher() -> None:
+    from pathlib import Path as _P
+
+    from net import subscriptions as _subs
+
+    net_cfg = _load_net_json()
+    interval = _subs.refresh_interval_seconds(net_cfg)
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            if not netlayer.available:
+                continue  # 网络层降级 → 本轮 no-op
+            from net import constants as _netconst
+            from net import store as _store
+
+            state_dir = _P(str(net_cfg.get("state_dir") or _netconst.STATE_DIR)).expanduser()
+            run_dir = state_dir / "run"
+            state = _store.load_state(run_dir / "state.json")
+            handle = getattr(netlayer, "_handle", None)
+            result = await _subs.refresh_subscriptions(
+                net_cfg,
+                state=state,
+                store_config_path=state_dir / "config.yaml",
+                mihomo_yaml=run_dir / "mihomo.yaml",
+                history_path=_NET_CONFIG_PATH.parent.parent / ".omo/evidence/nekorouter-merge/refresh-history.jsonl",
+                base_url=str(net_cfg.get("ec_url") or _netconst.EC_URL),
+                secret=str(state.get("secret", "")),
+                mihomo_bin=net_cfg.get("mihomo_bin"),
+                process_handle=handle,
+            )
+            if not result.get("ok"):
+                print(f"[gateway] 订阅热刷未成功：{result.get('error')}", flush=True)
+        except Exception as _sr_exc:  # noqa: BLE001 - 热刷失败绝不拖垮网关
+            print(f"[gateway] 订阅热刷异常（忽略，不影响转发）：{_sr_exc}", flush=True)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     task = asyncio.create_task(_reaper())
+    refresh_task = asyncio.create_task(_subscription_refresher())
     if not netlayer.disabled:
         try:
             await netlayer.ensure_running()  # 内部已吞异常降级；此处 try/except 为双保险，勿"清理"
@@ -583,6 +635,7 @@ async def lifespan(_: FastAPI):
         yield
     finally:
         task.cancel()
+        refresh_task.cancel()
         if not netlayer.disabled:
             try:
                 await netlayer.shutdown()
