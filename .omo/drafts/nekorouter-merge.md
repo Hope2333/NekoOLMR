@@ -196,3 +196,10 @@ status: plan-written
 - deviations 8 条（证据 D1-D8）：egress_ip 用 check_binding；绕开 wait_ready（读上游路径）；双模式 import；缺二进制提示文案引用 nekorouter 路径（外观，不改）；降级验收用 oxr static 替代 bonsai-2b（确定性 200）；nekorouter 目录实测存在但零写入；EnvironmentFile 替代 unit edit；pyright LSP 缺 libada.so.3 以 py_compile+import 替代
 - handoff 交接（t10 消费）：生产当前【不启用】网络层；t10 验收后翻开关（删 gateway.env 该行 + restart），需处理 7890/7891/9090 与生产 nekorouter-mihomo 的共存
 - 对抗核验（orchestrator 实跑）：f6a17fd 恰 4 文件 685 insertions；test_netctl 7 passed；oxr import OK；/health=200、models=45、mihomo=1、nekorouter-mihomo active；gateway.py diff 仅 import+lifespan 区段
+
+## ledger 2026-11-14 11:05 — task 9 completed (27ffa65)
+- gateway_api_net.py 新模块 + gateway.py +187 行纯新增（5 端点路由+异常降级）+ tests/test_api_net.py 258 行；全套 340 passed/4 skipped
+- GET /api/net/{status,nodes} → 200 + available:false（R1 裁决分治语义）；POST /api/net/{switch,refresh,ip} → 503 + 可操作中文提示（TestClient 实测 body：`{'ok': False, 'error': '网络层不可用：无法完成该操作。请确认 mihomo 正在运行…'}`）
+- 生产 404 定性：运行进程跑 f6a17fd 时代代码（t9 未重启，重启属 t10 计划内）
+- **反幻影记录**：worker 首报 commit 5e98c1f 为编造 sha（真实 27ffa65）；首幻影（6b54f96 无文件）后自驱动二次完成。教训：t9 起 sha 一律 orchestrator `git log -1` 实证
+- **QA 标准修订（plan-amended）**：测试解释器升级 = `~/.venvs/neko-test/bin/python`（py3.14 基线 + fastapi+uvicorn+httpx+pyyaml+aiohttp；系统 py3.14 缺 fastapi 致 test_api_net 无法 collect，oxr 缺 pytest）。F1 门改用此解释器跑 `pytest tests/ -q`。worker 的 /tmp/opencode/nettest-venv 一次性，勿再依赖

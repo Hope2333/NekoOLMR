@@ -197,7 +197,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述 200；failure = `NEKO_MIHOMO_BIN=/bin/false` 启动实例，断言 `/api/net/status` 返回 `available:false` 且 `/v1/models` 仍 200。Evidence `.omo/evidence/nekorouter-merge/task-8-nekorouter-merge.txt`
   Commit: Y | feat(gateway): 网络层编排与 lifespan 接线（可降级）
 
-- [ ] 9. `/api/net/*` 五个端点（先写失败测试）
+- [x] 9. `/api/net/*` 五个端点（先写失败测试）
   Recommended task executor category: deep-low
   What to do / Must NOT do: 在 `gateway/gateway.py` 新增：`GET /api/net/status` → `{available,running,pid,mixed_port,ec_url,nodes:{total,alive,selected},egress:{ip,country,ms},updated_at}`；`GET /api/net/nodes` → `[{name,type,alive,delay_ms,selected,group,budget_until}]`；`POST /api/net/switch` body `{group?,node}`；`POST /api/net/refresh` body `{source?}` → `{ok,total,alive,config_path,reload}`；`POST /api/net/ip` → `{ip,country,ms}`。`available=false` 时：`GET` 类端点（status/nodes）返回 **200** 且 body 含 `available:false`（状态可观测）；`POST` 类端点（switch/refresh/ip）返回 **503** 且 body 含可操作中文提示。不得复用 `/api/ui/action`；不得在这五个端点里做写 registry 的操作。
   Closes: GAP-3, GAP-4, GAP-7(部分)
