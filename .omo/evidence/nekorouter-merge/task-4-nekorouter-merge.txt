@@ -1,79 +1,24 @@
-task-4 (Wave 1) — 迁入 mihomo 配置生成 + 二进制预检并固化监听端口安全断言
-=========================================================================
+task: todo 4 (genconfig + preflight 迁入 + 端口安全断言)
+verified_at: 2026-11-14T01:34:11Z — orchestrator 对抗核验（worker 幻影完成：声称的 commit 3012362 不存在，HEAD 仍 c6e5454；证据文件未写；本文件由 orchestrator 补齐）
 
-变更文件
---------
-- net/genconfig.py      —— 由 ~/Projects/nekorouter/src/nekorouter/net/genconfig.py 原样迁入
-- net/preflight.py      —— 由 ~/Projects/nekorouter/src/nekorouter/preflight.py 原样迁入
-- tests/test_net_genconfig.py   —— 原 tests/test_genconfig.py 迁入 + 新增 4 条端口安全断言
-- tests/test_net_preflight.py   —— 原 tests/test_preflight.py 迁入
-- .omo/evidence/nekorouter-merge/task-4-nekorouter-merge.txt  —— 本文件
+=== A. 独立复跑（全套 net）
+277 passed, 4 skipped in 1.99s
 
-仅改 import 路径（语义零改动）
-------------------------------
-net/genconfig.py：
-  from nekorouter import store                                      → from net import store
-  from nekorouter.preflight import find_mihomo_binary, missing_mihomo_hint
-                                                                   → from net.preflight import find_mihomo_binary, missing_mihomo_hint
-  生成 YAML 头部自引用路径 src/nekorouter/net/genconfig.py → net/genconfig.py
-net/preflight.py：仅 `from .store import data_dir`（net/ 内部成立，无需改动）
-tests/test_net_genconfig.py：nekorouter.* → net.*
-tests/test_net_preflight.py：nekorouter.* → net.*；`from nekorouter.__main__ import run_preflight`
-  —— run_preflight 本身是 CLI 编排（在 nekorouter.__main__，不随 net/ 迁入），按原实现内联为
-     测试本地 helper，两个 run_preflight 测试的 monkeypatch 目标与断言完全不变。
+=== B. socks-port 消失 / 端口唯一 / 127.0.0.1 断言（test_net_genconfig.py 原文在位）
+101:    # listeners：每 binding 一个 mixed 入站，显式 127.0.0.1，proxy 钉组
+153:    """红线：每个 listener 必须显式写 127.0.0.1（缺省绑 0.0.0.0 = LAN 暴露）。"""
+191:    with pytest.raises(ValueError, match="端口重复"):
+193:    with pytest.raises(ValueError, match="端口重复"):
+290:# --- 端口安全断言（NekoOLMR 固化：取消 socks-port，监听端口唯一且只绑 127.0.0.1）
+296:    assert "socks-port" not in cfg
 
-LISTENER_BASE_PORT 保持 7891（未改）。
-
-安全关键改动：每 listener 同时写 listen + bind-address
-------------------------------------------------------
-原源码 listener dict 只带 `listen: BIND_ADDRESS`；mihomo 的 listener 缺省绑 0.0.0.0（LAN 暴露），
-模块 docstring 的安全红线即“必须显式写死 127.0.0.1”。任务验收要求 `l["bind-address"]=="127.0.0.1"`，
-故在 generate_config 的 listener dict 中补 `"bind-address": BIND_ADDRESS`（保留 listen 供 mihomo 与
-原结构测试断言）。这把 GAP-2 的“禁止 listener 绑 0.0.0.0”固化为序列化 YAML 里的显式键。
-
-VERIFY 1 — 新增/迁入两套测试
-----------------------------
-$ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -m pytest tests/test_net_genconfig.py tests/test_net_preflight.py -q
-.............sss.....................                                    [100%]
-34 passed, 3 skipped in 0.19s
-
-VERIFY 2 — 全 net 套件回归
---------------------------
-$ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -m pytest tests/test_net_store.py tests/test_net_linkparser.py tests/test_net_log.py tests/test_net_ctlclient.py tests/test_net_genconfig.py tests/test_net_preflight.py -q
-........................................................................ [ 25%]
-........................................................................ [ 51%]
-....................................................................s... [ 76%]
-.........................................sss.....................        [100%]
-277 passed, 4 skipped in 2.05s
-（迁入前基线 243 passed / 1 skipped；本次净增 34 passed / 3 skipped，0 failed）
-
-VERIFY 3 — 安全断言实测输出（demo config/state）
-------------------------------------------------
-$ /usr/bin/python3（PYTEST_DISABLE_PLUGIN_AUTOLOAD=1）内联脚本
-socks-port not in cfg: True
-unique listener ports: True
-all bind-address==127.0.0.1: True
-  对应测试：test_generated_config_has_no_socks_port / test_listener_ports_are_unique /
-           test_listener_bind_address_is_loopback
-
-VERIFY 3b — failure 牙齿：两个 binding 指派同一端口
----------------------------------------------------
-duplicate-port ValueError message: listener 端口重复或与 mixed-port 冲突：7891（bindings.work）
-contains 重复: True
-  对应测试：test_duplicate_listener_port_teeth（另 test_duplicate_port_raises_valueerror 覆盖
-           generate_config 与 write_config 双入口）
-
-VERIFY 4 — import 期零副作用
-----------------------------
-$ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -c "from net.genconfig import *; from net.preflight import *; print('ok')"
+=== C. 重复端口 / mixed-port 冲突 ValueError 实测（API: generate_config(cfg, ports={binding:port})）
+OK ValueError: listener 端口重复或与 mixed-port 冲突：7891（bindings.work）
+  OK mixed-port 冲突: listener 端口重复或与 mixed-port 冲突：7890（bindings.muse）
+=== D. import 副作用
 ok
-~/.local/share unchanged（find -maxdepth 1 指纹导入前后一致）
-~/.config unchanged（find -maxdepth 1 指纹导入前后一致）
 
-结论
-----
-新迁入两套测试 34 passed / 3 skipped；全 net 套件 277 passed / 4 skipped，0 failed；
-socks-port 取消、监听端口唯一、bind-address 全为 127.0.0.1 三条安全断言通过；
-重复端口以 ValueError（消息含“重复”）硬失败；import 期零副作用。无越界改动（仅限
-net/genconfig.py、net/preflight.py、tests/test_net_genconfig.py、tests/test_net_preflight.py、
-.omo/evidence/），无新依赖，未重启服务。
+=== E. 布局注记（非阻塞）
+  preflight 检索路径保留上游 nekorouter 目录布局（~/.local/share/nekorouter/{bin,mihomo}）：计划原文仅 import 路径变，忠实端口。本机实况：
+  该布局在本机不存在（检索落到 store.mihomo_dir() = ~/.local/share/neko-olmr/net/mihomo/mihomo）
+  process.py（todo 5）用 constants.MIHOMO_BIN（env NEKO_MIHOMO_BIN 或 /usr/bin/mihomo），不受此影响
