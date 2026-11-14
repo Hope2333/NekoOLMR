@@ -1,0 +1,457 @@
+{
+  "changes": 0,
+  "enriched": 24,
+  "total_models": 45,
+  "models": [
+    {
+      "model": "bonsai2-t1",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": null,
+      "ctx_new": null,
+      "changed_fields": {}
+    },
+    {
+      "model": "bonsai-2b",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 262144,
+      "ctx_new": 262144,
+      "changed_fields": {}
+    },
+    {
+      "model": "bonsai-4b",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 262144,
+      "ctx_new": 262144,
+      "changed_fields": {}
+    },
+    {
+      "model": "bonsai-9b",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 262144,
+      "ctx_new": 262144,
+      "changed_fields": {}
+    },
+    {
+      "model": "bonsai-27b",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 65536,
+      "ctx_new": 65536,
+      "changed_fields": {}
+    },
+    {
+      "model": "oxr",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 16384,
+      "ctx_new": 16384,
+      "changed_fields": {}
+    },
+    {
+      "model": "bonsai-27b-long",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 131072,
+      "ctx_new": 131072,
+      "changed_fields": {}
+    },
+    {
+      "model": "qwen35-4b",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 131072,
+      "ctx_new": 131072,
+      "changed_fields": {}
+    },
+    {
+      "model": "qwen35-08b-wsp",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 32768,
+      "ctx_new": 32768,
+      "changed_fields": {}
+    },
+    {
+      "model": "bonsai-9b-fast",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 32768,
+      "ctx_new": 32768,
+      "changed_fields": {}
+    },
+    {
+      "model": "lfm25-24b",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 131072,
+      "ctx_new": 131072,
+      "changed_fields": {}
+    },
+    {
+      "model": "lfm25-24b-256k",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 262144,
+      "ctx_new": 262144,
+      "changed_fields": {}
+    },
+    {
+      "model": "lfm25-24b-hq",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 131072,
+      "ctx_new": 131072,
+      "changed_fields": {}
+    },
+    {
+      "model": "lfm25-24b-lc",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 131072,
+      "ctx_new": 131072,
+      "changed_fields": {}
+    },
+    {
+      "model": "bonsai-9b-mtp",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 131072,
+      "ctx_new": 131072,
+      "changed_fields": {}
+    },
+    {
+      "model": "bonsai-4b-mtp",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 131072,
+      "ctx_new": 131072,
+      "changed_fields": {}
+    },
+    {
+      "model": "q08-tern-08b",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 32768,
+      "ctx_new": 32768,
+      "changed_fields": {}
+    },
+    {
+      "model": "sensenova-6.8-flash",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "sensenova-6.8-flash-lite",
+      "matched": true,
+      "step": "exact",
+      "provider": "sensenova",
+      "ctx_source": "models.dev",
+      "ctx_old": 262144,
+      "ctx_new": 262144,
+      "changed_fields": {}
+    },
+    {
+      "model": "deepseek-flash",
+      "matched": true,
+      "step": "exact",
+      "provider": "deepseek",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "kimi-k3",
+      "matched": true,
+      "step": "exact",
+      "provider": "moonshotai",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "glm-5.3",
+      "matched": true,
+      "step": "exact",
+      "provider": "zhipuai",
+      "ctx_source": "models.dev",
+      "ctx_old": 1000000,
+      "ctx_new": 1000000,
+      "changed_fields": {}
+    },
+    {
+      "model": "agnes-3.0-flash",
+      "matched": true,
+      "step": "exact",
+      "provider": "agnes",
+      "ctx_source": "models.dev",
+      "ctx_old": 512000,
+      "ctx_new": 512000,
+      "changed_fields": {}
+    },
+    {
+      "model": "agnes-3.0-pro",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "agnes-2.5-flash",
+      "matched": true,
+      "step": "exact",
+      "provider": "agnes",
+      "ctx_source": "models.dev",
+      "ctx_old": 512000,
+      "ctx_new": 512000,
+      "changed_fields": {}
+    },
+    {
+      "model": "agnes-2.5-pro-alpha",
+      "matched": true,
+      "step": "exact",
+      "provider": "agnes",
+      "ctx_source": "models.dev",
+      "ctx_old": 1000000,
+      "ctx_new": 1000000,
+      "changed_fields": {}
+    },
+    {
+      "model": "agnes-2.5-pro-beta",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "google-aistudio",
+      "matched": false,
+      "step": null,
+      "provider": null,
+      "ctx_source": "local",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-2.5-flash",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-2.5-flash-lite",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-2.5-pro",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-3.1-flash-lite",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-3.5-flash",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-3.5-flash-lite",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-3.6-flash",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-3.7-flash",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-3.8-flash",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-flash-latest",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-flash-lite-latest",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-pro-latest",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 1048576,
+      "ctx_new": 1048576,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-omni-1.1-flash",
+      "matched": true,
+      "step": "canonical",
+      "provider": "kilo",
+      "ctx_source": "models.dev",
+      "ctx_old": 131072,
+      "ctx_new": 131072,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-omni-1.2-flash",
+      "matched": true,
+      "step": "canonical",
+      "provider": "kilo",
+      "ctx_source": "models.dev",
+      "ctx_old": 131072,
+      "ctx_new": 131072,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemini-omni-flash-preview",
+      "matched": true,
+      "step": "canonical",
+      "provider": "kilo",
+      "ctx_source": "models.dev",
+      "ctx_old": 1000000,
+      "ctx_new": 1000000,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemma-4-26b-a4b-it",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 262144,
+      "ctx_new": 262144,
+      "changed_fields": {}
+    },
+    {
+      "model": "gemma-4-31b-it",
+      "matched": true,
+      "step": "exact",
+      "provider": "google",
+      "ctx_source": "models.dev",
+      "ctx_old": 262144,
+      "ctx_new": 262144,
+      "changed_fields": {}
+    }
+  ]
+}
