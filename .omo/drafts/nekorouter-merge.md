@@ -187,3 +187,12 @@ status: plan-written
 - 子代理 session **不落 opencode.db**（session 表 count=0），仅存于 magazine kv.json → 结束后不可 resume；`task_id` 续接仅在同一 bg 任务存活期内可用。
 - 子代理回合边界：模型若输出**无工具调用的文本**（如"I'll start by reading…"），代理框架视为终局 → 复核类长任务须用「零工具 + 内联证据」或强制工具调用。
 - `BOULDER COMPLETE / VERIFICATION_REMINDER` 是已完成计划（organoid-colony-research）的**重放注入**，`boulder.json` 已不存在，无法从状态层清除；在子代理 prompt 中显式免疫。
+
+## ledger 2026-11-14 10:45 — task 8 completed (f6a17fd)
+- netctl.py 273 行（NetLayer 编排层，只 import net.*+stdlib）+ gateway.py +23 行（双模式 import + lifespan 接线）+ tests/test_netctl.py 7 测试（325 passed/4 skipped，基线 318+7）
+- 关键：脚本模式（生产 `python gateway/gateway.py`）gateway.py 遮蔽 gateway 包 → 回落顶层 netctl 的 try/except（仅 gateway/netctl 缺失才回落，netctl 自身导入错误照常抛）
+- 验收全过：oxr import OK、scratch 8199 降级证明（/health=200 + 模型转发 200 + available=False + 路径收敛 neko-olmr/net + mihomo 单进程）
+- 生产部署：NEKO_NET_DISABLED=1 写入 ~/.config/neko-olmr/gateway.env（仓外，不入库）+ restart；/health=200、models=45、mihomo=1、nekorouter-mihomo active
+- deviations 8 条（证据 D1-D8）：egress_ip 用 check_binding；绕开 wait_ready（读上游路径）；双模式 import；缺二进制提示文案引用 nekorouter 路径（外观，不改）；降级验收用 oxr static 替代 bonsai-2b（确定性 200）；nekorouter 目录实测存在但零写入；EnvironmentFile 替代 unit edit；pyright LSP 缺 libada.so.3 以 py_compile+import 替代
+- handoff 交接（t10 消费）：生产当前【不启用】网络层；t10 验收后翻开关（删 gateway.env 该行 + restart），需处理 7890/7891/9090 与生产 nekorouter-mihomo 的共存
+- 对抗核验（orchestrator 实跑）：f6a17fd 恰 4 文件 685 insertions；test_netctl 7 passed；oxr import OK；/health=200、models=45、mihomo=1、nekorouter-mihomo active；gateway.py diff 仅 import+lifespan 区段

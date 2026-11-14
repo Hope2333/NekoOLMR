@@ -187,7 +187,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述 pytest；failure = 所有候选节点都不可达时断言抛 `PoolUnavailable`（不是返回 None）。Evidence `.omo/evidence/nekorouter-merge/task-7-nekorouter-merge.txt`
   Commit: Y | feat(net): 迁入节点守护与 pool:auto 解析
 
-- [ ] 8. `gateway/netctl.py` 编排层 + 网关 lifespan 接线（网络层失效不影响模型转发）
+- [x] 8. `gateway/netctl.py` 编排层 + 网关 lifespan 接线（网络层失效不影响模型转发）
   Recommended task executor category: deep-low
   What to do / Must NOT do: 新建 `gateway/netctl.py`，实现 `class NetLayer`：`available`、`ensure_running()`、`shutdown()`、`status()`、`nodes()`、`switch(group, node)`、`refresh(source=None)`、`egress_ip()`、`reload_config()`；在 `gateway/gateway.py` 现有 `@asynccontextmanager` lifespan 的 startup 里 `await netlayer.ensure_running()`（包在 `try/except` 中，失败只记 warning 并把 `available=False`），shutdown 里 `netlayer.shutdown()`。**硬约束**：`NEKO_NET_DISABLED=1` 时完全跳过；任何 `netctl` 异常都不得让 `/v1/*` 失败。不得在 import 期起进程；不得阻塞 startup 超过 8s（用 `asyncio.wait_for`）。
   Closes: GAP-2, GAP-5(部分)
