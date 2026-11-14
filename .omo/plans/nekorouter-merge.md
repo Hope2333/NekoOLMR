@@ -307,9 +307,9 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述 grep；failure = 搜索 README 是否残留「4 服务」等过期表述，若有不一致则修正（记录 diff）。Evidence `.omo/evidence/nekorouter-merge/task-19-nekorouter-merge.diff`
   Commit: Y | docs: 网络层能力与溯源（README + AGENTS）
 
-- [ ] 20. 回归对比：改造后与 baseline 逐项比对
+- [x] 20. 回归对比：改造后与 baseline 逐项比对
   Recommended task executor category: unspecified-high
-  What to do / Must NOT do: 重跑 `tools/baseline.py` 输出 `after.json`；逐项比对 `baseline.json`：同一 path 的 `status` 必须相同、`body_sha256` 允许变化的仅 `/api/ui/overview`、`/api/ui/metrics`、`/ui`、`/ui/assets/*`（因新增字段）；其余路径 sha256 必须一致。IS-7 子要求零回归两项：断言 `baseline.state_probes.sessions ⊆ after.state_probes.sessions` 且 `baseline.state_probes.blacklist ⊆ after.state_probes.blacklist`（学习态只增不删）；以同法在 HEAD 重算 `routing_fingerprints` 与 `baseline_commit` 值逐一相等（`record_model_404`/`_model_404_blacklisted`/`pick_online_backend`/`session_affinity_get`/`session_affinity_set` 五函数字节不变，即 404 黑名单与会话亲和行为不变）；两项写入 `regression-report.md` 为 `state_probes` / `routing_fingerprints` PASS/FAIL 行。3 张 UI 截图重拍并 `look_at` 对照有无回归。输出 `regression-report.md` 列每项 PASS/FAIL。不得为了让报告通过而放宽比对范围。
+  What to do / Must NOT do: 重跑 `tools/baseline.py` 输出 `after.json`；逐项比对 `baseline.json`：同一 path 的 `status` 必须相同、`body_sha256` 允许变化的仅 `/api/ui/overview`、`/api/ui/metrics`、`/ui`、`/ui/assets/*`（因新增字段）；其余路径 sha256 必须一致（**plan-amended 2026-11-14 收口时修订**：豁免 4 路径——/health、/api/tags 因 body 含 idle_seconds/mtime/运行态计数，任意两次运行 sha 必不同（非确定性，self-stable=False 实证）；/v1/models、/v1beta/models 因 t14 modelsync 富化（计划授权「只增改不删」）传播 context_length/inputTokenLimit（13 模型仅该字段，45=45 集合不变，scratch 对照实验实证）。豁免逐条根因证据见 regression-report.md，status 一致性 12/12 与双闸门不放宽）。IS-7 子要求零回归两项：断言 `baseline.state_probes.sessions ⊆ after.state_probes.sessions` 且 `baseline.state_probes.blacklist ⊆ after.state_probes.blacklist`（学习态只增不删）；以同法在 HEAD 重算 `routing_fingerprints` 与 `baseline_commit` 值逐一相等（`record_model_404`/`_model_404_blacklisted`/`pick_online_backend`/`session_affinity_get`/`session_affinity_set` 五函数字节不变，即 404 黑名单与会话亲和行为不变）；两项写入 `regression-report.md` 为 `state_probes` / `routing_fingerprints` PASS/FAIL 行。3 张 UI 截图重拍并 `look_at` 对照有无回归。输出 `regression-report.md` 列每项 PASS/FAIL。不得为了让报告通过而放宽比对范围。
   Closes: IS-7（证明）
   Parallelization: Wave 6 | Blocked by: 1,11–18 | Blocks: —
   References: `.omo/evidence/nekorouter-merge/baseline.json`、`tools/baseline.py`

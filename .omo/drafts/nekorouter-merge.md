@@ -251,3 +251,11 @@ status: plan-written
 - **t18 = N/A 关**（3fe52c3）：3 跨方言探针（TestClient+猴补，未打生产）：(a) Anthropic tool_use→OpenAI tool_calls **真缺口**（assistant tool_use 块被 anthropic_to_openai 丢弃、tools 不透传、tool_result 降 text；上游 translate.py 仅文本且**显式拒 tools**→迁它修不了，N/A 不迁；缺口如实记录留独立后续项）；(b) image_url↔image/source 已工作；(c) **简报「无 Gemini 端点」与事实不符**——/v1beta/models/{path} 在 gateway.py:1777，text/inlineData 已工作。402 passed=基线。
 - **t19 = docs**（1311607）：README「网络层」（端点表 6/端口表/降级位如实）+「能力溯源」16 行表；AGENTS.md 47–51 行更正；grep 验收 api/net=9/nekorouter=3/AGENTS=1，git diff 仅 README.md，无 token 泄漏、无「已接管」声称；「4 服务」核实仍准确（net 不新增第 5 服务）。
 - t20（零回归对比 + regression-report）派发中。
+
+## ledger 2026-11-14 16:30 — task 20 收口（orchestrator 内联，t20 worker 第四次幻影后收回）
+- t20 worker（bg_54481d51 / ses_e26e0eaa0ffe9FuiuuYfLGp3ju）零盘写（regression-report.md/after.json/截图均未生成，HEAD 未动）→ 内联完成
+- 执行链：重启生产（NEKO_NET_DISABLED=1 保持，nekorouter-mihomo 仍 active）→ tools/baseline.py --out after.json（12 targets）→ 逐项比对 + 双闸门独立重算 + 8317 ss=0 + /v1/models=45
+- **豁免修订（plan-amended，最小）**：t20 原文白名单 4 路径 + 新增 4 豁免（/health、/api/tags=非确定性；/v1/models、/v1beta=models.dev 富化传播 context_length 13 模型仅该字段）。根因证据：scratch 8299 + 基线时代 registry 对照实验（45=45 集合、diff 仅 13×context_length）+ /api/tags 自比不稳定实证。t20 行已加注记。
+- 双闸门：state_probes sessions 0→0 ⊆ PASS / blacklist 0→0 ⊆ PASS；routing_fingerprints 5/5 HEAD 重算 MATCH
+- regression-report.md 落盘（FAIL=0，4 豁免全带根因）；UI 三视口重拍（look_at infra 坏，PIL 代验注明偏差）
+- **20/20 实现 todos 全部 [x]，进入 F1–F5 终验波**
