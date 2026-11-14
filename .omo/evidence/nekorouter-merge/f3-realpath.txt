@@ -1,0 +1,11 @@
+# F3 realpath kill-9 selfheal  2026-11-14 15:08:31
+spawn pid=2784454 log=/home/miao/Projects/NekoOLMR/.omo/evidence/nekorouter-merge/f3-mihomo.log
+initial EC ready=True (pid=2784454)
+killed -9 pid=2784454
+recovered=True new_pid=2784468
+net_restarts=1
+prod /ui -> 200 (200 ok)
+prod /api/net/status -> 404 (HTTPError 404)
+prod /v1/models -> 200 (200 ok)
+NOTE /api/net/status=404：生产未重启，待 cutover（已知态，非 FAIL）
+# mihomo 隔离日志：/home/miao/Projects/NekoOLMR/.omo/evidence/nekorouter-merge/f3-mihomo.log

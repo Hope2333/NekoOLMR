@@ -1,0 +1,31 @@
+# todo 13: net/supervisor.py 迁入 + 自愈扩展 + tests
+日期: 2026-11-14
+
+## A 文件清单 (ls -la)
+net/supervisor.py         11132 bytes  迁自 nekorouter net/supervisor.py + todo13 自愈扩展
+tests/test_net_supervisor.py 9541 bytes  S1-S5 迁入 + T13 自愈/退避测试
+tests/test_f3_realpath.py    8238 bytes  F3 agent-executed 真实路径脚本
+
+## B 关键行 grep (net/supervisor.py)
+- 退避: BACKOFF_SCHEDULE: tuple[float,...] = (3.0, 6.0, 12.0, 30.0)  [line 58]
+- 计数键: COUNTERS = {"net_restarts":0,"net_force_refresh":0}  [line 64]
+- 哨兵: GATEWAY_OWNED_SENTINEL = ~/.local/share/neko-olmr/net/.gateway-owned [line 61]
+  def gateway_owned(sentinel) -> bool [line 72]
+- force_refresh: 连续 max_probe_failures(缺省3) 次空探活 -> refresh_cb [line 19,133]
+- import 本仓风格: from net.log import get_logger (对齐 net/process.py, net/nodeguard.py)
+
+## C 验收输出
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest \
+  tests/test_net_supervisor.py tests/test_f3_realpath.py -q
+=> 12 passed in 15.09s  (11 supervisor + 1 f3)
+
+F3 realpath (真实 mihomo, 非 mock):
+  spawn pid=2783625 -> initial EC ready=True
+  kill -9 pid=2783625
+  recovered=True new_pid=2783751  (10s 内自愈)
+  net_restarts=1
+  prod /ui=200; /api/net/status=404 (生产旧代码,待 cutover,已知态非FAIL); /v1/models=200
+  详见 f3-realpath.txt / f3-mihomo.log
+
+## D commit (sha 见下方 git log 实测输出)
+message: feat(net): supervisor 自愈与指数退避
