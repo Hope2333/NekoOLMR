@@ -256,3 +256,104 @@ def test_ip_boom_503(client_boom: TestClient) -> None:
     r = client_boom.post("/api/net/ip")
     assert r.status_code == 503
     assert "网络层" in r.text
+
+
+# --------------------------------------------------------------------------- #
+# contract-drift（只读端点，todo 16）——不触碰 netlayer，fake 上游 /models 取数
+# --------------------------------------------------------------------------- #
+
+
+class _FakeOnlineBackend:
+    """最小 online 后端桩：只暴露 _fetch_upstream_models 依赖的 online 标志。"""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.online = True
+
+
+def _install_drift(
+    monkeypatch: pytest.MonkeyPatch,
+    backends: dict[str, Any],
+    fetcher: Any,
+) -> None:
+    monkeypatch.setattr(gw, "BACKENDS", backends)
+    monkeypatch.setattr(gw, "_fetch_upstream_models", fetcher)
+
+
+@pytest.fixture()
+def drift_client(monkeypatch: pytest.MonkeyPatch):
+    _install(FakeNetLayer(available=True), monkeypatch)
+    with TestClient(gw.app) as c:
+        yield c
+
+
+def test_contract_drift_extra_and_missing(drift_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """declared ⊂ actual → extra；declared ⊄ actual → missing。整体 200。"""
+    backends = {"be-a": _FakeOnlineBackend("be-a")}
+    monkeypatch.setattr(
+        gw,
+        "MODELS",
+        {"be-a": {"backend": "online", "upstream_model": "up-a"}},
+    )
+
+    async def fake_fetch(backend: Any) -> list[str]:
+        return ["up-a", "up-extra"]
+
+    _install_drift(monkeypatch, backends, fake_fetch)
+    r = drift_client.get("/api/net/contract-drift")
+    assert r.status_code == 200
+    body = r.json()
+    assert len(body) == 1
+    entry = body[0]
+    assert entry["backend"] == "be-a"
+    assert entry["declared"] == ["up-a"]
+    assert entry["actual"] == ["up-a", "up-extra"]
+    assert entry["missing"] == []
+    assert entry["extra"] == ["up-extra"]
+    assert "checked_at" in entry
+    assert "error" not in entry
+
+
+def test_contract_drift_backend_error_no_throw(drift_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """上游取数抛异常 → 该项记 error，不抛，整体仍 200。"""
+    backends = {
+        "good": _FakeOnlineBackend("good"),
+        "bad": _FakeOnlineBackend("bad"),
+    }
+    monkeypatch.setattr(
+        gw,
+        "MODELS",
+        {
+            "good": {"backend": "online", "upstream_model": "up-good"},
+            "bad": {"backend": "online", "upstream_model": "up-bad"},
+        },
+    )
+
+    async def fake_fetch(backend: Any) -> list[str]:
+        if backend.name == "bad":
+            raise ValueError("上游 /models 返回 503")
+        return ["up-good"]
+
+    _install_drift(monkeypatch, backends, fake_fetch)
+    r = drift_client.get("/api/net/contract-drift")
+    assert r.status_code == 200
+    body = {e["backend"]: e for e in r.json()}
+    assert body["good"]["extra"] == []
+    assert "error" not in body["good"]
+    assert "error" in body["bad"]
+    assert "503" in body["bad"]["error"]
+    assert "actual" not in body["bad"]
+
+
+def test_contract_drift_readonly_no_online(drift_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """无 online 后端 → 空列表；端点纯只读（不改 BACKENDS/MODELS）。"""
+    monkeypatch.setattr(gw, "BACKENDS", {"local": _FakeOnlineBackend("local")})
+    off = _FakeOnlineBackend("local")
+    off.online = False
+    monkeypatch.setattr(gw, "BACKENDS", {"local": off})
+    monkeypatch.setattr(gw, "MODELS", {"local": {"backend": "static"}})
+    before_backends = dict(gw.BACKENDS)
+    r = drift_client.get("/api/net/contract-drift")
+    assert r.status_code == 200
+    assert r.json() == []
+    assert dict(gw.BACKENDS) == before_backends

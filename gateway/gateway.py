@@ -455,9 +455,29 @@ METRICS: list[dict[str, Any]] = []
 STARTED_AT = time.time()
 
 
+def _extract_tokens(response: Any) -> tuple[int, int]:
+    """Best-effort token usage from an upstream response. OpenAI shape:
+    usage:{prompt_tokens, completion_tokens}（兼容 input_tokens/output_tokens 别名）。
+    流式响应在 _record_call 时 usage 尚未随 chunk 累积，取不到即记 0。缺失/异常一律 (0, 0)，绝不抛。"""
+    try:
+        if isinstance(response, dict):
+            data = response
+        else:
+            data = response.json()
+        usage = data.get("usage") if isinstance(data, dict) else None
+        if not isinstance(usage, dict):
+            return (0, 0)
+        tin = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
+        tout = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
+        return (max(0, tin), max(0, tout))
+    except Exception:
+        return (0, 0)
+
+
 def _record_call(name: str, upstream: str | None, response: Any, t0: float) -> Any:
     """Best-effort call ledger for the WebUI. Never raises into the request path."""
     try:
+        tokens_in, tokens_out = _extract_tokens(response)
         entry = {
             "ts": round(time.time(), 3),
             "backend": name,
@@ -465,6 +485,8 @@ def _record_call(name: str, upstream: str | None, response: Any, t0: float) -> A
             "status": int(getattr(response, "status_code", 0) or 0),
             "ms": round((time.monotonic() - t0) * 1000.0, 1),
             "online": bool(BACKENDS[name].online) if name in BACKENDS else False,
+            "tokens_in": tokens_in,
+            "tokens_out": tokens_out,
         }
         METRICS.append(entry)
         if len(METRICS) > METRICS_MAX:
@@ -2055,6 +2077,40 @@ async def ui_overview():
     }
 
 
+def _usage_rollup(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """按 {backend, model} 汇总 token 用量视图（复用 METRICS 环形缓冲，非第二个缓冲区）。"""
+    acc: dict[tuple[str, Any], dict[str, Any]] = {}
+    for m in rows:
+        key = (m.get("backend"), m.get("model"))
+        s = acc.setdefault(
+            key,
+            {"backend": key[0], "model": key[1], "calls": 0, "tokens_in": 0, "tokens_out": 0,
+             "errors": 0, "ms": [], "last_ts": 0.0},
+        )
+        s["calls"] += 1
+        s["tokens_in"] += int(m.get("tokens_in") or 0)
+        s["tokens_out"] += int(m.get("tokens_out") or 0)
+        if m.get("status", 0) >= 400:
+            s["errors"] += 1
+        s["ms"].append(m.get("ms", 0.0))
+        s["last_ts"] = max(s["last_ts"], m.get("ts", 0.0))
+    out: list[dict[str, Any]] = []
+    for s in acc.values():
+        ms = sorted(s["ms"])
+        out.append({
+            "backend": s["backend"],
+            "model": s["model"],
+            "calls": s["calls"],
+            "tokens_in": s["tokens_in"],
+            "tokens_out": s["tokens_out"],
+            "errors": s["errors"],
+            "p50_ms": ms[len(ms) // 2] if ms else 0.0,
+            "p95_ms": ms[min(len(ms) - 1, int(round((len(ms) - 1) * 0.95)))] if ms else 0.0,
+            "last_ts": s["last_ts"],
+        })
+    return out
+
+
 @app.get("/api/ui/metrics")
 async def ui_metrics(window: int = 900):
     cutoff = time.time() - max(30, min(window, 86400))
@@ -2080,6 +2136,7 @@ async def ui_metrics(window: int = 900):
             "p50_ms": pct(0.50), "p95_ms": pct(0.95), "max_ms": latencies[-1] if latencies else 0.0,
             "by_backend": by_backend,
         },
+        "usage": _usage_rollup(rows),
     }
 
 
@@ -2656,6 +2713,88 @@ async def net_ip():
         "country": str(eg.get("country", "")),
         "ms": int(eg.get("latency_ms", 0) or 0),
     }
+
+
+def _declared_upstream_models(backend_name: str) -> list[str]:
+    """该在线后端按 registry 声明应承载的上游模型名集合。
+
+    归属规则（对齐选路语义）：
+      1. 后端自身的 upstream_model（无则用自身键名）；
+      2. 显式 backend==backend_name 的模型 → 其 upstream_model（无则键名）；
+      3. 命中该后端 model_prefix 的在线模型 → 其 upstream_model（无则键名）。
+    prefix 归属采用「首个匹配的在线后端」——与 _resolve_model_name 的顺序扫描一致，
+    避免更特异后端（如 gemini-2.5-flash）被 catch-all（google-aistudio）重复认领。
+    纯读 registry，绝不写回。
+    """
+    declared: set[str] = set()
+    bcfg = MODELS.get(backend_name) or {}
+    declared.add(str(bcfg.get("upstream_model") or backend_name))
+    prefixes = [str(p).lower() for p in (bcfg.get("model_prefix") or [])]
+    for name, m in MODELS.items():
+        if name == backend_name:
+            continue
+        up = str(m.get("upstream_model") or name)
+        if m.get("backend") == backend_name:
+            declared.add(up)
+        elif prefixes and m.get("backend") == "online":
+            low = name.lower()
+            if any(low.startswith(pfx) for pfx in prefixes):
+                declared.add(up)
+    return sorted(declared)
+
+
+async def _fetch_upstream_models(backend: "Backend") -> list[str]:
+    """GET {base_url}/models，返回上游实际承载的模型 id 列表（OpenAI 兼容形态）。"""
+    base = backend.base()
+    if not base:
+        raise ValueError("base_url 为空")
+    headers = backend.headers()
+    async with httpx.AsyncClient(timeout=ONLINE_PROBE_TIMEOUT, proxy=backend.proxy) as client:
+        resp = await client.get(base + "/models", headers=headers)
+    if resp.status_code >= 400:
+        raise ValueError(f"上游 /models 返回 {resp.status_code}")
+    data = resp.json()
+    items = data.get("data") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        raise ValueError("上游 /models 响应缺少 data 列表")
+    return sorted(
+        str(it["id"]).removeprefix("models/")
+        for it in items
+        if isinstance(it, dict) and it.get("id") is not None
+    )
+
+
+@app.get("/api/net/contract-drift")
+async def net_contract_drift():
+    """只读：逐个在线后端比对 registry 声明模型 vs 上游 /models 实际列表。
+
+    declared = registry 归属该后端的上游模型；missing = 声明但上游没有；
+    extra = 上游有但未声明。失败后端记 error 不抛，整体恒 200。
+    绝不自动改 registry / 禁用模型——纯报告。
+    """
+    targets = [(name, b) for name, b in BACKENDS.items() if b.online]
+    declared_map = {name: _declared_upstream_models(name) for name, _ in targets}
+    actual_map = await asyncio.gather(
+        *(_fetch_upstream_models(b) for _, b in targets), return_exceptions=True
+    )
+    now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    out: list[dict[str, Any]] = []
+    for (name, _b), res in zip(targets, actual_map):
+        entry: dict[str, Any] = {
+            "backend": name,
+            "declared": declared_map[name],
+            "checked_at": now,
+        }
+        if isinstance(res, BaseException):
+            entry["error"] = f"{type(res).__name__}: {res}"[:200]
+        else:
+            actual_set = set(res)
+            declared_set = set(declared_map[name])
+            entry["actual"] = res
+            entry["missing"] = sorted(declared_set - actual_set)
+            entry["extra"] = sorted(actual_set - declared_set)
+        out.append(entry)
+    return out
 
 
 if __name__ == "__main__":
