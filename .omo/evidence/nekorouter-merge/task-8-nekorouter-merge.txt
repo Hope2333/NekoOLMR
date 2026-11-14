@@ -1,0 +1,187 @@
+================================================================================
+TASK 8 — NekoOLMR「NekoRouter 网络层合入」执行计划 · todo 8
+Wave 2 / 编排层：gateway/netctl.py（NetLayer）+ gateway.py lifespan 接线
+日期：2026-11-14    执行：Sisyphus-Junior worker
+================================================================================
+
+交付物
+  - gateway/netctl.py（新增）：class NetLayer 编排层；模块级单例 netlayer
+  - gateway/gateway.py（修改）：lifespan 接线 + 双模式 import（+23 行，仅 lifespan 区段）
+  - tests/test_netctl.py（新增）：7 个测试（无 fastapi 依赖）
+  - 部署：~/.config/neko-olmr/gateway.env 追加 NEKO_NET_DISABLED=1（生产暂不启用）
+
+核心设计
+  - NetLayer 只 import net.* 与 stdlib，不 import gateway.gateway（避免环依赖）。
+  - 路径收敛（t5 遗留风险）：NetLayer 内统一 state_dir=constants.STATE_DIR
+    （~/.local/share/neko-olmr/net），所有 store/genconfig/process 调用显式传路径，
+    杜绝 store 缺省分支写向上游 nekorouter 目录。
+  - import 期零副作用：不起进程/不建目录/不写文件（全部推迟到 ensure_running）。
+  - NEKO_NET_DISABLED=1（import 读一次存 NET_DISABLED）→ 全方法 no-op/返回 disabled。
+  - 任何异常内部捕获转 available=False，绝不外泄到 /v1/* 路径。
+  - ensure_running 用 asyncio.wait_for(to_thread(...), timeout=8.0)，不阻塞 startup >8s。
+
+--------------------------------------------------------------------------------
+V1 — 测试
+--------------------------------------------------------------------------------
+命令：
+  PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -m pytest tests/test_netctl.py -q
+结果：7 passed in 1.04s
+
+命令：
+  PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /usr/bin/python3 -m pytest \
+    tests/test_net_*.py tests/test_netctl.py -q
+结果：325 passed, 4 skipped in 1.25s
+      （基线 318 passed + 4 skipped；本任务 +7 = 325 passed，skip 不变）
+
+测试覆盖（tests/test_netctl.py）：
+  1. test_import_has_no_side_effects — 子进程内 import gateway.netctl：Popen/run 桩 +
+     HOME/.local/share 目录快照对比；断言未起进程、未建 neko-olmr 目录、未 import
+     gateway.gateway / fastapi。
+  2. test_module_constants_and_singleton_shape — NET_READY_TIMEOUT==8.0；status() 形状。
+  3. test_disabled_layer_is_full_noop — NetLayer(disabled=True) 全方法 no-op。
+  4. test_disabled_reads_env — reload 后 NEKO_NET_DISABLED=1 → NET_DISABLED=True。
+  5. test_missing_binary_degrades_gracefully — NEKO_MIHOMO_BIN=/no/such/mihomo +
+     STATE_DIR 重定向 tmp → ensure_running 不抛、available=False、status().reason 非空、
+     pid=None；且 (tmp/config.yaml).exists() 证明路径收敛。
+  6. test_switch_failure_returns_error_not_raises — ctlclient 401 → switch 返回
+     {ok:False,error 含 401}；nodes() 回落本仓配置 source=config。
+  7. test_switch_failure_connection_refused — 连不上 EC → switch 返回错误不外抛。
+
+编译检查（pyright LSP 在本机不可用，见 deviations #8，用 py_compile 替代）：
+  ~/.venvs/oxr/bin/python -m py_compile gateway/netctl.py gateway/gateway.py \
+    tests/test_netctl.py
+  → COMPILE_OK（3 文件）
+
+--------------------------------------------------------------------------------
+V2 — 双验收
+--------------------------------------------------------------------------------
+(A) import 验收（包模式，NEKO_NET_DISABLED=1）：
+  命令：NEKO_NET_DISABLED=1 ~/.venvs/oxr/bin/python -c \
+          "import gateway.gateway as g; print('PKG_OK netlayer.disabled=', g.netlayer.disabled)"
+  输出：PKG_OK netlayer.disabled= True
+  （附带：import 期 llama-server 缺失仅打一行 warning，不影响 import 成功）
+
+(B) 降级证明（脚本模式，即生产启动方式；未碰生产 nekorouter-mihomo systemd 服务）：
+  启动 scratch 实例：
+    cd /home/miao/Projects/NekoOLMR && nohup env \
+      GATEWAY_PORT=8199 NEKO_MIHOMO_BIN=/no/such/mihomo \
+      GATEWAY_LLAMA_BIN=/home/miao/opt/llama-src/build/bin/llama-server \
+      ~/.venvs/oxr/bin/python gateway/gateway.py > /tmp/opencode/scratch8199.log 2>&1 &
+
+  B-1 网络层失效降级（scratch stdout 日志）：
+    netlayer: ensure_running 失败（降级）：ProcessError: nekorouter: 未找到 mihomo 二进制
+    （已查找：...）；网络层暂不可用。请先执行 bin/get-mihomo.sh 下载安装。
+    → available=False（status() 直调 available=False 由 pytest
+      test_missing_binary_degrades_gracefully 断言；t8 无 /api/net 端点）
+
+  B-2 /health 在网络层失效下仍 200：
+    curl -s -o /dev/null -w '%{http_code}' localhost:8199/health → 200
+
+  B-3 模型转发不受网络层失效牵连（核心验收）：
+    curl -s -o /dev/null -w '%{http_code} time=%{time_total}s' --max-time 90 \
+      -X POST localhost:8199/v1/chat/completions -H 'Content-Type: application/json' \
+      -d '{"model":"oxr","messages":[{"role":"user","content":"ok"}],"max_tokens":4}'
+    → 200  time=16.295728s
+    （网络层 mihomo 二进制缺失 → 网络层 available=False，但 /v1/chat/completions 仍 200）
+
+  B-4 路径收敛实证（NetLayer 写本仓路径，非上游 nekorouter）：
+    ls ~/.local/share/neko-olmr/net/config.yaml
+       ~/.local/share/neko-olmr/net/run/mihomo.yaml
+       ~/.local/share/neko-olmr/net/run/state.json   → 三者均由 scratch 实例新建
+    find ~/.local/share/nekorouter -newermt '-30 minutes' -type f → 空
+    （scratch 运行窗口内未写任何 nekorouter 文件；nekorouter/ 目录系
+      nekorouter-mihomo 生产服务既有，见 deviations #6）
+
+  B-5 无双开（scratch 未拉起第二 mihomo）：
+    pgrep -c mihomo → 1（全程 =1，仅生产 nekorouter-mihomo）
+
+  清理：kill scratch pid 2288351 → 8199 端口释放；生产 llm-gateway / mihomo 全程健康。
+
+--------------------------------------------------------------------------------
+V3 — gateway.py 最小改动证明
+--------------------------------------------------------------------------------
+命令：git diff --stat gateway/gateway.py
+输出： gateway/gateway.py | 23 +++++++++++++++++++++++
+       1 file changed, 23 insertions(+)
+范围：仅 (1) lifespan 上方双模式 import netlayer 块，(2) lifespan 内 startup
+      ensure_running + shutdown 接线。T1 路由 / 404 黑名单 / session 亲和 /
+      18 端点契约 / WEBUI mount 一律未动（diff 全为插入，无删除、无既有逻辑改写）。
+
+--------------------------------------------------------------------------------
+V4 — 生产部署健康四项（NEKO_NET_DISABLED=1，生产不启用网络层）
+--------------------------------------------------------------------------------
+部署方式：向既有 EnvironmentFile 追加开关（未改 unit、无需 daemon-reload）：
+  ~/.config/neko-olmr/gateway.env 追加：
+    # 网络层编排开关：t8 阶段生产不启用 net 层（不起 mihomo），模型转发不受影响。
+    # t10（unit 降级+哨兵）验收后再翻开关启用。
+    NEKO_NET_DISABLED=1
+  然后：systemctl --user restart llm-gateway
+
+四项验收（restart 后）：
+  V4-1 curl -s -o /dev/null -w '%{http_code}' localhost:8100/health        → 200
+  V4-2 curl -s localhost:8100/v1/models | len(data)                        → 45  (≥24)
+  V4-3 systemctl --user is-active nekorouter-mihomo                        → active
+  V4-4 pgrep -c mihomo                                                     → 1  (无双开)
+  附加：/proc/<llm-gateway MainPID>/environ 含 NEKO_NET_DISABLED=1
+        （确认生产进程读到开关，netlayer.disabled=True，lifespan 完全跳过起停）
+  生产 llm-gateway journal：无 netlayer / traceback / error（启动干净）。
+
+--------------------------------------------------------------------------------
+HANDOFF 注记（给 t10 / 编排层）
+--------------------------------------------------------------------------------
+  - 生产【不启用】网络层：当前 NEKO_NET_DISABLED=1。按计划，生产启用留待
+    t10（unit 降级 + 哨兵）验收后，再移除 gateway.env 里的 NEKO_NET_DISABLED=1
+    并 systemctl --user restart llm-gateway 翻开关。t8 不做生产启用。
+  - 启用后首次 ensure_running 会读 neko-olmr/net/config.yaml（缺省生成模板）并
+    拉起本仓 mihomo（STATE_DIR=neko-olmr/net）；注意此时生产 nekorouter-mihomo
+    仍占 7890/7891/9090，两实例不可同端口共存——t10 需处理端口/切换策略（不在 t8 范围）。
+  - t9（/api/net 端点）尚未落地；本任务 status()/nodes() 等方法已就绪可供其调用。
+
+--------------------------------------------------------------------------------
+DEVIATIONS（相对计划文字）
+--------------------------------------------------------------------------------
+  1. egress_ip()：计划写经 ipcheck.check_ip；实际 ipcheck 模块无 check_ip 顶层函数
+     （出网检测在 IpChecker.check_binding，async，按 binding 经 listener 端口回显）。
+     改用 IpChecker.check_binding（首 binding），无 binding/失败返回 {"error":...} 不抛。
+  2. ProcessHandle.wait_ready 内部经 store.load_state()【缺省上游 nekorouter 路径】读
+     secret 且不接受自定义 state 路径。NetLayer 不调用 wait_ready，改为自持 readiness
+     轮询（本仓 state.secret 构造 MihomoClient 轮询 GET /version），规避写错目录。
+  3. 双模式 import：生产 ExecStart 为 `python .../gateway/gateway.py`（脚本模式，
+     WorkingDirectory=gateway/），此时 sys.path[0]=gateway/ 目录，gateway.py 遮蔽
+     gateway 命名空间包 → `from gateway.netctl import` 报 "'gateway' is not a package"。
+     采用 try gateway.netctl / except ModuleNotFoundError(仅 gateway*) → 顶层 netctl。
+     仅当缺失模块是被遮蔽的 gateway/gateway.netctl 时才回落；netctl 自身导入错误照常抛。
+  4. 缺二进制降级提示文案（net/preflight.missing_mihomo_hint）引用上游 nekorouter 路径
+     与 bin/get-mihomo.sh，对本仓略有误导。属 net/ 已迁模块外观问题，按「不得改 net/」
+     仅记录不修；实际降级逻辑正确（available=False）。
+  5. 降级验收用 model=oxr（static、已在跑、确定性 200）替代计划中的 bonsai-2b（按需
+     spawn llama-server，需 GPU/模型加载，重且脆）。证明等价：网络层失效 → 转发仍 200。
+  6. 计划称「本机 ~/.local/share/nekorouter 目录不存在」，实测该目录存在（nekorouter-
+     mihomo 生产服务 / refresh-from-flclash.py 既有，mtime 2026-11-13）。不影响结论：
+     NetLayer 仅写 neko-olmr/net（B-4 实证 scratch 窗口内未写 nekorouter）。
+  7. 生产部署用 EnvironmentFile（~/.config/neko-olmr/gateway.env）而非 systemctl edit
+     unit——复用既有 EnvironmentFile 加载机制，无需 daemon-reload，与该文件既有用途一致。
+  8. pyright LSP 在本机不可用（node 报 libada.so.3 缺失），无法跑 lsp_diagnostics；以
+     py_compile（COMPILE_OK）+ 双模式成功 import + 325 passed 作为编译/静态替代验证。
+     VERIFY 门（pytest/双验收/证据/git log）全部不依赖 LSP，已全过。
+
+--------------------------------------------------------------------------------
+VERIFY 汇总（全过）
+--------------------------------------------------------------------------------
+  [x] pytest tests/test_netctl.py -q → 7 passed, 0 failed
+  [x] pytest tests/test_net_*.py tests/test_netctl.py -q → 325 passed, 4 skipped, 0 failed
+  [x] 双验收命令输出在证据内（V2 A/B）
+  [x] git log --oneline -1 为本次 commit（见下方 commit 段）
+  [x] 改动 stat：gateway.py 仅 lifespan+import；入库恰 4 文件（netctl/gateway/test/证据）
+
+  提交：显式 git add 四文件（gateway/netctl.py gateway/gateway.py tests/test_netctl.py
+        .omo/evidence/nekorouter-merge/task-8-nekorouter-merge.txt）；禁 -A；
+        legacy ocr/mcp_server.py 与 ?? .omo/boulder.json 不入库。
+  commit message：feat(gateway): netctl 编排层与 lifespan 接线（网络层失效不影响模型转发）
+
+  commit sha：__COMMIT_SHA_PLACEHOLDER__（commit 后由 git log --oneline -1 回填，反幻影）
+
+================================================================================
+cleanup：scratch 8199 实例已 kill（pid 2288351）；生产 llm-gateway / nekorouter-mihomo
+全程未停未碰，健康（V4）。未改 net/ 任何已迁模块。零新依赖。
+================================================================================

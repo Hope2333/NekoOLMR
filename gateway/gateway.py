@@ -558,13 +558,36 @@ async def _reaper() -> None:
                 backend.port = None
 
 
+# 网络层编排单例（todo 8）：只 import netctl（net.* + stdlib），不反向依赖 gateway.gateway；
+# NEKO_NET_DISABLED=1 时完全跳过起停。双模式兼容——包模式（uvicorn gateway.gateway:app /
+# 测试）走 gateway.netctl；脚本模式（生产 `python gateway/gateway.py`，此时 sys.path[0] 为
+# gateway/ 目录，gateway.py 会遮蔽 gateway 命名空间包）回落顶层 netctl。仅当缺失的是被遮蔽的
+# gateway 包时才回落，netctl 自身导入错误照常抛出。
+try:
+    from gateway.netctl import netlayer  # noqa: E402
+except ModuleNotFoundError as _netctl_mnfe:  # noqa: F821
+    if _netctl_mnfe.name not in ("gateway", "gateway.netctl"):
+        raise
+    from netctl import netlayer  # type: ignore[no-redef]  # noqa: E402
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     task = asyncio.create_task(_reaper())
+    if not netlayer.disabled:
+        try:
+            await netlayer.ensure_running()  # 内部已吞异常降级；此处 try/except 为双保险，勿"清理"
+        except Exception as _net_exc:  # noqa: BLE001
+            print(f"[gateway] 网络层 ensure_running 异常（降级，不影响模型转发）：{_net_exc}", flush=True)
     try:
         yield
     finally:
         task.cancel()
+        if not netlayer.disabled:
+            try:
+                await netlayer.shutdown()
+            except Exception as _net_stop:  # noqa: BLE001
+                print(f"[gateway] 网络层 shutdown 异常：{_net_stop}", flush=True)
 
 
 app = FastAPI(lifespan=lifespan)
