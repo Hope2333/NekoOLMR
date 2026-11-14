@@ -157,7 +157,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述 pytest；failure = 构造两个 binding 指派同一端口，断言抛 `ValueError` 且消息含 `重复`。Evidence `.omo/evidence/nekorouter-merge/task-4-nekorouter-merge.txt`
   Commit: Y | feat(net): 迁入 mihomo 配置生成并固化监听端口安全断言
 
-- [ ] 5. `net/process.py` 迁入（mihomo 进程生命周期与日志）
+- [x] 5. `net/process.py` 迁入（mihomo 进程生命周期与日志）
   Recommended task executor category: deep-low
   What to do / Must NOT do: 迁入 `process.py`（242 行）为 `net/process.py`，保留 `ProcessHandle`/`start_mihomo`/`stop_mihomo`/`_MihomoLogWriter`；运行时目录改为 `net.constants.STATE_DIR`（`~/.local/share/neko-olmr/net/{mihomo,logs,run}`），二进制取 `MIHOMO_BIN`；保留 SIGTERM→等待→SIGKILL 的优雅停止顺序。不得写 systemd unit；不得以 root 运行；不得把二进制或配置写入仓内。
   Closes: GAP-2
