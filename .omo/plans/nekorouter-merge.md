@@ -167,7 +167,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = 上述两条；failure = 指向不存在的配置路径，断言抛 `ProcessError` 且消息含路径。Evidence `.omo/evidence/nekorouter-merge/task-5-nekorouter-merge.txt`
   Commit: Y | feat(net): 迁入 mihomo 进程生命周期管理（本仓状态目录）
 
-- [ ] 6. `net/ipcheck.py` 迁入（出口 IP 与地理信息）
+- [x] 6. `net/ipcheck.py` 迁入（出口 IP 与地理信息）
   Recommended task executor category: deep-low
   What to do / Must NOT do: 迁入 `ipcheck.py`（280 行）为 `net/ipcheck.py`，保留 `check_ip`/`IpChecker`/`normalize_geoip`/`_redact_ip`；默认回显 URL 保持 `IPSB_URL`，允许 `net.json` 覆盖；保留缓存与失败返回 `{"error": ...}` 不抛的契约。不得在日志中输出完整 IP（除非 `privacy.full_ip=true`）。**〔orchestrator 补：传输层 aiohttp→httpx 1:1 替换〕** `~/.venvs/oxr`（网关运行时）无 aiohttp 且「不得引入新依赖」，而 httpx 0.28.1 双解释器齐备且已是网关既有依赖：`aiohttp.ClientSession(proxy=None, trust_env=False, cookie_jar=DummyCookieJar(), timeout=ClientTimeout(total=X))` → `httpx.AsyncClient(proxy=None, cookies=None, timeout=httpx.Timeout(X))`；`aiohttp.ClientError` → `httpx.HTTPError`。除此映射外不得改任何行为/解析/脱敏/缓存语义；原 test_ipcheck.py 中 3 处 aiohttp 引用同步换。
   Closes: GAP-4
