@@ -207,7 +207,7 @@ Your next move: 审阅本计划后，用 `$ulw-execute` 在独立 worker 会话�
   QA scenarios: happy = `curl -s localhost:8100/api/net/status | jq -e '.nodes.total>=0'`；failure = 停掉 mihomo 后 `curl -s -o /dev/null -w '%{http_code}' localhost:8100/api/net/status` → 期望 200 且 `available:false`（状态可查），而 `POST /api/net/switch` → 503。Evidence `.omo/evidence/nekorouter-merge/task-9-nekorouter-merge.txt`
   Commit: Y | feat(gateway): /api/net 五个网络运维端点
 
-- [ ] 10. `config/net.json` + unit 降级为 fallback + `docs/NET-LAYER.md`
+- [x] 10. `config/net.json` + unit 降级为 fallback + `docs/NET-LAYER.md`
   Recommended task executor category: unspecified-low
   What to do / Must NOT do: 新增 `config/net.json`：`{enabled, mihomo_bin, mixed_port:7890, socks_port:null, ec_url, state_dir, subscription_sources:[{id,kind:"file"|"url",path|url,priority}], probe:{threads,timeout_ms}, health:{budget_ttl_s}, refresh:{interval_s}, privacy:{full_ip:false}}`，默认源指向 FlClash profile 路径与 `http://132.226.169.119/clash.yaml`（priority 1/2）。迁入 unit 为 `deploy/systemd/nekorouter-mihomo.service` 并加 `ConditionPathExists=!%h/.local/share/neko-olmr/net/.gateway-owned`，网关接管时写该哨兵文件；写 `docs/NET-LAYER.md` 说明接管/回滚（删哨兵 + `systemctl --user start nekorouter-mihomo`）。不得把订阅 URL 里的 token 写进仓；不得删除现有 `deploy/systemd/llm-gateway.service`。
   Closes: GAP-2

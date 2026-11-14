@@ -203,3 +203,10 @@ status: plan-written
 - 生产 404 定性：运行进程跑 f6a17fd 时代代码（t9 未重启，重启属 t10 计划内）
 - **反幻影记录**：worker 首报 commit 5e98c1f 为编造 sha（真实 27ffa65）；首幻影（6b54f96 无文件）后自驱动二次完成。教训：t9 起 sha 一律 orchestrator `git log -1` 实证
 - **QA 标准修订（plan-amended）**：测试解释器升级 = `~/.venvs/neko-test/bin/python`（py3.14 基线 + fastapi+uvicorn+httpx+pyyaml+aiohttp；系统 py3.14 缺 fastapi 致 test_api_net 无法 collect，oxr 缺 pytest）。F1 门改用此解释器跑 `pytest tests/ -q`。worker 的 /tmp/opencode/nettest-venv 一次性，勿再依赖
+
+## ledger 2026-11-14 11:20 — task 10 completed (29d94fb, orchestrator 内联)
+- t10 子代理（bg_d11b0c44 / ses_e27f5f002ffePhxvq75woyjZiB）**第三次全盘幻影**（零盘写、声称 4 文件交付）→ 收回内联完成（纯配置+文档，编排者域）
+- config/net.json：enabled=true（cutover 前生产仍受 gateway.env 降级位门禁）、socks_port=null（7891 弃用裁决）、flclash 源=342551272508887040.yaml（实查最新 mtime 11/14 07:25、164 节点；refresh 脚本 currentProfileId 逻辑同向）、nekorouter URL 无 token 保持原样
+- unit：deploy/systemd/nekorouter-mihomo.service 迁入 + ConditionPathExists=!哨兵（condtest 副本实测 ConditionResult=no 跳过成立；生产 unit 状态未动，双开协调留 cutover）
+- docs/NET-LAYER.md 5 节（接管/回滚/端口表/订阅源优先级/NEKO_NET_DISABLED 关系）；systemd-analyze verify exit=0（仅系统级 zram ordering 警告，与本 unit 无关）
+- 纪律记录：t9/t10 连续子代理幻影 → t11 起视觉类任务改 orchestrator 主导（截图验收必须 look_at 实证，子代理自报截图不可信）
