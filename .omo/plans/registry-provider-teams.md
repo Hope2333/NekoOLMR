@@ -197,7 +197,7 @@ Team（团组，跨提供者策略层）
 
 ### Wave 4 — 团组 · GP · T1
 
-- [ ] 12. `teams` 解析器：成员=提供者或模型、权重、ctx 双控、链级重试
+- [x] 12. `teams` 解析器：成员=提供者或模型、权重、ctx 双控、链级重试
   - What to do: `gateway/teams.py` `select_member(team, ctx_hint, health)->member|None`：过滤 `min_ctx` → 权重 × `ctx_pref` 打分（`w * (1 + pref/100 * log(ctx/ctx_min))`）→ 结合 `limits` 与冷却 → 取最高；`passthrough` 决定是否在 `/v1/models` 暴露团队别名；`max_chain` 供 policy 用。
   - Acceptance: `min_ctx` 不足被过滤；理想排序变化随 `ctx_pref` 单调；全冷却时返回 `None` 并触发通知；`passthrough:false` 不出现在 `/v1/models`。
   - QA: `tests/test_teams.py`（过滤、打分单调性、冷却、passthrough、空成员）。
