@@ -128,7 +128,7 @@ Team（团组，跨提供者策略层）
   - Commit: `refactor(gateway): registry v2 提供者实体与派生镜像`
   - Recommended task executor category: deep-low
 
-- [ ] 3. `tools/migrate_providers.py`：按 `(base_url,key_path,proxy)` 三元组归并为 provider，模型字段上移/下沉，`online_groups` → `teams(kind=policy,passthrough=true)`
+- [x] 3. `tools/migrate_providers.py`：按 `(base_url,key_path,proxy)` 三元组归并为 provider，模型字段上移/下沉，`online_groups` → `teams(kind=policy,passthrough=true)`
   - What to do: provider id = `slug(host)`，冲突加 `-2`；`image_models` 按 `provider` 字段归入同一 provider 的 `models`（带 `kind:"image"`）；`templates` 保留原样但字段目标改为 provider+model；`--dry-run` 输出归并方案；`--apply` 前备份；**不改任何值**。
   - Acceptance: 迁移后 `snapshot_registry.py --compare registry-before.json` 对 45 个模型**逐条 sha256 全等**；provider 数 = 三元组去重数；`teams` 含原 4 个在线组且 `passthrough:true`。
   - QA: `tests/test_migrate_providers.py`（归并、冲突后缀、值不变、幂等二次运行 changes=0、--dry-run 不写盘）；迁移脚本在临时副本上跑 2 次字节一致。
