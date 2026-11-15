@@ -1921,6 +1921,7 @@ function teamCard(t) {
       <strong>${esc(t.name || t.id)}</strong>
       <span class="pill ${t.kind === "gp" ? "accent" : "mute"}">${esc(t.kind)}</span>
       ${t.manual ? `<span class="pill mute" title="手动锁定，GP 刷新不覆盖">手动</span>` : ""}
+      ${t.blueprint ? `<span class="pill accent" title="由蓝图应用：${esc(t.blueprint)}">蓝图 ${esc(t.blueprint)}</span>` : ""}
     </span>
     <label class="switch"><input type="checkbox" data-field="passthrough"${t.passthrough ? " checked" : ""}><i></i><span>透传</span></label>
   </header>
@@ -1971,6 +1972,11 @@ function bpListHtml(items, current) {
       }
       if (b.ctx_range && (b.ctx_range[0] || b.ctx_range[1])) {
         chips.push(`ctx ${b.ctx_range[0] ? fmtCtx(b.ctx_range[0]) : "0"}–${b.ctx_range[1] ? fmtCtx(b.ctx_range[1]) : "不限"}`);
+      }
+      const applied = Array.isArray(b.applied_to) ? b.applied_to : [];
+      if (applied.length) {
+        const names = applied.map((a) => `${a.kind === "provider" ? "提供者" : "团组"} ${a.id}`).join("、");
+        chips.push(`应用于 ${applied.length}：${names}`);
       }
       return `<button type="button" class="bp-item${b.id === current ? " is-active" : ""}" data-bp="${esc(b.id)}">
         <span class="bp-item-head"><strong>${esc(b.label)}</strong>${b.builtin ? '<span class="pill mute">内置</span>' : ""}</span>
@@ -2440,6 +2446,7 @@ async function refreshProviderRules() {
     return `<div class="prov-row" data-prov="${esc(p.id)}">
       <div class="prov-main">
         <span class="prov-name">${esc(p.label || p.id)}</span>
+        ${p.blueprint ? `<span class="pill accent" title="由蓝图应用：${esc(p.blueprint)}">蓝图 ${esc(p.blueprint)}</span>` : ""}
         <span class="hint">${p.models_count} 模型${limBits ? ` · ${esc(limBits)}` : ""}</span>
       </div>
       <div class="prov-sum mono">${esc(bits.join(" · ") || "—")}</div>

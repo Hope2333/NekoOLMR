@@ -136,3 +136,35 @@ def test_validate_rejects_bad_spec(client):
     r2 = c.post("/api/ui/blueprints", json=dict(ok, op="validate"))
     assert r2.status_code == 200, r2.text
     assert r2.json()["spec"]["retry"]["hedge"]["max_delay_ms"] == 900
+
+def test_binding_visible_and_cleared(client):
+    """蓝图绑定可视化：apply-provider 写入标记 → GET 可见；手动改规则后标记清除。"""
+    cli, _ = client
+    r = cli.post("/api/ui/blueprints", json={"op": "apply-provider", "blueprint": "accelerate", "name": "p1"})
+    assert r.status_code == 200, r.text
+
+    view = cli.get("/api/ui/blueprints").json()
+    accel = next(b for b in view["blueprints"] if b["id"] == "accelerate")
+    assert {"kind": "provider", "id": "p1"} in accel["applied_to"]
+
+    rules = cli.get("/api/ui/rules").json()
+    prov = next(p for p in rules["providers"] if p["id"] == "p1")
+    assert prov["blueprint"] == "accelerate"
+
+    # 手动改提供者规则 → 脱离蓝图
+    r = cli.post("/api/ui/rules", json={"op": "set-provider", "provider": "p1", "retry": {"max": 1}})
+    assert r.status_code == 200, r.text
+    view2 = cli.get("/api/ui/blueprints").json()
+    accel2 = next(b for b in view2["blueprints"] if b["id"] == "accelerate")
+    assert {"kind": "provider", "id": "p1"} not in accel2["applied_to"]
+    prov2 = next(p for p in cli.get("/api/ui/rules").json()["providers"] if p["id"] == "p1")
+    assert prov2["blueprint"] == ""
+
+
+def test_binding_team(client):
+    cli, _ = client
+    r = cli.post("/api/ui/blueprints", json={"op": "apply-team", "blueprint": "hedged", "name": "t1"})
+    assert r.status_code == 200, r.text
+    teams = cli.get("/api/ui/teams").json()["teams"]
+    t1 = teams["t1"] if isinstance(teams, dict) else next(t for t in teams if t.get("id") == "t1")
+    assert t1["blueprint"] == "hedged"

@@ -2460,6 +2460,27 @@ def _modal_no_provider(provider: str) -> JSONResponse:
     )
 
 
+def _modal_cfg(ent: dict[str, Any]) -> dict[str, Any]:
+    """图像/视频条目的有效配置：provider 基座（retry / limits / account）+ 条目覆盖。
+
+    模态端点仍保持「单 provider、不跨后端、不对冲」（对冲=双倍计费），
+    但重试次数与准入桶规则和聊天端点一致——规则只在网关侧维护一份。
+    """
+    cfg: dict[str, Any] = dict(ent or {})
+    pid = str(cfg.get("provider_id") or cfg.get("provider") or "")
+    provider: dict[str, Any] = {}
+    if pid:
+        try:
+            data = getattr(REG, "data", None) or REG
+            provider = (data.get("providers") or {}).get(pid) or {}
+        except Exception:
+            provider = {}
+    for key in ("retry", "limits", "account"):
+        if cfg.get(key) is None and provider.get(key) is not None:
+            cfg[key] = provider[key]
+    return cfg
+
+
 async def _modal_policy_call(
     backend: "Backend",
     ent: dict[str, str],
@@ -2472,13 +2493,16 @@ async def _modal_policy_call(
 ) -> httpx.Response:
     """images/videos 统一策略路径（todo 9）：本地准入桶 → 上游 → classify 裁决 → 有限重试 → 自撰 503。
     单 provider（不跨 provider failover，等价 pinned 语义）；429/5xx 永不原样透传（不变量 #6）。"""
-    cfg: dict[str, Any] = dict(ent or {})
+    cfg: dict[str, Any] = _modal_cfg(ent)
     upstream_model = str(ent.get("upstream_model") or "")
     engine = _PolicyEngine({"retry": _global_retry_cfg(cfg.get("retry")), "model": upstream_model}, max_chain=1)
     attempt = 0
     stripped = False
     p0 = dict(payload)
     bucket = None
+    budget = _retry_budget(cfg)
+    waves = 0
+    t0 = time.monotonic()
     lim = cfg.get("limits") or {}
     lim_tuple = (int(lim.get("rpm", 0) or 0), int(lim.get("tpm", 0) or 0), int(lim.get("concurrency", 0) or 0))
     if any(lim_tuple):
@@ -2524,6 +2548,16 @@ async def _modal_policy_call(
         )
         _release_lease(bucket, lease, 0)
         if decision == "retry":
+            waves += 1
+            wall_s = time.monotonic() - t0
+            if (budget["max_wall_s"] and wall_s > budget["max_wall_s"]) or (
+                budget["max_waves"] and waves > budget["max_waves"]
+            ):
+                _bump_retry("budget_exhausted", cls)
+                return _authored_budget_exhausted(
+                    cls, backend.name, upstream_model, attempt + 1, wall_s,
+                    budget["max_wall_s"], waves,
+                )
             continue
         if cls in ("rate_limit", "server", "timeout"):
             return _authored_upstream_error(cls, backend.name, upstream_model, text, attempt + 1, _retry_after_s(resp.headers))
@@ -4272,8 +4306,21 @@ async def ui_teams_view() -> dict[str, Any]:
     """团组视图（t15）：全部团队 + 探活冷却（TEAM_HEALTH 未完成项）。"""
     now = time.monotonic()
     cooling = {m: round(d - now, 1) for m, d in TEAM_HEALTH.items() if d > now}
+    data = getattr(REG, "data", None) or (REG if isinstance(REG, dict) else {})
+    raw_teams = data.get("teams") or {}
+    teams = _teams.list_teams(REG)
+    if isinstance(teams, dict):
+        for tid, team in teams.items():
+            if isinstance(team, dict):
+                ent = raw_teams.get(tid) or {}
+                team["blueprint"] = ent.get("blueprint") or "" if isinstance(ent, dict) else ""
+    else:
+        for team in teams:
+            if isinstance(team, dict):
+                ent = raw_teams.get(team.get("id") or "") or {}
+                team["blueprint"] = ent.get("blueprint") or "" if isinstance(ent, dict) else ""
     return {
-        "teams": _teams.list_teams(REG),
+        "teams": teams,
         "cooling": cooling,
         "probe_cache": {k: v for k, v in ONLINE_PROBE.items()},
     }
@@ -4570,6 +4617,39 @@ def _slug(text: str) -> str:
     return slug[:48] or "blueprint"
 
 
+def _blueprint_bindings(data: dict[str, Any]) -> dict[str, list[dict[str, str]]]:
+    """蓝图 -> 应用目标（显式标记优先：provider.blueprint / team.blueprint）。
+
+    只用显式标记，避免把「形状恰好相同」的提供者误报成用过该蓝图。
+    """
+    # 形状推断：preset 唯一映射到某个内置蓝图时也算绑定（off 同时对应 cost-saver / strict，歧义不推）
+    preset_owner: dict[str, str] = {}
+    dup: set[str] = set()
+    for bid, spec in BUILTIN_BLUEPRINTS.items():
+        preset = _preset_of(spec.get("retry") or {})
+        if not preset:
+            continue
+        if preset in preset_owner:
+            dup.add(preset)
+        preset_owner[preset] = bid
+    for preset in dup:
+        preset_owner.pop(preset, None)
+
+    out: dict[str, list[dict[str, str]]] = {}
+    for kind, bucket in (("provider", data.get("providers") or {}), ("team", data.get("teams") or {})):
+        for tid, ent in (bucket or {}).items():
+            if not isinstance(ent, dict):
+                continue
+            bid = ent.get("blueprint")
+            if not (isinstance(bid, str) and bid):
+                if not isinstance(ent.get("retry"), dict) or not ent.get("retry"):
+                    continue
+                bid = preset_owner.get(_preset_of(ent.get("retry"))) or ""
+            if bid:
+                out.setdefault(bid, []).append({"kind": kind, "id": tid})
+    return out
+
+
 @app.get("/api/ui/blueprints")
 async def ui_blueprints_view() -> dict[str, Any]:
     """蓝图视图：内置 + 用户自定义（用户可用同名 id 覆盖内置的展示，但不可删除内置）。"""
@@ -4581,6 +4661,10 @@ async def ui_blueprints_view() -> dict[str, Any]:
         if bid in BUILTIN_BLUEPRINTS or not isinstance(spec, dict):
             continue
         items.append(_blueprint_view(bid, spec, False))
+    data = getattr(REG, "data", None) or (REG if isinstance(REG, dict) else {})
+    bindings = _blueprint_bindings(data)
+    for item in items:
+        item["applied_to"] = bindings.get(item["id"], [])
     return {"blueprints": items, "presets": {k: {"label": v["label"], "hint": v["hint"]} for k, v in RULE_PRESETS.items()}}
 
 
@@ -4662,6 +4746,7 @@ async def ui_blueprints_edit(request: Request) -> Any:
                         for key in ("retry", "limits", "notify"):
                             if key in spec:
                                 m_child.pop(key, None)
+            provider["blueprint"] = bp_id
             applied_to = f"provider:{target}"
         else:
             teams = data.get("teams") or {}
@@ -4675,6 +4760,7 @@ async def ui_blueprints_edit(request: Request) -> Any:
                     team.pop(key, None)
             if spec.get("ctx_range") and any(spec["ctx_range"]):
                 team["ctx_range"] = list(spec["ctx_range"])
+            team["blueprint"] = bp_id
             applied_to = f"team:{target}"
         backup = _registry_save()
         return {"ok": True, "op": op, "blueprint": bp_id, "applied_to": applied_to, "backup": backup}
@@ -4699,6 +4785,7 @@ async def ui_rules_view():
                 "limits": prov.get("limits") if isinstance(prov.get("limits"), dict) else {},
                 "notify": prov.get("notify") if isinstance(prov.get("notify"), dict) else {},
                 "preset": _preset_of(retry),
+                "blueprint": prov.get("blueprint") or "",
             }
         )
     providers.sort(key=lambda x: x["id"])
@@ -4748,9 +4835,11 @@ async def ui_rules_edit(request: Request):
             prov["limits"] = limits
         elif "limits" in body and body.get("limits") is not None:
             prov["limits"] = {}
+        prov.pop("blueprint", None)  # 手动改规则即脱离蓝图绑定
     elif op == "clear-provider":
         prov.pop("retry", None)
         prov.pop("limits", None)
+        prov.pop("blueprint", None)
     else:
         return JSONResponse({"error": f"未知 op: {op or '(空)'}"}, status_code=400)
     # 清掉子级里残留的同名字段覆盖：否则 _resplit_v2 会把旧镜像值当成显式覆盖，
