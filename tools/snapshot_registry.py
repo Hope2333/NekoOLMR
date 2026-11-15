@@ -18,7 +18,9 @@ key_path is stored as the path string only; the key file is never read.
 CLI:
   (no args)              write the snapshot
   --check                recompute and assert the evidence file still matches
-                         (read-only, idempotent); exit 0 ok / 1 mismatch
+                          (read-only, idempotent); exit 0 ok / 1 mismatch
+  --compare FILE         recompute and assert FILE (a previously written
+                          snapshot) still matches; exit 0 ok / 1 mismatch
   --expect-aggregate H   assert the recomputed aggregate digest equals H
                          (H may be the full digest or a prefix); exit 0/1
 
@@ -61,11 +63,7 @@ def snapshot():
     return 0
 
 
-def check():
-    if not OUT_PATH.exists():
-        print(f"--check: evidence file missing ({OUT_PATH.relative_to(ROOT)}); run without args first", file=sys.stderr)
-        return 1
-    stored = json.loads(OUT_PATH.read_text(encoding="utf-8"))
+def verify(stored, label):
     models, shas, agg = compute()
     problems = []
     if stored.get("count") != len(models):
@@ -79,12 +77,31 @@ def check():
         if stored_rec != computed_rec:
             problems.append(f"model {n!r}: stored={stored_rec} computed={computed_rec}")
     if problems:
-        print(f"--check: MISMATCH ({len(problems)} problem(s))", file=sys.stderr)
+        print(f"{label}: MISMATCH ({len(problems)} problem(s))", file=sys.stderr)
         for p in problems[:20]:
             print("  -", p, file=sys.stderr)
         return 1
-    print(f"--check: OK count={len(models)} aggregate_sha256={agg}")
+    print(f"{label}: OK count={len(models)} aggregate_sha256={agg}")
     return 0
+
+
+def check():
+    if not OUT_PATH.exists():
+        print(f"--check: evidence file missing ({OUT_PATH.relative_to(ROOT)}); run without args first", file=sys.stderr)
+        return 1
+    stored = json.loads(OUT_PATH.read_text(encoding="utf-8"))
+    return verify(stored, "--check")
+
+
+def compare(path_str):
+    path = Path(path_str)
+    if not path.is_absolute():
+        path = (Path.cwd() / path).resolve()
+    if not path.exists():
+        print(f"--compare: snapshot file missing ({path})", file=sys.stderr)
+        return 1
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    return verify(stored, f"--compare {path_str}")
 
 
 def expect_aggregate(hex_str):
@@ -98,6 +115,12 @@ def expect_aggregate(hex_str):
 def main(argv):
     if "--check" in argv:
         return check()
+    if "--compare" in argv:
+        i = argv.index("--compare")
+        if i + 1 >= len(argv):
+            print("--compare requires a snapshot file path", file=sys.stderr)
+            return 2
+        return compare(argv[i + 1])
     if "--expect-aggregate" in argv:
         i = argv.index("--expect-aggregate")
         if i + 1 >= len(argv):

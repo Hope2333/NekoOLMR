@@ -182,7 +182,10 @@ class Registry:
                     kept[child] = _diff(online[child], base)
             p["models"] = kept
         # 2) 未归属的 online 条目：找三元组相同的 provider 挂入，否则新建
+        attributed = {n for p in providers.values() for n in (p.get("models") or {})}
         for name, cfg in online.items():
+            if name in attributed:
+                continue
             owner = None
             for pid, p in providers.items():
                 base = _base_fields(p)
