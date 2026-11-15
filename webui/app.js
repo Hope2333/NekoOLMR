@@ -2061,6 +2061,40 @@ async function openRules() {
   $("#matrix-body").innerHTML = rulesMatrixHtml(current);
   $("#limits-body").innerHTML = rulesLimitsHtml(current);
   $("#notify-body").innerHTML = rulesNotifyHtml(current);
+  await refreshProviderRules();
+}
+
+async function refreshProviderRules() {
+  const host = $("#provider-rules-body");
+  let data = null;
+  try { data = await jsonFetch("/api/ui/rules"); } catch { /* 降级为空 */ }
+  if (!data) { host.innerHTML = `<p class="hint">规则读取失败</p>`; return; }
+  $("#rules-client-note").textContent = data.client_note || "";
+  const presets = data.presets || {};
+  const opts = (cur) => ["", ...Object.keys(presets)].map((k) =>
+    `<option value="${esc(k)}"${k === cur ? " selected" : ""}>${k ? esc(presets[k].label) : "自定义 / 未设置"}</option>`).join("");
+  host.innerHTML = (data.providers || []).map((p) => {
+    const r = p.retry || {};
+    const bits = [];
+    if (r.max !== undefined) bits.push(`max=${r.max < 0 ? "∞" : r.max}`);
+    if (r.ignore_retry_after) bits.push("忽略 Retry-After");
+    if (r.hedge) bits.push(`对冲 n=${r.hedge.n}/${r.hedge.delay_ms}ms`);
+    const onCls = r.on ? Object.keys(r.on).join("/") : "";
+    if (onCls) bits.push(onCls);
+    const lim = p.limits || {};
+    const limBits = Object.keys(lim).filter((k) => lim[k]).map((k) => `${k}=${lim[k]}`).join(" ");
+    return `<div class="prov-row" data-prov="${esc(p.id)}">
+      <div class="prov-main">
+        <span class="prov-name">${esc(p.label || p.id)}</span>
+        <span class="hint">${p.models_count} 模型${limBits ? ` · ${esc(limBits)}` : ""}</span>
+      </div>
+      <div class="prov-sum mono">${esc(bits.join(" · ") || "—")}</div>
+      <div class="prov-acts">
+        <select class="sel" data-prov-preset aria-label="${esc(p.id)} 规则预设">${opts(p.preset)}</select>
+        <button type="button" class="mini" data-prov-clear>清空</button>
+      </div>
+    </div>`;
+  }).join("");
 }
 
 function rulesCollect() {
@@ -2126,6 +2160,35 @@ async function rulesReset() {
 }
 
 function wireRules() {
+  $("#provider-rules-body").addEventListener("change", async (ev) => {
+    const sel = ev.target.closest("[data-prov-preset]");
+    if (!sel) return;
+    const row = sel.closest(".prov-row");
+    const provider = row?.dataset.prov;
+    const preset = sel.value;
+    if (!provider) return;
+    try {
+      if (!preset) {
+        await jsonFetch("/api/ui/rules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "clear-provider", provider }) });
+        toast("已清空该提供者规则");
+      } else {
+        await jsonFetch("/api/ui/rules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "apply", provider, preset }) });
+        toast(`已应用预设：${preset}（热生效）`);
+      }
+      await refreshProviderRules();
+    } catch { toast("规则保存失败", "error"); }
+  });
+  $("#provider-rules-body").addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("[data-prov-clear]");
+    if (!btn) return;
+    const provider = btn.closest(".prov-row")?.dataset.prov;
+    if (!provider) return;
+    try {
+      await jsonFetch("/api/ui/rules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "clear-provider", provider }) });
+      toast("已清空该提供者规则");
+      await refreshProviderRules();
+    } catch { toast("规则保存失败", "error"); }
+  });
   const panel = $("#rules-panel");
   $("#rules-toggle").addEventListener("click", openRules);
   panel.querySelector("[data-rules-close]").addEventListener("click", () => closeOverlay(panel));

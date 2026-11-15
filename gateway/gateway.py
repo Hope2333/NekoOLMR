@@ -1029,6 +1029,11 @@ def _cooldown_seconds(headers: dict, attempt: int) -> float:
 
 
 def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
+    merged = _global_retry_cfg((backend.cfg or {}).get("retry"))
+    if merged.get("no_cooldown"):
+        backend.rps_last = time.monotonic()
+        print(f"[route] {backend.name} 429/RPS cooldown disabled by rule (attempt={attempt})")
+        return
     cooldown = _cooldown_seconds(headers, attempt)
     cap = _policy_global().get("retry", {}).get("cooldown_cap_s")
     if cap:
@@ -3925,6 +3930,231 @@ async def ui_teams_view() -> dict[str, Any]:
         "cooling": cooling,
         "probe_cache": {k: v for k, v in ONLINE_PROBE.items()},
     }
+
+
+RULE_PRESETS: dict[str, dict[str, Any]] = {
+    "instant": {
+        "label": "无限立即重试（0ms）",
+        "hint": "429 / 5xx / timeout 由网关立刻重发，不限次数，忽略上游 Retry-After",
+        "retry": {
+            "max": -1,
+            "ignore_retry_after": True,
+            "no_cooldown": True,
+            "on": {c: [{"kind": "retry", "wait_ms": 0}] for c in ("rate_limit", "server", "timeout")},
+        },
+    },
+    "hedged": {
+        "label": "对冲重试（并行 2 路 · 错峰 300ms）",
+        "hint": "立即重试之上再加一层：每次重发并行两路，先成功者胜，其余取消",
+        "retry": {
+            "max": -1,
+            "ignore_retry_after": True,
+            "no_cooldown": True,
+            "on": {c: [{"kind": "retry", "wait_ms": 0}] for c in ("rate_limit", "server", "timeout")},
+            "hedge": {"n": 2, "delay_ms": 300},
+        },
+    },
+    "backoff": {
+        "label": "指数退避（默认）",
+        "hint": "1s → 2s → 4s，最多 3 次；采信上游 Retry-After",
+        "retry": {"max": 3},
+    },
+    "off": {
+        "label": "不重试（上游错误直接透传）",
+        "hint": "禁用该提供者的网关侧重试",
+        "retry": {"max": 0},
+    },
+}
+
+
+def _preset_of(retry: Any) -> str:
+    """识别 retry 配置最接近的预设名（无 hedge=instant，有 hedge=hedged）。"""
+    if not isinstance(retry, dict) or not retry:
+        return ""
+    if retry.get("hedge"):
+        return "hedged"
+    if int(retry.get("max", 0) or 0) < 0:
+        return "instant"
+    if int(retry.get("max", 0) or 0) == 0:
+        return "off"
+    return "backoff"
+
+
+def _validate_retry_payload(retry: Any) -> tuple[dict[str, Any] | None, str]:
+    """校验 retry 结构；返回 (规范化值, 错误)。"""
+    if retry is None:
+        return {}, ""
+    if not isinstance(retry, dict):
+        return None, "retry 必须是对象"
+    out: dict[str, Any] = {}
+    if "max" in retry:
+        try:
+            out["max"] = int(retry["max"])
+        except (TypeError, ValueError):
+            return None, "retry.max 必须是整数"
+        if out["max"] < -1:
+            return None, "retry.max 必须 >= -1（-1 表示不限）"
+    for k in ("backoff_cap_ms", "cooldown_cap_s"):
+        if k in retry:
+            try:
+                out[k] = int(retry[k])
+            except (TypeError, ValueError):
+                return None, f"retry.{k} 必须是整数"
+            if out[k] < 0:
+                return None, f"retry.{k} 必须 >= 0"
+    if "ignore_retry_after" in retry:
+        out["ignore_retry_after"] = bool(retry["ignore_retry_after"])
+    if "no_cooldown" in retry:
+        out["no_cooldown"] = bool(retry["no_cooldown"])
+    hedge = retry.get("hedge")
+    if hedge is not None:
+        if not isinstance(hedge, dict):
+            return None, "retry.hedge 必须是对象"
+        try:
+            n = int(hedge.get("n", 0) or 0)
+            d = int(hedge.get("delay_ms", 0) or 0)
+        except (TypeError, ValueError):
+            return None, "retry.hedge.n / delay_ms 必须是整数"
+        if n < 2 or n > 4:
+            return None, "retry.hedge.n 必须在 2..4"
+        if d < 0:
+            return None, "retry.hedge.delay_ms 必须 >= 0"
+        out["hedge"] = {"n": n, "delay_ms": d}
+    on = retry.get("on")
+    if on is not None:
+        if not isinstance(on, dict):
+            return None, "retry.on 必须是对象"
+        clean: dict[str, Any] = {}
+        for cls, acts in on.items():
+            if cls not in _policy_mod.DEFAULT_POLICY:
+                return None, f"未知错误类: {cls}"
+            if not isinstance(acts, list) or not all(isinstance(a, dict) for a in acts):
+                return None, f"retry.on.{cls} 必须是动作数组"
+            for act in acts:
+                kind = act.get("kind")
+                if kind not in ("retry", "next_provider", "stop", "strip_and_retry", "blacklist_model", "notify"):
+                    return None, f"retry.on.{cls} 含未知动作: {kind}"
+                if kind == "retry" and act.get("wait_ms") is not None:
+                    try:
+                        act["wait_ms"] = int(act["wait_ms"])
+                    except (TypeError, ValueError):
+                        return None, "wait_ms 必须是整数"
+            clean[cls] = acts
+        out["on"] = clean
+    return out, ""
+
+
+def _validate_limits_payload(limits: Any) -> tuple[dict[str, Any] | None, str]:
+    if limits is None:
+        return {}, ""
+    if not isinstance(limits, dict):
+        return None, "limits 必须是对象"
+    out: dict[str, Any] = {}
+    for k in ("rpm", "tpm", "concurrency"):
+        if k in limits:
+            try:
+                out[k] = int(limits[k])
+            except (TypeError, ValueError):
+                return None, f"limits.{k} 必须是整数"
+            if out[k] < 0:
+                return None, f"limits.{k} 必须 >= 0"
+    return out, ""
+
+
+@app.get("/api/ui/rules")
+async def ui_rules_view():
+    """规则管理器总览：全局策略 + 每个提供者的 retry/limits/notify + 预设与识别结果。"""
+    data = getattr(REG, "data", None) or (REG if isinstance(REG, dict) else {})
+    providers = []
+    for pid, prov in (data.get("providers") or {}).items():
+        prov = prov or {}
+        retry = prov.get("retry")
+        providers.append(
+            {
+                "id": pid,
+                "label": prov.get("label") or pid,
+                "models_count": len(prov.get("models") or {}),
+                "retry": retry if isinstance(retry, dict) else {},
+                "limits": prov.get("limits") if isinstance(prov.get("limits"), dict) else {},
+                "notify": prov.get("notify") if isinstance(prov.get("notify"), dict) else {},
+                "preset": _preset_of(retry),
+            }
+        )
+    providers.sort(key=lambda x: x["id"])
+    return {
+        "ok": True,
+        "global": data.get("policy_global") if isinstance(data.get("policy_global"), dict) else {},
+        "defaults": {k: v for k, v in _policy_mod.DEFAULT_POLICY.items()},
+        "providers": providers,
+        "presets": {k: {"label": v["label"], "hint": v["hint"]} for k, v in RULE_PRESETS.items()},
+        "client_note": (
+            "客户端（opencode.json）自带的 provider 级重试会在网关之上再叠一层，"
+            "导致同一请求被双重重试；规则应统一在网关侧维护。"
+        ),
+    }
+
+
+@app.post("/api/ui/rules")
+async def ui_rules_edit(request: Request):
+    """规则管理器写入口：op=apply(预设) / set-provider(手工) / clear-provider。"""
+    body = await request.json()
+    op = str(body.get("op", "")).strip()
+    pid = str(body.get("provider", "")).strip()
+    data = getattr(REG, "data", None) or (REG if isinstance(REG, dict) else {})
+    prov = (data.get("providers") or {}).get(pid)
+    if not isinstance(prov, dict):
+        return JSONResponse({"error": f"未知提供者: {pid or '(空)'}"}, status_code=404)
+    if op == "apply":
+        preset = str(body.get("preset", "")).strip()
+        if preset not in RULE_PRESETS:
+            return JSONResponse({"error": f"未知预设: {preset or '(空)'}"}, status_code=400)
+        prov["retry"] = json.loads(json.dumps(RULE_PRESETS[preset]["retry"]))
+    elif op == "set-provider":
+        retry, err = _validate_retry_payload(body.get("retry"))
+        if err:
+            return JSONResponse({"error": err}, status_code=400)
+        limits, lerr = _validate_limits_payload(body.get("limits"))
+        if lerr:
+            return JSONResponse({"error": lerr}, status_code=400)
+        if body.get("retry") is None and body.get("limits") is None:
+            return JSONResponse({"error": "retry 与 limits 至少给一项"}, status_code=400)
+        if retry:
+            prov["retry"] = retry
+        elif "retry" in body and body.get("retry") is not None:
+            prov["retry"] = {}
+        if limits:
+            prov["limits"] = limits
+        elif "limits" in body and body.get("limits") is not None:
+            prov["limits"] = {}
+    elif op == "clear-provider":
+        prov.pop("retry", None)
+        prov.pop("limits", None)
+    else:
+        return JSONResponse({"error": f"未知 op: {op or '(空)'}"}, status_code=400)
+    # 清掉子级里残留的同名字段覆盖：否则 _resplit_v2 会把旧镜像值当成显式覆盖，
+    # 由子级覆盖反向压过刚写的提供者默认值（规则改了不生效的根因）。
+    for key in ("retry", "limits"):
+        for child in (prov.get("models") or {}):
+            ov = prov["models"].get(child)
+            if isinstance(ov, dict):
+                ov.pop(key, None)
+        for _name, _cfg in (data.get("models") or {}).items():
+            if isinstance(_cfg, dict) and key in _cfg:
+                _cfg.pop(key, None)
+    try:
+        backup = _registry_save()
+    except OSError as exc:
+        return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+    # 运行中的 Backend 需要同步新规则（热生效，不必重启）
+    try:
+        resolved = REG.resolve_model(next(iter(prov.get("models") or {}), "")) if hasattr(REG, "resolve_model") else None
+        for name in list(prov.get("models") or {}):
+            ent = BACKENDS.get(name)
+            if ent is not None and hasattr(REG, "resolve_model"):
+                ent.cfg = REG.resolve_model(name)
+    except Exception:
+        pass
+    return {"ok": True, "op": op, "provider": pid, "preset": _preset_of(prov.get("retry")), "backup": backup}
 
 
 @app.post("/api/ui/policy")

@@ -1380,6 +1380,29 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 
 /* 错误矩阵 */
 .matrix { display: flex; flex-direction: column; gap: 8px; }
+/* 提供者规则（规则抽屉 · 统一入口） */
+.drawer-note { margin: 0 0 var(--sp-2); line-height: 1.5; }
+
+.prov-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) auto;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--outline-variant);
+}
+.prov-row:last-child { border-bottom: 0; }
+.prov-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.prov-name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prov-sum { font-size: 11px; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; }
+.prov-acts { display: flex; align-items: center; gap: 6px; }
+.prov-acts .sel { min-width: 148px; }
+
+@media (max-width: 600px) {
+  .prov-row { grid-template-columns: 1fr; gap: 6px; }
+  .prov-acts { justify-content: flex-start; }
+}
+
 .matrix-row {
   display: grid;
   grid-template-columns: 92px 1fr 64px 26px;
