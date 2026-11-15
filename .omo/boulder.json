@@ -1,14 +1,8 @@
 {
-  "schema_version": 2,
-  "active_work_id": "nekorouter-merge",
-  "works": {
-    "nekorouter-merge": {
-      "work_id": "nekorouter-merge",
-      "active_plan": "/home/miao/Projects/NekoOLMR/.omo/plans/nekorouter-merge.md",
-      "plan_name": "nekorouter-merge",
-      "session_ids": ["opencode:ses_e9850818cffeD2cqnUNynUi9KZ"],
-      "status": "active",
-      "worktree_path": null
-    }
-  }
+ "plan": "registry-provider-teams",
+ "plan_path": ".omo/plans/registry-provider-teams.md",
+ "total": 20,
+ "completed": 1,
+ "started": "2026-11-15T10:20Z",
+ "status": "executing"
 }

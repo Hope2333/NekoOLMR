@@ -112,7 +112,7 @@ Team（团组，跨提供者策略层）
 
 ### Wave 0 — 基线
 
-- [ ] 1. 迁移前指纹快照：新增 `tools/snapshot_registry.py`（只读）导出 45 个模型的 `(backend,base_url,key_path,proxy,upstream_model,ctx)` 及其 `sha256`，写 `.omo/evidence/registry-provider-teams/registry-before.json`，并备份 `gateway/registry.json.bak-<ts>`
+- [x] 1. 迁移前指纹快照：新增 `tools/snapshot_registry.py`（只读）导出 45 个模型的 `(backend,base_url,key_path,proxy,upstream_model,ctx)` 及其 `sha256`，写 `.omo/evidence/registry-provider-teams/registry-before.json`，并备份 `gateway/registry.json.bak-<ts>`
   - What to do: 脚本纯 stdlib；输出 `{ts, count, models:{name:{...fields, sha256}}, aggregate_sha256}`；对 key_path 只记**路径**不记内容；再跑一次断言字节级一致（幂等只读）。
   - Acceptance: 文件存在且 `count==45`；`aggregate_sha256` 可复算一致；`git diff --stat` 仅新增证据文件。
   - QA: `~/.venvs/neko-test/bin/python tools/snapshot_registry.py --check` 退出码 0；再跑一次 `--check` 仍 0。
