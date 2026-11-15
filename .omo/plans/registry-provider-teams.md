@@ -248,7 +248,7 @@ Team（团组，跨提供者策略层）
   - Commit: `feat(webui+gateway): 全局规则设定面板（错误矩阵/限流/通知）`
   - Recommended task executor category: visual-engineering
 
-- [ ] 19. 文档：`docs/REGISTRY-SCHEMA.md` v2、`docs/PROVIDERS-TEAMS.md`、README、`docs/DESIGN-LANGUAGE.md` 增量
+- [x] 19. 文档：`docs/REGISTRY-SCHEMA.md` v2、`docs/PROVIDERS-TEAMS.md`、README、`docs/DESIGN-LANGUAGE.md` 增量
   - What to do: SCHEMA 写 provider/model/team 字段表与继承规则；PROVIDERS-TEAMS 写错误矩阵表、限流语义、GP 镜像与 passthrough、迁移回滚步骤；README 加「两套 API 面」与「提供者/团组」两节；DESIGN-LANGUAGE 加团队卡与滑条组件规格。
   - Acceptance: 文档与代码字段名逐字一致（grep 校验每个字段名在代码中存在）；无 token/无绝对个人路径；回滚步骤可执行。
   - QA: `grep` 双向核对字段名；`markdown` 链接无死链（相对路径存在）。
@@ -257,7 +257,7 @@ Team（团组，跨提供者策略层）
 
 ### Wave 6 — 零回归
 
-- [ ] 20. 零回归对比报告
+- [x] 20. 零回归对比报告
   - What to do: 迁移前（`registry-before.json`）与迁移后逐模型指纹比对；`tools/baseline.py` 12 targets 逐项 status/sha；`/v1/models` 45 不变；`/GP/v1/models` 只含 canonical；`ss :8317`=0；UI 四视口截图（1440 暗/亮、390 暗、团组页）。
   - Acceptance: 指纹比对 **0 差异**；FAIL 行数 0；`/v1/models`=45；`/GP/v1/models` 与 45 集合**交集为空**。
   - QA: 报告落 `.omo/evidence/registry-provider-teams/regression-report.md`；每条 FAIL 必须附根因。
