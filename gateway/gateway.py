@@ -521,6 +521,75 @@ RETRY_STATS: dict[str, Any] = {
 SESSION_SEEN: dict[str, dict[str, Any]] = {}
 SESSION_SEEN_TTL = 1800.0
 
+# 遥测落盘：重启不丢（极简 JSON，节流写，失败不影响请求路径）
+METRICS_STATE = os.environ.get("GATEWAY_METRICS_STATE") or os.path.join(
+    os.path.expanduser("~/.local/share/neko-olmr/gateway"), "metrics.json"
+)
+METRICS_FLUSH_MIN_S = float(os.environ.get("GATEWAY_METRICS_FLUSH_S", "30") or 30)
+_METRICS_LAST_FLUSH = 0.0
+
+
+def _metrics_snapshot() -> dict[str, Any]:
+    return {
+        "version": 1,
+        "saved_at": round(time.time(), 3),
+        "metrics": list(METRICS)[-METRICS_MAX:],
+        "retry_stats": dict(RETRY_STATS),
+        "sessions": {k: dict(v) for k, v in list(SESSION_SEEN.items())[-500:]},
+    }
+
+
+def _metrics_restore(path: str | None = None) -> bool:
+    """启动时恢复遥测。返回是否恢复成功（失败静默，不阻塞启动）。"""
+    target = path or METRICS_STATE
+    try:
+        with open(target, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        rows = data.get("metrics") or []
+        if isinstance(rows, list):
+            clean = [r for r in rows if isinstance(r, dict)][-METRICS_MAX:]
+            METRICS.clear()
+            METRICS.extend(clean)
+        stats = data.get("retry_stats") or {}
+        if isinstance(stats, dict):
+            for key, val in stats.items():
+                if key == "by_class" and isinstance(val, dict):
+                    RETRY_STATS.setdefault("by_class", {}).update(val)
+                elif isinstance(val, (int, float)):
+                    RETRY_STATS[key] = val
+        sessions = data.get("sessions") or {}
+        if isinstance(sessions, dict):
+            now = time.time()
+            for sid, info in sessions.items():
+                if not isinstance(info, dict):
+                    continue
+                last = float(info.get("last") or 0)
+                if now - last > SESSION_SEEN_TTL:
+                    continue
+                SESSION_SEEN[sid] = info
+        return True
+    except Exception:
+        return False
+
+
+def _metrics_flush(force: bool = False) -> bool:
+    """节流写盘；失败静默。"""
+    global _METRICS_LAST_FLUSH
+    now = time.monotonic()
+    if not force and now - _METRICS_LAST_FLUSH < METRICS_FLUSH_MIN_S:
+        return False
+    _METRICS_LAST_FLUSH = now
+    try:
+        os.makedirs(os.path.dirname(METRICS_STATE), exist_ok=True)
+        tmp = METRICS_STATE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(_metrics_snapshot(), fh, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp, METRICS_STATE)
+        return True
+    except Exception:
+        return False
+
+
 
 def _bump_retry(kind: str, cls: str | None = None, n: int = 1) -> None:
     try:
@@ -621,6 +690,7 @@ def _record_call(name: str, upstream: str | None, response: Any, t0: float) -> A
         METRICS.append(entry)
         if len(METRICS) > METRICS_MAX:
             del METRICS[: len(METRICS) - METRICS_MAX]
+        _metrics_flush()
     except Exception:
         pass
     return response
@@ -997,6 +1067,8 @@ async def _subscription_refresher() -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    if _metrics_restore():
+        print(f"[gateway] 遥测已恢复：{len(METRICS)} 条调用，{len(SESSION_SEEN)} 个会话", flush=True)
     task = asyncio.create_task(_reaper())
     refresh_task = asyncio.create_task(_subscription_refresher())
     if not netlayer.disabled:
@@ -1007,6 +1079,7 @@ async def lifespan(_: FastAPI):
     try:
         yield
     finally:
+        _metrics_flush(force=True)
         task.cancel()
         refresh_task.cancel()
         if not netlayer.disabled:
