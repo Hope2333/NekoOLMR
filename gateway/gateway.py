@@ -60,8 +60,23 @@ def _load_api_key(path: Any) -> str | None:
     except OSError:
         return None
 
-with open(REG_PATH) as fh:
-    REG = json.load(fh)
+# registry v2 加载器（t2/t5）：双模式导入仿 netctl——包模式（uvicorn/tests）走
+# gateway.registry；脚本模式（python gateway/gateway.py，gateway.py 遮蔽 gateway
+# 命名空间包）回落顶层 registry。仅在缺失的是被遮蔽的 package 时才回落。
+try:
+    from gateway.registry import Registry as _Registry  # noqa: E402
+    from gateway.registry import RegistryConflict as _RegistryConflict  # noqa: E402
+    from gateway.registry import RegistryMissing as _RegistryMissing  # noqa: E402
+    from gateway.registry import load as _registry_load  # noqa: E402
+except ModuleNotFoundError as _reg_mnfe:  # noqa: F821
+    if _reg_mnfe.name not in ("gateway", "gateway.registry"):
+        raise
+    from registry import Registry as _Registry  # type: ignore[no-redef]  # noqa: E402
+    from registry import RegistryConflict as _RegistryConflict  # type: ignore[no-redef]  # noqa: E402
+    from registry import RegistryMissing as _RegistryMissing  # type: ignore[no-redef]  # noqa: E402
+    from registry import load as _registry_load  # type: ignore[no-redef]  # noqa: E402
+
+REG = _registry_load(REG_PATH)
 
 
 def expand(path: Any) -> str:
@@ -95,7 +110,7 @@ def _validate_reserved_fields(cfg: dict, name: str = "") -> str | None:
     return None
 
 
-MODELS: dict[str, Any] = REG["models"]
+MODELS: dict[str, Any] = REG.models()
 for _mname, _mcfg in list(REG.get("models", {}).items()) + list(REG.get("image_models", {}).items()):
     _merr = _validate_reserved_fields(_mcfg, _mname)
     if _merr:
@@ -3095,12 +3110,10 @@ async def ui_action(request: Request):
             return JSONResponse({"error": f"unknown model {name}"}, status_code=404)
         REG["default"] = name
         try:
-            with open(REG_PATH, "w", encoding="utf-8") as fh:
-                json.dump(REG, fh, ensure_ascii=False, indent=2)
-                fh.write("\n")
-        except Exception as exc:
+            backup = _registry_save()
+        except Exception as exc:  # 保留原语义：写盘失败只在内存生效
             return {"ok": False, "action": action, "warning": f"in-memory only: {type(exc).__name__}"}
-        return {"ok": True, "action": action, "default": REG["default"]}
+        return {"ok": True, "action": action, "default": REG["default"], "backup": backup}
     if action == "clear-sessions":
         count = len(SESSION_AFFINITY)
         SESSION_AFFINITY.clear()
@@ -3135,10 +3148,28 @@ async def ui_registry() -> dict[str, Any]:
         if p:
             rt["probe"] = p
         runtime[n] = rt
-    return {"registry": REG, "runtime": runtime}
+    return {"registry": REG.data, "runtime": runtime}
+
+
+def _registry_save() -> str:
+    """统一写盘入口：Registry.save()（自动备份 + v2 re-split + 原子写）。
+
+    返回本次生成的备份文件路径（首次写/文件不存在时为空串）。
+    """
+    # 测试可能只 monkeypatch REG_PATH（历史 seam）；把写盘目标同步过去，
+    # 避免把测试内存改动落到真实 registry。
+    if str(REG.path) != str(REG_PATH):
+        REG.path = Path(REG_PATH)
+    REG.save()
+    return str(REG.last_backup) if REG.last_backup else ""
 
 
 def _registry_backup() -> str:
+    """兼容旧调用/测试 seam：只复制当前 registry 文件，不重写文档。
+
+    内部所有写操作已统一走 ``_registry_save()``（Registry.save 自带备份），
+    本函数不再被 gateway 调用。
+    """
     stamp = time.strftime("%Y%m%d-%H%M%S")
     target = f"{REG_PATH}.bak-{stamp}"
     try:
@@ -3194,17 +3225,9 @@ async def _registry_meta_op(op: str, name: str, body: dict) -> Any:
         del t[name]
     else:
         return JSONResponse({"error": f"unknown meta op {op!r}"}, status_code=400)
-    backup = _registry_backup()
     try:
-        with open(REG_PATH, "w", encoding="utf-8") as fh:
-            json.dump(REG, fh, ensure_ascii=False, indent=2)
-            fh.write("\n")
+        backup = _registry_save()
     except OSError as exc:
-        if backup:
-            try:
-                os.replace(backup, REG_PATH)
-            except OSError:
-                pass
         return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
     return {"ok": True, "op": op, "name": name, "backup": backup}
 
@@ -3374,43 +3397,8 @@ def _validate_router_cfg(cfg: dict):
     return None
 
 
-@app.post("/api/ui/registry")
-async def ui_registry_edit(request: Request):
-    """registry 热编辑：add/update/remove × (model|image-model)，写盘(带备份)并热应用到 MODELS/BACKENDS。
-
-    在线后端无进程，直接换 Backend 对象；本地后端改动时先 terminate 旧进程（惰性重启）。
-    """
-    body = await request.json()
-    op = str(body.get("op", "")).strip()
-    name = str(body.get("name", "")).strip()
-    cfg = body.get("cfg") or {}
-    if op == "set-tool-mode":
-        mode = str(body.get("mode") or "").strip()
-        if mode not in MODALITY_TOOL_MODES:
-            return JSONResponse(
-                {"error": "mode 须为 inject|passthrough|none"}, status_code=400
-            )
-        backup = _registry_backup()
-        REG["tool_mode"] = mode
-        try:
-            with open(REG_PATH, "w", encoding="utf-8") as fh:
-                json.dump(REG, fh, ensure_ascii=False, indent=2)
-                fh.write("\n")
-        except OSError as exc:
-            if backup:
-                try:
-                    os.replace(backup, REG_PATH)
-                except OSError:
-                    pass
-            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
-        return {"ok": True, "op": op, "tool_mode": mode, "backup": backup}
-    if op in ("add-online-group", "remove-online-group", "save-template", "remove-template"):
-        return await _registry_meta_op(op, name, body)
-    is_image = op.endswith("-image-model")
-    core = op[: -len("-image-model")] if is_image else (op[: -len("-model")] if op.endswith("-model") else op)
-    section = "image_models" if is_image else "models"
-    if core not in ("add", "update", "remove"):
-        return JSONResponse({"error": f"unknown op {op!r}"}, status_code=400)
+def _validate_model_op(core: str, name: str, cfg: dict, *, is_image: bool):
+    """add/update/remove × model/image-model 的公共入参校验（两端点共用）。"""
     if "/" in name or not name:
         return JSONResponse({"error": "name 必填且不可含 /"}, status_code=400)
     if core in ("add", "update") and (not isinstance(cfg, dict) or not cfg):
@@ -3432,46 +3420,222 @@ async def ui_registry_edit(request: Request):
         err = _validate_reserved_fields(cfg, name)
         if err is not None:
             return JSONResponse({"error": err}, status_code=400)
-    table = REG.setdefault(section, {})
+    return None
+
+
+def _registry_model_write(core: str, name: str, cfg: dict, *, is_image: bool) -> Any:
+    """模型写操作唯一实现：旧 /api/ui/registry 与 /api/ui/providers 共用（t5）。
+
+    非 image 模型在 v2 下走 Registry.add_model/update_model/remove_model
+    （归入/离开 provider），v1 下等价于直接改活 models dict；image_models 恒走顶层
+    （保留 t3 语义，不进 providers）。写盘统一 Registry.save()（自动备份）。
+    """
+    if is_image:
+        table = REG.setdefault("image_models", {})
+        if core == "add" and name in table:
+            return JSONResponse({"error": f"{name} 已存在于 image_models"}, status_code=409)
+        if core in ("update", "remove") and name not in table:
+            return JSONResponse({"error": f"{name} 不在 image_models"}, status_code=404)
+        if core == "remove":
+            del table[name]
+        else:
+            table[name] = cfg
+        try:
+            backup = _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        return {"ok": True, "op": f"{core}-image-model", "name": name,
+                "section": "image_models", "backup": backup}
+    if core == "remove" and name == REG.get("default"):
+        return JSONResponse({"error": "不能删除默认模型（先 pin-default 换一个）"}, status_code=409)
+    try:
+        if core == "add":
+            REG.add_model(name, cfg)
+        elif core == "update":
+            REG.update_model(name, cfg)
+        else:
+            REG.remove_model(name)
+    except _RegistryConflict as exc:
+        return JSONResponse({"error": f"{exc} 已存在"}, status_code=409)
+    except _RegistryMissing as exc:
+        return JSONResponse({"error": f"{exc} 不在 models"}, status_code=404)
+    try:
+        backup = _registry_save()
+    except OSError as exc:
+        return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+    old = BACKENDS.get(name)
+    if core == "remove":
+        MODELS.pop(name, None)
+        BACKENDS.pop(name, None)
+        if old is not None:
+            _stop_backend_process(old)
+    else:
+        resolved = REG.resolve_model(name)
+        MODELS[name] = resolved
+        BACKENDS[name] = Backend(name, resolved)
+        if old is not None:
+            _stop_backend_process(old)
+    return {"ok": True, "op": f"{core}-model", "name": name,
+            "section": "models", "backup": backup}
+
+
+@app.post("/api/ui/registry")
+async def ui_registry_edit(request: Request):
+    """registry 热编辑：add/update/remove × (model|image-model)，写盘(带备份)并热应用到 MODELS/BACKENDS。
+
+    在线后端无进程，直接换 Backend 对象；本地后端改动时先 terminate 旧进程（惰性重启）。
+    """
+    body = await request.json()
+    op = str(body.get("op", "")).strip()
+    name = str(body.get("name", "")).strip()
+    cfg = body.get("cfg") or {}
+    if op == "set-tool-mode":
+        mode = str(body.get("mode") or "").strip()
+        if mode not in MODALITY_TOOL_MODES:
+            return JSONResponse(
+                {"error": "mode 须为 inject|passthrough|none"}, status_code=400
+            )
+        REG["tool_mode"] = mode
+        try:
+            backup = _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        return {"ok": True, "op": op, "tool_mode": mode, "backup": backup}
+    if op in ("add-online-group", "remove-online-group", "save-template", "remove-template"):
+        return await _registry_meta_op(op, name, body)
+    is_image = op.endswith("-image-model")
+    core = op[: -len("-image-model")] if is_image else (op[: -len("-model")] if op.endswith("-model") else op)
     if core not in ("add", "update", "remove"):
         return JSONResponse({"error": f"unknown op {op!r}"}, status_code=400)
-    if core == "add" and name in table:
-        return JSONResponse({"error": f"{name} 已存在于 {section}"}, status_code=409)
-    if core in ("update", "remove") and name not in table:
-        return JSONResponse({"error": f"{name} 不在 {section}"}, status_code=404)
-    if core == "remove" and not is_image and name == REG.get("default"):
-        return JSONResponse({"error": "不能删除默认模型（先 pin-default 换一个）"}, status_code=409)
-    backup = _registry_backup()
-    if core == "add":
-        table[name] = cfg
-    elif core == "update":
-        table[name] = cfg
-    else:
-        del table[name]
-    try:
-        with open(REG_PATH, "w", encoding="utf-8") as fh:
-            json.dump(REG, fh, ensure_ascii=False, indent=2)
-            fh.write("\n")
-    except OSError as exc:
-        if backup:
+    err = _validate_model_op(core, name, cfg, is_image=is_image)
+    if err is not None:
+        return err
+    return _registry_model_write(core, name, cfg, is_image=is_image)
+
+
+def _provider_health(children: list[str]) -> dict[str, Any] | None:
+    """provider 健康聚合：只取已在线探测/流量缓冲（METRICS），无数据 → None。"""
+    roll = _online_rollup()
+    rows = [roll[n] for n in children if n in roll]
+    if not rows:
+        return None
+    calls = sum(int(r["calls"]) for r in rows)
+    errors = sum(int(r["errors"]) for r in rows)
+    return {
+        "calls": calls,
+        "errors": errors,
+        "rate_limits": sum(int(r["rate_limits"]) for r in rows),
+        "last_ts": max(float(r["last_ts"]) for r in rows),
+        "last_status": max(rows, key=lambda r: r["last_ts"])["last_status"],
+        "ok": errors == 0,
+    }
+
+
+@app.get("/api/ui/providers")
+async def ui_providers() -> dict[str, Any]:
+    """providers 视图（t5）：每 provider 带解析后的子模型 + 覆盖字段名 + 健康聚合。"""
+    view = REG.providers_view()
+    for provider in view.values():
+        children = provider.get("models") or {}
+        enriched: dict[str, Any] = {}
+        for child in children:
             try:
-                os.replace(backup, REG_PATH)
-            except OSError:
-                pass
-        return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
-    if not is_image:
-        old = BACKENDS.get(name)
-        if core == "remove":
-            MODELS.pop(name, None)
-            BACKENDS.pop(name, None)
+                resolved = REG.resolve_model(child)
+            except KeyError:
+                resolved = dict(children[child] or {})
+            resolved["overrides"] = sorted(REG.overrides(child))
+            enriched[child] = resolved
+        provider["models"] = enriched
+        provider["health"] = _provider_health(list(enriched))
+    return {"providers": view, "count": len(view)}
+
+
+@app.post("/api/ui/providers")
+async def ui_providers_edit(request: Request):
+    """providers CRUD（t5）+ 旧模型 op 兼容入口。
+
+    op=add|update|remove（provider，name=provider id，cfg=基座字段，remove 有子模型
+    非 cascade → 409）| add-model|update-model|remove-model（name/model=模型名，
+    cfg=完整模型 cfg，与旧 /api/ui/registry 同一实现）| restore-inherit（model + fields）。
+    """
+    body = await request.json()
+    op = str(body.get("op", "")).strip()
+    raw_cfg = body.get("cfg")
+    if not isinstance(raw_cfg, dict):
+        raw_cfg = body.get("provider") if isinstance(body.get("provider"), dict) else {}
+    cfg: dict[str, Any] = raw_cfg
+    if op in ("add-model", "update-model", "remove-model"):
+        model = str(body.get("model") or body.get("name") or "").strip()
+        core = op[: -len("-model")]
+        err = _validate_model_op(core, model, cfg, is_image=False)
+        if err is not None:
+            return err
+        return _registry_model_write(core, model, cfg, is_image=False)
+    if op == "restore-inherit":
+        model = str(body.get("model") or body.get("name") or "").strip()
+        if not model:
+            return JSONResponse({"error": "model 必填"}, status_code=400)
+        fields = body.get("fields")
+        if fields is not None and (not isinstance(fields, list)
+                                   or not all(isinstance(f, str) for f in fields)):
+            return JSONResponse({"error": "fields 须为字符串数组（省略=全部）"}, status_code=400)
+        try:
+            removed = REG.restore_inherit(model, fields)
+        except KeyError:
+            return JSONResponse({"error": f"{model} 不存在或无 provider 子条目"}, status_code=404)
+        try:
+            backup = _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        if model in REG.models():
+            resolved = REG.resolve_model(model)
+            MODELS[model] = resolved
+            old = BACKENDS.get(model)
+            BACKENDS[model] = Backend(model, resolved)
             if old is not None:
                 _stop_backend_process(old)
+        return {"ok": True, "op": op, "model": model,
+                "removed": sorted(removed), "backup": backup}
+    if op not in ("add", "update", "remove"):
+        return JSONResponse({"error": f"unknown op {op!r}"}, status_code=400)
+    pid = str(body.get("name") or body.get("id") or "").strip()
+    if not pid or "/" in pid:
+        return JSONResponse({"error": "provider name 必填且不可含 /"}, status_code=400)
+    view_before = REG.providers_view()
+    before = set((view_before.get(pid) or {}).get("models") or {})
+    try:
+        if op == "add":
+            REG.add_provider(pid, cfg)
+        elif op == "update":
+            REG.update_provider(pid, cfg)
         else:
-            MODELS[name] = cfg
-            BACKENDS[name] = Backend(name, cfg)
-            if old is not None:
-                _stop_backend_process(old)
-    return {"ok": True, "op": op, "name": name, "section": section, "backup": backup}
+            REG.remove_provider(pid, bool(body.get("cascade")))
+    except _RegistryConflict as exc:
+        return JSONResponse({"error": f"{exc}"}, status_code=409)
+    except _RegistryMissing as exc:
+        return JSONResponse({"error": f"{exc}"}, status_code=404)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    try:
+        backup = _registry_save()
+    except OSError as exc:
+        return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+    view_after = REG.providers_view()
+    after = set((view_after.get(pid) or {}).get("models") or {})
+    for child in before - after:
+        MODELS.pop(child, None)
+        old = BACKENDS.pop(child, None)
+        if old is not None:
+            _stop_backend_process(old)
+    for child in after:
+        resolved = REG.resolve_model(child)
+        MODELS[child] = resolved
+        old = BACKENDS.get(child)
+        BACKENDS[child] = Backend(child, resolved)
+        if old is not None:
+            _stop_backend_process(old)
+    return {"ok": True, "op": op, "name": pid, "models": sorted(after),
+            "removed": sorted(before - after), "backup": backup}
 
 
 # --------------------------------------------------------------------------- #

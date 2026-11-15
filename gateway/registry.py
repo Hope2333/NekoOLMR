@@ -74,6 +74,14 @@ def _deep_merge(dst: dict[str, Any], src: dict[str, Any]) -> dict[str, Any]:
     return dst
 
 
+class RegistryConflict(Exception):
+    """名称已存在（端点映射 409）。"""
+
+
+class RegistryMissing(Exception):
+    """名称不存在（端点映射 404）。"""
+
+
 class Registry:
     """registry 文档加载器 + 派生视图 + 备份写盘。
 
@@ -85,6 +93,7 @@ class Registry:
         self.path = Path(path)
         self.data = data
         self._derived: dict[str, dict] | None = None
+        self.last_backup: Path | None = None
         if self.has_providers:
             self._validate_overrides()
 
@@ -111,12 +120,17 @@ class Registry:
 
     # ---- 派生视图 -----------------------------------------------------------
     def models(self) -> dict[str, dict]:
-        """flat 模型视图。v1 返回活 dict（写路径原地改）；v2 返回派生（写走 save re-split）。"""
-        if self._derived is None:
-            if self.has_providers:
-                self._derived = self._derive_from_providers()
-            else:
-                self._derived = self.data.setdefault("models", {})
+        """flat 模型视图（两种模式都返回 ``data["models"]`` 这个活 dict）。
+
+        v2 下镜像由 providers 派生，但**原地重建**（clear+update），因此调用方
+        持有的别名（gateway.MODELS）在 save / 变更后仍然有效。
+        """
+        if self.has_providers:
+            if self._derived is None:
+                self._rebuild_mirror()
+            self._derived = self.data["models"]
+        else:
+            self._derived = self.data.setdefault("models", {})
         return self._derived
 
     def resolved(self, name: str) -> dict:
@@ -317,8 +331,23 @@ class Registry:
                 merged = dict(base)
                 merged.update(override or {})
                 out[child] = merged
-        self.data["models"] = out
+        # 原地更新：调用方可能持有 data["models"] 别名（gateway.MODELS）
+        mirror = self.data.get("models")
+        if mirror is None:
+            self.data["models"] = out
+        else:
+            mirror.clear()
+            mirror.update(out)
         self._derived = None
+
+    def _backup_path(self) -> Path:
+        stamp = _stamp()
+        bak = self.path.with_name(f"{self.path.name}.bak-{stamp}")
+        n = 1
+        while bak.exists():  # 同一秒多次写盘不得互相覆盖（每个写操作都要留 1 份）
+            bak = self.path.with_name(f"{self.path.name}.bak-{stamp}-{n}")
+            n += 1
+        return bak
 
     def save(self) -> Path:
         """备份 + （v2 时 re-split + 镜像重算）+ 原子写盘。"""
@@ -326,13 +355,142 @@ class Registry:
             self._resplit_v2()
         self._derived = None
         text = json.dumps(self.data, ensure_ascii=False, indent=2) + "\n"
+        self.last_backup = None
         if self.path.exists():
-            self.path.with_name(f"{self.path.name}.bak-{_stamp()}").write_text(
-                self.path.read_text(), encoding="utf-8")
+            bak = self._backup_path()
+            bak.write_text(self.path.read_text(), encoding="utf-8")
+            self.last_backup = bak
         tmp = self.path.with_name(f".{self.path.name}.tmp")
         tmp.write_text(text, encoding="utf-8")
         tmp.replace(self.path)
         return self.path
+
+    # ---- 变更 API（t5）：v1/v2 双模 -----------------------------------------
+    def _ensure_providers(self) -> dict[str, dict]:
+        """v1 显式变更 provider 前先把三元组合成视图落为实体（显式升级为 v2）。"""
+        if not self.has_providers:
+            self.data["providers"] = self.providers_view()
+            self._derived = None
+        return self.data.setdefault("providers", {})
+
+    def _provider_for_triple(self, cfg: dict[str, Any]) -> str | None:
+        for pid, provider in (self.data.get("providers") or {}).items():
+            base = _base_fields(provider)
+            if all(base.get(k) == cfg.get(k)
+                   for k in ("base_url", "key_path", "proxy")):
+                return pid
+        return None
+
+    def _next_adhoc(self) -> str:
+        providers = self.data.get("providers") or {}
+        n = 1
+        while f"adhoc-{n}" in providers:
+            n += 1
+        return f"adhoc-{n}"
+
+    def _prune_providers(self) -> None:
+        providers = self.data.get("providers") or {}
+        for pid in [p for p, v in providers.items() if not (v.get("models") or {})]:
+            del providers[pid]
+
+    def _place_model(self, name: str, cfg: dict[str, Any]) -> None:
+        providers = self._ensure_providers()
+        for provider in providers.values():
+            (provider.get("models") or {}).pop(name, None)
+        pid = self._provider_for_triple(cfg)
+        if pid is None:
+            pid = self._next_adhoc()
+            base: dict[str, Any] = {"id": pid, "backend": "online"}
+            for k in ("base_url", "key_path", "proxy"):
+                if cfg.get(k) is not None:
+                    base[k] = cfg[k]
+            providers[pid] = {**base, "models": {}}
+        provider = providers[pid]
+        # FROZEN 字段只能落在 provider 基座（子条目不可覆盖）
+        for k in FROZEN_FIELDS & set(cfg):
+            if cfg[k] is not None:
+                provider[k] = deepcopy(cfg[k])
+        provider.setdefault("models", {})[name] = _diff(cfg, _base_fields(provider))
+        self._prune_providers()
+        self._rebuild_mirror()
+
+    def add_model(self, name: str, cfg: dict[str, Any]) -> None:
+        """新增模型：online → 归入三元组匹配的 provider（无匹配建 adhoc-<n>）；
+        非 online（本地/static/router）直接入顶层 models（providers 不承载）。"""
+        cfg = deepcopy(cfg)
+        if name in self.models():
+            raise RegistryConflict(name)
+        if str(cfg.get("backend") or "").lower() != "online":
+            self.data.setdefault("models", {})[name] = cfg
+            self._derived = None
+            return
+        self._place_model(name, cfg)
+
+    def update_model(self, name: str, cfg: dict[str, Any]) -> None:
+        """整体替换该模型 cfg 后重新 diff（FROZEN 字段变更 = 改 provider 基座）。"""
+        cfg = deepcopy(cfg)
+        if name not in self.models():
+            raise RegistryMissing(name)
+        if str(cfg.get("backend") or "").lower() != "online" or not self.has_providers:
+            self.data.setdefault("models", {})[name] = cfg
+            self._derived = None
+            return
+        self._place_model(name, cfg)
+
+    def remove_model(self, name: str) -> None:
+        """删除模型；v2 下顺带剪除空 provider（镜像随后重建）。"""
+        if name not in self.models():
+            raise RegistryMissing(name)
+        if not self.has_providers:
+            del self.data.setdefault("models", {})[name]
+            self._derived = None
+            return
+        for provider in (self.data.get("providers") or {}).values():
+            (provider.get("models") or {}).pop(name, None)
+        self._prune_providers()
+        self._rebuild_mirror()
+
+    def add_provider(self, pid: str, cfg: dict[str, Any] | None = None) -> None:
+        providers = self._ensure_providers()
+        if pid in providers:
+            raise RegistryConflict(pid)
+        cfg = deepcopy(cfg or {})
+        models = cfg.pop("models", {}) if isinstance(cfg, dict) else {}
+        for child, override in (models or {}).items():
+            self._check_override(child, override or {})
+        base: dict[str, Any] = {"id": pid}
+        base.update({k: v for k, v in cfg.items() if k != "id"})
+        base.setdefault("backend", "online")
+        providers[pid] = {**base, "models": models or {}}
+        self._rebuild_mirror()
+
+    def update_provider(self, pid: str, cfg: dict[str, Any] | None = None) -> None:
+        providers = self._ensure_providers()
+        if pid not in providers:
+            raise RegistryMissing(pid)
+        old = providers[pid]
+        cfg = deepcopy(cfg or {})
+        models = cfg.pop("models", None)
+        base: dict[str, Any] = {"id": pid}
+        base.update({k: v for k, v in cfg.items() if k != "id"})
+        base.setdefault("backend", old.get("backend", "online"))
+        providers[pid] = {**base, "models": old.get("models") if models is None else models}
+        for child, override in (providers[pid]["models"] or {}).items():
+            self._check_override(child, override or {})
+        self._rebuild_mirror()
+
+    def remove_provider(self, pid: str, cascade: bool = False) -> None:
+        providers = self._ensure_providers()
+        provider = providers.get(pid)
+        if provider is None:
+            raise RegistryMissing(pid)
+        children = list((provider.get("models") or {}).keys())
+        if children and not cascade:
+            raise RegistryConflict(pid)
+        if self.data.get("default") in children:
+            raise RegistryConflict(f"默认模型 {self.data.get('default')} 属于该 provider（先 pin-default 换一个）")
+        del providers[pid]
+        self._rebuild_mirror()
 
 
 def load(path: str | Path) -> Registry:
