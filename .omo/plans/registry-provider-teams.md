@@ -241,7 +241,7 @@ Team（团组，跨提供者策略层）
   - Commit: `feat(tools): registry v2 → opencode.json 同步器`
   - Recommended task executor category: deep-low
 
-- [ ] 18. 全局规则设定面板（顶栏主题按钮右侧）：编辑默认错误矩阵 / 全局限流 / 通知默认，落 `registry.policy_global`
+- [x] 18. 全局规则设定面板（顶栏主题按钮右侧）：编辑默认错误矩阵 / 全局限流 / 通知默认，落 `registry.policy_global`
   - What to do: `.topbar-inner` 在 `#theme-toggle` **之后**新增 `#rules-toggle`（SVG 齿轮 + `aria-label="规则设定"`），点开右侧抽屉 `#rules-panel`（走既有 overlay 栈：Esc 关闭、焦点归还、body 锁滚动）；三区：① **错误矩阵**（8 类错误 × 动作下拉 + 等待毫秒 + 剥离开关）② **全局默认限额**（tpm/rpm/concurrency/退避上限/冷却上限）③ **通知默认**（哪些事件入收件箱、webhook URL）；新增 `POST /api/ui/policy {op:"set-global", global:{...}}` 与 `{op:"reset-global"}`，写盘前备份、热应用不重启；优先级链 `全局 < provider < model`。
   - Acceptance: 改矩阵立即生效（把 429 改为 `stop` 后，下一次 429 不再重试而返回自撰 503）；`reset-global` 后回到内置默认；`registry.json` 出现 `policy_global` 且可清除；顶栏 1440/390 宽度下 `#rules-toggle` 排在 `#theme-toggle` 右侧且不换行、不溢出。
   - QA: `tests/test_policy_global.py`（默认值合并、三级优先级、reset、备份、热应用）+ 注入 temp registry 的 UI 端到端断言；截图 `.omo/evidence/registry-provider-teams/rules-panel-{1440,390}.png`。
