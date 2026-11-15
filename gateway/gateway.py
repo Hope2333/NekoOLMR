@@ -4288,7 +4288,7 @@ RULE_PRESETS: dict[str, dict[str, Any]] = {
     },
     "accelerate": {
         "label": "加量提速（自适应对冲 2–3 路 · 带预算）",
-        "hint": "按近期 p50 自适应错峰；429 密集时自动升到 3 路；全程受重试预算约束（默认 45s / 8 波 / 3 路）",
+        "hint": "按近期 p50 自适应错峰；429 密集时自动升到 3 路；全程受重试预算约束（默认 90s / 12 波 / 3 路）",
         "retry": {
             "max": -1,
             "ignore_retry_after": True,
@@ -4302,7 +4302,7 @@ RULE_PRESETS: dict[str, dict[str, Any]] = {
                 "max_parallel": 3,
                 "escalate_after": 2,
             },
-            "budget": {"max_wall_s": 45, "max_waves": 8, "max_parallel": 3},
+            "budget": {"max_wall_s": 90, "max_waves": 12, "max_parallel": 3},
         },
     },
     "backoff": {
@@ -4450,7 +4450,7 @@ BUILTIN_BLUEPRINTS: dict[str, dict[str, Any]] = {
     },
     "accelerate": {
         "label": "加量提速",
-        "hint": "自适应对冲 2–3 路 + 45s 预算；429 越密集越快（预设 accelerate）",
+        "hint": "自适应对冲 2–3 路 + 90s 预算；429 越密集越快（预设 accelerate）",
         "retry": RULE_PRESETS["accelerate"]["retry"],
     },
     "hedged": {

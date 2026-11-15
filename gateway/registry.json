@@ -297,6 +297,44 @@
       "backend": "online",
       "base_url": "https://token.sensenova.cn/v1",
       "key_path": "~/.secrets/sensenova-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 2,
+          "adaptive": true,
+          "min_delay_ms": 150,
+          "max_delay_ms": 1200,
+          "max_parallel": 3,
+          "escalate_after": 2
+        },
+        "budget": {
+          "max_wall_s": 90,
+          "max_waves": 12,
+          "max_parallel": 3
+        }
+      },
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
@@ -308,6 +346,44 @@
       "backend": "online",
       "base_url": "https://token.sensenova.cn/v1",
       "key_path": "~/.secrets/sensenova-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 2,
+          "adaptive": true,
+          "min_delay_ms": 150,
+          "max_delay_ms": 1200,
+          "max_parallel": 3,
+          "escalate_after": 2
+        },
+        "budget": {
+          "max_wall_s": 90,
+          "max_waves": 12,
+          "max_parallel": 3
+        }
+      },
       "provider": "sensenova",
       "kind": "text",
       "ctx": 262144,
@@ -337,6 +413,44 @@
       "backend": "online",
       "base_url": "https://token.sensenova.cn/v1",
       "key_path": "~/.secrets/sensenova-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 2,
+          "adaptive": true,
+          "min_delay_ms": 150,
+          "max_delay_ms": 1200,
+          "max_parallel": 3,
+          "escalate_after": 2
+        },
+        "budget": {
+          "max_wall_s": 90,
+          "max_waves": 12,
+          "max_parallel": 3
+        }
+      },
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
@@ -368,6 +482,44 @@
       "backend": "online",
       "base_url": "https://token.sensenova.cn/v1",
       "key_path": "~/.secrets/sensenova-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 2,
+          "adaptive": true,
+          "min_delay_ms": 150,
+          "max_delay_ms": 1200,
+          "max_parallel": 3,
+          "escalate_after": 2
+        },
+        "budget": {
+          "max_wall_s": 90,
+          "max_waves": 12,
+          "max_parallel": 3
+        }
+      },
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
@@ -400,6 +552,44 @@
       "backend": "online",
       "base_url": "https://token.sensenova.cn/v1",
       "key_path": "~/.secrets/sensenova-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 2,
+          "adaptive": true,
+          "min_delay_ms": 150,
+          "max_delay_ms": 1200,
+          "max_parallel": 3,
+          "escalate_after": 2
+        },
+        "budget": {
+          "max_wall_s": 90,
+          "max_waves": 12,
+          "max_parallel": 3
+        }
+      },
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1000000,
@@ -430,6 +620,44 @@
       "backend": "online",
       "base_url": "https://apihub.agnes-ai.com/v1",
       "key_path": "~/.secrets/agnes-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 2,
+          "adaptive": true,
+          "min_delay_ms": 150,
+          "max_delay_ms": 1200,
+          "max_parallel": 3,
+          "escalate_after": 2
+        },
+        "budget": {
+          "max_wall_s": 90,
+          "max_waves": 12,
+          "max_parallel": 3
+        }
+      },
       "provider": "agnes",
       "kind": "text",
       "ctx": 512000,
@@ -459,6 +687,44 @@
       "backend": "online",
       "base_url": "https://apihub.agnes-ai.com/v1",
       "key_path": "~/.secrets/agnes-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 2,
+          "adaptive": true,
+          "min_delay_ms": 150,
+          "max_delay_ms": 1200,
+          "max_parallel": 3,
+          "escalate_after": 2
+        },
+        "budget": {
+          "max_wall_s": 90,
+          "max_waves": 12,
+          "max_parallel": 3
+        }
+      },
       "provider": "agnes",
       "kind": "text",
       "ctx": 1048576,
@@ -470,6 +736,44 @@
       "backend": "online",
       "base_url": "https://apihub.agnes-ai.com/v1",
       "key_path": "~/.secrets/agnes-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 2,
+          "adaptive": true,
+          "min_delay_ms": 150,
+          "max_delay_ms": 1200,
+          "max_parallel": 3,
+          "escalate_after": 2
+        },
+        "budget": {
+          "max_wall_s": 90,
+          "max_waves": 12,
+          "max_parallel": 3
+        }
+      },
       "provider": "agnes",
       "kind": "text",
       "ctx": 512000,
@@ -498,6 +802,44 @@
       "backend": "online",
       "base_url": "https://apihub.agnes-ai.com/v1",
       "key_path": "~/.secrets/agnes-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 2,
+          "adaptive": true,
+          "min_delay_ms": 150,
+          "max_delay_ms": 1200,
+          "max_parallel": 3,
+          "escalate_after": 2
+        },
+        "budget": {
+          "max_wall_s": 90,
+          "max_waves": 12,
+          "max_parallel": 3
+        }
+      },
       "provider": "agnes",
       "kind": "text",
       "ctx": 1000000,
@@ -527,6 +869,44 @@
       "backend": "online",
       "base_url": "https://apihub.agnes-ai.com/v1",
       "key_path": "~/.secrets/agnes-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 2,
+          "adaptive": true,
+          "min_delay_ms": 150,
+          "max_delay_ms": 1200,
+          "max_parallel": 3,
+          "escalate_after": 2
+        },
+        "budget": {
+          "max_wall_s": 90,
+          "max_waves": 12,
+          "max_parallel": 3
+        }
+      },
       "provider": "agnes",
       "kind": "text",
       "ctx": 1048576,
@@ -1500,6 +1880,7 @@
       "retry": {
         "max": -1,
         "ignore_retry_after": true,
+        "no_cooldown": true,
         "on": {
           "rate_limit": [
             {
@@ -1520,7 +1901,19 @@
             }
           ]
         },
-        "no_cooldown": true
+        "hedge": {
+          "n": 2,
+          "adaptive": true,
+          "min_delay_ms": 150,
+          "max_delay_ms": 1200,
+          "max_parallel": 3,
+          "escalate_after": 2
+        },
+        "budget": {
+          "max_wall_s": 90,
+          "max_waves": 12,
+          "max_parallel": 3
+        }
       }
     },
     "apihub-agnes-ai-com": {
@@ -1626,6 +2019,7 @@
       "retry": {
         "max": -1,
         "ignore_retry_after": true,
+        "no_cooldown": true,
         "on": {
           "rate_limit": [
             {
@@ -1646,7 +2040,19 @@
             }
           ]
         },
-        "no_cooldown": true
+        "hedge": {
+          "n": 2,
+          "adaptive": true,
+          "min_delay_ms": 150,
+          "max_delay_ms": 1200,
+          "max_parallel": 3,
+          "escalate_after": 2
+        },
+        "budget": {
+          "max_wall_s": 90,
+          "max_waves": 12,
+          "max_parallel": 3
+        }
       }
     },
     "generativelanguage-googleapis-com": {
@@ -2480,5 +2886,6 @@
         }
       ]
     }
-  }
+  },
+  "blueprints": {}
 }

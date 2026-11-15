@@ -67,7 +67,7 @@ def test_view_lists_builtins_including_accelerate(client):
     acc = next(b for b in data["blueprints"] if b["id"] == "accelerate")
     assert acc["builtin"] is True
     assert acc["retry"]["hedge"]["adaptive"] is True
-    assert acc["retry"]["budget"]["max_wall_s"] == 45
+    assert acc["retry"]["budget"]["max_wall_s"] == 90
 
 
 def test_save_and_delete_custom_blueprint(client):
