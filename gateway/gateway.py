@@ -362,7 +362,7 @@ def resolve(name: str | None, ctx_hint: int = 0) -> str | None:
     team = _team_for(resolved)
     if team is not None and team.get("kind") == _teams.VRAM_TIER:
         member, _reason = _teams.select_for_kind(
-            team, REG, ctx_hint=ctx_hint, vram_selector=_pick_tier)
+            team, REG, ctx_hint=ctx_hint, health=TEAM_HEALTH, vram_selector=_pick_tier)
         if member is not None:
             return member["model"]
     if resolved in MODELS and _is_router_cfg(MODELS[resolved]) and resolved != "bonsai2-t1":
@@ -432,6 +432,12 @@ def pick_online_backend(
 
 
 SESSION_AFFINITY: dict[str, tuple[str, float]] = {}
+
+#: 团组成员探活冷却（t15「立即重试」回写健康）：模型名 → 冷却结束 monotonic。
+#: 探活失败置 now+TEAM_PROBE_COOLDOWN；成功清除。select_member/select_for_kind
+#: 读它做冷却过滤（teams._cooling），让冷却中的成员在团组选择里被跳过。
+TEAM_HEALTH: dict[str, float] = {}
+TEAM_PROBE_COOLDOWN: float = 300.0
 
 
 def session_affinity_get(sid: str) -> str | None:
@@ -939,10 +945,22 @@ app = FastAPI(lifespan=lifespan)
 
 def _gp_translate(model: Any, ctx_hint: int = 0) -> tuple[str | None, str | None]:
     """GP 作用域内把 canonical 解析成团队成员；非 GP 请求原样放行。
-    返回 (成员名|None, 错误文案|None)。"""
-    if not _gp_scope.is_gp():
-        return None, None
-    return _gp_scope.translate(REG, model, ctx_hint)
+    返回 (成员名|None, 错误文案|None)。
+
+    整体面（t15）：额外接受 ``GP/<canon>`` 透传别名——仅当该 gp 团队
+    ``passthrough=True`` 时解析；未开 → 明确 404 文案，不静默放行。
+    """
+    if _gp_scope.is_gp():
+        return _gp_scope.translate(REG, model, ctx_hint, health=TEAM_HEALTH)
+    if isinstance(model, str) and model.startswith("GP/"):
+        canon = model[3:].strip()
+        team = _teams.get_team(REG, canon)
+        if team is None or team.get("kind") != "gp":
+            return None, f"GP 模型不存在: {model}"
+        if not team.get("passthrough"):
+            return None, f"GP 团队 {canon} 未开透传（passthrough=false）"
+        return _gp_scope.translate(REG, model, ctx_hint, health=TEAM_HEALTH)
+    return None, None
 
 
 async def post_json(backend: Backend, path: str, payload: dict[str, Any]) -> httpx.Response:
@@ -1280,7 +1298,10 @@ async def openai_models():
     if _gp_scope.is_gp():
         # GP 面：只列 canonical 团组卡，不含 45 个成员名
         return {"object": "list", "data": _gp_scope.model_cards(REG, MODELS)}
-    return {"object": "list", "data": [model_card(name) for name in MODELS]}
+    # 整体面：45 成员 + passthrough=True 的 GP 透传别名（t15；默认全关 → 45 不变）
+    data = [model_card(name) for name in MODELS]
+    data.extend(_gp_scope.passthrough_alias_cards(REG, MODELS))
+    return {"object": "list", "data": data}
 
 
 def _est_tokens(body: dict[str, Any]) -> int:
@@ -3046,6 +3067,12 @@ async def ui_index():
     return HTMLResponse(html)
 
 
+# 显式 /ui/ 路由：FastAPI 默认对尾斜杠做 307（丢 query string，?theme= 失效），
+# 显式注册同 handler 保住 query。
+if os.path.isdir(WEBUI_DIR):
+    app.add_api_route("/ui/", ui_index, methods=["GET"])
+
+
 if os.path.isdir(WEBUI_DIR):
     app.mount("/ui/assets", StaticFiles(directory=WEBUI_DIR), name="ui-assets")
     app.mount(
@@ -3696,6 +3723,131 @@ async def ui_gp_refresh():
         except OSError as exc:
             return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
     return result
+
+
+# 团队编辑字段白名单（t15）：只改这些键；kind/members 结构由 gp 提议与
+# 既有 op 管理，避免误改选择器分派依据。
+_TEAM_EDIT_FIELDS = {
+    "ctx_min": int, "ctx_pref": int, "passthrough": bool,
+    "retry": dict, "limits": dict, "weight": (int, float), "notes": str,
+}
+
+
+def _validate_team_cfg(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise ValueError("cfg 须为对象")
+    out: dict[str, Any] = {}
+    for key, value in raw.items():
+        if key not in _TEAM_EDIT_FIELDS:
+            raise ValueError(f"字段 {key} 不可编辑（白名单：{', '.join(sorted(_TEAM_EDIT_FIELDS))}）")
+        expected = _TEAM_EDIT_FIELDS[key]
+        if key in ("ctx_min", "ctx_pref"):
+            n = int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+            if n is None or n < 0:
+                raise ValueError(f"{key} 须为非负整数")
+            out[key] = n
+        elif key == "passthrough":
+            if not isinstance(value, bool):
+                raise ValueError("passthrough 须为布尔")
+            out[key] = value
+        elif key == "weight":
+            f = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+            if f is None or f <= 0:
+                raise ValueError("weight 须为正数")
+            out[key] = f
+        elif key in ("retry", "limits"):
+            if not isinstance(value, dict):
+                raise ValueError(f"{key} 须为对象")
+            out[key] = dict(value)
+        else:  # notes
+            out[key] = str(value)
+    if not out:
+        raise ValueError("cfg 无可写字段")
+    return out
+
+
+@app.get("/api/ui/teams")
+async def ui_teams_view() -> dict[str, Any]:
+    """团组视图（t15）：全部团队 + 探活冷却（TEAM_HEALTH 未完成项）。"""
+    now = time.monotonic()
+    cooling = {m: round(d - now, 1) for m, d in TEAM_HEALTH.items() if d > now}
+    return {
+        "teams": _teams.list_teams(REG),
+        "cooling": cooling,
+        "probe_cache": {k: v for k, v in ONLINE_PROBE.items()},
+    }
+
+
+@app.post("/api/ui/teams")
+async def ui_teams_edit(request: Request):
+    """团组组级编辑（t15）：update（白名单字段）/ probe（立即重试探活回写健康）/ manual。"""
+    body = await request.json()
+    op = str(body.get("op", "")).strip()
+    name = str(body.get("name", "")).strip()
+    team = _teams.get_team(REG, name)
+    if team is None:
+        return JSONResponse({"error": f"团组不存在: {name}"}, status_code=404)
+    if op == "update":
+        try:
+            fields = _validate_team_cfg(body.get("cfg"))
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        # 双形态取写容器（Registry→.data；测试注入的 plain dict→自身）
+        _data = getattr(REG, "data", None) or (REG if isinstance(REG, dict) else {})
+        raw_team = (_data.get("teams") or {}).get(name)
+        if not isinstance(raw_team, dict):
+            return JSONResponse({"error": f"团组不存在: {name}"}, status_code=404)
+        raw_team.update(fields)
+        try:
+            backup = _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        return {"ok": True, "op": "update", "team": name, "fields": sorted(fields), "backup": backup}
+    if op == "probe":
+        results: list[dict[str, Any]] = []
+        for raw in team.get("members") or []:
+            ref = raw.get("ref") if isinstance(raw, dict) else raw
+            model = str(ref or "").split(":", 1)[-1]
+            if not model:
+                continue
+            backend = BACKENDS.get(model)
+            if backend is None:
+                results.append({"model": model, "ok": False, "error": "unknown model"})
+                TEAM_HEALTH[model] = time.monotonic() + TEAM_PROBE_COOLDOWN
+                continue
+            if backend.online:
+                probe = await _probe_online(model)
+                entry: dict[str, Any] = {"model": model, **probe}
+                if probe.get("ok"):
+                    TEAM_HEALTH.pop(model, None)
+                else:
+                    TEAM_HEALTH[model] = time.monotonic() + TEAM_PROBE_COOLDOWN
+                results.append(entry)
+            else:
+                alive = backend.alive()
+                results.append({"model": model, "ok": bool(alive), "state": "local"})
+                if not alive:
+                    TEAM_HEALTH[model] = time.monotonic() + TEAM_PROBE_COOLDOWN
+                else:
+                    TEAM_HEALTH.pop(model, None)
+        now = time.monotonic()
+        return {
+            "ok": True, "op": "probe", "team": name,
+            "results": results,
+            "cooling": {m: round(d - now, 1) for m, d in TEAM_HEALTH.items() if d > now},
+        }
+    if op == "manual":
+        _data = getattr(REG, "data", None) or (REG if isinstance(REG, dict) else {})
+        team2 = (_data.get("teams") or {}).get(name)
+        if not isinstance(team2, dict):
+            return JSONResponse({"error": f"团组不存在: {name}"}, status_code=404)
+        team2["manual"] = True
+        try:
+            backup = _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        return {"ok": True, "op": "manual", "team": name, "backup": backup}
+    return JSONResponse({"error": f"未知 op: {op}"}, status_code=400)
 
 
 @app.post("/api/ui/providers")

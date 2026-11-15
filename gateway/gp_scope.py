@@ -49,7 +49,8 @@ def _canon_of(model: Any) -> tuple[str, bool]:
     return m, False
 
 
-def translate(registry: Any, model: Any, ctx_hint: int = 0) -> tuple[str | None, str | None]:
+def translate(registry: Any, model: Any, ctx_hint: int = 0,
+              health: dict[str, float] | None = None) -> tuple[str | None, str | None]:
     """GP 作用域内把模型名解析成团队成员。
 
     返回 ``(成员模型名, 错误文案)``；两者至多一个非 None。
@@ -59,6 +60,7 @@ def translate(registry: Any, model: Any, ctx_hint: int = 0) -> tuple[str | None,
     - 裸名命中某个 gp 团队 id → 选成员；否则 **(None, None)** 放行
       （交给整体 resolve，保持非 GP 行为零影响）。
     - model 为 None → (None, None)（走默认模型）。
+    - ``health``：探活冷却（模型名 → 冷却结束 monotonic），传给成员选择做冷却过滤。
     """
     if model is None:
         return None, None
@@ -70,7 +72,7 @@ def translate(registry: Any, model: Any, ctx_hint: int = 0) -> tuple[str | None,
         if prefixed:
             return None, f"GP 模型不存在: GP/{canon}"
         return None, None  # 裸名非 gp 团队 → 放行整体解析
-    member, reason = _teams.select_member(team, registry, ctx_hint=ctx_hint)
+    member, reason = _teams.select_member(team, registry, ctx_hint=ctx_hint, health=health)
     if member is None:
         return None, f"GP 模型 {canon} 无可用成员（{reason}）"
     return str(member["model"]), None
@@ -106,23 +108,47 @@ def model_cards(registry: Any, models: dict[str, Any], owned_by: str = "neko-olm
     for canon, team in sorted(_teams.list_teams(registry).items()):
         if team.get("kind") != "gp":
             continue
-        names = _member_names(team)
-        ctxs = [int((models.get(n) or {}).get("ctx") or 0) for n in names]
-        ctx = max([c for c in ctxs if c > 0], default=0)
-        vision = any(
-            (models.get(n) or {}).get("mmproj") or (models.get(n) or {}).get("kind") == "vision"
-            for n in names
-        )
-        cards.append({
-            "id": f"GP/{canon}",
-            "object": "model",
-            "created": 0,
-            "owned_by": owned_by,
-            "context_length": ctx or 32768,
-            "capabilities": ["completion", "chat"] + (["vision"] if vision else []),
-            "meta": {"kind": "gp"},
-        })
+        cards.append(_card_for(registry, models, canon, team, owned_by))
     return cards
+
+
+def _card_for(registry: Any, models: dict[str, Any], canon: str, team: dict[str, Any],
+              owned_by: str) -> dict[str, Any]:
+    names = _member_names(team)
+    ctxs = [int((models.get(n) or {}).get("ctx") or 0) for n in names]
+    ctx = max([c for c in ctxs if c > 0], default=0)
+    vision = any(
+        (models.get(n) or {}).get("mmproj") or (models.get(n) or {}).get("kind") == "vision"
+        for n in names
+    )
+    return {
+        "id": f"GP/{canon}",
+        "object": "model",
+        "created": 0,
+        "owned_by": owned_by,
+        "context_length": ctx or 32768,
+        "capabilities": ["completion", "chat"] + (["vision"] if vision else []),
+        "meta": {"kind": "gp", "members": len(names)},
+    }
+
+
+def passthrough_teams(registry: Any) -> list[tuple[str, dict[str, Any]]]:
+    """kind=gp 且 passthrough=True 的团队（升序）——整体面透传名单。"""
+    out: list[tuple[str, dict[str, Any]]] = []
+    for tid, team in sorted(_teams.list_teams(registry).items()):
+        if team.get("kind") == "gp" and team.get("passthrough"):
+            out.append((tid, team))
+    return out
+
+
+def passthrough_alias_cards(registry: Any, models: dict[str, Any],
+                            owned_by: str = "neko-olmr/gp") -> list[dict[str, Any]]:
+    """整体面 /v1/models 的透传卡：仅 passthrough=True 的 gp 团队。
+
+    默认全 False → 返回空列表（整体面 45 不变，零回归锚点）。
+    """
+    return [_card_for(registry, models, canon, team, owned_by)
+            for canon, team in passthrough_teams(registry)]
 
 
 # ---- ASGI 前缀改写中间件 ----------------------------------------------------

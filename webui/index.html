@@ -47,6 +47,10 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3Z"/></svg>
         <span>网络</span>
       </button>
+      <button class="rail-btn" data-nav="teams">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><path d="M13 13h7v7h-7z"/></svg>
+        <span>团组</span>
+      </button>
     </nav>
     <div class="rail-spacer"></div>
     <button class="rail-btn" id="theme-toggle" aria-label="切换主题">
@@ -371,6 +375,24 @@
               <tbody id="net-node-body"><tr><td colspan="6" class="empty">加载中</td></tr></tbody>
             </table>
           </div>
+        </div>
+      </section>
+
+      <section class="page" id="page-teams">
+        <div class="toolbar">
+          <button class="btn" id="teams-gp-propose" type="button">GP 编组提议</button>
+          <button class="btn" id="teams-gp-apply" type="button">应用提议</button>
+          <button class="btn" id="teams-gp-refresh" type="button">刷新提议</button>
+          <span class="hint" id="teams-gp-hint">GP = 跨提供者同族编组；应用后组级策略在此页管理</span>
+        </div>
+        <div class="section-title">
+          <h2>团组</h2>
+          <span class="hint">ctx 门槛 / 偏好双滑条 · 透传开关 · 立即重试 · 手动锁定</span>
+        </div>
+        <div class="team-grid" id="teams-grid">
+          <div class="stat skeleton" aria-hidden="true"><span class="label">团组</span><span class="value">&nbsp;</span></div>
+          <div class="stat skeleton" aria-hidden="true"><span class="label">加载</span><span class="value">&nbsp;</span></div>
+          <div class="stat skeleton" aria-hidden="true"><span class="label">团组</span><span class="value">&nbsp;</span></div>
         </div>
       </section>
     </main>

@@ -33,6 +33,7 @@ const TITLES = {
   metrics: ["指标", "调用延迟与分布"],
   apis: ["APIs", "模型注册表 · 热编辑管理"],
   net: ["网络", "节点 / 出口 IP / 切换与刷新"],
+  teams: ["团组", "组级策略 · GP 编组与透传 · 立即重试"],
 };
 
 /* 总览磁贴布局：顺序 / 隐藏 / 展开态，持久化到 localStorage */
@@ -305,6 +306,7 @@ function applyPage(name) {
     refreshProviders();
   }
   if (name === "net") refreshNet();
+  if (name === "teams") refreshTeams();
   if (name === "apis") {
     refreshRegistry();
     // 深链 #apis&new = 打开「添加 API」模态（取证/直达）
@@ -1842,6 +1844,154 @@ async function netAct(action, node) {
   await refreshNet();
 }
 
+/* --------------------------------------------------------------- teams */
+
+async function refreshTeams() {
+  const grid = $("#teams-grid");
+  if (!grid) return;
+  let data;
+  try {
+    data = await jsonFetch("/api/ui/teams");
+  } catch (err) {
+    grid.innerHTML = `<div class="stat"><span class="label">团组</span><span class="value">加载失败</span><span class="foot">${esc(err.message)}</span></div>`;
+    return;
+  }
+  const teams = Object.values(data.teams || {}).sort((a, b) => {
+    const ag = a.kind === "gp" ? 1 : 0, bg = b.kind === "gp" ? 1 : 0;
+    return ag - bg || String(a.id).localeCompare(String(b.id));
+  });
+  if (!teams.length) {
+    grid.innerHTML = `<div class="stat"><span class="label">团组</span><span class="value">暂无</span><span class="foot">用上方 GP 编组提议创建</span></div>`;
+    return;
+  }
+  grid.innerHTML = teams.map(teamCard).join("");
+}
+
+function teamCard(t) {
+  const members = (t.members || [])
+    .map((m) => (typeof m === "string" ? m : (m.ref || "")))
+    .map((r) => r.split(":").pop()).filter(Boolean);
+  const ctxMin = Number(t.ctx_min || 0);
+  const ctxPref = Number(t.ctx_pref || 0);
+  const retry = t.retry ? Object.keys(t.retry).length : 0;
+  const limits = t.limits ? Object.keys(t.limits).length : 0;
+  return `<article class="team-card card" data-team="${esc(t.id)}">
+  <header class="team-head">
+    <span class="team-id">
+      <strong>${esc(t.name || t.id)}</strong>
+      <span class="pill ${t.kind === "gp" ? "accent" : "mute"}">${esc(t.kind)}</span>
+      ${t.manual ? `<span class="pill mute" title="手动锁定，GP 刷新不覆盖">手动</span>` : ""}
+    </span>
+    <label class="switch"><input type="checkbox" data-field="passthrough"${t.passthrough ? " checked" : ""}><i></i><span>透传</span></label>
+  </header>
+  <label class="team-row"><span class="l">ctx 门槛</span><input type="range" min="0" max="1048576" step="1024" value="${ctxMin}" data-field="ctx_min"><output>${fmtCtx(ctxMin)}</output></label>
+  <label class="team-row"><span class="l">ctx 偏好</span><input type="range" min="0" max="100" step="1" value="${ctxPref}" data-field="ctx_pref"><output>${ctxPref}%</output></label>
+  <div class="team-meta">成员 ${members.length}${retry ? ` · 重试规则 ${retry}` : ""}${limits ? ` · 限流 ${limits}` : ""}</div>
+  ${members.length ? `<div class="team-members">${members.map(esc).join(" · ")}</div>` : ""}
+  <footer class="team-foot">
+    <button type="button" class="mini" data-act="probe">立即重试</button>
+    <button type="button" class="mini" data-act="manual">锁定手动</button>
+    <span class="hint team-probe-out"></span>
+  </footer>
+</article>`;
+}
+
+function wireTeams() {
+  const grid = $("#teams-grid");
+  grid.addEventListener("change", async (ev) => {
+    const el = ev.target;
+    if (!el.dataset || !el.dataset.field) return;
+    const card = el.closest(".team-card");
+    if (!card) return;
+    const teamId = card.dataset.team;
+    const field = el.dataset.field;
+    const value = field === "passthrough" ? el.checked : Number(el.value);
+    try {
+      await jsonFetch("/api/ui/teams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: "update", name: teamId, cfg: { [field]: value } }),
+      });
+      const out = el.closest(".team-row")?.querySelector("output");
+      if (out && field === "ctx_min") out.textContent = fmtCtx(value);
+      else if (out && field === "ctx_pref") out.textContent = `${value}%`;
+      toast(`已更新 ${teamId} · ${field}=${field === "passthrough" ? value : value}`);
+      if (field === "passthrough") refreshRegistry();
+    } catch (err) {
+      toast(`更新失败：${err.message}`, "error");
+    }
+  });
+  grid.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("[data-act]");
+    const card = ev.target.closest(".team-card");
+    if (!btn || !card) return;
+    const teamId = card.dataset.team;
+    const out = card.querySelector(".team-probe-out");
+    if (btn.dataset.act === "probe") {
+      out.textContent = "探活中…";
+      try {
+        const r = await jsonFetch("/api/ui/teams", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ op: "probe", name: teamId }),
+        });
+        const res = r.results || [];
+        const ok = res.filter((x) => x.ok).length;
+        out.textContent = res.length ? `${ok}/${res.length} 存活 · ${new Date().toTimeString().slice(0, 8)}` : "无成员";
+        if (ok < res.length) toast(`${teamId}：${res.length - ok} 个成员探活失败，已进冷却`, "error");
+      } catch (err) {
+        out.textContent = `探活失败：${err.message}`;
+      }
+      return;
+    }
+    if (btn.dataset.act === "manual") {
+      try {
+        await jsonFetch("/api/ui/teams", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ op: "manual", name: teamId }),
+        });
+        toast(`${teamId} 已锁定为手动（GP 刷新不再覆盖）`);
+        refreshTeams();
+      } catch (err) {
+        toast(`锁定失败：${err.message}`, "error");
+      }
+    }
+  });
+  $("#teams-gp-propose").addEventListener("click", async () => {
+    const hint = $("#teams-gp-hint");
+    try {
+      const r = await jsonFetch("/api/ui/gp/propose");
+      hint.textContent = `提议 ${r.count} 组 · registry ${r.registry}`;
+    } catch (err) {
+      hint.textContent = `提议失败：${err.message}`;
+    }
+  });
+  $("#teams-gp-apply").addEventListener("click", async () => {
+    try {
+      const r = await jsonFetch("/api/ui/gp/apply", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      toast(`GP 应用 ${r.applied?.length || 0} 组 · 跳过 ${r.skipped?.length || 0}`);
+      refreshTeams();
+      refreshRegistry();
+    } catch (err) {
+      toast(`GP 应用失败：${err.message}`, "error");
+    }
+  });
+  $("#teams-gp-refresh").addEventListener("click", async () => {
+    try {
+      const r = await jsonFetch("/api/ui/gp/refresh", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      toast(`GP 刷新 · 新增 ${r.added?.length || 0} · 更新 ${r.updated?.length || 0} · 跳过 ${r.skipped_manual?.length || 0}`);
+      refreshTeams();
+    } catch (err) {
+      toast(`GP 刷新失败：${err.message}`, "error");
+    }
+  });
+}
+
 /* --------------------------------------------------------------- wiring */
 
 function wire() {
@@ -2174,9 +2324,11 @@ function wire() {
     if (event.key === "4") showPage("metrics");
     if (event.key === "5") showPage("apis");
     if (event.key === "6") showPage("net");
+    if (event.key === "7") showPage("teams");
   });
 
   window.addEventListener("resize", positionRail);
+  wireTeams();
 }
 
 function boot() {

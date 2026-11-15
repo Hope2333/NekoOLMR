@@ -1791,3 +1791,206 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 .dialog-input-row input:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; border-color: var(--primary); }
 
 .modal .factions { display: flex; justify-content: flex-end; gap: 10px; }
+
+/* ------------------------------------------------------- 团组（t15） */
+
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.team-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  transition: background var(--dur) var(--ease-standard);
+}
+
+.team-card:hover { background: var(--surface-high); }
+
+.team-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.team-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.team-id strong {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 透传开关：色调层 + 单一 ink 多 alpha，禁用彩条/描边 */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 11px;
+  color: var(--on-surface-variant);
+  white-space: nowrap;
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch i {
+  --w: 34px;
+  --h: 19px;
+  position: relative;
+  width: var(--w);
+  height: var(--h);
+  border-radius: 999px;
+  background: var(--surface-highest);
+  transition: background var(--dur-fast) var(--ease-standard);
+  flex: 0 0 auto;
+}
+
+.switch i::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(var(--h) - 4px);
+  height: calc(var(--h) - 4px);
+  border-radius: 50%;
+  background: var(--on-surface-variant);
+  transition: transform var(--dur-fast) var(--ease-emph), background var(--dur-fast) var(--ease-standard);
+}
+
+.switch input:checked + i {
+  background: var(--primary-container);
+}
+
+.switch input:checked + i::after {
+  transform: translateX(calc(var(--w) - var(--h)));
+  background: var(--on-primary-container);
+}
+
+.switch input:focus-visible + i {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.team-row {
+  display: grid;
+  grid-template-columns: 58px 1fr 52px;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+}
+
+.team-row .l {
+  color: var(--on-surface-variant);
+  letter-spacing: 0.02em;
+}
+
+.team-row output {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--on-surface);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.team-row input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-highest);
+  cursor: pointer;
+}
+
+.team-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--primary);
+  transition: transform var(--dur-fast) var(--ease-emph);
+}
+
+.team-row input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.12); }
+.team-row input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.team-row input[type="range"]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.team-meta {
+  font-size: 11px;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.team-members {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--on-surface-variant);
+  line-height: 1.5;
+  word-break: break-word;
+  max-height: 54px;
+  overflow: hidden;
+}
+
+.team-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.team-foot .mini { flex: 0 0 auto; }
+
+.team-probe-out {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 移动端：团组网格单列 + 底栏第 7 项收紧 */
+@media (max-width: 600px) {
+  .team-grid { grid-template-columns: 1fr; }
+  .team-card { padding: 12px 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .team-card, .switch i, .switch i::after,
+  .team-row input[type="range"]::-webkit-slider-thumb {
+    transition: none;
+  }
+}
