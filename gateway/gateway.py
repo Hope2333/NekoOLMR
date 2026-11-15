@@ -469,6 +469,7 @@ async def route(
     sid: str | None = None,
     exclude: set[str] | None = None,
 ) -> tuple[str, str, str | None]:
+    _note_session(sid, ctx_hint)
     if sid:
         pinned = session_affinity_get(sid)
         if pinned:
@@ -512,6 +513,72 @@ async def route(
 
 METRICS_MAX = int(os.environ.get("GATEWAY_METRICS_MAX", "1500"))
 METRICS: list[dict[str, Any]] = []
+METRICS_MAX = globals().get("METRICS_MAX", 1500)
+RETRY_STATS: dict[str, Any] = {
+    "retries": 0, "by_class": {}, "hedge_wins": 0, "hedge_waves": 0,
+    "cooldown_disabled": 0, "exhausted": 0, "local_limited": 0,
+}
+SESSION_SEEN: dict[str, dict[str, Any]] = {}
+SESSION_SEEN_TTL = 1800.0
+
+
+def _bump_retry(kind: str, cls: str | None = None, n: int = 1) -> None:
+    try:
+        RETRY_STATS[kind] = int(RETRY_STATS.get(kind, 0)) + n
+        if cls:
+            by = RETRY_STATS.setdefault("by_class", {})
+            by[cls] = int(by.get(cls, 0)) + n
+    except Exception:
+        pass
+
+
+def _note_session(sid: str | None, ctx_hint: int = 0) -> None:
+    """会话上下文统计：调用次数、最近活跃、最大 ctx 需求（写侧 best-effort）。"""
+    if not sid:
+        return
+    try:
+        now = time.time()
+        rec = SESSION_SEEN.get(sid)
+        if not rec:
+            rec = {"first": now, "calls": 0, "max_ctx": 0}
+            SESSION_SEEN[sid] = rec
+        rec["calls"] = int(rec.get("calls", 0)) + 1
+        rec["last"] = now
+        rec["max_ctx"] = max(int(rec.get("max_ctx", 0)), int(ctx_hint or 0))
+        if len(SESSION_SEEN) > 500:
+            for k in [k for k, v in SESSION_SEEN.items() if now - float(v.get("last", 0)) > SESSION_SEEN_TTL * 4][:100]:
+                SESSION_SEEN.pop(k, None)
+    except Exception:
+        pass
+
+
+def _extract_usage(response: Any) -> dict[str, int]:
+    """归一化 usage：prompt/completion/cached（OpenAI / Anthropic / Gemini 三形态）。"""
+    try:
+        data = response if isinstance(response, dict) else response.json()
+        usage = data.get("usage") if isinstance(data, dict) else None
+        if not isinstance(usage, dict):
+            meta = data.get("usageMetadata") if isinstance(data, dict) else None
+            usage = meta if isinstance(meta, dict) else {}
+        pin = usage.get("prompt_tokens", usage.get("input_tokens"))
+        pout = usage.get("completion_tokens", usage.get("output_tokens"))
+        pin = int(pin or 0)
+        pout = int(pout or 0)
+        if not pin and not pout:
+            pin = int(usage.get("promptTokenCount") or 0)
+            pout = int(usage.get("candidatesTokenCount") or 0)
+        cached = 0
+        details = usage.get("prompt_tokens_details")
+        if isinstance(details, dict):
+            cached = int(details.get("cached_tokens") or 0)
+        if not cached:
+            cached = int(usage.get("cache_read_input_tokens") or 0)
+        if not cached:
+            cached = int(usage.get("cachedContentTokenCount") or 0)
+        return {"prompt": max(pin, 0), "completion": max(pout, 0), "cached": max(min(cached, max(pin, 0)), 0)}
+    except Exception:
+        return {"prompt": 0, "completion": 0, "cached": 0}
+
 STARTED_AT = time.time()
 
 
@@ -538,6 +605,7 @@ def _record_call(name: str, upstream: str | None, response: Any, t0: float) -> A
     """Best-effort call ledger for the WebUI. Never raises into the request path."""
     try:
         tokens_in, tokens_out = _extract_tokens(response)
+        cache = _extract_usage(response)
         entry = {
             "ts": round(time.time(), 3),
             "backend": name,
@@ -547,6 +615,8 @@ def _record_call(name: str, upstream: str | None, response: Any, t0: float) -> A
             "online": bool(BACKENDS[name].online) if name in BACKENDS else False,
             "tokens_in": tokens_in,
             "tokens_out": tokens_out,
+            "tokens_cached": cache.get("cached", 0),
+            "tokens_prompt": cache.get("prompt", 0),
         }
         METRICS.append(entry)
         if len(METRICS) > METRICS_MAX:
@@ -1032,6 +1102,7 @@ def _cooldown_seconds(headers: dict, attempt: int) -> float:
 def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
     merged = _global_retry_cfg((backend.cfg or {}).get("retry"))
     if merged.get("no_cooldown"):
+        _bump_retry("cooldown_disabled")
         backend.rps_last = time.monotonic()
         print(f"[route] {backend.name} 429/RPS cooldown disabled by rule (attempt={attempt})")
         return
@@ -1284,6 +1355,7 @@ async def _post_json_with_retry(
             try:
                 lease = bucket.try_acquire(ctx_hint or 0)
             except _RateLimited as rl:
+                _bump_retry("local_limited")
                 return _record_call(name, upstream, _authored_local_rate_limit(name, rl.wait_s), t0)
         backend.active += 1
         backend.last_used = time.monotonic()
@@ -1341,6 +1413,7 @@ async def _post_json_with_retry(
             chain += 1
             if chain > int(cfg.get("max_chain", 2) or 2):
                 print(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503")
+                _bump_retry("exhausted", cls)
                 return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0)
             print(f"[policy] {name} {cls} -> route (chain={chain})")
             continue
@@ -1348,9 +1421,12 @@ async def _post_json_with_retry(
             hn, hdelay = _hedge_cfg(cfg)
             if hn >= 2 and backend.online:
                 # 对冲模式：并行延时重发，首个成功即采用（失败路的资源由 helper 关闭）
+                _bump_retry("hedge_waves")
                 hres = await _hedge_post_json(backend, path, p, hn, hdelay)
                 if hres is not None and hres.status_code < 400:
+                    _bump_retry("hedge_wins")
                     return _record_call(name, upstream, hres, t0)
+            _bump_retry("retries", cls)
             continue
         if cls in ("rate_limit", "server", "timeout"):
             return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0)
@@ -1585,6 +1661,7 @@ async def _open_stream_with_retry(
             try:
                 lease = bucket.try_acquire(ctx_hint or 0)
             except _RateLimited as rl:
+                _bump_retry("local_limited")
                 syn = _authored_local_rate_limit(name, rl.wait_s)
                 _record_call(name, upstream, syn, t0)
                 dead_client = dead_client or httpx.AsyncClient()
@@ -1665,6 +1742,7 @@ async def _open_stream_with_retry(
                 attempted.add(name)
             chain += 1
             if chain > int(cfg.get("max_chain", 2) or 2):
+                _bump_retry("exhausted", cls)
                 syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
                 _record_call(name, upstream, syn, t0)
                 print(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503（流首字节前）")
@@ -1675,13 +1753,17 @@ async def _open_stream_with_retry(
             hn, hdelay = _hedge_cfg(cfg)
             if hn >= 2 and backend.online:
                 # 对冲模式：n 路延时重开流，首个成功流即采用，其余取消关闭
+                _bump_retry("hedge_waves")
                 hcl, hresp = await _hedge_open_stream(backend, path, p, hn, hdelay)
                 if hcl is not None and hresp is not None:
+                    _bump_retry("hedge_wins")
                     _record_call(name, upstream, hresp, t0)
                     print(f"[policy] {name} {cls} -> hedge wave n={hn} won (stream)")
                     return hcl, hresp, upstream
+            _bump_retry("retries", cls)
             continue
         if cls in ("rate_limit", "server", "timeout"):
+            _bump_retry("exhausted", cls)
             syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
             _record_call(name, upstream, syn, t0)
             return client, syn, upstream
@@ -3339,6 +3421,24 @@ async def ui_metrics(window: int = 900):
     by_backend: dict[str, int] = {}
     for m in rows:
         by_backend[m["backend"]] = by_backend.get(m["backend"], 0) + 1
+    # 缓存命中：cached / prompt（上游 prompt caching 真值，三方言归一）
+    prompt_tokens = sum(int(m.get("tokens_prompt") or 0) for m in rows)
+    cached_tokens = sum(int(m.get("tokens_cached") or 0) for m in rows)
+    out_tokens = sum(int(m.get("tokens_out") or 0) for m in rows)
+    total_ms = sum(float(m.get("ms") or 0) for m in rows)
+    now = time.time()
+    active_sessions = sum(1 for v in SESSION_SEEN.values() if now - float(v.get("last", 0)) <= SESSION_SEEN_TTL)
+    status_buckets = {"ok": 0, "rate_limited": 0, "client_error": 0, "server_error": 0}
+    for m in rows:
+        st = int(m.get("status") or 0)
+        if st < 400:
+            status_buckets["ok"] += 1
+        elif st == 429:
+            status_buckets["rate_limited"] += 1
+        elif st < 500:
+            status_buckets["client_error"] += 1
+        else:
+            status_buckets["server_error"] += 1
     return {
         "window_seconds": window,
         "calls": rows,
@@ -3348,6 +3448,28 @@ async def ui_metrics(window: int = 900):
             "avg_ms": round(sum(latencies) / len(latencies), 1) if latencies else 0.0,
             "p50_ms": pct(0.50), "p95_ms": pct(0.95), "max_ms": latencies[-1] if latencies else 0.0,
             "by_backend": by_backend,
+            "status_buckets": status_buckets,
+            "tokens_per_sec": round(out_tokens / (total_ms / 1000.0), 1) if total_ms > 0 else 0.0,
+        },
+        "cache": {
+            "cached_tokens": cached_tokens,
+            "prompt_tokens": prompt_tokens,
+            "hit_ratio": round(cached_tokens / prompt_tokens, 4) if prompt_tokens else 0.0,
+        },
+        "sessions": {
+            "tracked": len(SESSION_SEEN),
+            "active": active_sessions,
+            "ttl_seconds": SESSION_SEEN_TTL,
+            "max_ctx": max((int(v.get("max_ctx") or 0) for v in SESSION_SEEN.values()), default=0),
+            "top": sorted(
+                ({"sid": k, "calls": int(v.get("calls", 0)), "max_ctx": int(v.get("max_ctx", 0)),
+                  "last": v.get("last")} for k, v in SESSION_SEEN.items()),
+                key=lambda x: -x["calls"],
+            )[:5],
+        },
+        "retry": {
+            **{k: v for k, v in RETRY_STATS.items() if k != "by_class"},
+            "by_class": dict(RETRY_STATS.get("by_class") or {}),
         },
         "usage": _usage_rollup(rows),
     }

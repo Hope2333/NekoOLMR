@@ -5,7 +5,7 @@ const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => (
   { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
 ));
 
-const TILE_DEFAULTS = ["gpu", "tier", "calls", "p95", "probes", "trend"];
+const TILE_DEFAULTS = ["gpu", "tier", "calls", "cache", "sess", "p95", "probes", "trend"];
 
 const state = {
   overview: null,
@@ -360,6 +360,22 @@ function tileDefs(overview) {
       value: metrics ? fmtInt(metrics.p95_ms) : "—",
       unit: "ms",
       foot: metrics ? `p50 ${fmtInt(metrics.p50_ms)}ms · avg ${fmtInt(metrics.avg_ms)}ms` : "—",
+    },
+    cache: {
+      label: "缓存命中",
+      value: state.metrics?.cache ? `${((state.metrics.cache.hit_ratio || 0) * 100).toFixed(0)}` : "—",
+      unit: "%",
+      foot: state.metrics?.cache
+        ? `${fmtInt(state.metrics.cache.cached_tokens)} / ${fmtInt(state.metrics.cache.prompt_tokens)} prompt tokens`
+        : "窗口内无数据",
+    },
+    sess: {
+      label: "活跃会话",
+      value: state.metrics?.sessions ? String(state.metrics.sessions.active ?? 0) : "—",
+      unit: "",
+      foot: state.metrics?.sessions
+        ? `追踪 ${state.metrics.sessions.tracked} · 最大 ctx ${fmtCtx(state.metrics.sessions.max_ctx || 0)}`
+        : "窗口内无数据",
     },
     probes: {
       label: "服务探活",
@@ -1190,9 +1206,19 @@ function renderBars(metrics) {
 
 function renderMetricStats(metrics) {
   const summary = metrics?.summary;
+  const cache = metrics?.cache || {};
+  const sess = metrics?.sessions || {};
+  const retry = metrics?.retry || {};
+  const pctFmt = (v) => `${(Number(v || 0) * 100).toFixed(1)}%`;
+  const classBits = Object.entries(retry.by_class || {}).map(([k, v]) => `${k}×${v}`).join(" · ") || "无";
   const items = [
     { label: "调用", value: fmtInt(summary?.total ?? 0), unit: "次", foot: `窗口 ${Math.round((metrics?.window_seconds || 0) / 60)} 分钟` },
-    { label: "错误", value: fmtInt(summary?.errors ?? 0), unit: "次", foot: summary?.total ? `${((summary.errors / summary.total) * 100).toFixed(1)}% 失败率` : "—" },
+    { label: "错误", value: fmtInt(summary?.errors ?? 0), unit: "次", foot: summary?.total ? `${((summary.errors / summary.total) * 100).toFixed(1)}% 失败率 · 429×${summary?.status_buckets?.rate_limited ?? 0}` : "—" },
+    { label: "缓存命中", value: pctFmt(cache.hit_ratio), unit: "", foot: `${fmtInt(cache.cached_tokens ?? 0)} / ${fmtInt(cache.prompt_tokens ?? 0)} prompt tokens` },
+    { label: "会话", value: `${fmtInt(sess.active ?? 0)}/${fmtInt(sess.tracked ?? 0)}`, unit: "活跃/总", foot: `最大 ctx ${fmtCtx(sess.max_ctx || 0)}` },
+    { label: "重试", value: fmtInt(retry.retries ?? 0), unit: "次", foot: `对冲胜 ${retry.hedge_wins ?? 0}/${retry.hedge_waves ?? 0} · 免冷却 ${retry.cooldown_disabled ?? 0}` },
+    { label: "重试分类", value: String(Object.keys(retry.by_class || {}).length), unit: "类", foot: classBits },
+    { label: "吞吐", value: fmtInt(summary?.tokens_per_sec ?? 0), unit: "tok/s", foot: "输出吞吐（窗口均值）" },
     { label: "P50", value: fmtInt(summary?.p50_ms ?? 0), unit: "ms", foot: "中位延迟" },
     { label: "P95", value: fmtInt(summary?.p95_ms ?? 0), unit: "ms", foot: "尾部延迟" },
     { label: "Max", value: fmtInt(summary?.max_ms ?? 0), unit: "ms", foot: "窗口内峰值" },
