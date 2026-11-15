@@ -142,7 +142,7 @@ Team（团组，跨提供者策略层）
   - Commit: `feat(gateway): 模型继承解析与覆盖集`
   - Recommended task executor category: deep-low
 
-- [ ] 5. `/api/ui/providers` CRUD + 旧 op 兼容映射
+- [x] 5. `/api/ui/providers` CRUD + 旧 op 兼容映射
   - What to do: `GET /api/ui/providers`（含 `models`、`overrides`、`health`）、`POST /api/ui/providers {op:"add|update|remove|add-model|update-model|remove-model|restore-inherit"}`；写盘统一走 `Registry.save()`（自动备份）；`remove` 有子模型时 409 除非 `cascade=true`；旧 `POST /api/ui/registry {op:"add-model"...}` 全部映射到 providers 下（默认 provider 由 `(base_url,key_path,proxy)` 反查，缺失则建 `adhoc-<n>`）。
   - Acceptance: 旧 op 与新 op 产生同一最终 `providers` 结构；删除有子模型返回 409；每个写操作生成备份；`remove` 后 `/v1/models` 相应减少。
   - QA: `tests/test_api_providers.py`（CRUD、409、级联、旧 op 映射、备份计数）；TestClient 注入 temp registry。
