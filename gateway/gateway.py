@@ -3136,6 +3136,43 @@ async def ui_registry_edit(request: Request):
 
 
 # --------------------------------------------------------------------------- #
+# 站内通知 /api/ui/notifications（todo 8）：委托 gateway.notify 的模块级单例
+# NOTIFY_STORE（ring 500 + jsonl 持久化；构造器零 I/O，import 期安全）。
+# 双模式导入仿 netctl（:622-627）：包模式走 gateway.notify；脚本模式（gateway.py
+# 遮蔽命名空间包）回落顶层 notify；仅当缺失的是被遮蔽的 gateway 包时才回落。
+try:
+    from gateway.notify import NotifyStore, make_store  # noqa: E402
+except ModuleNotFoundError as _notify_mnfe:  # noqa: F821
+    if _notify_mnfe.name not in ("gateway", "gateway.notify"):
+        raise
+    from notify import NotifyStore, make_store  # type: ignore[no-redef]  # noqa: E402
+
+NOTIFY_STORE: NotifyStore = make_store()
+
+
+@app.get("/api/ui/notifications")
+async def ui_notifications(since: str | None = None, limit: int = 50, unread: bool = False) -> dict:
+    """站内通知列表（最新在前）：since=ISO ts（排他），limit 钳制 1..200，unread=true 仅未读。"""
+    limit = max(1, min(limit, 200))
+    return {
+        "items": NOTIFY_STORE.list(since=since, limit=limit, unread_only=unread),
+        "unread": NOTIFY_STORE.unread_count(),
+    }
+
+
+@app.post("/api/ui/notifications/{ntf_id}/read")
+async def ui_notification_read(ntf_id: str) -> dict:
+    """标记单条已读；未知 id → 200 {"ok": false}（绝不 404）。"""
+    return {"ok": NOTIFY_STORE.mark_read(ntf_id)}
+
+
+@app.post("/api/ui/notifications/read-all")
+async def ui_notifications_read_all() -> dict:
+    """全部标记已读；read = 本次新标记条数。"""
+    return {"ok": True, "read": NOTIFY_STORE.read_all()}
+
+
+# --------------------------------------------------------------------------- #
 # 网络运维端点 /api/net/*（todo 9）：全部委托 gateway.netctl 的模块级单例 netlayer，
 # 不写 registry、不复用 /api/ui/action。available=false 分治（R1 裁决固化）：
 #   GET（status/nodes）→ 200 + body 含 available:false（状态可观测）；
