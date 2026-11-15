@@ -121,7 +121,7 @@ Team（团组，跨提供者策略层）
 
 ### Wave 1 — 提供者实体层（地基）
 
-- [ ] 2. `registry` schema v2 加载器：新增 `providers` 实体与 `teams` 占位，`models` 降级为写盘镜像；`MODELS` 改为从 `providers` 派生
+- [x] 2. `registry` schema v2 加载器：新增 `providers` 实体与 `teams` 占位，`models` 降级为写盘镜像；`MODELS` 改为从 `providers` 派生
   - What to do: `gateway/registry.py`（新模块，纯逻辑，不 import fastapi）提供 `load(path)->Registry`、`Registry.resolved(name)`、`Registry.derived_models()`、`Registry.save()`（先备份、写 `providers` 后重算镜像）。`gateway.py` 改为 `REG = load(REG_PATH)`，保留模块级 `MODELS`/`BACKENDS` 别名指向派生结果，确保现有 60+ 处读取不改。无 `providers` 键时**只读兼容**（按三元组即时合成视图，不写盘）。
   - Acceptance: `/v1/models` 仍 45；`registry.json` 未含 `providers` 时服务正常；含时 `derived_models()` 与旧 `models` 逐字段相等（除 `base_url/key_path/proxy` 上移到 provider）。
   - QA: `tests/test_registry_v2.py`（派生相等、镜像写回、只读兼容、save 幂等）；全量 pytest ≥433 passed。
