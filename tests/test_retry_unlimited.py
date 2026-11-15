@@ -113,3 +113,43 @@ def test_immediate_retry_burns_through_429_and_500(monkeypatch):
     assert out.status_code == 200, out.text
     assert calls["n"] == 5
     assert set(sleeps) <= {0.0}, sleeps  # 全部零等待
+
+
+# ---------------------------------------------------------------- 对冲（并行延时）重试
+
+
+def test_hedge_cfg_parsing():
+    assert gw._hedge_cfg({"retry": {"hedge": {"n": 3, "delay_ms": 250}}}) == (3, 0.25)
+    assert gw._hedge_cfg({"retry": {"hedge": {"n": 1}}}) == (0, 0.0)
+    assert gw._hedge_cfg({}) == (0, 0.0)
+    assert gw._hedge_cfg({"retry": {"hedge": {"n": "x"}}}) == (0, 0.0)
+
+
+def test_hedge_open_stream_first_success_wins(monkeypatch):
+    class FC:
+        def __init__(self):
+            self.closed = False
+
+        async def aclose(self):
+            self.closed = True
+
+    class FR:
+        def __init__(self, status):
+            self.status_code = status
+            self.closed = False
+
+        async def aclose(self):
+            self.closed = True
+
+    opened = {"n": 0, "closed": 0}
+
+    async def fake_open(backend, path, p):
+        opened["n"] += 1
+        idx = opened["n"]
+        await asyncio.sleep(0.005 * idx)
+        return FC(), FR(429 if idx <= 2 else 200)
+
+    monkeypatch.setattr(gw, "_upstream_open_stream", fake_open)
+    client, resp = asyncio.run(gw._hedge_open_stream(_Backend(), "/chat", {"model": "m"}, 3, 0.01))
+    assert resp is not None and resp.status_code == 200
+    assert client is not None

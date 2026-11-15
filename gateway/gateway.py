@@ -1148,6 +1148,96 @@ async def _upstream_open_stream(backend: "Backend", path: str, p: dict[str, Any]
     return client, response
 
 
+def _hedge_cfg(cfg: dict[str, Any]) -> tuple[int, float]:
+    """对冲重试配置：retry.hedge={n,delay_ms}；n<2 视为关闭。返回 (n, delay 秒)。"""
+    hedge = ((cfg or {}).get("retry") or {}).get("hedge") or {}
+    try:
+        n = int(hedge.get("n") or 0)
+        delay_ms = float(hedge.get("delay_ms") or 0)
+    except (TypeError, ValueError):
+        return 0, 0.0
+    return (n, max(delay_ms, 0.0) / 1000.0) if n >= 2 else (0, 0.0)
+
+
+async def _hedge_open_stream(backend: "Backend", path: str, p: dict[str, Any], n: int, delay: float):
+    """并行延时开流：第 i 路延 i*delay 秒后发；首个 2xx 胜出，其余取消并关闭。
+    返回 (client, response)；全败返回 (None, None)。"""
+    async def attempt(idx: int):
+        client = None
+        response = None
+        try:
+            if idx and delay > 0:
+                await asyncio.sleep(idx * delay)
+            client, response = await _upstream_open_stream(backend, path, dict(p))
+            if response.status_code >= 400:
+                await response.aclose()
+                await client.aclose()
+                return None
+            return client, response
+        except asyncio.CancelledError:
+            if response is not None:
+                try:
+                    await response.aclose()
+                except Exception:
+                    pass
+            if client is not None:
+                try:
+                    await client.aclose()
+                except Exception:
+                    pass
+            raise
+
+    tasks = [asyncio.create_task(attempt(i)) for i in range(n)]
+    winner = None
+    try:
+        while tasks:
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                tasks.remove(task)
+                try:
+                    result = task.result()
+                except Exception:
+                    continue
+                if result is not None and winner is None:
+                    winner = result
+                    for other in tasks:
+                        other.cancel()
+                    return winner
+    finally:
+        for other in tasks:
+            other.cancel()
+    return winner if winner else (None, None)
+
+
+async def _hedge_post_json(backend: "Backend", path: str, p: dict[str, Any], n: int, delay: float):
+    """并行延时 POST：首个非 4xx/5xx 胜出，其余取消。全败返回 None。"""
+    async def attempt(idx: int):
+        if idx and delay > 0:
+            await asyncio.sleep(idx * delay)
+        return await _upstream_post(backend, path, dict(p))
+
+    tasks = [asyncio.create_task(attempt(i)) for i in range(n)]
+    try:
+        while tasks:
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                tasks.remove(task)
+                try:
+                    response = task.result()
+                except Exception:
+                    continue
+                if response.status_code < 400:
+                    for other in tasks:
+                        other.cancel()
+                    return response
+            if not tasks:
+                break
+    finally:
+        for other in tasks:
+            other.cancel()
+    return None
+
+
 async def _post_json_with_retry(
     path: str,
     payload: dict[str, Any],
@@ -1249,8 +1339,13 @@ async def _post_json_with_retry(
             print(f"[policy] {name} {cls} -> route (chain={chain})")
             continue
         if decision == "retry":
+            hn, hdelay = _hedge_cfg(cfg)
+            if hn >= 2 and backend.online:
+                # 对冲模式：并行延时重发，首个成功即采用（失败路的资源由 helper 关闭）
+                hres = await _hedge_post_json(backend, path, p, hn, hdelay)
+                if hres is not None and hres.status_code < 400:
+                    return _record_call(name, upstream, hres, t0)
             continue
-        # terminal：429/5xx/timeout → 自撰 503；其余客户端错误保留上游响应
         if cls in ("rate_limit", "server", "timeout"):
             return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0)
         return _record_call(name, upstream, response, t0)
@@ -1571,6 +1666,14 @@ async def _open_stream_with_retry(
             print(f"[policy] {name} {cls} -> route (chain={chain}, stream held)")
             continue
         if decision == "retry":
+            hn, hdelay = _hedge_cfg(cfg)
+            if hn >= 2 and backend.online:
+                # 对冲模式：n 路延时重开流，首个成功流即采用，其余取消关闭
+                hcl, hresp = await _hedge_open_stream(backend, path, p, hn, hdelay)
+                if hcl is not None and hresp is not None:
+                    _record_call(name, upstream, hresp, t0)
+                    print(f"[policy] {name} {cls} -> hedge wave n={hn} won (stream)")
+                    return hcl, hresp, upstream
             continue
         if cls in ("rate_limit", "server", "timeout"):
             syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
