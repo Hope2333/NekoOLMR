@@ -4709,8 +4709,9 @@ async def ui_rules_view():
         "providers": providers,
         "presets": {k: {"label": v["label"], "hint": v["hint"]} for k, v in RULE_PRESETS.items()},
         "client_note": (
-            "客户端（opencode.json）自带的 provider 级重试会在网关之上再叠一层，"
-            "导致同一请求被双重重试；规则应统一在网关侧维护。"
+            "规则只应在网关侧维护：opencode 的 sensenova provider 已指向本网关、"
+            "agnes 仅保留直连图像/视频，聊天模型统一经 neko-olmr；"
+            "客户端自带重试仅作最后兜底（改完 opencode.json 需重启 opencode 生效）。"
         ),
     }
 

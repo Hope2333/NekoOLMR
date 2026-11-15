@@ -106,3 +106,18 @@ POST 最新一条）。
    `nekorouter-mihomo.service` 托管；回滚网络层 = 删哨兵
    `~/.local/share/neko-olmr/net/.gateway-owned` + 恢复 unit 原状
    （`docs/NET-LAYER.md`「回滚」节），与 registry 回滚互不影响。
+
+## 客户端规则去重（opencode）
+
+规则只应在网关侧维护，客户端不得再定义一套 provider 级重试：
+
+| 客户端 provider | baseURL | 模型面 | 说明 |
+|---|---|---|---|
+| `neko-olmr` | `http://127.0.0.1:8100/v1` | 49（本地 + 在线 + 团组别名） | 唯一完整入口 |
+| `sensenova` | `http://127.0.0.1:8100/v1` | 2（`deepseek-flash`、`sensenova-6.8-flash`） | 仅为兼容既有绑定保留，仍经网关 |
+| `agnes` | `https://apihub.agnes-ai.com/v1` | 5（image / video） | 仅直连图像视频；聊天模型走 `neko-olmr` |
+| 其它（bailing / openrouter / modelscope …） | 各自上游 | — | 不经本网关，不适用本仓规则 |
+
+- `~/.omo/omo.jsonc` 的 agent/category 绑定统一指向 `neko-olmr/<模型>`（历史上 18 处 `agnes/agnes-3.0-flash` 已迁移）。
+- 改完 `opencode.json` / `omo.jsonc` **需重启 opencode** 才生效；网关侧规则改完即时热生效（`_live_cfg` 每次调用现取）。
+- 客户端自带重试（如 3 次）是最后兜底；若网关已启用 `accelerate`，正常不会走到客户端重试。
