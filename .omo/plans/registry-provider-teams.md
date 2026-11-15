@@ -151,7 +151,7 @@ Team（团组，跨提供者策略层）
 
 ### Wave 2 — 错误矩阵 · 限流 · 通知
 
-- [ ] 6. `gateway/policy.py`：错误分类器 + 动作表 + 链级重试
+- [x] 6. `gateway/policy.py`：错误分类器 + 动作表 + 链级重试
   - What to do: `classify(status, body, exc)->error_class`；`action_for(provider_cfg, error_class)->list[Action]`；`Action` = `{kind, wait_ms?, strip?}`；默认表见 §2.3 硬编码为 `DEFAULT_POLICY`；provider `retry.on` 覆盖单类；`max_chain` 由 team 提供（默认 2）。**不触碰** 现有 404 黑名单与 pinned 语义，改为经由本模块表达且行为等价。
   - Acceptance: 8 类错误各 1 例映射正确；provider 覆盖生效；`strip_and_retry` 每请求最多一次；`moderation` 不重试；**429 不得原样透传**——现存三处泄露点必须改由本模块裁决：`gateway.py:861`（非 online 后端 429 直接返回）、`gateway.py:868-870`（pinned 三次后返回上游 429）、`gateway.py:874-875`（仅非 pinned 才换后端）；穷尽后返回网关自撰 503（含 `Retry-After` 与 `neko.upstream_error`，上游原文置于 `detail`）。
   - QA: `tests/test_policy.py`（分类表、覆盖、次数上限、幂等）；对 `/v1/chat/completions` 打桩上游依次返回 429→200 断言 2 次调用。
