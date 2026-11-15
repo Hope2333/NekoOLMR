@@ -204,7 +204,7 @@ Team（团组，跨提供者策略层）
   - Commit: `feat(gateway): 团组解析器（权重/ctx 双控/链级）`
   - Recommended task executor category: deep-low
 
-- [ ] 13. GP 自动编组：canonical 提议 + 手动确认 + 刷新
+- [x] 13. GP 自动编组：canonical 提议 + 手动确认 + 刷新
   - What to do: `gateway/gp.py` 用 `canonical_model_id`（缺失则归一化 family+能力）聚合在线模型，产出提议 `{canonical: [members]}`；`GET /api/ui/gp/propose`、`POST /api/ui/gp/apply`（写 `teams.<canonical>` `kind:"gp"`, `passthrough:false`）、`POST /api/ui/gp/refresh`（重新提议，不覆盖已手动改过的组，标 `manual:true`）。
   - Acceptance: 45 成员聚成 N 组（N≥3）；手工改组后 refresh 不覆盖；`apply` 幂等。
   - QA: `tests/test_gp.py`（聚合正确性、手工保护、幂等、passthrough 默认 false）。
