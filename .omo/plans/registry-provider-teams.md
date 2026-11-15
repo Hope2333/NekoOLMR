@@ -158,14 +158,14 @@ Team（团组，跨提供者策略层）
   - Commit: `feat(gateway): 错误分类与重试动作矩阵`
   - Recommended task executor category: deep-low
 
-- [ ] 7. `gateway/limits.py`：tpm/rpm/concurrency 三重桶 + 冷却
+- [x] 7. `gateway/limits.py`：tpm/rpm/concurrency 三重桶 + 冷却
   - What to do: 滑动窗口计数（deque of `(ts, tokens)`）；`acquire(provider, account, est_tokens)->Lease`（不足则 `RateLimited(wait_ms)`）；`record(lease, actual_tokens)`；`cooldown(provider, seconds)`；持久化 `state/limits.json`（写节流 5s）；团队级 `limits` 作为链级上限。
   - Acceptance: 超 rpm 时 `acquire` 抛 `RateLimited` 且 `wait_ms>0`；并发 4 的第 5 个阻塞；`cooldown` 期间 `select` 跳过该 provider（全冷却时才放行并告警）。
   - QA: `tests/test_limits.py`（窗口滑动、并发、冷却跳过、持久化重载、无 tpm 时只计请求）。
   - Commit: `feat(gateway): provider/account 级 tpm-rpm-并发限流`
   - Recommended task executor category: deep-low
 
-- [ ] 8. `gateway/notify.py` + `/api/ui/notifications` + webhook
+- [x] 8. `gateway/notify.py` + `/api/ui/notifications` + webhook
   - What to do: `state/notifications.jsonl`（环形 500）；`emit(kind,severity,provider,model,message)`；端点 `GET`（`?since&limit&unread`）、`POST /{id}/read`、`POST /read-all`；webhook 仅当 provider `notify.webhook` 非空，`asyncio.create_task` + 5s 超时 + 失败静默记日志。
   - Acceptance: 401 场景产生 1 条 `auth_fail`；未读计数正确；read-all 后归零；webhook 失败不影响主请求。
   - QA: `tests/test_notify.py`（写入、环形截断、未读、webhook 超时不影响响应）。
