@@ -172,7 +172,7 @@ Team（团组，跨提供者策略层）
   - Commit: `feat(gateway): 站内通知与 webhook`
   - Recommended task executor category: deep-low
 
-- [ ] 9. 将 policy/limits 接入全部上游调用点
+- [x] 9. 将 policy/limits 接入全部上游调用点
   - What to do: `openai_chat`、`_post_json_with_retry`、`_open_stream_with_retry`、`images_generations`、`images_edits`、`videos_create`、`anthropic_messages`、`gemini` 路径统一走 `execute_with_policy(...)`；路由前 `limits.acquire`；成功后 `limits.record(usage)` 并 `_record_call` 增加 `tokens_in/out`。
   - Acceptance: 429→冷却→下一次请求跳过该 provider；401 触发通知且不重试；400 触发 strip 一次；流式路径同样过桶；**pinned 模型同样走策略，不得因 pinned 短路**；429 不泄露回归覆盖「非流式 / 流式 / pinned / 非 online」四路径。
   - QA: `tests/test_policy_integration.py`（4 条路径 × 3 类错误）；全量 pytest；生产 `gemini-2.5-flash` 一条回归 200。
