@@ -234,7 +234,7 @@ Team（团组，跨提供者策略层）
 
 ### Wave 5 — 同步 · 规则面板 · 文档
 
-- [ ] 17. `tools/sync_opencode.py`：从 registry v2 生成 `~/.config/opencode/opencode.json` 的 `neko-olmr` 模型段
+- [x] 17. `tools/sync_opencode.py`：从 registry v2 生成 `~/.config/opencode/opencode.json` 的 `neko-olmr` 模型段
   - What to do: 保持 `limit.context/output` 必填；`id` 用成员名；GP canonical 仅在 `passthrough:true` 时写入；写前备份 `opencode.json.bak-<ts>`；`--dry-run` 打印 diff；**不写 key**（opencode 侧只引用本机 key 文件）。
   - Acceptance: dry-run 与当前文件差异为 0（迁移不改可见性）；生成后 `opencode models` 仍列出 31+；缺 `limit.output` 条目为 0。
   - QA: `tests/test_sync_opencode.py`（幂等、dry-run、limit 必填、备份）。
