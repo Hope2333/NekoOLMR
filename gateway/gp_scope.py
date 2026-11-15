@@ -22,7 +22,12 @@ from __future__ import annotations
 from contextvars import ContextVar
 from typing import Any
 
-from gateway import teams as _teams  # 纯逻辑模块，无循环
+# 双模式导入（对齐 gateway.py：生产脚本模式 `gateway` 包半初始化会炸，需顶层回落）：
+# 测试（包模式）走 `from gateway import teams`；生产（脚本模式，CWD=gateway 目录）走 `import teams`。
+try:
+    from gateway import teams as _teams  # noqa: E402
+except ImportError:
+    import teams as _teams  # type: ignore[no-redef]  # noqa: E402
 
 #: 当前请求是否处于 /GP/ 作用域（由 ASGI 中间件置位）。
 GP_SCOPE: ContextVar[bool] = ContextVar("neko_gp_scope", default=False)
