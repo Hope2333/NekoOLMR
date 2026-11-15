@@ -2177,3 +2177,63 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
     transition: none;
   }
 }
+
+
+/* ------------------------------------------------------- blueprints (规则包) */
+
+.bp-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.bp-list { display: grid; gap: 8px; }
+
+.bp-item {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--r-md);
+  background: var(--surface-container);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.bp-item:hover { background: var(--surface-high); }
+.bp-item.is-active { background: var(--primary-container); border-color: transparent; color: var(--on-primary-container); }
+.bp-item-head { display: flex; align-items: center; gap: 8px; }
+.bp-item-hint { color: var(--on-surface-variant); font-size: 12px; line-height: 1.45; }
+.bp-item.is-active .bp-item-hint { color: inherit; opacity: 0.75; }
+.bp-item-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.bp-item-chips .pill { height: 20px; padding: 0 7px; font-size: 11px; }
+
+.bp-editor { display: grid; gap: 12px; padding: 16px 18px; }
+.bp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.bp-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.bp-row .ctrl { flex: 1 1 130px; min-width: 110px; }
+.bp-flags { display: flex; flex-wrap: wrap; gap: 16px; }
+.bp-sec { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-top: 4px; }
+.bp-sec h3 { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: 0.01em; }
+.bp-actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.bp-json { border-top: 1px solid var(--outline-variant); padding-top: 8px; }
+.bp-json summary { cursor: pointer; color: var(--on-surface-variant); font-size: 12px; }
+.bp-json pre {
+  margin: 8px 0 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-container-low);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 840px) {
+  .bp-layout { grid-template-columns: minmax(0, 1fr); }
+}

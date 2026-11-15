@@ -51,6 +51,10 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><path d="M13 13h7v7h-7z"/></svg>
         <span>团组</span>
       </button>
+      <button class="rail-btn" data-nav="blueprints">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></svg>
+        <span>蓝图</span>
+      </button>
     </nav>
     <div class="rail-spacer"></div>
     <button class="rail-btn" id="theme-toggle" aria-label="切换主题">
@@ -397,6 +401,74 @@
           <div class="stat skeleton" aria-hidden="true"><span class="label">团组</span><span class="value">&nbsp;</span></div>
           <div class="stat skeleton" aria-hidden="true"><span class="label">加载</span><span class="value">&nbsp;</span></div>
           <div class="stat skeleton" aria-hidden="true"><span class="label">团组</span><span class="value">&nbsp;</span></div>
+        </div>
+      </section>
+
+      <section class="page" id="page-blueprints">
+        <div class="toolbar">
+          <button class="btn primary" id="bp-new" type="button">新建蓝图</button>
+          <button class="btn" id="bp-validate" type="button">校验</button>
+          <button class="btn" id="bp-save" type="button">保存</button>
+          <span class="hint" id="bp-hint">蓝图 = 可复用的规则包（重试 / 对冲 / 预算 / 限流 / ctx 区间）</span>
+        </div>
+        <div class="bp-layout">
+          <div class="bp-list" id="bp-list">
+            <div class="stat skeleton" aria-hidden="true"><span class="label">蓝图</span><span class="value">&nbsp;</span></div>
+          </div>
+          <form class="bp-editor card" id="bp-editor" autocomplete="off">
+            <div class="bp-grid">
+              <label class="ctrl"><span>名称</span><input id="bp-name" required placeholder="例如：夜间加速"></label>
+              <label class="ctrl"><span>ID</span><input id="bp-id" placeholder="留空按名称生成"></label>
+            </div>
+            <label class="ctrl"><span>说明</span><input id="bp-desc" placeholder="这套规则解决什么问题"></label>
+            <div class="bp-row">
+              <label class="ctrl"><span>预设</span><select id="bp-preset" class="sel" aria-label="预设"></select></label>
+              <label class="ctrl"><span>max（-1 不限）</span><input id="bp-max" type="number" min="-1" step="1"></label>
+              <label class="ctrl"><span>退避上限 ms</span><input id="bp-backoff-cap" type="number" min="0" step="100"></label>
+              <label class="ctrl"><span>冷却上限 s</span><input id="bp-cooldown-cap" type="number" min="0" step="1"></label>
+            </div>
+            <div class="bp-flags">
+              <label class="chk"><input type="checkbox" id="bp-ignore-ra"> 忽略 Retry-After</label>
+              <label class="chk"><input type="checkbox" id="bp-no-cooldown"> 禁用冷却</label>
+            </div>
+            <div class="bp-sec"><h3>对冲（加量提速）</h3><span class="hint">n≥2 启用；自适应按近期 p50 错峰</span></div>
+            <div class="bp-row">
+              <label class="ctrl"><span>n</span><input id="bp-hedge-n" type="number" min="0" max="4" step="1"></label>
+              <label class="ctrl"><span>固定错峰 ms</span><input id="bp-hedge-delay" type="number" min="0" step="50"></label>
+              <label class="ctrl"><span>自适应下限 ms</span><input id="bp-hedge-min" type="number" min="0" step="50"></label>
+              <label class="ctrl"><span>自适应上限 ms</span><input id="bp-hedge-max" type="number" min="0" step="50"></label>
+              <label class="ctrl"><span>升档阈值（429 次数）</span><input id="bp-hedge-escalate" type="number" min="0" step="1"></label>
+            </div>
+            <div class="bp-flags">
+              <label class="chk"><input type="checkbox" id="bp-hedge-adaptive"> 自适应错峰</label>
+            </div>
+            <div class="bp-sec"><h3>预算与限流</h3><span class="hint">0 = 不限</span></div>
+            <div class="bp-row">
+              <label class="ctrl"><span>预算时长 s</span><input id="bp-budget-wall" type="number" min="0" step="5"></label>
+              <label class="ctrl"><span>预算波数</span><input id="bp-budget-waves" type="number" min="0" step="1"></label>
+              <label class="ctrl"><span>并行上限</span><input id="bp-budget-parallel" type="number" min="0" step="1"></label>
+              <label class="ctrl"><span>rpm</span><input id="bp-rpm" type="number" min="0" step="10"></label>
+              <label class="ctrl"><span>tpm</span><input id="bp-tpm" type="number" min="0" step="1000"></label>
+              <label class="ctrl"><span>并发</span><input id="bp-concurrency" type="number" min="0" step="1"></label>
+            </div>
+            <div class="bp-sec"><h3>上下文区间（可选）</h3><span class="hint">下界硬门槛 · 上界软偏好</span></div>
+            <div class="bp-row">
+              <label class="ctrl"><span>下界</span><input id="bp-ctx-lo" type="number" min="0" step="1024"></label>
+              <label class="ctrl"><span>上界（0 不限）</span><input id="bp-ctx-hi" type="number" min="0" step="1024"></label>
+            </div>
+            <div class="bp-sec"><h3>应用</h3><span class="hint">应用到提供者/团组后热生效</span></div>
+            <div class="bp-row">
+              <label class="ctrl"><span>提供者</span><select id="bp-apply-provider" class="sel"></select></label>
+              <button class="btn" type="button" id="bp-apply-provider-btn">应用</button>
+              <label class="ctrl"><span>团组</span><select id="bp-apply-team" class="sel"></select></label>
+              <button class="btn" type="button" id="bp-apply-team-btn">应用</button>
+            </div>
+            <div class="bp-actions">
+              <button class="btn danger" type="button" id="bp-delete">删除蓝图</button>
+              <span class="hint" id="bp-status"></span>
+            </div>
+            <details class="bp-json"><summary>JSON 预览</summary><pre id="bp-json">{}</pre></details>
+          </form>
         </div>
       </section>
     </main>

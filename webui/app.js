@@ -34,6 +34,7 @@ const TITLES = {
   apis: ["APIs", "模型注册表 · 热编辑管理"],
   net: ["网络", "节点 / 出口 IP / 切换与刷新"],
   teams: ["团组", "组级策略 · GP 编组与透传 · 立即重试"],
+  blueprints: ["蓝图", "可复用规则包 · 加量提速 / 预算 / 限流 / ctx 区间"],
 };
 
 /* 总览磁贴布局：顺序 / 隐藏 / 展开态，持久化到 localStorage */
@@ -296,6 +297,9 @@ function applyPage(name) {
   $("#page-sub").textContent = sub;
   if (location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
   positionRail();
+  if (name === "blueprints") {
+    refreshBlueprints();
+  }
   if (name === "metrics") {
     const chart = $("#chart");
     if (chart) delete chart.dataset.drawn;
@@ -1941,6 +1945,300 @@ function teamCard(t) {
 </article>`;
 }
 
+/* ------------------------------------------------------------ 蓝图（规则包） */
+
+const BP_PRESET_LABELS = {
+  instant: "立即重试",
+  accelerate: "加量提速",
+  hedged: "固定对冲",
+  backoff: "指数退避",
+  off: "不重试",
+};
+
+function bpListHtml(items, current) {
+  if (!items.length) return '<div class="empty">暂无蓝图</div>';
+  return items
+    .map((b) => {
+      const r = b.retry || {};
+      const h = r.hedge || {};
+      const bud = r.budget || {};
+      const chips = [];
+      if (b.preset) chips.push(BP_PRESET_LABELS[b.preset] || b.preset);
+      if (h.n >= 2) chips.push(`对冲×${h.n}${h.adaptive ? " 自适应" : ""}`);
+      if (bud.max_wall_s) chips.push(`预算 ${bud.max_wall_s}s`);
+      if (b.limits && (b.limits.rpm || b.limits.tpm || b.limits.concurrency)) {
+        chips.push(`限流 ${[b.limits.rpm && `rpm${b.limits.rpm}`, b.limits.tpm && `tpm${b.limits.tpm}`, b.limits.concurrency && `并发${b.limits.concurrency}`].filter(Boolean).join(" ")}`);
+      }
+      if (b.ctx_range && (b.ctx_range[0] || b.ctx_range[1])) {
+        chips.push(`ctx ${b.ctx_range[0] ? fmtCtx(b.ctx_range[0]) : "0"}–${b.ctx_range[1] ? fmtCtx(b.ctx_range[1]) : "不限"}`);
+      }
+      return `<button type="button" class="bp-item${b.id === current ? " is-active" : ""}" data-bp="${esc(b.id)}">
+        <span class="bp-item-head"><strong>${esc(b.label)}</strong>${b.builtin ? '<span class="pill mute">内置</span>' : ""}</span>
+        <span class="bp-item-hint">${esc(b.hint || "")}</span>
+        <span class="bp-item-chips">${chips.map((c) => `<span class="pill">${esc(c)}</span>`).join("")}</span>
+      </button>`;
+    })
+    .join("");
+}
+
+async function refreshBlueprints() {
+  try {
+    const data = await jsonFetch("/api/ui/blueprints");
+    state.blueprints = data.blueprints || [];
+    state.bpPresets = data.presets || {};
+    renderBlueprints();
+    fillBpPresets();
+    fillBpTargets();
+  } catch (err) {
+    $("#bp-list").innerHTML = `<div class="empty">蓝图加载失败：${esc(err.message)}</div>`;
+  }
+}
+
+function renderBlueprints() {
+  const list = $("#bp-list");
+  if (!list) return;
+  list.innerHTML = bpListHtml(state.blueprints || [], state.bpCurrent);
+}
+
+function fillBpPresets() {
+  const sel = $("#bp-preset");
+  if (!sel) return;
+  const presets = state.bpPresets || {};
+  const opts = ['<option value="">自定义</option>'];
+  for (const [id, label] of Object.entries(presets)) {
+    opts.push(`<option value="${esc(id)}">${esc(label)}</option>`);
+  }
+  sel.innerHTML = opts.join("");
+  sel.value = "";
+}
+
+async function fillBpTargets() {
+  try {
+    const [prov, teams] = await Promise.all([
+      jsonFetch("/api/ui/providers"),
+      jsonFetch("/api/ui/teams"),
+    ]);
+    const psel = $("#bp-apply-provider");
+    const providers = Object.keys(prov.providers || prov || {});
+    psel.innerHTML = providers.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+    const tsel = $("#bp-apply-team");
+    const list = teams.teams || {};
+    const ids = Object.keys(list);
+    tsel.innerHTML = ids.map((id) => `<option value="${esc(id)}">${esc(list[id].name || id)}</option>`).join("");
+  } catch { /* 目标列表失败不阻塞编辑 */ }
+}
+
+function bpFillForm(bp) {
+  const r = (bp && bp.retry) || {};
+  const h = r.hedge || {};
+  const bud = r.budget || {};
+  const lim = (bp && bp.limits) || {};
+  const rng = (bp && bp.ctx_range) || [0, 0];
+  $("#bp-name").value = bp ? bp.label || "" : "";
+  $("#bp-id").value = bp && !bp.builtin ? bp.id : "";
+  $("#bp-desc").value = (bp && bp.hint) || "";
+  $("#bp-preset").value = (bp && bp.preset) || "";
+  $("#bp-max").value = r.max ?? "";
+  $("#bp-backoff-cap").value = r.backoff_cap_ms ?? "";
+  $("#bp-cooldown-cap").value = r.cooldown_cap_s ?? "";
+  $("#bp-ignore-ra").checked = !!r.ignore_retry_after;
+  $("#bp-no-cooldown").checked = !!r.no_cooldown;
+  $("#bp-hedge-n").value = h.n ?? "";
+  $("#bp-hedge-delay").value = h.delay_ms ?? "";
+  $("#bp-hedge-min").value = h.min_delay_ms ?? "";
+  $("#bp-hedge-max").value = h.max_delay_ms ?? "";
+  $("#bp-hedge-escalate").value = h.escalate_after ?? "";
+  $("#bp-hedge-adaptive").checked = !!h.adaptive;
+  $("#bp-budget-wall").value = bud.max_wall_s ?? "";
+  $("#bp-budget-waves").value = bud.max_waves ?? "";
+  $("#bp-budget-parallel").value = bud.max_parallel ?? "";
+  $("#bp-rpm").value = lim.rpm ?? "";
+  $("#bp-tpm").value = lim.tpm ?? "";
+  $("#bp-concurrency").value = lim.concurrency ?? "";
+  $("#bp-ctx-lo").value = rng[0] || 0;
+  $("#bp-ctx-hi").value = rng[1] || 0;
+  $("#bp-delete").hidden = !bp || bp.builtin;
+  $("#bp-status").textContent = bp ? `当前：${bp.label}${bp.builtin ? "（内置，只读；保存会另存新蓝图）" : ""}` : "新建蓝图";
+}
+
+function bpNum(sel) {
+  const v = $(sel).value.trim();
+  return v === "" ? undefined : Number(v);
+}
+
+function bpCollect() {
+  const retry = {};
+  const max = bpNum("#bp-max");
+  if (max !== undefined) retry.max = max;
+  const cap = bpNum("#bp-backoff-cap");
+  if (cap !== undefined) retry.backoff_cap_ms = cap;
+  const cd = bpNum("#bp-cooldown-cap");
+  if (cd !== undefined) retry.cooldown_cap_s = cd;
+  if ($("#bp-ignore-ra").checked) retry.ignore_retry_after = true;
+  if ($("#bp-no-cooldown").checked) retry.no_cooldown = true;
+  if (retry.max === -1 && retry.on === undefined) {
+    retry.on = { rate_limit: [{ kind: "retry", wait_ms: 0 }], server: [{ kind: "retry", wait_ms: 0 }], timeout: [{ kind: "retry", wait_ms: 0 }] };
+  }
+  const hn = bpNum("#bp-hedge-n");
+  if (hn !== undefined && hn >= 2) {
+    const hedge = { n: hn };
+    const d = bpNum("#bp-hedge-delay");
+    if (d !== undefined) hedge.delay_ms = d;
+    if ($("#bp-hedge-adaptive").checked) hedge.adaptive = true;
+    const mn = bpNum("#bp-hedge-min");
+    if (mn !== undefined) hedge.min_delay_ms = mn;
+    const mx = bpNum("#bp-hedge-max");
+    if (mx !== undefined) hedge.max_delay_ms = mx;
+    const esc = bpNum("#bp-hedge-escalate");
+    if (esc !== undefined) hedge.escalate_after = esc;
+    retry.hedge = hedge;
+  }
+  const budget = {};
+  const bw = bpNum("#bp-budget-wall");
+  if (bw) budget.max_wall_s = bw;
+  const bv = bpNum("#bp-budget-waves");
+  if (bv) budget.max_waves = bv;
+  const bp = bpNum("#bp-budget-parallel");
+  if (bp) budget.max_parallel = bp;
+  if (Object.keys(budget).length) retry.budget = budget;
+  const limits = {};
+  for (const [sel, key] of [["#bp-rpm", "rpm"], ["#bp-tpm", "tpm"], ["#bp-concurrency", "concurrency"]]) {
+    const n = bpNum(sel);
+    if (n) limits[key] = n;
+  }
+  const lo = bpNum("#bp-ctx-lo") || 0;
+  const hi = bpNum("#bp-ctx-hi") || 0;
+  const spec = { retry, limits };
+  if (lo || hi) spec.ctx_range = [lo, hi];
+  return {
+    name: $("#bp-name").value.trim(),
+    hint: $("#bp-desc").value.trim(),
+    id: $("#bp-id").value.trim(),
+    spec,
+  };
+}
+
+function bpPreview() {
+  const { spec } = bpCollect();
+  $("#bp-json").textContent = JSON.stringify(spec, null, 2);
+}
+
+async function bpValidate() {
+  const { spec } = bpCollect();
+  try {
+    const r = await jsonFetch("/api/ui/blueprints", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "validate", spec }),
+    });
+    $("#bp-status").textContent = "校验通过";
+    $("#bp-json").textContent = JSON.stringify(r.spec, null, 2);
+    toast("蓝图校验通过");
+  } catch (err) {
+    $("#bp-status").textContent = `校验失败：${err.message}`;
+    toast(`校验失败：${err.message}`, "error");
+  }
+}
+
+async function bpSave() {
+  const { name, hint, id, spec } = bpCollect();
+  try {
+    const r = await jsonFetch("/api/ui/blueprints", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "save", name, hint, id: id || undefined, spec }),
+    });
+    toast(`蓝图已保存：${r.id}`);
+    state.bpCurrent = r.id;
+    await refreshBlueprints();
+    const saved = (state.blueprints || []).find((b) => b.id === r.id);
+    bpFillForm(saved || null);
+  } catch (err) {
+    toast(`保存失败：${err.message}`, "error");
+  }
+}
+
+async function bpApply(kind) {
+  const id = state.bpCurrent;
+  if (!id) return toast("先选一个蓝图", "error");
+  const name = kind === "provider" ? $("#bp-apply-provider").value : $("#bp-apply-team").value;
+  if (!name) return toast("先选择目标", "error");
+  try {
+    const r = await jsonFetch("/api/ui/blueprints", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: kind === "provider" ? "apply-provider" : "apply-team", name, blueprint: id }),
+    });
+    toast(`已应用 ${r.blueprint} → ${r.applied_to}`);
+    if (kind === "team") refreshTeams();
+    refreshRegistry();
+  } catch (err) {
+    toast(`应用失败：${err.message}`, "error");
+  }
+}
+
+async function bpDelete() {
+  const id = state.bpCurrent;
+  if (!id) return;
+  if (!(await askConfirm(`删除蓝图 ${id}？已应用到提供者/团组的规则不会回滚。`, { okText: "删除", danger: true }))) return;
+  try {
+    await jsonFetch("/api/ui/blueprints", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "delete", id }),
+    });
+    state.bpCurrent = "";
+    await refreshBlueprints();
+    bpFillForm(null);
+    toast("蓝图已删除");
+  } catch (err) {
+    toast(`删除失败：${err.message}`, "error");
+  }
+}
+
+function wireBlueprints() {
+  const list = $("#bp-list");
+  if (!list) return;
+  list.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-bp]");
+    if (!btn) return;
+    state.bpCurrent = btn.dataset.bp;
+    renderBlueprints();
+    const bp = (state.blueprints || []).find((b) => b.id === state.bpCurrent);
+    bpFillForm(bp || null);
+    bpPreview();
+  });
+  $("#bp-new").addEventListener("click", () => {
+    state.bpCurrent = "";
+    renderBlueprints();
+    bpFillForm(null);
+    bpPreview();
+  });
+  $("#bp-preset").addEventListener("change", () => {
+    const preset = $("#bp-preset").value;
+    if (!preset) return;
+    const bp = (state.blueprints || []).find((b) => b.preset === preset && b.builtin);
+    if (bp) {
+      const keepName = $("#bp-name").value;
+      const keepId = $("#bp-id").value;
+      bpFillForm(bp);
+      $("#bp-name").value = keepName || `${bp.label} 副本`;
+      $("#bp-id").value = keepId;
+      $("#bp-delete").hidden = true;
+      bpPreview();
+    }
+  });
+  $("#bp-editor").addEventListener("input", bpPreview);
+  $("#bp-validate").addEventListener("click", bpValidate);
+  $("#bp-save").addEventListener("click", (ev) => {
+    ev.preventDefault();
+    bpSave();
+  });
+  $("#bp-apply-provider-btn").addEventListener("click", () => bpApply("provider"));
+  $("#bp-apply-team-btn").addEventListener("click", () => bpApply("team"));
+  $("#bp-delete").addEventListener("click", bpDelete);
+}
+
 function wireTeams() {
   const grid = $("#teams-grid");
   grid.addEventListener("change", async (ev) => {
@@ -2585,11 +2883,13 @@ function wire() {
     if (event.key === "5") showPage("apis");
     if (event.key === "6") showPage("net");
     if (event.key === "7") showPage("teams");
+    if (event.key === "8") showPage("blueprints");
   });
 
   window.addEventListener("resize", positionRail);
   wireTeams();
   wireRules();
+  wireBlueprints();
 }
 
 function boot() {
