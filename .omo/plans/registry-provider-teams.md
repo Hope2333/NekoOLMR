@@ -211,7 +211,7 @@ Team（团组，跨提供者策略层）
   - Commit: `feat(gateway): GP 自动编组与提议确认`
   - Recommended task executor category: deep-low
 
-- [ ] 14. `/GP/` 镜像 API 作用域（中间件）
+- [x] 14. `/GP/` 镜像 API 作用域（中间件）
   - What to do: ASGI 中间件：`/GP` → 307 `/GP/v1/models`；`/GP/<rest>` → 改写 `/<rest>` + `contextvar GP_SCOPE=True`；作用域生效点：`/v1/models` 列表（仅 GP canonical）、模型解析（`<canonical>` ↔ 团队）、错误文案（`GP 模型不存在`）；覆盖 `/v1/chat/completions`、`/v1/messages`、`/v1/responses`、`/v1beta/models/{model_path}`、`/v1/images/*`、`/v1/videos*`。
   - Acceptance: `/GP/v1/models` **不含**任何 45 成员名；用 canonical 名可路由到正确上游；`/v1/models` 仍 45；同 canonical 在两面解析到同一 `(provider,upstream_model)`；非 GP 路径零影响。
   - QA: `tests/test_gp_scope.py`（前缀改写、列表隔离、解析等价、四种方言入口、`/GP` 307、非法 `/GP/v1/unknown` 404 不崩）。
@@ -225,7 +225,7 @@ Team（团组，跨提供者策略层）
   - Commit: `feat(webui): 团组页与组级编辑面板`
   - Recommended task executor category: visual-engineering
 
-- [ ] 16. T1 升级为 `kind:"vram-tier"` 团组
+- [x] 16. T1 升级为 `kind:"vram-tier"` 团组
   - What to do: 把 `bonsai2-t1` 从特殊条目改为 `teams.T1{kind:"vram-tier", members:[bonsai-2b/4b/9b/27b], passthrough:true}`；`_tier_decision()` **原样保留**为 `kind=="vram-tier"` 的专属选择器；`ALIASES` 中 `t1` 继续可用；`/api/ui/overview` 的档位/历史字段不变。
   - Acceptance: 原 T1 的 5 条断言原样通过；`/v1/models` 含 `bonsai2-t1` 与四档；VRAM 选档日志格式不变；`_tmp_router` 类通用团队不受影响。
   - QA: `tests/test_tier_team.py`（kind 分派、旧断言复跑、别名、overview 字段）。
