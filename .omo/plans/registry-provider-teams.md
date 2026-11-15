@@ -135,7 +135,7 @@ Team（团组，跨提供者策略层）
   - Commit: `feat(tools): registry 提供者实体迁移（值不变，逐条指纹校验）`
   - Recommended task executor category: deep-low
 
-- [ ] 4. 继承解析与覆盖集：`resolve_model(name)` 深合并 provider 默认 → 模型覆盖；覆盖集 `overrides(name)` 供 UI 显示「覆盖 N 项 / 恢复继承」
+- [x] 4. 继承解析与覆盖集：`resolve_model(name)` 深合并 provider 默认 → 模型覆盖；覆盖集 `overrides(name)` 供 UI 显示「覆盖 N 项 / 恢复继承」
   - What to do: 合并优先级 `全局默认 < provider < model`；`base_url/key_path/proxy/dialect` **不可被子覆盖**（出现即报 `ValueError`）；`overrides()` 返回字段名集合；`restore_inherit(name, fields=None)` 删除覆盖项。
   - Acceptance: 父改 ctx → 未覆盖子跟随、已覆盖子不变；覆盖 `base_url` 被拒；`restore_inherit()` 后 `overrides()` 为空。
   - QA: `tests/test_inheritance.py`（4 组矩阵 + 拒绝路径 + 恢复）；全量 pytest。
