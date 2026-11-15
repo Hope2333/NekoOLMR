@@ -626,6 +626,184 @@ except ModuleNotFoundError as _netctl_mnfe:  # noqa: F821
         raise
     from netctl import netlayer  # type: ignore[no-redef]  # noqa: E402
 
+# --------------------------------------------------------------------------- #
+# 策略/限流/通知接线（todo 9）：上游错误由 PolicyEngine 裁决、本地准入由 LimitManager
+# 把关、事件落 NotifyStore。429/5xx 永不原样透传：穷尽后网关自撰 503
+# （neko.upstream_error，上游原文收进 detail），本地桶溢出自撰 429（neko.local_rate_limit）。
+# 双模式导入仿 netctl（:622-627）：包模式（uvicorn/tests）走 gateway.*；脚本模式
+# （python gateway/gateway.py，gateway.py 遮蔽 gateway 命名空间包）回落顶层模块。
+# --------------------------------------------------------------------------- #
+try:
+    from gateway.policy import PolicyEngine as _PolicyEngine  # noqa: E402
+    from gateway.policy import classify as _classify  # noqa: E402
+    from gateway.limits import LimitManager as _LimitManager  # noqa: E402
+    from gateway.limits import RateLimited as _RateLimited  # noqa: E402
+except ModuleNotFoundError as _pol_mnfe:  # noqa: F821
+    if _pol_mnfe.name not in ("gateway", "gateway.policy", "gateway.limits"):
+        raise
+    import limits as _limits_mod  # type: ignore[no-redef]  # noqa: E402
+    import policy as _policy_mod  # type: ignore[no-redef]  # noqa: E402
+    _PolicyEngine = _policy_mod.PolicyEngine  # type: ignore[no-redef]
+    _classify = _policy_mod.classify  # type: ignore[no-redef]
+    _LimitManager = _limits_mod.LimitManager  # type: ignore[no-redef]
+    _RateLimited = _limits_mod.RateLimited  # type: ignore[no-redef]
+
+_POLICY_SINGLETON: dict[str, Any] = {"limits": None}  # notify 走 :3317 的 NOTIFY_STORE，不另开实例
+
+
+def _limits_mgr() -> Any:
+    """惰性 LimitManager 单例（import 期不建任何文件/目录）。"""
+    if _POLICY_SINGLETON["limits"] is None:
+        _POLICY_SINGLETON["limits"] = _LimitManager()
+    return _POLICY_SINGLETON["limits"]
+
+
+def _notify_store() -> Any:
+    """与 /api/ui/notifications（:3317 NOTIFY_STORE）共用同一实例——策略事件必须进同一收件箱。
+    后段模块加载完成后全局解析，import 期零副作用。"""
+    return NOTIFY_STORE
+
+
+def _release_lease(bucket: Any, lease: Any, actual_tokens: int) -> None:
+    """失败路径释放并发槽（record 幂等；actual 未知时用 est 占位）。成功路径回写真实 usage。"""
+    if lease is None or bucket is None:
+        return
+    try:
+        bucket.record(lease, actual_tokens)
+    except Exception:
+        pass
+
+
+def _usage_tokens(response: Any) -> int:
+    try:
+        u = response.json().get("usage") or {}
+        if u.get("total_tokens"):
+            return int(u["total_tokens"])
+        return int(u.get("prompt_tokens") or 0) + int(u.get("completion_tokens") or 0)
+    except Exception:
+        return 0
+
+
+def _retry_after_s(headers: Any) -> float | None:
+    ra = headers.get("retry-after") or headers.get("Retry-After")
+    if ra:
+        try:
+            return max(0.0, float(ra))
+        except ValueError:
+            return None
+    return None
+
+
+def _strip_retry_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """strip_and_retry：剥掉上游可能不支持的可选参数（400 一次剥离重试）。"""
+    p = dict(payload)
+    for k in ("tools", "tool_choice", "response_format"):
+        p.pop(k, None)
+    return p
+
+
+def _authored_local_rate_limit(name: str, wait_s: float) -> httpx.Response:
+    """本地桶溢出：网关自撰 429 + Retry-After（绝不出现上游报文）。"""
+    body = {
+        "error": {
+            "message": f"local rate limit (provider: {name})",
+            "type": "neko.local_rate_limit",
+            "code": 429,
+            "neko": {"local_rate_limit": {"provider": name, "retry_after_s": round(max(wait_s, 0.0), 3)}},
+        }
+    }
+    resp = httpx.Response(429, json=body, request=httpx.Request("POST", "neko-local"))
+    resp.headers["Retry-After"] = str(max(1, int(wait_s + 0.999)))
+    return resp
+
+
+def _authored_upstream_error(
+    cls: str, name: str, upstream: str | None, body_text: str, attempts: int,
+    retry_after_s: float | None = None,
+) -> httpx.Response:
+    """上游穷尽（429/5xx/timeout）：网关自撰 503；上游原文截断收进 neko.upstream_error。"""
+    body = {
+        "error": {
+            "message": f"upstream unavailable ({cls}) after {attempts} attempts (provider: {name})",
+            "type": "neko.upstream_error",
+            "code": 503,
+            "neko": {
+                "upstream_error": (body_text or "")[:2000],
+                "class": cls,
+                "attempts": attempts,
+                "retry_after_s": retry_after_s,
+            },
+        }
+    }
+    resp = httpx.Response(503, json=body, request=httpx.Request("POST", "neko-upstream"))
+    if retry_after_s:
+        resp.headers["Retry-After"] = str(max(1, int(retry_after_s + 0.999)))
+    return resp
+
+
+async def _run_policy_actions(
+    engine: Any,
+    cls: str,
+    *,
+    attempt: int,
+    pinned: bool,
+    stripped: bool,
+    payload: dict[str, Any],
+    name: str,
+    upstream: str,
+    cfg: dict[str, Any],
+    response_headers: Any,
+    on_blacklist: Any = None,
+) -> tuple[str, int, bool, dict[str, Any]]:
+    """执行引擎对本次错误的裁决。
+    返回 (decision, new_attempt, new_stripped, new_payload)；new_payload 恒为 dict
+    （未剥离时=传入 payload）；
+    decision: "retry"（已 sleep/剥离，调用方直接续环）/ "route"（调用方 attempted.add 再选路）
+    / "terminal"（停止，调用方按 cls 决定自撰 503 或透传客户端错误）。"""
+    decision = "terminal"
+    new_attempt = attempt
+    new_stripped = stripped
+    new_payload: dict[str, Any] | None = None
+    actions = engine.actions_for(
+        cls,
+        attempt=attempt,
+        pinned=pinned,
+        retry_after_s=_retry_after_s(response_headers),
+        stripped=stripped,
+    )
+    for act in actions:
+        kind = act.get("kind")
+        if kind == "retry":
+            wait_s = min(float(act.get("wait_ms", 0)) / 1000.0, RETRY_CAP_SECONDS)
+            if wait_s > 0:
+                await asyncio.sleep(wait_s)
+            new_attempt += 1
+            decision = "retry"
+        elif kind == "strip_and_retry" and not new_stripped:
+            new_payload = _strip_retry_payload(payload)
+            new_stripped = True
+            decision = "retry"
+        elif kind == "next_provider":
+            decision = "route"
+        elif kind == "blacklist_model" and on_blacklist is not None:
+            try:
+                on_blacklist()
+            except Exception:
+                pass
+        elif kind == "notify":
+            event = act.get("event", "upstream_error")
+            try:
+                _notify_store().emit(event, "warn", name, upstream, f"{cls} terminal after {attempt} attempts")
+                hook = str(((cfg.get("notify") or {}).get("webhook") or "")).strip()
+                if hook:
+                    asyncio.create_task(_notify_store().webhook(hook))
+            except Exception:
+                pass
+        elif kind == "stop":
+            decision = "terminal"
+    # 未剥离时沿用传入 payload（调用方续环需要可迭代 dict，不传 None）
+    return decision, new_attempt, new_stripped, (new_payload if new_payload is not None else payload)
+
 
 # 订阅定时热刷（todo 12）：读 config/net.json 的 refresh.interval_s 周期热刷订阅，
 # netlayer 不可用（NEKO_NET_DISABLED=1 / mihomo 未起）→ no-op；任何异常吞掉，绝不 5xx、
@@ -819,6 +997,27 @@ def _normalize_system_first(messages: Any) -> Any:
     return [merged] + rest
 
 
+async def _upstream_post(backend: "Backend", path: str, p: dict[str, Any],
+                         absolute: bool = False) -> httpx.Response:
+    """单次上游 POST（测试 seam）：带 backend.headers()（API key）；传输异常原样上抛。
+    absolute=True 时 path 为完整 URL（模态端点调用方已拼好 backend.base()+url）。"""
+    async with httpx.AsyncClient(timeout=1800.0, proxy=backend.proxy) as client:
+        url = path if absolute else backend.base() + path
+        return await client.post(url, json=p, headers=backend.headers())
+
+
+async def _upstream_open_stream(backend: "Backend", path: str, p: dict[str, Any]):
+    """单次流式开流（测试 seam）：返回 (client, response)；异常已 aclose 并上抛。active 由调用方管。"""
+    client = httpx.AsyncClient(timeout=httpx.Timeout(1800.0, connect=10.0), proxy=backend.proxy)
+    try:
+        request = client.build_request("POST", backend.base() + path, json=p, headers=backend.headers())
+        response = await client.send(request, stream=True)
+    except Exception:
+        await client.aclose()
+        raise
+    return client, response
+
+
 async def _post_json_with_retry(
     path: str,
     payload: dict[str, Any],
@@ -826,30 +1025,51 @@ async def _post_json_with_retry(
     raw_model: str | None,
     ctx_hint: int = 0,
 ) -> httpx.Response:
-    """非流式调用 + 在线 429/RPS 退避 + 可选 failover。返回 httpx.Response。"""
+    """非流式调用 + 策略裁决（PolicyEngine）+ 本地准入桶（LimitManager）+ 可选 failover。
+    不变量 #6：429/5xx/timeout 永不原样透传——穷尽后网关自撰 503（neko.upstream_error）；
+    本地桶溢出 自撰 429（neko.local_rate_limit）。400/401/403 等客户端错误保留上游原文。"""
     attempted: set[str] = set()
     attempt = 0
+    chain = 0
+    stripped = False
+    p0 = dict(payload)
     t0 = time.monotonic()
+    last_cls, last_text, last_name = "server", "", ""
     while True:
-        name, upstream, _ = await route(raw_model, ctx_hint, sid, exclude=attempted)
+        try:
+            name, upstream, _ = await route(raw_model, ctx_hint, sid, exclude=attempted)
+        except RuntimeError:
+            last_name = last_name or raw_model or "?"
+            return _record_call(last_name, None, _authored_upstream_error(last_cls, last_name, None, last_text, max(chain, attempt, 1)), t0)
         backend = BACKENDS[name]
         await ensure(name)
-        p = dict(payload)
+        p = dict(p0)
         p["model"] = upstream
         if not backend.online:
             p["messages"] = _normalize_system_first(p.get("messages"))
+        cfg = backend.cfg or {}
+        # 本地准入桶：rpm/tpm/并发任一非 0 才建桶；溢出 → 网关自撰 429，不打上游
+        bucket = None
+        lease = None
+        lim = cfg.get("limits") or {}
+        lim_tuple = (int(lim.get("rpm", 0) or 0), int(lim.get("tpm", 0) or 0), int(lim.get("concurrency", 0) or 0))
+        if any(lim_tuple):
+            bucket = _limits_mgr().bucket(backend.name, str(cfg.get("account") or ""), *lim_tuple)
+            try:
+                lease = bucket.try_acquire(ctx_hint or 0)
+            except _RateLimited as rl:
+                return _record_call(name, upstream, _authored_local_rate_limit(name, rl.wait_s), t0)
         backend.active += 1
         backend.last_used = time.monotonic()
         try:
             try:
-                async with httpx.AsyncClient(timeout=1800.0, proxy=backend.proxy) as client:
-                    response = await client.post(
-                        backend.base() + path, json=p, headers=backend.headers(),
-                    )
+                response = await _upstream_post(backend, path, p)
             except httpx.HTTPError as exc:
+                _release_lease(bucket, lease, ctx_hint or 0)
                 detail = _transport_error(name, backend, exc)
                 if _transport_failover(raw_model, name, backend):
                     attempted.add(name)
+                    chain += 1
                     print(f"[route] {detail} -> failover")
                     continue
                 raise RuntimeError(detail) from exc
@@ -857,39 +1077,52 @@ async def _post_json_with_retry(
             backend.active -= 1
             backend.last_used = time.monotonic()
         if response.status_code < 400:
+            _release_lease(bucket, lease, _usage_tokens(response))
             return _record_call(name, upstream, response, t0)
-        if not backend.online or response.status_code in (400, 401, 403):
+        if response.status_code in (401, 403):
+            _release_lease(bucket, lease, ctx_hint or 0)
+            try:
+                NOTIFY_STORE.emit("auth_fail", "warn", name, upstream, f"HTTP {response.status_code}")
+            except Exception:
+                pass
+            return _record_call(name, upstream, response, t0)
+        # 400 走策略引擎（默认 bad_request=[strip_and_retry]：剥离 tools 重试一次；
+        # 本地后端 400 由下方「本地 4xx 直返」收口，不进策略）
+        if not backend.online and response.status_code != 429 and response.status_code < 500:
+            _release_lease(bucket, lease, ctx_hint or 0)
             return _record_call(name, upstream, response, t0)
         text = response.text
-        pinned = _pinned_model(raw_model, name)
-        if _is_rate_limit(response.status_code, text):
+        cls = _classify(response.status_code, text, None)
+        last_cls, last_text, last_name = cls, text, name
+        if cls == "rate_limit":
             _record_cooldown(backend, dict(response.headers), attempt)
-            attempt += 1
-            if pinned and attempt >= 3:
-                print(f"[route] {name} rate-limited (pinned) -> give up after {attempt} tries")
-                return _record_call(name, upstream, response, t0)
-            delay = _retry_delay(attempt - 1)
-            print(f"[route] {name} rate-limited (status={response.status_code}) -> retry in {delay:.1f}s")
-            await asyncio.sleep(delay)
+        pinned = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
+        engine = _PolicyEngine(
+            {"retry": cfg.get("retry") or {}, "model": upstream},
+            max_chain=int(cfg.get("max_chain", 2) or 2),
+        )
+        decision, attempt, stripped, p0 = await _run_policy_actions(
+            engine, cls,
+            attempt=attempt, pinned=pinned, stripped=stripped,
+            payload=p0, name=name, upstream=upstream, cfg=cfg,
+            response_headers=response.headers,
+            on_blacklist=lambda: record_model_404(raw_model, name),
+        )
+        _release_lease(bucket, lease, ctx_hint or 0)
+        if decision == "route":
             if not pinned:
                 attempted.add(name)
+            chain += 1
+            if chain > int(cfg.get("max_chain", 2) or 2):
+                print(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503")
+                return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0)
+            print(f"[policy] {name} {cls} -> route (chain={chain})")
             continue
-        if response.status_code == 404 and backend.online and FAILOVER_ENABLED:
-            # 该在线后端不承载此模型：记黑名单 + 换后端（下游不断流）
-            record_model_404(raw_model, name)
-            if pinned:
-                print(f"[route] {name} 404 model={raw_model} (pinned) -> return without failover")
-                return _record_call(name, upstream, response, t0)
-            attempted.add(name)
-            print(f"[route] {name} 404 model={raw_model} -> record + failover")
+        if decision == "retry":
             continue
-        if response.status_code >= 500 and FAILOVER_ENABLED:
-            if pinned:
-                print(f"[route] {name} hard {response.status_code} (pinned) -> return without failover")
-                return _record_call(name, upstream, response, t0)
-            attempted.add(name)
-            print(f"[route] {name} hard {response.status_code} -> failover")
-            continue
+        # terminal：429/5xx/timeout → 自撰 503；其余客户端错误保留上游响应
+        if cls in ("rate_limit", "server", "timeout"):
+            return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0)
         return _record_call(name, upstream, response, t0)
 
 
@@ -1072,48 +1305,85 @@ async def _open_stream_with_retry(
     raw_model: str | None,
     ctx_hint: int = 0,
 ):
-    """流式调用 + 在线 429/RPS 退避（首个字节前重试，流保持对客户端打开）。
+    """流式调用 + 策略裁决（429/RPS 退避在首字节前，流保持对客户端打开）+ 本地准入桶。
     返回 (client, response, upstream_model)；调用方在 2xx 时 relay，非 2xx 时 aread。
+    不变量 #6：429/5xx/timeout 穷尽后 response 为网关自撰 503（neko.upstream_error），
+    自撰路径复用已关闭的 client（aclose 幂等；调用方收尾安全）。
     """
     attempted: set[str] = set()
     attempt = 0
+    chain = 0
+    stripped = False
+    p0 = dict(payload)
     t0 = time.monotonic()
+    last_cls, last_text, last_name = "server", "", ""
+    dead_client: httpx.AsyncClient | None = None  # 自撰响应路径的占位 client（route 异常时新建）
     while True:
-        name, upstream, _ = await route(raw_model, ctx_hint, sid, exclude=attempted)
+        try:
+            name, upstream, _ = await route(raw_model, ctx_hint, sid, exclude=attempted)
+        except RuntimeError:
+            last_name = last_name or raw_model or "?"
+            syn = _authored_upstream_error(last_cls, last_name, None, last_text, max(chain, attempt, 1))
+            _record_call(last_name, None, syn, t0)
+            dead_client = dead_client or httpx.AsyncClient()
+            return dead_client, syn, None
         backend = BACKENDS[name]
         await ensure(name)
-        p = dict(payload)
+        p = dict(p0)
         p["model"] = upstream
         if not backend.online:
             p["messages"] = _normalize_system_first(p.get("messages"))
+        cfg = backend.cfg or {}
+        bucket = None
+        lease = None
+        lim = cfg.get("limits") or {}
+        lim_tuple = (int(lim.get("rpm", 0) or 0), int(lim.get("tpm", 0) or 0), int(lim.get("concurrency", 0) or 0))
+        if any(lim_tuple):
+            bucket = _limits_mgr().bucket(backend.name, str(cfg.get("account") or ""), *lim_tuple)
+            try:
+                lease = bucket.try_acquire(ctx_hint or 0)
+            except _RateLimited as rl:
+                syn = _authored_local_rate_limit(name, rl.wait_s)
+                _record_call(name, upstream, syn, t0)
+                dead_client = dead_client or httpx.AsyncClient()
+                return dead_client, syn, upstream
         backend.active += 1
         backend.last_used = time.monotonic()
-        client = httpx.AsyncClient(timeout=httpx.Timeout(1800.0, connect=10.0), proxy=backend.proxy)
         try:
-            request = client.build_request(
-                "POST", backend.base() + path, json=p, headers=backend.headers(),
-            )
-            response = await client.send(request, stream=True)
+            client, response = await _upstream_open_stream(backend, path, p)
         except httpx.HTTPError as exc:
+            _release_lease(bucket, lease, ctx_hint or 0)
             backend.active -= 1
             backend.last_used = time.monotonic()
-            await client.aclose()
             detail = _transport_error(name, backend, exc)
             if _transport_failover(raw_model, name, backend):
                 attempted.add(name)
+                chain += 1
                 print(f"[route] {detail} -> failover")
                 continue
             raise RuntimeError(detail) from exc
         except Exception:
+            _release_lease(bucket, lease, ctx_hint or 0)
             backend.active -= 1
-            await client.aclose()
+            backend.last_used = time.monotonic()
             raise
         backend.active -= 1
         backend.last_used = time.monotonic()
         if response.status_code < 400:
+            _release_lease(bucket, lease, _usage_tokens(response))
             _record_call(name, upstream, response, t0)
             return client, response, upstream
-        if not backend.online or response.status_code in (400, 401, 403):
+        if response.status_code in (401, 403):
+            _release_lease(bucket, lease, ctx_hint or 0)
+            try:
+                NOTIFY_STORE.emit("auth_fail", "warn", name, upstream, f"HTTP {response.status_code}")
+            except Exception:
+                pass
+            _record_call(name, upstream, response, t0)
+            return client, response, upstream
+        # 400 走策略引擎（strip_and_retry），与同步路径一致
+        if not backend.online and response.status_code != 429 and response.status_code < 500:
+            _release_lease(bucket, lease, ctx_hint or 0)
             _record_call(name, upstream, response, t0)
             return client, response, upstream
         # 非 2xx 的错误体必须带超时读：部分上游（实测 Google 503）会保持连接不关闭，
@@ -1121,6 +1391,7 @@ async def _open_stream_with_retry(
         try:
             raw_body = await asyncio.wait_for(response.aread(), timeout=STREAM_ERROR_READ_TIMEOUT)
         except asyncio.TimeoutError:
+            _release_lease(bucket, lease, ctx_hint or 0)
             await response.aclose()
             await client.aclose()
             raise RuntimeError(
@@ -1128,40 +1399,42 @@ async def _open_stream_with_retry(
                 f"（{STREAM_ERROR_READ_TIMEOUT}s，上游保持连接未关闭）"
             )
         text = raw_body.decode("utf-8", "replace")
-        pinned = _pinned_model(raw_model, name)
-        if _is_rate_limit(response.status_code, text):
+        cls = _classify(response.status_code, text, None)
+        last_cls, last_text, last_name = cls, text, name
+        if cls == "rate_limit":
             _record_cooldown(backend, dict(response.headers), attempt)
-            attempt += 1
-            if pinned and attempt >= 3:
-                print(f"[route] {name} rate-limited (pinned) -> give up after {attempt} tries")
-                _record_call(name, upstream, response, t0)
-                return client, response, upstream
-            delay = _retry_delay(attempt - 1)
-            print(f"[route] {name} rate-limited (status={response.status_code}) -> retry in {delay:.1f}s (stream held)")
-            await response.aclose()
-            await client.aclose()
-            await asyncio.sleep(delay)
+        pinned = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
+        engine = _PolicyEngine(
+            {"retry": cfg.get("retry") or {}, "model": upstream},
+            max_chain=int(cfg.get("max_chain", 2) or 2),
+        )
+        decision, attempt, stripped, p0 = await _run_policy_actions(
+            engine, cls,
+            attempt=attempt, pinned=pinned, stripped=stripped,
+            payload=p0, name=name, upstream=upstream, cfg=cfg,
+            response_headers=response.headers,
+            on_blacklist=lambda: record_model_404(raw_model, name),
+        )
+        _release_lease(bucket, lease, ctx_hint or 0)
+        await response.aclose()
+        await client.aclose()
+        if decision == "route":
             if not pinned:
                 attempted.add(name)
+            chain += 1
+            if chain > int(cfg.get("max_chain", 2) or 2):
+                syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
+                _record_call(name, upstream, syn, t0)
+                print(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503（流首字节前）")
+                return client, syn, upstream
+            print(f"[policy] {name} {cls} -> route (chain={chain}, stream held)")
             continue
-        if response.status_code == 404 and backend.online and FAILOVER_ENABLED:
-            # 该在线后端不承载此模型：记黑名单 + 换后端（首字节前重试，流保持打开）
-            record_model_404(raw_model, name)
-            if pinned:
-                print(f"[route] {name} 404 model={raw_model} (pinned) -> return without failover")
-                _record_call(name, upstream, response, t0)
-                return client, response, upstream
-            attempted.add(name)
-            print(f"[route] {name} 404 model={raw_model} -> record + failover (stream held)")
-            await response.aclose()
-            await client.aclose()
+        if decision == "retry":
             continue
-        if response.status_code >= 500 and FAILOVER_ENABLED:
-            attempted.add(name)
-            print(f"[route] {name} hard {response.status_code} -> failover")
-            await response.aclose()
-            await client.aclose()
-            continue
+        if cls in ("rate_limit", "server", "timeout"):
+            syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
+            _record_call(name, upstream, syn, t0)
+            return client, syn, upstream
         _record_call(name, upstream, response, t0)
         return client, response, upstream
 
@@ -1636,6 +1909,76 @@ def _modal_no_provider(provider: str) -> JSONResponse:
     )
 
 
+async def _modal_policy_call(
+    backend: "Backend",
+    ent: dict[str, str],
+    url: str,
+    payload: dict[str, Any],
+    *,
+    timeout: float,
+    get: bool = False,
+    params: dict[str, Any] | None = None,
+) -> httpx.Response:
+    """images/videos 统一策略路径（todo 9）：本地准入桶 → 上游 → classify 裁决 → 有限重试 → 自撰 503。
+    单 provider（不跨 provider failover，等价 pinned 语义）；429/5xx 永不原样透传（不变量 #6）。"""
+    cfg: dict[str, Any] = dict(ent or {})
+    upstream_model = str(ent.get("upstream_model") or "")
+    engine = _PolicyEngine({"retry": cfg.get("retry") or {}, "model": upstream_model}, max_chain=1)
+    attempt = 0
+    stripped = False
+    p0 = dict(payload)
+    bucket = None
+    lim = cfg.get("limits") or {}
+    lim_tuple = (int(lim.get("rpm", 0) or 0), int(lim.get("tpm", 0) or 0), int(lim.get("concurrency", 0) or 0))
+    if any(lim_tuple):
+        bucket = _limits_mgr().bucket(backend.name, str(cfg.get("account") or ""), *lim_tuple)
+    while True:
+        lease = None
+        if bucket is not None:
+            try:
+                lease = bucket.try_acquire(0)
+            except _RateLimited as rl:
+                return _authored_local_rate_limit(backend.name, rl.wait_s)
+        backend.active += 1
+        backend.last_used = time.monotonic()
+        try:
+            if get:
+                async with httpx.AsyncClient(timeout=timeout, proxy=backend.proxy) as client:
+                    resp = await client.get(url, params=params, headers=backend.headers())
+            else:
+                resp = await _upstream_post(backend, url, p0, absolute=True)
+        finally:
+            backend.active -= 1
+            backend.last_used = time.monotonic()
+        if resp.status_code < 400:
+            _release_lease(bucket, lease, _usage_tokens(resp))
+            return resp
+        if resp.status_code in (401, 403):
+            _release_lease(bucket, lease, 0)
+            try:
+                NOTIFY_STORE.emit("auth_fail", "warn", backend.name, upstream_model, f"HTTP {resp.status_code}")
+            except Exception:
+                pass
+            return resp
+        # 400 走策略引擎（strip_and_retry 对图像端点同样适用）
+        text = resp.text
+        cls = _classify(resp.status_code, text, None)
+        if cls == "rate_limit":
+            _record_cooldown(backend, dict(resp.headers), attempt)
+        decision, attempt, stripped, p0 = await _run_policy_actions(
+            engine, cls,
+            attempt=attempt, pinned=True, stripped=stripped,
+            payload=p0, name=backend.name, upstream=upstream_model,
+            cfg=cfg, response_headers=resp.headers,
+        )
+        _release_lease(bucket, lease, 0)
+        if decision == "retry":
+            continue
+        if cls in ("rate_limit", "server", "timeout"):
+            return _authored_upstream_error(cls, backend.name, upstream_model, text, attempt + 1, _retry_after_s(resp.headers))
+        return resp
+
+
 @app.post("/v1/images/generations")
 async def images_generations(request: Request):
     """文生图/图生图直通。sensenova 用 size 常量(2K/4K|WxH)；agnes 用 size 层级(1K-4K)+ratio，
@@ -1647,10 +1990,9 @@ async def images_generations(request: Request):
             return _modal_unknown(body.get("model"), IMAGE_MODELS)
         return _modal_no_provider(ent["provider"])
     t0 = time.monotonic()
-    async with httpx.AsyncClient(timeout=360.0, proxy=backend.proxy) as client:
-        resp = await client.post(
-            backend.base() + "/images/generations", json=payload, headers=backend.headers(),
-        )
+    resp = await _modal_policy_call(
+        backend, ent, backend.base() + "/images/generations", payload, timeout=360.0,
+    )
     _record_call(backend.name, payload["model"], resp, t0)
     return JSONResponse(resp.json(), status_code=resp.status_code)
 
@@ -1665,10 +2007,9 @@ async def images_edits(request: Request):
             return _modal_unknown(body.get("model"), IMAGE_MODELS)
         return _modal_no_provider(ent["provider"])
     t0 = time.monotonic()
-    async with httpx.AsyncClient(timeout=360.0, proxy=backend.proxy) as client:
-        resp = await client.post(
-            backend.base() + "/images/edits", json=payload, headers=backend.headers(),
-        )
+    resp = await _modal_policy_call(
+        backend, ent, backend.base() + "/images/edits", payload, timeout=360.0,
+    )
     _record_call(backend.name, payload["model"], resp, t0)
     return JSONResponse(resp.json(), status_code=resp.status_code)
 
@@ -1683,10 +2024,9 @@ async def videos_create(request: Request):
             return _modal_unknown(body.get("model"), VIDEO_MODELS)
         return _modal_no_provider(ent["provider"])
     t0 = time.monotonic()
-    async with httpx.AsyncClient(timeout=120.0, proxy=backend.proxy) as client:
-        resp = await client.post(
-            backend.base() + "/videos", json=payload, headers=backend.headers(),
-        )
+    resp = await _modal_policy_call(
+        backend, ent, backend.base() + "/videos", payload, timeout=120.0,
+    )
     _record_call(backend.name, payload["model"], resp, t0)
     return JSONResponse(resp.json(), status_code=resp.status_code)
 
@@ -1703,12 +2043,11 @@ async def videos_status(video_id: str, model: str = "agnes-video-2.5"):
         return _modal_no_provider(ent["provider"])
     root = backend.base()[:-3] if backend.base().endswith("/v1") else backend.base()
     t0 = time.monotonic()
-    async with httpx.AsyncClient(timeout=60.0, proxy=backend.proxy) as client:
-        resp = await client.get(
-            root + "/agnesapi",
-            params={"video_id": video_id, "model_name": ent["upstream_model"]},
-            headers=backend.headers(),
-        )
+    resp = await _modal_policy_call(
+        backend, ent, root + "/agnesapi", {},
+        timeout=60.0, get=True,
+        params={"video_id": video_id, "model_name": ent["upstream_model"]},
+    )
     _record_call(backend.name, f"{ent['upstream_model']}:poll", resp, t0)
     return JSONResponse(resp.json(), status_code=resp.status_code)
 
