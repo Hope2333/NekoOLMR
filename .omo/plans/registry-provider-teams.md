@@ -188,7 +188,7 @@ Team（团组，跨提供者策略层）
   - Commit: `feat(webui): 模型表格化与覆盖徽标`
   - Recommended task executor category: visual-engineering
 
-- [ ] 11. 批量编辑 + 「编辑范围：父 / 子」开关
+- [x] 11. 批量编辑 + 「编辑范围：父 / 子」开关
   - What to do: 多选（含全选）；`#edit-scope` 单选 `parent|child`；父模式写 provider 默认（影响全部未覆盖子），子模式写覆盖（选中行）；字段：`ctx` / `modalities` / `reasoning` / `max_output`；提交前预览「将影响 N 个模型（其中 M 个已覆盖）」。
   - Acceptance: 父模式改 ctx → 未覆盖子跟随、已覆盖子不动；子模式 → 仅选中行出现覆盖徽标；预览计数与后端一致。
   - QA: 端到端注入 temp registry 后 UI 操作 + 断言 registry 内容；`tests/test_bulk_edit.py` 覆盖两种模式。
