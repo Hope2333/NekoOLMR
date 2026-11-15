@@ -17,10 +17,13 @@ policy 链级重试、通知）在后续 todo。
 
 打分公式::
 
-    score = weight * (1 + ctx_pref/100 * log(model_ctx / max(min_ctx, 1)))
+    score = weight * (1 + ctx_pref/100 * max(log2(model_ctx / 8192), 0))
 
-- ``log`` 底为 e；分母 ``max(min_ctx, 1)`` 避免除零（min_ctx=0 时以 1 为基准）。
-- ``model_ctx`` 缺失或 ≤0 → score 0（不参与 log，避免 math domain error）。
+- 打分公式（t12 spec-amendment 2026-11-15）：
+  计划原文的 ``log(ctx/min_ctx)`` 对同组成员（ctx_pref 相同）乘的是**同一个倍数**，
+  排序永不变化，双控滑条失去意义；改为参照基线 8192 后：ctx_pref=0 纯按权重，
+  随 ctx_pref 增大排序向大 ctx 成员单调翻转。ctx ≤ 8192 无增益（负 log 截 0）。
+- ``model_ctx`` 缺失或 ≤0 → score 0（不参与 log）。
 - 平局取 ``ref`` 字典序小者，保证确定性。
 
 不可用原因（``select_member`` 第二返回值）：
@@ -32,6 +35,9 @@ from __future__ import annotations
 import math
 import time
 from typing import Any
+
+#: ctx 偏好参照基线：低于此值无 ctx 增益（spec-amendment 见 _score docstring）
+_CTX_BASE = 8192
 
 #: 团组未写 ``max_chain`` 时的链级重试上限（policy 层消费）。
 DEFAULT_MAX_CHAIN = 2
@@ -193,11 +199,14 @@ def _resolve_member(registry: Any, member: dict[str, Any]) -> dict[str, Any] | N
 
 
 def _score(member: dict[str, Any], ctx: int) -> float:
-    """权重 × ctx 双控打分；缺 ctx / ctx≤0 → 0。"""
+    """权重 × ctx 双控打分；缺 ctx / ctx≤0 → 0。
+
+    公式（t12 spec-amendment）：参照基线 8192，ctx ≤ 基线无增益（负 log 截 0）。
+    """
     if ctx <= 0:
         return 0.0
-    denom = max(member["min_ctx"], 1)
-    return member["weight"] * (1.0 + member["ctx_pref"] / 100.0 * math.log(ctx / denom))
+    boost = math.log2(ctx / _CTX_BASE) if ctx > _CTX_BASE else 0.0
+    return member["weight"] * (1.0 + member["ctx_pref"] / 100.0 * boost)
 
 
 def _cooling(

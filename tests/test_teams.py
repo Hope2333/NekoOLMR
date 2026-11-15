@@ -239,17 +239,32 @@ def test_ctx_pref_monotonic_toward_larger_ctx(registry) -> None:
 
 
 def test_score_formula_matches_spec(registry) -> None:
+    # t12 spec-amendment：score = weight * (1 + pref/100 * max(log2(ctx/8192), 0))
     team = _team({"ref": "model:alpha", "weight": 1.5,
                   "min_ctx": 0, "ctx_pref": 100})
     member, _ = select_member(team, registry)
-    # 分母 max(min_ctx, 1) = 1 → log(1000 / 1)
-    expected = 1.5 * (1 + 1.0 * math.log(1000))
-    assert member["score"] == pytest.approx(expected)
-    # min_ctx 作为分母下限
+    # alpha ctx=1000 < 基线 8192 → 无 ctx 增益，score = weight
+    assert member["score"] == pytest.approx(1.5)
     team = _team({"ref": "model:mid", "weight": 1.0,
                   "min_ctx": 1000, "ctx_pref": 100})
     member, _ = select_member(team, registry)
-    assert member["score"] == pytest.approx(1.0 * (1 + math.log(16000 / 1000)))
+    # mid ctx=16000 → log2(16000/8192) ≈ 0.965
+    assert member["score"] == pytest.approx(1.0 * (1 + math.log2(16000 / 8192)))
+
+
+def test_ctx_pref_flips_ranking_equal_pref(registry) -> None:
+    """同组 ctx_pref 相同时排序随 pref 单调翻转（权重反向，大 ctx 成员最终胜出）。"""
+    team = _team(
+        {"ref": "model:alpha", "weight": 2.0, "ctx_pref": 0},
+        {"ref": "model:omega", "weight": 1.0, "ctx_pref": 0},
+    )
+    assert select_member(team, registry)[0]["ref"] == "model:alpha"  # 纯权重
+
+    team_hi = _team(
+        {"ref": "model:alpha", "weight": 2.0, "ctx_pref": 100},
+        {"ref": "model:omega", "weight": 1.0, "ctx_pref": 100},
+    )
+    assert select_member(team_hi, registry)[0]["ref"] == "model:omega"  # 大 ctx 翻转
 
 
 def test_tie_break_is_lexicographic_and_stable(registry) -> None:
