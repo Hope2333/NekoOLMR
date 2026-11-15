@@ -695,6 +695,7 @@ except ModuleNotFoundError as _netctl_mnfe:  # noqa: F821
 try:
     from gateway.policy import PolicyEngine as _PolicyEngine  # noqa: E402
     from gateway.policy import classify as _classify  # noqa: E402
+    from gateway import policy as _policy_mod  # noqa: E402
     from gateway.limits import LimitManager as _LimitManager  # noqa: E402
     from gateway.limits import RateLimited as _RateLimited  # noqa: E402
 except ModuleNotFoundError as _pol_mnfe:  # noqa: F821
@@ -834,6 +835,9 @@ async def _run_policy_actions(
         kind = act.get("kind")
         if kind == "retry":
             wait_s = min(float(act.get("wait_ms", 0)) / 1000.0, RETRY_CAP_SECONDS)
+            cap_ms = (_global_retry_cfg({}).get("backoff_cap_ms") or 0)  # 全局退避上限（hot）
+            if cap_ms:
+                wait_s = min(wait_s, cap_ms / 1000.0)
             if wait_s > 0:
                 await asyncio.sleep(wait_s)
             new_attempt += 1
@@ -851,13 +855,19 @@ async def _run_policy_actions(
                 pass
         elif kind == "notify":
             event = act.get("event", "upstream_error")
-            try:
-                _notify_store().emit(event, "warn", name, upstream, f"{cls} terminal after {attempt} attempts")
-                hook = str(((cfg.get("notify") or {}).get("webhook") or "")).strip()
-                if hook:
-                    asyncio.create_task(_notify_store().webhook(hook))
-            except Exception:
-                pass
+            gnotify = _global_notify()
+            g_events = gnotify.get("events")  # 全局事件白名单（None/空 = 全放行）
+            if g_events and event not in g_events:
+                pass  # 全局规则排除该事件：不入收件箱也不发 webhook
+            else:
+                try:
+                    _notify_store().emit(event, "warn", name, upstream, f"{cls} terminal after {attempt} attempts")
+                    hook = str(((cfg.get("notify") or {}).get("webhook") or "").strip()
+                              or (gnotify.get("webhook") or "").strip())
+                    if hook:
+                        asyncio.create_task(_notify_store().webhook(hook))
+                except Exception:
+                    pass
         elif kind == "stop":
             decision = "terminal"
     # 未剥离时沿用传入 payload（调用方续环需要可迭代 dict，不传 None）
@@ -1020,6 +1030,9 @@ def _cooldown_seconds(headers: dict, attempt: int) -> float:
 
 def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
     cooldown = _cooldown_seconds(headers, attempt)
+    cap = _policy_global().get("retry", {}).get("cooldown_cap_s")
+    if cap:
+        cooldown = min(cooldown, float(cap))
     backend.rps_cooldown_until = time.monotonic() + cooldown
     backend.rps_last = time.monotonic()
     print(f"[route] {backend.name} 429/RPS cooldown {cooldown:.1f}s (attempt={attempt})")
@@ -1081,6 +1094,39 @@ def _normalize_system_first(messages: Any) -> Any:
     return [merged] + rest
 
 
+def _policy_global() -> dict[str, Any]:
+    """registry.policy_global（全局默认层；优先级 全局 < provider < model）。热读，改盘即生效。"""
+    try:
+        v = REG.get("policy_global")
+    except Exception:
+        return {}
+    return v if isinstance(v, dict) else {}
+
+
+def _global_retry_cfg(provider_retry: Any) -> dict[str, Any]:
+    """全局 retry 层并入 provider retry（逐类整体替换，provider 优先；标量字段 provider 缺省回落全局）。"""
+    g = _policy_global().get("retry")
+    g = g if isinstance(g, dict) else {}
+    p = provider_retry if isinstance(provider_retry, dict) else {}
+    merged = {k: v for k, v in g.items() if k != "on"}
+    merged.update({k: v for k, v in p.items() if k != "on"})
+    on = {str(k): list(v) for k, v in (g.get("on") or {}).items() if isinstance(v, list)}
+    on.update({str(k): list(v) for k, v in (p.get("on") or {}).items() if isinstance(v, list)})
+    if on:
+        merged["on"] = on
+    return merged
+
+
+def _global_limits() -> dict[str, Any]:
+    v = _policy_global().get("limits")
+    return v if isinstance(v, dict) else {}
+
+
+def _global_notify() -> dict[str, Any]:
+    v = _policy_global().get("notify")
+    return v if isinstance(v, dict) else {}
+
+
 async def _upstream_post(backend: "Backend", path: str, p: dict[str, Any],
                          absolute: bool = False) -> httpx.Response:
     """单次上游 POST（测试 seam）：带 backend.headers()（API key）；传输异常原样上抛。
@@ -1135,7 +1181,7 @@ async def _post_json_with_retry(
         # 本地准入桶：rpm/tpm/并发任一非 0 才建桶；溢出 → 网关自撰 429，不打上游
         bucket = None
         lease = None
-        lim = cfg.get("limits") or {}
+        lim = cfg.get("limits") or _global_limits()
         lim_tuple = (int(lim.get("rpm", 0) or 0), int(lim.get("tpm", 0) or 0), int(lim.get("concurrency", 0) or 0))
         if any(lim_tuple):
             bucket = _limits_mgr().bucket(backend.name, str(cfg.get("account") or ""), *lim_tuple)
@@ -1182,7 +1228,7 @@ async def _post_json_with_retry(
             _record_cooldown(backend, dict(response.headers), attempt)
         pinned = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
         engine = _PolicyEngine(
-            {"retry": cfg.get("retry") or {}, "model": upstream},
+            {"retry": _global_retry_cfg(cfg.get("retry")), "model": upstream},
             max_chain=int(cfg.get("max_chain", 2) or 2),
         )
         decision, attempt, stripped, p0 = await _run_policy_actions(
@@ -1431,7 +1477,7 @@ async def _open_stream_with_retry(
         cfg = backend.cfg or {}
         bucket = None
         lease = None
-        lim = cfg.get("limits") or {}
+        lim = cfg.get("limits") or _global_limits()
         lim_tuple = (int(lim.get("rpm", 0) or 0), int(lim.get("tpm", 0) or 0), int(lim.get("concurrency", 0) or 0))
         if any(lim_tuple):
             bucket = _limits_mgr().bucket(backend.name, str(cfg.get("account") or ""), *lim_tuple)
@@ -1500,7 +1546,7 @@ async def _open_stream_with_retry(
             _record_cooldown(backend, dict(response.headers), attempt)
         pinned = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
         engine = _PolicyEngine(
-            {"retry": cfg.get("retry") or {}, "model": upstream},
+            {"retry": _global_retry_cfg(cfg.get("retry")), "model": upstream},
             max_chain=int(cfg.get("max_chain", 2) or 2),
         )
         decision, attempt, stripped, p0 = await _run_policy_actions(
@@ -2028,7 +2074,7 @@ async def _modal_policy_call(
     单 provider（不跨 provider failover，等价 pinned 语义）；429/5xx 永不原样透传（不变量 #6）。"""
     cfg: dict[str, Any] = dict(ent or {})
     upstream_model = str(ent.get("upstream_model") or "")
-    engine = _PolicyEngine({"retry": cfg.get("retry") or {}, "model": upstream_model}, max_chain=1)
+    engine = _PolicyEngine({"retry": _global_retry_cfg(cfg.get("retry")), "model": upstream_model}, max_chain=1)
     attempt = 0
     stripped = False
     p0 = dict(payload)
@@ -3776,6 +3822,113 @@ async def ui_teams_view() -> dict[str, Any]:
         "cooling": cooling,
         "probe_cache": {k: v for k, v in ONLINE_PROBE.items()},
     }
+
+
+@app.post("/api/ui/policy")
+async def ui_policy_edit(request: Request):
+    """全局规则（t18）：set-global 写 registry.policy_global（热应用，优先级 全局<provider<model）；
+    reset-global 清除；get-global 读现状。写前自动备份（_registry_save）。"""
+    body = await request.json()
+    op = str(body.get("op", "")).strip()
+    _data = getattr(REG, "data", None) or (REG if isinstance(REG, dict) else {})
+    if op == "get-global":
+        cur = _data.get("policy_global")
+        return {"ok": True, "policy_global": cur if isinstance(cur, dict) else {},
+                "defaults": {k: v for k, v in _policy_mod.DEFAULT_POLICY.items()}}
+    if op == "reset-global":
+        if "policy_global" in _data:
+            del _data["policy_global"]
+        try:
+            backup = _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        return {"ok": True, "op": "reset-global", "backup": backup}
+    if op != "set-global":
+        return JSONResponse({"error": f"未知 op: {op or '(空)'}"}, status_code=400)
+    g = body.get("global")
+    if not isinstance(g, dict):
+        return JSONResponse({"error": "global 必须是对象"}, status_code=400)
+    out: dict[str, Any] = {}
+    retry = g.get("retry")
+    if isinstance(retry, dict) and any(retry):
+        r: dict[str, Any] = {}
+        for k in ("max", "backoff_cap_ms", "cooldown_cap_s"):
+            if k in retry:
+                v = retry[k]
+                if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+                    return JSONResponse({"error": f"retry.{k} 须为非负整数"}, status_code=400)
+                r[k] = v
+        on = retry.get("on")
+        if on is not None:
+            if not isinstance(on, dict):
+                return JSONResponse({"error": "retry.on 须为对象 {错误类: [动作…]}"}, status_code=400)
+            valid_classes = set(_policy_mod.DEFAULT_POLICY)
+            valid_kinds = {"retry", "next_provider", "stop", "strip_and_retry", "blacklist_model", "notify"}
+            on_out: dict[str, Any] = {}
+            for cls_name, seq in on.items():
+                if str(cls_name) not in valid_classes:
+                    return JSONResponse({"error": f"未知错误类: {cls_name}（可用 {sorted(valid_classes)}）"}, status_code=400)
+                if not isinstance(seq, list):
+                    return JSONResponse({"error": f"retry.on.{cls_name} 须为动作数组"}, status_code=400)
+                clean_seq: list[dict[str, Any]] = []
+                for act in seq:
+                    if not isinstance(act, dict):
+                        return JSONResponse({"error": f"retry.on.{cls_name} 含非对象动作"}, status_code=400)
+                    kind = act.get("kind")
+                    if kind not in valid_kinds:
+                        return JSONResponse({"error": f"未知动作 kind: {kind}（可用 {sorted(valid_kinds)}）"}, status_code=400)
+                    clean = {"kind": kind}
+                    if kind == "retry":
+                        for bk in ("wait_ms", "backoff_ms"):
+                            if bk in act:
+                                vv = act[bk]
+                                if isinstance(vv, int) and not isinstance(vv, bool) and vv >= 0:
+                                    clean[bk] = vv
+                        # 全局层「等待毫秒」单值 → 退避阶梯单元素
+                        if "wait_ms" in clean:
+                            clean["backoff_ms"] = [clean.pop("wait_ms")]
+                    elif kind == "notify" and isinstance(act.get("event"), str):
+                        clean["event"] = act["event"]
+                    clean_seq.append(clean)
+                on_out[str(cls_name)] = clean_seq
+            if on_out:
+                r["on"] = on_out
+        if r:
+            out["retry"] = r
+    limits = g.get("limits")
+    if isinstance(limits, dict) and any(limits):
+        lout = {}
+        for k in ("rpm", "tpm", "concurrency"):
+            if k in limits:
+                v = limits[k]
+                if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+                    return JSONResponse({"error": f"limits.{k} 须为非负整数（0=不限）"}, status_code=400)
+                lout[k] = v
+        if lout:
+            out["limits"] = lout
+    notify = g.get("notify")
+    if isinstance(notify, dict) and any(notify):
+        nout = {}
+        if "events" in notify:
+            ev = notify["events"]
+            if not isinstance(ev, list) or not all(isinstance(x, str) for x in ev):
+                return JSONResponse({"error": "notify.events 须为字符串数组"}, status_code=400)
+            nout["events"] = list(ev)
+        if "webhook" in notify:
+            wh = notify["webhook"]
+            if not isinstance(wh, str):
+                return JSONResponse({"error": "notify.webhook 须为字符串 URL"}, status_code=400)
+            nout["webhook"] = wh.strip()
+        if nout:
+            out["notify"] = nout
+    if not out:
+        return JSONResponse({"error": "global 无有效字段（全空视为非法）"}, status_code=400)
+    _data["policy_global"] = out
+    try:
+        backup = _registry_save()
+    except OSError as exc:
+        return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+    return {"ok": True, "op": "set-global", "policy_global": out, "backup": backup}
 
 
 @app.post("/api/ui/teams")

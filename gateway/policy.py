@@ -162,6 +162,7 @@ class PolicyEngine:
         }
         self.model: Any = cfg.get("model")
         self.provider: Any = cfg.get("id") if cfg.get("id") is not None else cfg.get("provider")
+        self._backoff_cap_ms = int(retry_cfg.get("backoff_cap_ms") or 0)
         self._on_blacklist = on_blacklist
         self._blacklisted: set[tuple[Any, Any]] = set()
         # 确定性记录：同输入同输出；ts 恒 0（调用方接线后替换为真实时间戳）
@@ -169,19 +170,23 @@ class PolicyEngine:
 
     # -- 内部 ----------------------------------------------------------------
 
-    @staticmethod
     def _wait_ms(
+        self,
         spec: dict[str, Any],
         error_class: str,
         attempt: int,
         retry_after_s: float | None,
     ) -> int:
         if retry_after_s is not None and error_class == "rate_limit":
-            return max(int(retry_after_s * 1000), _RETRY_AFTER_MIN_WAIT_MS)
-        if spec.get("wait_ms") is not None:
-            return int(spec["wait_ms"])
-        ladder = spec.get("backoff_ms") or list(_DEFAULT_BACKOFF_MS)
-        return int(ladder[attempt] if attempt < len(ladder) else ladder[-1])
+            wait = max(int(retry_after_s * 1000), _RETRY_AFTER_MIN_WAIT_MS)
+        elif spec.get("wait_ms") is not None:
+            wait = int(spec["wait_ms"])
+        else:
+            ladder = spec.get("backoff_ms") or list(_DEFAULT_BACKOFF_MS)
+            wait = int(ladder[attempt] if attempt < len(ladder) else ladder[-1])
+        if self._backoff_cap_ms:
+            wait = min(wait, self._backoff_cap_ms)
+        return wait
 
     def _blacklist_once(self) -> None:
         if self._on_blacklist is None:
