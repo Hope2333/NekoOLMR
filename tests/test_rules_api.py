@@ -52,7 +52,7 @@ def test_view_lists_providers_and_presets(client):
     assert by_id["p-inst"]["preset"] == "instant"
     assert by_id["p-hedge"]["preset"] == "hedged"
     assert by_id["p-plain"]["preset"] == ""
-    assert set(data["presets"]) == {"instant", "hedged", "backoff", "off"}
+    assert set(data["presets"]) == {"instant", "accelerate", "hedged", "backoff", "off"}
     assert "opencode" in data["client_note"]
 
 

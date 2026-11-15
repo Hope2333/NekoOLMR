@@ -1236,6 +1236,101 @@ def _hedge_cfg(cfg: dict[str, Any]) -> tuple[int, float]:
     return (n, max(delay_ms, 0.0) / 1000.0) if n >= 2 else (0, 0.0)
 
 
+def _retry_budget(cfg: dict[str, Any]) -> dict[str, int]:
+    """重试预算（retry.budget）：max_wall_s / max_waves / max_parallel，0 = 不限。"""
+    raw = (((cfg or {}).get("retry") or {}).get("budget")) or {}
+
+    def _num(key: str, default: int) -> int:
+        try:
+            v = int(raw.get(key) or 0)
+        except (TypeError, ValueError):
+            v = 0
+        return v if v > 0 else default
+
+    return {
+        "max_wall_s": _num("max_wall_s", 0),
+        "max_waves": _num("max_waves", 0),
+        "max_parallel": _num("max_parallel", 3),
+    }
+
+
+def _recent_p50_ms(window: int = 40) -> float:
+    """在线调用近 N 条的中位延迟（ms），用于自适应对冲错峰。无样本 → 0。"""
+    try:
+        samples = [e.get("ms") or 0 for e in list(METRICS)[-window:] if not e.get("error")]
+        samples = sorted(float(x) for x in samples if x > 0)
+    except Exception:
+        return 0.0
+    if not samples:
+        return 0.0
+    return samples[len(samples) // 2]
+
+
+def _hedge_plan(cfg: dict[str, Any]) -> tuple[int, float, int]:
+    """对冲计划：``(n, delay_s, parallel_cap)``。
+
+    支持自适应：``hedge.adaptive`` 时按近期 p50 计算错峰（0.6×p50，夹在
+    min_delay_ms..max_delay_ms），并在近期 429 计数达到 ``escalate_after`` 时升到 3 路。
+    """
+    hedge = ((cfg or {}).get("retry") or {}).get("hedge") or {}
+    try:
+        n = int(hedge.get("n") or 0)
+    except (TypeError, ValueError):
+        return 0, 0.0, 3
+    if n < 2:
+        return 0, 0.0, 3
+    try:
+        parallel = int(hedge.get("max_parallel") or 0) or 3
+    except (TypeError, ValueError):
+        parallel = 3
+    parallel = max(2, min(parallel, 6))
+    n = min(n, parallel)
+    try:
+        delay_ms = float(hedge.get("delay_ms") or 0)
+    except (TypeError, ValueError):
+        delay_ms = 0.0
+    if hedge.get("adaptive"):
+        try:
+            lo = float(hedge.get("min_delay_ms") or 150)
+            hi = float(hedge.get("max_delay_ms") or 1200)
+        except (TypeError, ValueError):
+            lo, hi = 150.0, 1200.0
+        p50 = _recent_p50_ms()
+        delay_ms = min(max(p50 * 0.6, lo), hi) if p50 else lo
+        try:
+            escalate = int(hedge.get("escalate_after") or 2)
+        except (TypeError, ValueError):
+            escalate = 2
+        if RETRY_STATS.get("by_class", {}).get("rate_limit", 0) >= escalate:
+            n = min(parallel, 3)
+    return n, max(delay_ms, 0.0) / 1000.0, parallel
+
+
+def _authored_budget_exhausted(
+    cls: str, name: str, upstream: str | None, attempts: int, wall_s: float, max_wall_s: int, waves: int
+) -> httpx.Response:
+    """重试预算耗尽 → 网关自撰 503（不变量 #6：不原样透传上游错误）。"""
+    body = {
+        "error": {
+            "type": "neko.retry_budget_exhausted",
+            "neko": {
+                "class": cls,
+                "attempts": attempts,
+                "wall_s": round(wall_s, 2),
+                "max_wall_s": max_wall_s,
+                "waves": waves,
+                "provider": name,
+                "upstream_model": upstream,
+            },
+            "message": (
+                f"重试预算耗尽（{wall_s:.1f}s / {max_wall_s or '∞'}s，{waves} 波）；"
+                "请降低并发或调高 retry.budget.max_wall_s"
+            ),
+        }
+    }
+    return httpx.Response(503, json=body, headers={"Retry-After": "2"})
+
+
 async def _hedge_open_stream(backend: "Backend", path: str, p: dict[str, Any], n: int, delay: float):
     """并行延时开流：第 i 路延 i*delay 秒后发；首个 2xx 胜出，其余取消并关闭。
     返回 (client, response)；全败返回 (None, None)。"""
@@ -1331,6 +1426,7 @@ async def _post_json_with_retry(
     stripped = False
     p0 = dict(payload)
     t0 = time.monotonic()
+    waves = 0
     last_cls, last_text, last_name = "server", "", ""
     while True:
         try:
@@ -1418,9 +1514,22 @@ async def _post_json_with_retry(
             print(f"[policy] {name} {cls} -> route (chain={chain})")
             continue
         if decision == "retry":
-            hn, hdelay = _hedge_cfg(cfg)
+            budget = _retry_budget(cfg)
+            waves += 1
+            wall_s = time.monotonic() - t0
+            if (budget["max_wall_s"] and wall_s > budget["max_wall_s"]) or (
+                budget["max_waves"] and waves > budget["max_waves"]
+            ):
+                _bump_retry("budget_exhausted", cls)
+                print(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波，网关自撰 503")
+                return _record_call(
+                    name, upstream,
+                    _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves),
+                    t0,
+                )
+            hn, hdelay, _cap = _hedge_plan(cfg)
             if hn >= 2 and backend.online:
-                # 对冲模式：并行延时重发，首个成功即采用（失败路的资源由 helper 关闭）
+                # 加量提速：n 路错峰重发，首个成功即采用（失败路由 helper 关闭）
                 _bump_retry("hedge_waves")
                 hres = await _hedge_post_json(backend, path, p, hn, hdelay)
                 if hres is not None and hres.status_code < 400:
@@ -1634,6 +1743,7 @@ async def _open_stream_with_retry(
     stripped = False
     p0 = dict(payload)
     t0 = time.monotonic()
+    waves = 0
     last_cls, last_text, last_name = "server", "", ""
     dead_client: httpx.AsyncClient | None = None  # 自撰响应路径的占位 client（route 异常时新建）
     while True:
@@ -1750,9 +1860,20 @@ async def _open_stream_with_retry(
             print(f"[policy] {name} {cls} -> route (chain={chain}, stream held)")
             continue
         if decision == "retry":
-            hn, hdelay = _hedge_cfg(cfg)
+            budget = _retry_budget(cfg)
+            waves += 1
+            wall_s = time.monotonic() - t0
+            if (budget["max_wall_s"] and wall_s > budget["max_wall_s"]) or (
+                budget["max_waves"] and waves > budget["max_waves"]
+            ):
+                _bump_retry("budget_exhausted", cls)
+                syn = _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves)
+                _record_call(name, upstream, syn, t0)
+                print(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波（流）")
+                return client, syn, upstream
+            hn, hdelay, _cap = _hedge_plan(cfg)
             if hn >= 2 and backend.online:
-                # 对冲模式：n 路延时重开流，首个成功流即采用，其余取消关闭
+                # 加量提速：n 路错峰重开流，首个成功流即采用，其余取消关闭
                 _bump_retry("hedge_waves")
                 hcl, hresp = await _hedge_open_stream(backend, path, p, hn, hdelay)
                 if hcl is not None and hresp is not None:
@@ -4092,6 +4213,25 @@ RULE_PRESETS: dict[str, dict[str, Any]] = {
             "hedge": {"n": 2, "delay_ms": 300},
         },
     },
+    "accelerate": {
+        "label": "加量提速（自适应对冲 2–3 路 · 带预算）",
+        "hint": "按近期 p50 自适应错峰；429 密集时自动升到 3 路；全程受重试预算约束（默认 45s / 8 波 / 3 路）",
+        "retry": {
+            "max": -1,
+            "ignore_retry_after": True,
+            "no_cooldown": True,
+            "on": {c: [{"kind": "retry", "wait_ms": 0}] for c in ("rate_limit", "server", "timeout")},
+            "hedge": {
+                "n": 2,
+                "adaptive": True,
+                "min_delay_ms": 150,
+                "max_delay_ms": 1200,
+                "max_parallel": 3,
+                "escalate_after": 2,
+            },
+            "budget": {"max_wall_s": 45, "max_waves": 8, "max_parallel": 3},
+        },
+    },
     "backoff": {
         "label": "指数退避（默认）",
         "hint": "1s → 2s → 4s，最多 3 次；采信上游 Retry-After",
@@ -4109,6 +4249,9 @@ def _preset_of(retry: Any) -> str:
     """识别 retry 配置最接近的预设名（无 hedge=instant，有 hedge=hedged）。"""
     if not isinstance(retry, dict) or not retry:
         return ""
+    hedge = retry.get("hedge") or {}
+    if isinstance(hedge, dict) and hedge.get("adaptive"):
+        return "accelerate"
     if retry.get("hedge"):
         return "hedged"
     if int(retry.get("max", 0) or 0) < 0:
@@ -4157,7 +4300,32 @@ def _validate_retry_payload(retry: Any) -> tuple[dict[str, Any] | None, str]:
             return None, "retry.hedge.n 必须在 2..4"
         if d < 0:
             return None, "retry.hedge.delay_ms 必须 >= 0"
-        out["hedge"] = {"n": n, "delay_ms": d}
+        clean_hedge: dict[str, Any] = {"n": n, "delay_ms": d}
+        for key in ("min_delay_ms", "max_delay_ms", "max_parallel", "escalate_after"):
+            if key in hedge:
+                try:
+                    clean_hedge[key] = int(hedge[key])
+                except (TypeError, ValueError):
+                    return None, f"retry.hedge.{key} 必须是整数"
+                if clean_hedge[key] < 0:
+                    return None, f"retry.hedge.{key} 必须 >= 0"
+        if "adaptive" in hedge:
+            clean_hedge["adaptive"] = bool(hedge["adaptive"])
+        out["hedge"] = clean_hedge
+    budget = retry.get("budget")
+    if budget is not None:
+        if not isinstance(budget, dict):
+            return None, "retry.budget 必须是对象"
+        clean_budget: dict[str, int] = {}
+        for key in ("max_wall_s", "max_waves", "max_parallel"):
+            if key in budget:
+                try:
+                    clean_budget[key] = int(budget[key])
+                except (TypeError, ValueError):
+                    return None, f"retry.budget.{key} 必须是整数"
+                if clean_budget[key] < 0:
+                    return None, f"retry.budget.{key} 必须 >= 0"
+        out["budget"] = clean_budget
     on = retry.get("on")
     if on is not None:
         if not isinstance(on, dict):
@@ -4197,6 +4365,233 @@ def _validate_limits_payload(limits: Any) -> tuple[dict[str, Any] | None, str]:
             if out[k] < 0:
                 return None, f"limits.{k} 必须 >= 0"
     return out, ""
+
+
+# ---------------------------------------------------------------- 蓝图（blueprints）
+
+BUILTIN_BLUEPRINTS: dict[str, dict[str, Any]] = {
+    "instant": {
+        "label": "立即重试",
+        "hint": "429 / 5xx / timeout 立刻重发，不限次数（预设 instant）",
+        "retry": RULE_PRESETS["instant"]["retry"],
+    },
+    "accelerate": {
+        "label": "加量提速",
+        "hint": "自适应对冲 2–3 路 + 45s 预算；429 越密集越快（预设 accelerate）",
+        "retry": RULE_PRESETS["accelerate"]["retry"],
+    },
+    "hedged": {
+        "label": "固定对冲",
+        "hint": "固定两路错峰 300ms（预设 hedged）",
+        "retry": RULE_PRESETS["hedged"]["retry"],
+    },
+    "backoff": {
+        "label": "指数退避",
+        "hint": "1s → 2s → 4s，最多 3 次，采信 Retry-After",
+        "retry": RULE_PRESETS["backoff"]["retry"],
+    },
+    "cost-saver": {
+        "label": "省额度",
+        "hint": "不重试、限流收紧（rpm 60 / concurrency 2）；适合免费档",
+        "retry": {"max": 0},
+        "limits": {"rpm": 60, "concurrency": 2},
+    },
+    "strict": {
+        "label": "严格串行",
+        "hint": "不重试不并发，错误原样返回；调试上游时用",
+        "retry": {"max": 0},
+        "limits": {"concurrency": 1},
+    },
+}
+
+
+def _blueprint_store() -> dict[str, Any]:
+    """registry.blueprints（用户自定义）；容器缺失时就地补一个空 dict（不落盘）。"""
+    data = getattr(REG, "data", None)
+    if not isinstance(data, dict):
+        return {}
+    bp = data.get("blueprints")
+    if not isinstance(bp, dict):
+        bp = {}
+        data["blueprints"] = bp
+    return bp
+
+
+def _blueprint_view(bid: str, spec: dict[str, Any], builtin: bool) -> dict[str, Any]:
+    rng = spec.get("ctx_range")
+    return {
+        "id": bid,
+        "label": spec.get("label") or bid,
+        "hint": spec.get("hint") or "",
+        "builtin": builtin,
+        "retry": spec.get("retry") or {},
+        "limits": spec.get("limits") or {},
+        "notify": spec.get("notify") or {},
+        "ctx_range": rng if isinstance(rng, list) and len(rng) == 2 else [0, 0],
+        "preset": _preset_of(spec.get("retry") or {}),
+    }
+
+
+def _validate_blueprint_spec(raw: Any) -> tuple[dict[str, Any] | None, str]:
+    if not isinstance(raw, dict):
+        return None, "spec 必须是对象"
+    out: dict[str, Any] = {}
+    retry, err = _validate_retry_payload(raw.get("retry"))
+    if err:
+        return None, f"retry: {err}"
+    out["retry"] = retry or {}
+    limits, err = _validate_limits_payload(raw.get("limits"))
+    if err:
+        return None, f"limits: {err}"
+    out["limits"] = limits or {}
+    notify = raw.get("notify")
+    if notify is not None:
+        if not isinstance(notify, dict):
+            return None, "notify 必须是对象"
+        clean_notify: dict[str, Any] = {}
+        events = notify.get("events")
+        if events is not None:
+            if not isinstance(events, list) or not all(isinstance(e, str) for e in events):
+                return None, "notify.events 必须是字符串数组"
+            clean_notify["events"] = [str(e) for e in events]
+        hook = notify.get("webhook")
+        if hook is not None:
+            if not isinstance(hook, str):
+                return None, "notify.webhook 必须是字符串"
+            clean_notify["webhook"] = hook.strip()
+        out["notify"] = clean_notify
+    rng = raw.get("ctx_range")
+    if rng is not None:
+        if not isinstance(rng, (list, tuple)) or len(rng) != 2:
+            return None, "ctx_range 须为 [lo, hi]"
+        try:
+            lo, hi = int(rng[0]), int(rng[1])
+        except (TypeError, ValueError):
+            return None, "ctx_range 元素必须是整数"
+        if lo < 0 or hi < 0 or (hi and hi < lo):
+            return None, "ctx_range 须非负且 hi >= lo（或 hi=0）"
+        out["ctx_range"] = [lo, hi]
+    return out, ""
+
+
+def _slug(text: str) -> str:
+    keep = [c.lower() if c.isalnum() else "-" for c in str(text or "")]
+    slug = "".join(keep).strip("-")
+    while "--" in slug:
+        slug = slug.replace("--", "-")
+    return slug[:48] or "blueprint"
+
+
+@app.get("/api/ui/blueprints")
+async def ui_blueprints_view() -> dict[str, Any]:
+    """蓝图视图：内置 + 用户自定义（用户可用同名 id 覆盖内置的展示，但不可删除内置）。"""
+    user = _blueprint_store()
+    items: list[dict[str, Any]] = []
+    for bid, spec in BUILTIN_BLUEPRINTS.items():
+        items.append(_blueprint_view(bid, spec, True))
+    for bid, spec in user.items():
+        if bid in BUILTIN_BLUEPRINTS or not isinstance(spec, dict):
+            continue
+        items.append(_blueprint_view(bid, spec, False))
+    return {"blueprints": items, "presets": {k: {"label": v["label"], "hint": v["hint"]} for k, v in RULE_PRESETS.items()}}
+
+
+@app.post("/api/ui/blueprints")
+async def ui_blueprints_edit(request: Request) -> Any:
+    """蓝图写入：save / delete / apply-provider / apply-team / validate。"""
+    body = await request.json()
+    op = str(body.get("op") or "")
+    store = _blueprint_store()
+
+    if op == "validate":
+        spec, err = _validate_blueprint_spec(body.get("spec"))
+        if err:
+            return JSONResponse({"ok": False, "error": err}, status_code=400)
+        return {"ok": True, "spec": spec}
+
+    if op == "save":
+        name = str(body.get("name") or "").strip()
+        bid = _slug(body.get("id") or name)
+        if not name:
+            return JSONResponse({"ok": False, "error": "蓝图需要名称"}, status_code=400)
+        if bid in BUILTIN_BLUEPRINTS:
+            return JSONResponse(
+                {"ok": False, "error": f"{bid} 是内置蓝图；请用新 id 另存（例如 {bid}-copy）"},
+                status_code=400,
+            )
+        spec, err = _validate_blueprint_spec(body.get("spec"))
+        if err:
+            return JSONResponse({"ok": False, "error": err}, status_code=400)
+        record = {
+            "label": name,
+            "hint": str(body.get("hint") or "").strip(),
+            "retry": spec["retry"],
+            "limits": spec["limits"],
+            "notify": spec.get("notify") or {},
+            "ctx_range": spec.get("ctx_range") or [0, 0],
+            "updated_at": iso_now(),
+        }
+        store[bid] = record
+        backup = _registry_save()
+        return {"ok": True, "op": op, "id": bid, "backup": backup, "blueprint": _blueprint_view(bid, record, False)}
+
+    if op == "delete":
+        bid = str(body.get("id") or "")
+        if bid in BUILTIN_BLUEPRINTS:
+            return JSONResponse({"ok": False, "error": "内置蓝图不可删除"}, status_code=400)
+        if bid not in store:
+            return JSONResponse({"ok": False, "error": f"蓝图 {bid} 不存在"}, status_code=404)
+        del store[bid]
+        backup = _registry_save()
+        return {"ok": True, "op": op, "id": bid, "backup": backup}
+
+    if op in ("apply-provider", "apply-team"):
+        bp_id = str(body.get("blueprint") or "")
+        spec = store.get(bp_id) or BUILTIN_BLUEPRINTS.get(bp_id)
+        if not isinstance(spec, dict):
+            return JSONResponse({"ok": False, "error": f"蓝图 {bp_id} 不存在"}, status_code=404)
+        target = str(body.get("name") or "")
+        data = REG.data if isinstance(getattr(REG, "data", None), dict) else {}
+        if op == "apply-provider":
+            providers = data.get("providers") or {}
+            provider = providers.get(target)
+            if not isinstance(provider, dict):
+                return JSONResponse({"ok": False, "error": f"提供者 {target} 不存在"}, status_code=404)
+            for key in ("retry", "limits", "notify"):
+                if spec.get(key):
+                    provider[key] = json.loads(json.dumps(spec[key]))
+                else:
+                    provider.pop(key, None)
+            # 子级同名覆盖会压过提供者层：连镜像一起清掉（save 的 re-split 会从镜像重建覆盖）
+            mirror = (REG.data.get("models") if isinstance(getattr(REG, "data", None), dict) else None) or {}
+            for child_name, child in (provider.get("models") or {}).items():
+                if isinstance(child, dict):
+                    for key in ("retry", "limits", "notify"):
+                        if key in spec:
+                            child.pop(key, None)
+                    m_child = mirror.get(child_name)
+                    if isinstance(m_child, dict):
+                        for key in ("retry", "limits", "notify"):
+                            if key in spec:
+                                m_child.pop(key, None)
+            applied_to = f"provider:{target}"
+        else:
+            teams = data.get("teams") or {}
+            team = teams.get(target)
+            if not isinstance(team, dict):
+                return JSONResponse({"ok": False, "error": f"团组 {target} 不存在"}, status_code=404)
+            for key in ("retry", "limits"):
+                if spec.get(key):
+                    team[key] = json.loads(json.dumps(spec[key]))
+                else:
+                    team.pop(key, None)
+            if spec.get("ctx_range") and any(spec["ctx_range"]):
+                team["ctx_range"] = list(spec["ctx_range"])
+            applied_to = f"team:{target}"
+        backup = _registry_save()
+        return {"ok": True, "op": op, "blueprint": bp_id, "applied_to": applied_to, "backup": backup}
+
+    return JSONResponse({"ok": False, "error": f"未知 op: {op}"}, status_code=400)
 
 
 @app.get("/api/ui/rules")

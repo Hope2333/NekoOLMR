@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""蓝图（blueprints）测试：内置清单、保存/删除、应用到提供者与团组、校验。"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+import gateway.gateway as gw
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    reg = {
+        "default": "m1",
+        "models": {
+            "m1": {"backend": "online", "base_url": "http://x/v1", "key_path": "~/k",
+                   "retry": {"max": 0}, "ctx": 1000},
+            "m2": {"backend": "online", "base_url": "http://x/v1", "key_path": "~/k", "ctx": 2000},
+        },
+        "image_models": {},
+        "templates": {},
+        "tool_mode": "inject",
+        "providers": {
+            "p1": {
+                "id": "p1",
+                "backend": "online",
+                "base_url": "http://x/v1",
+                "key_path": "~/k",
+                "models": {
+                    "m1": {"retry": {"max": 0}, "ctx": 1000},
+                    "m2": {"ctx": 2000},
+                },
+            }
+        },
+        "teams": {
+            "t1": {"kind": "policy", "members": [], "passthrough": True},
+        },
+    }
+    path = tmp_path / "registry.json"
+    path.write_text(json.dumps(reg, ensure_ascii=False, indent=2))
+    from gateway.registry import load
+
+    old = gw.REG
+    monkeypatch.setattr(gw, "REG", load(str(path)))
+    monkeypatch.setattr(gw, "REG_PATH", str(path))
+    monkeypatch.setattr(gw, "_registry_backup", lambda: "")
+    try:
+        yield TestClient(gw.app), path
+    finally:
+        gw.REG = old
+
+
+def _disk(path):
+    return json.loads(path.read_text())
+
+
+def test_view_lists_builtins_including_accelerate(client):
+    c, _ = client
+    r = c.get("/api/ui/blueprints")
+    assert r.status_code == 200
+    data = r.json()
+    ids = {b["id"] for b in data["blueprints"]}
+    assert {"instant", "accelerate", "hedged", "backoff", "cost-saver", "strict"} <= ids
+    acc = next(b for b in data["blueprints"] if b["id"] == "accelerate")
+    assert acc["builtin"] is True
+    assert acc["retry"]["hedge"]["adaptive"] is True
+    assert acc["retry"]["budget"]["max_wall_s"] == 45
+
+
+def test_save_and_delete_custom_blueprint(client):
+    c, path = client
+    spec = {"retry": {"max": -1, "hedge": {"n": 3, "delay_ms": 0, "adaptive": True}},
+            "limits": {"rpm": 30}}
+    r = c.post("/api/ui/blueprints", json={"op": "save", "name": "我的加速", "hint": "试", "spec": spec})
+    assert r.status_code == 200, r.text
+    bid = r.json()["id"]
+    assert bid and bid not in {"instant", "accelerate", "hedged", "backoff", "cost-saver", "strict"}
+    disk = _disk(path)
+    assert disk["blueprints"][bid]["limits"]["rpm"] == 30
+
+    r2 = c.post("/api/ui/blueprints", json={"op": "delete", "id": bid})
+    assert r2.status_code == 200
+    assert bid not in _disk(path)["blueprints"]
+
+
+def test_builtin_cannot_be_overwritten_or_deleted(client):
+    c, _ = client
+    r = c.post("/api/ui/blueprints", json={"op": "save", "id": "instant", "name": "x", "spec": {}})
+    assert r.status_code == 400 and "内置" in r.json()["error"]
+    r2 = c.post("/api/ui/blueprints", json={"op": "delete", "id": "accelerate"})
+    assert r2.status_code == 400
+
+
+def test_apply_provider_clears_child_overrides(client):
+    c, path = client
+    r = c.post("/api/ui/blueprints", json={"op": "apply-provider", "name": "p1", "blueprint": "accelerate"})
+    assert r.status_code == 200, r.text
+    disk = _disk(path)
+    prov = disk["providers"]["p1"]
+    assert prov["retry"]["hedge"]["adaptive"] is True
+    assert "retry" not in prov["models"]["m1"]  # 子级覆盖被清掉，否则会压过提供者层
+    assert prov["models"]["m2"]["ctx"] == 2000
+
+
+def test_apply_team_writes_retry_limits_ctx_range(client):
+    c, path = client
+    r = c.post(
+        "/api/ui/blueprints",
+        json={"op": "apply-team", "name": "t1", "blueprint": "cost-saver"},
+    )
+    assert r.status_code == 200, r.text
+    team = _disk(path)["teams"]["t1"]
+    assert team["retry"] == {"max": 0}
+    assert team["limits"]["rpm"] == 60
+
+    # ctx_range 来自自定义蓝图
+    spec = {"retry": {"max": -1}, "ctx_range": [8192, 131072]}
+    c.post("/api/ui/blueprints", json={"op": "save", "name": "长文", "spec": spec})
+    bid = [b for b in c.get("/api/ui/blueprints").json()["blueprints"] if not b["builtin"]][0]["id"]
+    r2 = c.post("/api/ui/blueprints", json={"op": "apply-team", "name": "t1", "blueprint": bid})
+    assert r2.status_code == 200
+    assert _disk(path)["teams"]["t1"]["ctx_range"] == [8192, 131072]
+
+
+def test_validate_rejects_bad_spec(client):
+    c, _ = client
+    bad = {"spec": {"retry": {"max": -5}}}
+    r = c.post("/api/ui/blueprints", json=dict(bad, op="validate"))
+    assert r.status_code == 400
+    ok = {"spec": {"retry": {"max": -1, "hedge": {"n": 2, "adaptive": True,
+                                                  "min_delay_ms": 150, "max_delay_ms": 900}},
+                   "limits": {"tpm": 1000}}}
+    r2 = c.post("/api/ui/blueprints", json=dict(ok, op="validate"))
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["spec"]["retry"]["hedge"]["max_delay_ms"] == 900
