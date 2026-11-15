@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Iterable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,10 @@ from typing import Any
 #: 作为默认字段（save 时随 base 合并进镜像），但 t2 阶段绝不自动合成。
 LIFT_CANDIDATES = ("backend", "base_url", "key_path", "proxy",
                    "retry", "limits", "notify", "accounts")
+
+#: 只能由 provider/全局层决定、模型子条目不可覆盖的字段。
+#: 子条目出现这些键 → ValueError（否则一个模型就能改写连接目标，继承语义失效）。
+FROZEN_FIELDS = frozenset({"base_url", "key_path", "proxy", "dialect"})
 
 _META_KEYS = ("id", "models")
 
@@ -59,6 +64,16 @@ def _diff(cfg: dict[str, Any], base: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _deep_merge(dst: dict[str, Any], src: dict[str, Any]) -> dict[str, Any]:
+    """把 src 递归并入 dst（dict 递归合并，其余按 src 覆盖），原地改并返回 dst。"""
+    for k, v in src.items():
+        if isinstance(v, dict) and isinstance(dst.get(k), dict):
+            _deep_merge(dst[k], v)
+        else:
+            dst[k] = deepcopy(v)
+    return dst
+
+
 class Registry:
     """registry 文档加载器 + 派生视图 + 备份写盘。
 
@@ -70,6 +85,8 @@ class Registry:
         self.path = Path(path)
         self.data = data
         self._derived: dict[str, dict] | None = None
+        if self.has_providers:
+            self._validate_overrides()
 
     # ---- 顶层访问（dict 语义，保持 gateway.py 既有读法） -------------------
     def get(self, key: str, default: Any = None) -> Any:
@@ -108,6 +125,82 @@ class Registry:
         if name not in m:
             raise KeyError(name)
         return deepcopy(m[name])
+
+    # ---- 继承解析与覆盖集（t4） ---------------------------------------------
+    def _global_layer(self) -> dict[str, Any]:
+        """全局默认层（policy_global）。当前不存在时为空层，不发明新键。"""
+        layer = self.data.get("policy_global") or {}
+        return layer if isinstance(layer, dict) else {}
+
+    def _find_child(self, name: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        """返回 (provider, 子条目 override)；v1 或非 provider 子模型 → None。"""
+        for provider in (self.data.get("providers") or {}).values():
+            children = provider.get("models") or {}
+            if name in children:
+                return provider, (children[name] or {})
+        return None
+
+    @staticmethod
+    def _check_override(name: str, override: dict[str, Any]) -> None:
+        bad = sorted(FROZEN_FIELDS & set(override))
+        if bad:
+            raise ValueError(
+                f"模型 {name} 覆盖了不可继承字段: {', '.join(bad)}"
+                f"（仅 provider/全局层可设置）")
+
+    def _validate_overrides(self) -> None:
+        for provider in (self.data.get("providers") or {}).values():
+            for child, override in (provider.get("models") or {}).items():
+                self._check_override(child, override or {})
+
+    def resolve_model(self, name: str) -> dict:
+        """按 全局默认 < provider < 模型覆盖 深合并解析（深拷贝）。
+
+        v2 的 provider 子模型走三层；v1/本地模型走 全局层 + 自身 cfg。
+        子条目若出现冻结字段 → ValueError（构造后原地改动也会在此拦截）。
+        """
+        merged: dict[str, Any] = {}
+        _deep_merge(merged, self._global_layer())
+        found = self._find_child(name) if self.has_providers else None
+        if found is not None:
+            provider, override = found
+            self._check_override(name, override)
+            _deep_merge(merged, _base_fields(provider))
+            _deep_merge(merged, override)
+            return merged
+        m = self.models()
+        if name not in m:
+            raise KeyError(name)
+        _deep_merge(merged, m[name])
+        return merged
+
+    def overrides(self, name: str) -> set[str]:
+        """模型子条目相对 provider 的覆盖字段名集合。v1 / 非子模型 → 空集。"""
+        if not self.has_providers:
+            return set()
+        found = self._find_child(name)
+        if found is None:
+            return set()
+        _, override = found
+        return {k for k in override if k not in _META_KEYS}
+
+    def restore_inherit(self, name: str, fields: Iterable[str] | None = None) -> set[str]:
+        """删除子条目的覆盖项（fields=None 全删），返回实际删除的字段名。
+
+        v1 无 provider 继承层 → no-op。v2 删后重算镜像，保证随后 save() 的
+        re-split 不会从旧镜像把覆盖项又写回去。
+        """
+        if not self.has_providers:
+            return set()
+        found = self._find_child(name)
+        if found is None:
+            raise KeyError(name)
+        override = found[1]
+        removed = set(override) if fields is None else (set(fields) & set(override))
+        for field in removed:
+            del override[field]
+        self._rebuild_mirror()
+        return removed
 
     def derived_models(self) -> dict[str, dict]:
         return {k: deepcopy(v) for k, v in self.models().items()}
