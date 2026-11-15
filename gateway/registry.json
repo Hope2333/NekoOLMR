@@ -294,22 +294,22 @@
     },
     "sensenova-6.8-flash": {
       "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
-      "base_url": "https://token.sensenova.cn/v1",
-      "key_path": "~/.secrets/sensenova-api-key",
       "upstream_model": "sensenova-6.8-flash",
       "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
       "ctx_source": "local"
     },
     "sensenova-6.8-flash-lite": {
       "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 262144,
-      "base_url": "https://token.sensenova.cn/v1",
-      "key_path": "~/.secrets/sensenova-api-key",
       "upstream_model": "sensenova-6.8-flash-lite",
       "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
       "ctx_source": "models.dev",
@@ -334,11 +334,11 @@
     },
     "deepseek-flash": {
       "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
-      "base_url": "https://token.sensenova.cn/v1",
-      "key_path": "~/.secrets/sensenova-api-key",
       "upstream_model": "deepseek-flash",
       "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
       "ctx_source": "models.dev",
@@ -365,11 +365,11 @@
     },
     "kimi-k3": {
       "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
-      "base_url": "https://token.sensenova.cn/v1",
-      "key_path": "~/.secrets/sensenova-api-key",
       "upstream_model": "kimi-k3",
       "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
       "ctx_source": "models.dev",
@@ -397,11 +397,11 @@
     },
     "glm-5.3": {
       "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1000000,
-      "base_url": "https://token.sensenova.cn/v1",
-      "key_path": "~/.secrets/sensenova-api-key",
       "upstream_model": "glm-5.3",
       "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
       "ctx_source": "models.dev",
@@ -427,11 +427,11 @@
     },
     "agnes-3.0-flash": {
       "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
       "provider": "agnes",
       "kind": "text",
       "ctx": 512000,
-      "base_url": "https://apihub.agnes-ai.com/v1",
-      "key_path": "~/.secrets/agnes-api-key",
       "upstream_model": "agnes-3.0-flash",
       "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
       "group": "主力",
@@ -456,22 +456,22 @@
     },
     "agnes-3.0-pro": {
       "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
       "provider": "agnes",
       "kind": "text",
       "ctx": 1048576,
-      "base_url": "https://apihub.agnes-ai.com/v1",
-      "key_path": "~/.secrets/agnes-api-key",
       "upstream_model": "agnes-3.0-pro",
       "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
       "ctx_source": "local"
     },
     "agnes-2.5-flash": {
       "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
       "provider": "agnes",
       "kind": "text",
       "ctx": 512000,
-      "base_url": "https://apihub.agnes-ai.com/v1",
-      "key_path": "~/.secrets/agnes-api-key",
       "upstream_model": "agnes-2.5-flash",
       "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
       "ctx_source": "models.dev",
@@ -495,11 +495,11 @@
     },
     "agnes-2.5-pro-alpha": {
       "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
       "provider": "agnes",
       "kind": "text",
       "ctx": 1000000,
-      "base_url": "https://apihub.agnes-ai.com/v1",
-      "key_path": "~/.secrets/agnes-api-key",
       "upstream_model": "agnes-2.5-pro-alpha",
       "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
       "ctx_source": "models.dev",
@@ -524,38 +524,38 @@
     },
     "agnes-2.5-pro-beta": {
       "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
       "provider": "agnes",
       "kind": "text",
       "ctx": 1048576,
-      "base_url": "https://apihub.agnes-ai.com/v1",
-      "key_path": "~/.secrets/agnes-api-key",
       "upstream_model": "agnes-2.5-pro-beta",
       "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
       "ctx_source": "local"
     },
     "google-aistudio": {
       "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
-      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
-      "key_path": "~/.secrets/gemini-api-key",
       "model_prefix": [
         "gemini-",
         "gemma-"
       ],
       "note": "在线后端（Google AI Studio，OpenAI 兼容端点；模型名透传）。proxy 指向本机 FlClash mixed-port；FlClash 未启动时快速失败",
-      "proxy": "http://127.0.0.1:7890",
       "ctx_source": "local"
     },
     "gemini-2.5-flash": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 1048576,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1048576,
       "upstream_model": "gemini-2.5-flash",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -585,12 +585,12 @@
     },
     "gemini-2.5-flash-lite": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 1048576,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1048576,
       "upstream_model": "gemini-2.5-flash-lite",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -619,12 +619,12 @@
     },
     "gemini-2.5-pro": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 1048576,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1048576,
       "upstream_model": "gemini-2.5-pro",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -669,12 +669,12 @@
     },
     "gemini-3.1-flash-lite": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 1048576,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1048576,
       "upstream_model": "gemini-3.1-flash-lite",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -703,12 +703,12 @@
     },
     "gemini-3.5-flash": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 1048576,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1048576,
       "upstream_model": "gemini-3.5-flash",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -737,12 +737,12 @@
     },
     "gemini-3.5-flash-lite": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 1048576,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1048576,
       "upstream_model": "gemini-3.5-flash-lite",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -771,12 +771,12 @@
     },
     "gemini-3.6-flash": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 1048576,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1048576,
       "upstream_model": "gemini-3.6-flash",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -806,12 +806,12 @@
     },
     "gemini-3.7-flash": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 1048576,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1048576,
       "upstream_model": "gemini-3.7-flash",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -841,12 +841,12 @@
     },
     "gemini-3.8-flash": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 1048576,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1048576,
       "upstream_model": "gemini-3.8-flash",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -876,12 +876,12 @@
     },
     "gemini-flash-latest": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 1048576,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1048576,
       "upstream_model": "gemini-flash-latest",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -910,12 +910,12 @@
     },
     "gemini-flash-lite-latest": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 1048576,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1048576,
       "upstream_model": "gemini-flash-lite-latest",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -943,12 +943,12 @@
     },
     "gemini-pro-latest": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 1048576,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1048576,
       "upstream_model": "gemini-pro-latest",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -993,12 +993,12 @@
     },
     "gemini-omni-1.1-flash": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 131072,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 131072,
       "upstream_model": "gemini-omni-1.1-flash",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -1026,12 +1026,12 @@
     },
     "gemini-omni-1.2-flash": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 131072,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 131072,
       "upstream_model": "gemini-omni-1.2-flash",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -1059,12 +1059,12 @@
     },
     "gemini-omni-flash-preview": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 1000000,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 1000000,
       "upstream_model": "gemini-omni-flash-preview",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -1092,12 +1092,12 @@
     },
     "gemma-4-26b-a4b-it": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 262144,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 262144,
       "upstream_model": "gemma-4-26b-a4b-it",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -1121,12 +1121,12 @@
     },
     "gemma-4-31b-it": {
       "backend": "online",
-      "provider": "google-aistudio",
-      "kind": "text",
-      "ctx": 262144,
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider": "google-aistudio",
+      "kind": "text",
+      "ctx": 262144,
       "upstream_model": "gemma-4-31b-it",
       "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
       "ctx_source": "models.dev",
@@ -1158,7 +1158,8 @@
       "base_url": "https://token.sensenova.cn/v1",
       "key_path": "~/.secrets/sensenova-api-key",
       "upstream_model": "sensenova-u1.5-lite",
-      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2"
+      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
+      "provider_id": "token-sensenova-cn"
     },
     "gemini-2.5-flash-image": {
       "backend": "online",
@@ -1169,7 +1170,8 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "upstream_model": "gemini-2.5-flash-image",
-      "note": "Google 图像生成（/v1/images/*）"
+      "note": "Google 图像生成（/v1/images/*）",
+      "provider_id": "generativelanguage-googleapis-com"
     },
     "gemini-3-pro-image": {
       "backend": "online",
@@ -1180,7 +1182,8 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "upstream_model": "gemini-3-pro-image",
-      "note": "Google 图像生成（/v1/images/*）"
+      "note": "Google 图像生成（/v1/images/*）",
+      "provider_id": "generativelanguage-googleapis-com"
     },
     "gemini-3.1-flash-image": {
       "backend": "online",
@@ -1191,7 +1194,8 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "upstream_model": "gemini-3.1-flash-image",
-      "note": "Google 图像生成（/v1/images/*）"
+      "note": "Google 图像生成（/v1/images/*）",
+      "provider_id": "generativelanguage-googleapis-com"
     },
     "gemini-nano-banana-2.1": {
       "backend": "online",
@@ -1202,15 +1206,10 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "upstream_model": "gemini-nano-banana-2.1",
-      "note": "Google 图像生成（/v1/images/*）"
+      "note": "Google 图像生成（/v1/images/*）",
+      "provider_id": "generativelanguage-googleapis-com"
     }
   },
-  "online_groups": [
-    "主力",
-    "备用",
-    "多模态",
-    "长文"
-  ],
   "templates": {
     "gemini-2.5-flash": {
       "type": "online",
@@ -1370,5 +1369,813 @@
       "note": "api5202030 闲置 sk- key（OpenAI 兼容格式）· base_url 需填该中转站地址"
     }
   },
-  "tool_mode": "inject"
+  "tool_mode": "inject",
+  "providers": {
+    "token-sensenova-cn": {
+      "id": "token-sensenova-cn",
+      "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "models": {
+        "sensenova-6.8-flash": {
+          "provider": "sensenova",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "sensenova-6.8-flash",
+          "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
+          "ctx_source": "local"
+        },
+        "sensenova-6.8-flash-lite": {
+          "provider": "sensenova",
+          "kind": "text",
+          "ctx": 262144,
+          "upstream_model": "sensenova-6.8-flash-lite",
+          "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cache_read": 0
+          }
+        },
+        "deepseek-flash": {
+          "provider": "sensenova",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "deepseek-flash",
+          "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
+          "ctx_source": "models.dev",
+          "max_output": 393216,
+          "canonical_model_id": "deepseek/deepseek-v4.1-flash-1017",
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0.15,
+            "output": 0.6,
+            "reasoning": 0.6,
+            "cache_read": 0.003
+          }
+        },
+        "kimi-k3": {
+          "provider": "sensenova",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "kimi-k3",
+          "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
+          "ctx_source": "models.dev",
+          "max_output": 1048576,
+          "canonical_model_id": "moonshotai/kimi-k3",
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 3,
+            "output": 15,
+            "cache_read": 0.3,
+            "cache_write": 3
+          }
+        },
+        "glm-5.3": {
+          "provider": "sensenova",
+          "kind": "text",
+          "ctx": 1000000,
+          "upstream_model": "glm-5.3",
+          "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
+          "ctx_source": "models.dev",
+          "max_output": 131072,
+          "canonical_model_id": "zhipuai/glm-5.3",
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": false,
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 1.19516,
+            "output": 4.18306,
+            "cache_read": 0.29879,
+            "cache_write": 0
+          }
+        }
+      }
+    },
+    "apihub-agnes-ai-com": {
+      "id": "apihub-agnes-ai-com",
+      "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
+      "models": {
+        "agnes-3.0-flash": {
+          "provider": "agnes",
+          "kind": "text",
+          "ctx": 512000,
+          "upstream_model": "agnes-3.0-flash",
+          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+          "group": "主力",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0,
+            "output": 0
+          }
+        },
+        "agnes-3.0-pro": {
+          "provider": "agnes",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "agnes-3.0-pro",
+          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+          "ctx_source": "local"
+        },
+        "agnes-2.5-flash": {
+          "provider": "agnes",
+          "kind": "text",
+          "ctx": 512000,
+          "upstream_model": "agnes-2.5-flash",
+          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0,
+            "output": 0
+          }
+        },
+        "agnes-2.5-pro-alpha": {
+          "provider": "agnes",
+          "kind": "text",
+          "ctx": 1000000,
+          "upstream_model": "agnes-2.5-pro-alpha",
+          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0.45,
+            "output": 0.9,
+            "cache_read": 0.0038
+          }
+        },
+        "agnes-2.5-pro-beta": {
+          "provider": "agnes",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "agnes-2.5-pro-beta",
+          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+          "ctx_source": "local"
+        }
+      }
+    },
+    "generativelanguage-googleapis-com": {
+      "id": "generativelanguage-googleapis-com",
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "models": {
+        "google-aistudio": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1048576,
+          "model_prefix": [
+            "gemini-",
+            "gemma-"
+          ],
+          "note": "在线后端（Google AI Studio，OpenAI 兼容端点；模型名透传）。proxy 指向本机 FlClash mixed-port；FlClash 未启动时快速失败",
+          "ctx_source": "local"
+        },
+        "gemini-2.5-flash": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "gemini-2.5-flash",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "canonical_model_id": "google/gemini-2.5-flash",
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "audio",
+              "video",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0.3,
+            "output": 2.5,
+            "cache_read": 0.03,
+            "input_audio": 1
+          }
+        },
+        "gemini-2.5-flash-lite": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "gemini-2.5-flash-lite",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "audio",
+              "video",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0.1,
+            "output": 0.4,
+            "cache_read": 0.01,
+            "input_audio": 0.3
+          }
+        },
+        "gemini-2.5-pro": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "gemini-2.5-pro",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "canonical_model_id": "google/gemini-2.5-pro",
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "audio",
+              "video",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 1.25,
+            "output": 10,
+            "cache_read": 0.125,
+            "tiers": [
+              {
+                "input": 2.5,
+                "output": 15,
+                "cache_read": 0.25,
+                "tier": {
+                  "type": "context",
+                  "size": 200000
+                }
+              }
+            ],
+            "context_over_200k": {
+              "input": 2.5,
+              "output": 15,
+              "cache_read": 0.25
+            }
+          }
+        },
+        "gemini-3.1-flash-lite": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "gemini-3.1-flash-lite",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0.25,
+            "output": 1.5,
+            "cache_read": 0.025,
+            "input_audio": 0.5
+          }
+        },
+        "gemini-3.5-flash": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "gemini-3.5-flash",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 1.5,
+            "output": 9,
+            "cache_read": 0.15,
+            "input_audio": 1.5
+          }
+        },
+        "gemini-3.5-flash-lite": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "gemini-3.5-flash-lite",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "canonical_model_id": "google/gemini-3.5-flash-lite",
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0.3,
+            "output": 2.5,
+            "cache_read": 0.03
+          }
+        },
+        "gemini-3.6-flash": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "gemini-3.6-flash",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "canonical_model_id": "google/gemini-3.6-flash",
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0.75,
+            "output": 3.75,
+            "cache_read": 0.075,
+            "input_audio": 0.75
+          }
+        },
+        "gemini-3.7-flash": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "gemini-3.7-flash",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "canonical_model_id": "google/gemini-3.7-flash",
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0.75,
+            "output": 3.75,
+            "cache_read": 0.075,
+            "input_audio": 0.75
+          }
+        },
+        "gemini-3.8-flash": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "gemini-3.8-flash",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "canonical_model_id": "google/gemini-3.8-flash",
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0.75,
+            "output": 3.75,
+            "cache_read": 0.075,
+            "input_audio": 0.75
+          }
+        },
+        "gemini-flash-latest": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "gemini-flash-latest",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0.75,
+            "output": 3.75,
+            "cache_read": 0.075,
+            "input_audio": 0.75
+          }
+        },
+        "gemini-flash-lite-latest": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "gemini-flash-lite-latest",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0.3,
+            "output": 2.5,
+            "cache_read": 0.03
+          }
+        },
+        "gemini-pro-latest": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "gemini-pro-latest",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "canonical_model_id": "google/gemini-3.1-pro-preview",
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 2,
+            "output": 12,
+            "cache_read": 0.2,
+            "tiers": [
+              {
+                "input": 4,
+                "output": 18,
+                "cache_read": 0.4,
+                "tier": {
+                  "type": "context",
+                  "size": 200000
+                }
+              }
+            ],
+            "context_over_200k": {
+              "input": 4,
+              "output": 18,
+              "cache_read": 0.4
+            }
+          }
+        },
+        "gemini-omni-1.1-flash": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 131072,
+          "upstream_model": "gemini-omni-1.1-flash",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "canonical_model_id": "google/gemini-omni-1.1-flash",
+          "reasoning": true,
+          "tool_call": false,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "pdf"
+            ],
+            "output": [
+              "text",
+              "video"
+            ]
+          },
+          "cost": {
+            "input": 1.5,
+            "output": 9
+          }
+        },
+        "gemini-omni-1.2-flash": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 131072,
+          "upstream_model": "gemini-omni-1.2-flash",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "canonical_model_id": "google/gemini-omni-1.2-flash",
+          "reasoning": true,
+          "tool_call": false,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "pdf"
+            ],
+            "output": [
+              "text",
+              "video"
+            ]
+          },
+          "cost": {
+            "input": 1.5,
+            "output": 9
+          }
+        },
+        "gemini-omni-flash-preview": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 1000000,
+          "upstream_model": "gemini-omni-flash-preview",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 57920,
+          "canonical_model_id": "google/gemini-omni-flash-preview",
+          "reasoning": true,
+          "tool_call": false,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf",
+              "video"
+            ],
+            "output": [
+              "text",
+              "video"
+            ]
+          },
+          "cost": {
+            "input": 1.5,
+            "output": 9
+          }
+        },
+        "gemma-4-26b-a4b-it": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 262144,
+          "upstream_model": "gemma-4-26b-a4b-it",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 32768,
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0,
+            "output": 0
+          }
+        },
+        "gemma-4-31b-it": {
+          "provider": "google-aistudio",
+          "kind": "text",
+          "ctx": 262144,
+          "upstream_model": "gemma-4-31b-it",
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "ctx_source": "models.dev",
+          "max_output": 32768,
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0,
+            "output": 0
+          }
+        }
+      }
+    }
+  },
+  "teams": {
+    "online_groups": {
+      "kind": "policy",
+      "passthrough": true,
+      "members": []
+    },
+    "主力": {
+      "kind": "policy",
+      "passthrough": true,
+      "members": []
+    },
+    "备用": {
+      "kind": "policy",
+      "passthrough": true,
+      "members": []
+    },
+    "多模态": {
+      "kind": "policy",
+      "passthrough": true,
+      "members": []
+    },
+    "长文": {
+      "kind": "policy",
+      "passthrough": true,
+      "members": []
+    }
+  }
 }
