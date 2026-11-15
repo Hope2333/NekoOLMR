@@ -78,6 +78,15 @@ except ModuleNotFoundError as _reg_mnfe:  # noqa: F821
     from registry import FROZEN_FIELDS as _FROZEN_FIELDS  # type: ignore[no-redef]  # noqa: E402
     from registry import load as _registry_load  # type: ignore[no-redef]  # noqa: E402
 
+# GP 自动编组（t13）：纯逻辑模块，导入策略同上。
+# 注意：生产脚本模式（python gateway/gateway.py）下 gateway 命名空间可能被遮蔽，
+# `from gateway import gp` 抛的是 **ImportError（循环导入）** 而非 ModuleNotFoundError
+# ——必须接 ImportError 基类，否则服务 crash-loop（t13 事故实证）。
+try:
+    from gateway import gp as _gp  # noqa: E402
+except ImportError:
+    import gp as _gp  # type: ignore[no-redef]  # noqa: E402
+
 REG = _registry_load(REG_PATH)
 
 
@@ -3567,6 +3576,47 @@ async def ui_providers() -> dict[str, Any]:
         provider["models"] = enriched
         provider["health"] = _provider_health(list(enriched))
     return {"providers": view, "count": len(view)}
+
+
+@app.get("/api/ui/gp/propose")
+async def ui_gp_propose() -> dict[str, Any]:
+    """GP 提议（t13）：按 canonical 聚合在线模型，纯读不写盘。"""
+    groups = _gp.propose(REG)
+    return {
+        "groups": groups,
+        "count": len(groups),
+        "registry": "v2" if REG.has_providers else "v1",
+    }
+
+
+@app.post("/api/ui/gp/apply")
+async def ui_gp_apply():
+    """把当前提议落成 ``teams.<canonical>``（kind=gp/passthrough=false）。
+
+    幂等：已一致的非 manual gp 组不写、不返回，故第二次 apply 的 applied 为空。
+    skipped = 因 manual:true 或同 id 非 gp 组（用户自有）而未写的 canonical。
+    """
+    groups = _gp.propose(REG)
+    skipped = sorted(c for c in groups if _gp.is_protected(REG, c))
+    applied = _gp.apply_teams(REG, groups)
+    if applied:
+        try:
+            _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+    return {"applied": applied, "skipped": skipped, "count": len(groups)}
+
+
+@app.post("/api/ui/gp/refresh")
+async def ui_gp_refresh():
+    """重新提议：manual/非 gp 同 id 组跳过（只报不覆盖），其余新增或更新 members。"""
+    result = _gp.refresh(REG)
+    if result["added"] or result["updated"]:
+        try:
+            _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+    return result
 
 
 @app.post("/api/ui/providers")
