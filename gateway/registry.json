@@ -1496,6 +1496,30 @@
             "cache_write": 0
           }
         }
+      },
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        }
       }
     },
     "apihub-agnes-ai-com": {
@@ -1596,6 +1620,30 @@
           "upstream_model": "agnes-2.5-pro-beta",
           "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
           "ctx_source": "local"
+        }
+      },
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
         }
       }
     },

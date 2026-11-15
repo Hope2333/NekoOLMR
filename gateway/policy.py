@@ -12,7 +12,10 @@ gateway.* 模块，无 I/O。上游 429 绝不原样透传：`classify()` 只产
   `{"kind":"strip_and_retry"}` / `{"kind":"stop"}` / `{"kind":"blacklist_model"}` /
   `{"kind":"notify","event":str}`。
 - 重试计数 cap：默认 `max_chain=2`（attempt 0/1 可重试，attempt==cap 即穷尽）；
-  provider_cfg["retry"]["max"] 存在时覆盖 cap。
+  provider_cfg["retry"]["max"] 存在时覆盖 cap；**`max: -1` = 不限次数**（配合
+  `wait_ms: 0` + `ignore_retry_after: true` 即「无限立即重试」，网关内吸收 429）。
+- `retry["ignore_retry_after"]=true`：rate_limit 不采信上游 Retry-After，按 wait_ms
+  执行（否则 wait_ms = int(retry_after_s*1000)，下限 100）。
 - provider 覆盖：`provider_cfg["retry"]["on"][<error_class>]` 是完整动作序列，
   整体替换该类默认序列；含 retry 的序列在穷尽后若无后续动作，补
   next_provider/stop 保证终止（客户端永不卡死）。
@@ -163,6 +166,8 @@ class PolicyEngine:
         self.model: Any = cfg.get("model")
         self.provider: Any = cfg.get("id") if cfg.get("id") is not None else cfg.get("provider")
         self._backoff_cap_ms = int(retry_cfg.get("backoff_cap_ms") or 0)
+        # 「立即重试」：不采信上游 Retry-After（配合 wait_ms=0 + max=-1 为无限立即重试）
+        self._ignore_retry_after = retry_cfg.get("ignore_retry_after") is True
         self._on_blacklist = on_blacklist
         self._blacklisted: set[tuple[Any, Any]] = set()
         # 确定性记录：同输入同输出；ts 恒 0（调用方接线后替换为真实时间戳）
@@ -177,7 +182,12 @@ class PolicyEngine:
         attempt: int,
         retry_after_s: float | None,
     ) -> int:
-        if retry_after_s is not None and error_class == "rate_limit":
+        # ignore_retry_after=True 时不采信上游 Retry-After（用于「立即重试」策略）
+        if (
+            retry_after_s is not None
+            and error_class == "rate_limit"
+            and not self._ignore_retry_after
+        ):
             wait = max(int(retry_after_s * 1000), _RETRY_AFTER_MIN_WAIT_MS)
         elif spec.get("wait_ms") is not None:
             wait = int(spec["wait_ms"])
@@ -226,7 +236,7 @@ class PolicyEngine:
         for spec in self._sequence_for(error_class):
             kind = spec.get("kind")
             if kind == "retry":
-                if attempt < self._cap:
+                if self._cap < 0 or attempt < self._cap:  # max=-1 → 不限次数
                     out.append(
                         {
                             "kind": "retry",
