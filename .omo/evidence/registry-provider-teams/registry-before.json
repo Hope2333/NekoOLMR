@@ -1,0 +1,412 @@
+{
+  "ts": "2026-11-15T10:19:42.233193+08:00",
+  "count": 45,
+  "models": {
+    "agnes-2.5-flash": {
+      "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
+      "proxy": null,
+      "upstream_model": "agnes-2.5-flash",
+      "ctx": 512000,
+      "sha256": "1c00a1bca572c4a171c1c4fc1a6157a3d50eca725cfd8ef9b0d0b6594a82779b"
+    },
+    "agnes-2.5-pro-alpha": {
+      "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
+      "proxy": null,
+      "upstream_model": "agnes-2.5-pro-alpha",
+      "ctx": 1000000,
+      "sha256": "deaa4f205ec6ed3e8c61d47a17f88a8116a6ab1e3e8c157ab501a2a3f79e7c68"
+    },
+    "agnes-2.5-pro-beta": {
+      "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
+      "proxy": null,
+      "upstream_model": "agnes-2.5-pro-beta",
+      "ctx": 1048576,
+      "sha256": "574daf4fee5037ba320b78b28a7bca89e6547330e07b9b98c7de9a3018a28916"
+    },
+    "agnes-3.0-flash": {
+      "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
+      "proxy": null,
+      "upstream_model": "agnes-3.0-flash",
+      "ctx": 512000,
+      "sha256": "b7028d7312b32d046b324d205c968f63c2e28904d8a6e3fc4a2de28617e1ea34"
+    },
+    "agnes-3.0-pro": {
+      "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key",
+      "proxy": null,
+      "upstream_model": "agnes-3.0-pro",
+      "ctx": 1048576,
+      "sha256": "11a33ac4370f75afeddf3e8eb95d1236add7d64d4ab0f0dd7a8e35f2a695db3b"
+    },
+    "bonsai-27b": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 65536,
+      "sha256": "deabab1921060c6d5d9de0dc3b9d0fcd761ea069fb70a39f702848be228e0cbf"
+    },
+    "bonsai-27b-long": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 131072,
+      "sha256": "be2afb6be6f6118eb8e545fa85e142a88307b9a6697a24f5f7250ee188a5ea69"
+    },
+    "bonsai-2b": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 262144,
+      "sha256": "67aa41ad8b4b93c3c65624fcc0ded0f7110a68e6b8f0cd8637ce0a5551520d31"
+    },
+    "bonsai-4b": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 262144,
+      "sha256": "67aa41ad8b4b93c3c65624fcc0ded0f7110a68e6b8f0cd8637ce0a5551520d31"
+    },
+    "bonsai-4b-mtp": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 131072,
+      "sha256": "be2afb6be6f6118eb8e545fa85e142a88307b9a6697a24f5f7250ee188a5ea69"
+    },
+    "bonsai-9b": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 262144,
+      "sha256": "67aa41ad8b4b93c3c65624fcc0ded0f7110a68e6b8f0cd8637ce0a5551520d31"
+    },
+    "bonsai-9b-fast": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 32768,
+      "sha256": "a7e0f4a36f7612d0308222df4605765e6e9df4676fbfc7f8bfcb36ff52230af3"
+    },
+    "bonsai-9b-mtp": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 131072,
+      "sha256": "be2afb6be6f6118eb8e545fa85e142a88307b9a6697a24f5f7250ee188a5ea69"
+    },
+    "bonsai2-t1": {
+      "backend": "router",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": null,
+      "sha256": "49e613b7813e2c680aab2d79783259a429f2a87833f6761d2f57f9689f3a95cf"
+    },
+    "deepseek-flash": {
+      "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "proxy": null,
+      "upstream_model": "deepseek-flash",
+      "ctx": 1048576,
+      "sha256": "a78ab369de1681e09f8f1d11ac9c4d1cd82bdd8661af7f8bc77e730307b4107b"
+    },
+    "gemini-2.5-flash": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-2.5-flash",
+      "ctx": 1048576,
+      "sha256": "2ac6a9fae395830e96218b239ec5a267dc9ea43df9fe0d33b9e24f14ac8912b2"
+    },
+    "gemini-2.5-flash-lite": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-2.5-flash-lite",
+      "ctx": 1048576,
+      "sha256": "2212bab0cbe215718171f8aaca74f41d871c8150ee8ebd1ec88bb42fe89070db"
+    },
+    "gemini-2.5-pro": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-2.5-pro",
+      "ctx": 1048576,
+      "sha256": "04a441b266d853fedd8bab9cc255ec18f8143e681107296e793d4f5e1f8cadff"
+    },
+    "gemini-3.1-flash-lite": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-3.1-flash-lite",
+      "ctx": 1048576,
+      "sha256": "755680df63404838ee6102de7c8f6a15d0f088a984a676142861c26b2967dea7"
+    },
+    "gemini-3.5-flash": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-3.5-flash",
+      "ctx": 1048576,
+      "sha256": "0241a3154c5fb6930d8f2cf36ddace04158376a844415a5efa7e4bf6d5608142"
+    },
+    "gemini-3.5-flash-lite": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-3.5-flash-lite",
+      "ctx": 1048576,
+      "sha256": "cdd3299fbe4471402f134d087353aad18dcae3eb016866bec8f809a123619fd1"
+    },
+    "gemini-3.6-flash": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-3.6-flash",
+      "ctx": 1048576,
+      "sha256": "37a4623a6cdf094f87f85545f8e7675e1becf2acef4d7f098d6340051ed3139f"
+    },
+    "gemini-3.7-flash": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-3.7-flash",
+      "ctx": 1048576,
+      "sha256": "851f79fde2e0d84571ebd605978600e291da8943221a4025b05e1e14629f6cb5"
+    },
+    "gemini-3.8-flash": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-3.8-flash",
+      "ctx": 1048576,
+      "sha256": "cae0b78541364f64a119c082016f4cf4532b33a6f5341a14f19be2a40c6db778"
+    },
+    "gemini-flash-latest": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-flash-latest",
+      "ctx": 1048576,
+      "sha256": "2f33b0a4450db7d8e58b3eac292c83ca0f426161dc3ea58a8e543de5f5f74376"
+    },
+    "gemini-flash-lite-latest": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-flash-lite-latest",
+      "ctx": 1048576,
+      "sha256": "d4e3212841aee3238c99c94af344e70427c4890ede535511c27ff1d18c3920a5"
+    },
+    "gemini-omni-1.1-flash": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-omni-1.1-flash",
+      "ctx": 131072,
+      "sha256": "ba9a458a3e9594764961fda18cd6a382350f59b8b5d43b1d78c1c205d020a748"
+    },
+    "gemini-omni-1.2-flash": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-omni-1.2-flash",
+      "ctx": 131072,
+      "sha256": "df7349a66b4bc661f5b96b6e1685683836b483c1014465a55cb01d4056732ecd"
+    },
+    "gemini-omni-flash-preview": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-omni-flash-preview",
+      "ctx": 1000000,
+      "sha256": "bee49e2da03565e820bdfbb4266203c1c9aef38967012a752201b469af085f35"
+    },
+    "gemini-pro-latest": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemini-pro-latest",
+      "ctx": 1048576,
+      "sha256": "098520b728f798ab42a3eed3b3688580b1f7d440a2420314b67270849c983e1d"
+    },
+    "gemma-4-26b-a4b-it": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemma-4-26b-a4b-it",
+      "ctx": 262144,
+      "sha256": "db8daeb04df140013bb56b535db50038556d504b035fc07b760b33c5c766e497"
+    },
+    "gemma-4-31b-it": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": "gemma-4-31b-it",
+      "ctx": 262144,
+      "sha256": "500e2fc778ab9a94fcab5c6ca7fefe0d31ce77e9979736988519c5bff4edb093"
+    },
+    "glm-5.3": {
+      "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "proxy": null,
+      "upstream_model": "glm-5.3",
+      "ctx": 1000000,
+      "sha256": "c888846166770c635be3d8e908ae6fd95fd6361e94800defca48daad6b037a3f"
+    },
+    "google-aistudio": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_path": "~/.secrets/gemini-api-key",
+      "proxy": "http://127.0.0.1:7890",
+      "upstream_model": null,
+      "ctx": 1048576,
+      "sha256": "01b289292fd543cb678f58198447ec0b99e0c7628ffa8427cf4b0dfee2d002f4"
+    },
+    "kimi-k3": {
+      "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "proxy": null,
+      "upstream_model": "kimi-k3",
+      "ctx": 1048576,
+      "sha256": "ac06c8c42f42e68529865005c67bd4541c54e4790de5c9e3631c857251af1743"
+    },
+    "lfm25-24b": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 131072,
+      "sha256": "be2afb6be6f6118eb8e545fa85e142a88307b9a6697a24f5f7250ee188a5ea69"
+    },
+    "lfm25-24b-256k": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 262144,
+      "sha256": "67aa41ad8b4b93c3c65624fcc0ded0f7110a68e6b8f0cd8637ce0a5551520d31"
+    },
+    "lfm25-24b-hq": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 131072,
+      "sha256": "be2afb6be6f6118eb8e545fa85e142a88307b9a6697a24f5f7250ee188a5ea69"
+    },
+    "lfm25-24b-lc": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 131072,
+      "sha256": "be2afb6be6f6118eb8e545fa85e142a88307b9a6697a24f5f7250ee188a5ea69"
+    },
+    "oxr": {
+      "backend": "static",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 16384,
+      "sha256": "0977f99367d500403d7b01bf01f067ab8d278fb9b87d4682040749c255c521b9"
+    },
+    "q08-tern-08b": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 32768,
+      "sha256": "a7e0f4a36f7612d0308222df4605765e6e9df4676fbfc7f8bfcb36ff52230af3"
+    },
+    "qwen35-08b-wsp": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 32768,
+      "sha256": "a7e0f4a36f7612d0308222df4605765e6e9df4676fbfc7f8bfcb36ff52230af3"
+    },
+    "qwen35-4b": {
+      "backend": "llama",
+      "base_url": null,
+      "key_path": null,
+      "proxy": null,
+      "upstream_model": null,
+      "ctx": 131072,
+      "sha256": "be2afb6be6f6118eb8e545fa85e142a88307b9a6697a24f5f7250ee188a5ea69"
+    },
+    "sensenova-6.8-flash": {
+      "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "proxy": null,
+      "upstream_model": "sensenova-6.8-flash",
+      "ctx": 1048576,
+      "sha256": "cf14b5415474e71e2c016fdf9b1e6c60c56ac2025e9162a29eef7906dae0cd58"
+    },
+    "sensenova-6.8-flash-lite": {
+      "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "proxy": null,
+      "upstream_model": "sensenova-6.8-flash-lite",
+      "ctx": 262144,
+      "sha256": "ef28616cbf683f6cb85c25dd380d90da499b6aa2a7449f8c597950842f79434e"
+    }
+  },
+  "aggregate_sha256": "03aaf589f49d8019a3491e040c4263783724e0d004efc07a1dab697912b37b0b"
+}
