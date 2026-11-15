@@ -252,6 +252,21 @@ def _cooling(
     return False
 
 
+def ctx_range_of(team: dict[str, Any] | None) -> tuple[int, int]:
+    """团队上下文区间 ``(lo, hi)``；``hi == 0`` 表示无上界。
+
+    解析失败/缺失 → ``(0, 0)``（不设区间）。
+    """
+    raw = (team or {}).get("ctx_range")
+    if not isinstance(raw, (list, tuple)) or len(raw) != 2:
+        return 0, 0
+    lo = max(_r_int(raw[0], 0), 0)
+    hi = max(_r_int(raw[1], 0), 0)
+    if hi and hi < lo:
+        lo, hi = hi, lo
+    return lo, hi
+
+
 def select_member(
     team: dict[str, Any] | None,
     registry: Any,
@@ -274,7 +289,8 @@ def select_member(
         return None, NO_MEMBERS
 
     required_hint = max(_r_int(ctx_hint, 0), 0)
-    candidates: list[dict[str, Any]] = []
+    range_lo, range_hi = ctx_range_of(team)
+    parsed: list[dict[str, Any]] = []
     any_ctx_ok = False
     for raw in raw_members:
         member = _parse_member(raw)
@@ -287,15 +303,24 @@ def select_member(
         if ctx < max(required_hint, member["min_ctx"]):
             continue
         any_ctx_ok = True
-        if _cooling(resolved["model"], resolved["provider"], health, limits, now):
+        if range_lo and ctx < range_lo:
             continue
-        candidates.append({
+        parsed.append({
             "ref": member["ref"],
             "model": resolved["model"],
             "provider": resolved["provider"],
             "score": _score(member, ctx),
             "ctx": ctx,
         })
+
+    # 区间上界是软约束：区间内有成员就用区间内，否则忽略上界回到原有行为。
+    in_range = [m for m in parsed if not range_hi or m["ctx"] <= range_hi]
+    pool = in_range if in_range else parsed
+    candidates: list[dict[str, Any]] = []
+    for m in pool:
+        if _cooling(m["model"], m["provider"], health, limits, now):
+            continue
+        candidates.append(m)
 
     if any_ctx_ok and not candidates:
         return None, ALL_COOLING

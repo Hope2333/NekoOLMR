@@ -1893,12 +1893,22 @@ async function refreshTeams() {
   grid.innerHTML = teams.map(teamCard).join("");
 }
 
+const CTX_PRESETS = [
+  { label: "短对话", range: [8192, 32768], hint: "单轮/短上下文任务" },
+  { label: "长文", range: [32768, 262144], hint: "长文档、代码库问答" },
+  { label: "超长", range: [262144, 1048576], hint: "整库/长会话" },
+  { label: "不限", range: [0, 0], hint: "不设区间" },
+];
+
 function teamCard(t) {
   const members = (t.members || [])
     .map((m) => (typeof m === "string" ? m : (m.ref || "")))
     .map((r) => r.split(":").pop()).filter(Boolean);
   const ctxMin = Number(t.ctx_min || 0);
   const ctxPref = Number(t.ctx_pref || 0);
+  const rng = Array.isArray(t.ctx_range) ? t.ctx_range : [0, 0];
+  const ctxLo = Number(rng[0] || 0);
+  const ctxHi = Number(rng[1] || 0);
   const retry = t.retry ? Object.keys(t.retry).length : 0;
   const limits = t.limits ? Object.keys(t.limits).length : 0;
   return `<article class="team-card card" data-team="${esc(t.id)}">
@@ -1910,8 +1920,17 @@ function teamCard(t) {
     </span>
     <label class="switch"><input type="checkbox" data-field="passthrough"${t.passthrough ? " checked" : ""}><i></i><span>透传</span></label>
   </header>
-  <label class="team-row"><span class="l">ctx 门槛</span><input type="range" min="0" max="1048576" step="1024" value="${ctxMin}" data-field="ctx_min"><output>${fmtCtx(ctxMin)}</output></label>
+  <div class="team-row team-range">
+    <span class="l">ctx 区间</span>
+    <span class="range-pair">
+      <input type="range" min="0" max="1048576" step="1024" value="${ctxLo}" data-field="ctx_range_lo" aria-label="区间下界">
+      <input type="range" min="0" max="1048576" step="1024" value="${ctxHi}" data-field="ctx_range_hi" aria-label="区间上界（0 = 不限）">
+    </span>
+    <output>${ctxLo ? fmtCtx(ctxLo) : "0"} – ${ctxHi ? fmtCtx(ctxHi) : "不限"}</output>
+  </div>
+  <div class="team-chips">${CTX_PRESETS.map((p) => `<button type="button" class="mini" data-preset="${p.range[0]}-${p.range[1]}" title="${esc(p.hint)}">${esc(p.label)}</button>`).join("")}</div>
   <label class="team-row"><span class="l">ctx 偏好</span><input type="range" min="0" max="100" step="1" value="${ctxPref}" data-field="ctx_pref"><output>${ctxPref}%</output></label>
+  <div class="team-hint">下界是硬门槛（成员 ctx 必须 ≥），上界是软偏好（区间内成员优先，区间外兜底）</div>
   <div class="team-meta">成员 ${members.length}${retry ? ` · 重试规则 ${retry}` : ""}${limits ? ` · 限流 ${limits}` : ""}</div>
   ${members.length ? `<div class="team-members">${members.map(esc).join(" · ")}</div>` : ""}
   <footer class="team-foot">
@@ -1931,17 +1950,28 @@ function wireTeams() {
     if (!card) return;
     const teamId = card.dataset.team;
     const field = el.dataset.field;
-    const value = field === "passthrough" ? el.checked : Number(el.value);
+    let body;
+    if (field === "ctx_range_lo" || field === "ctx_range_hi") {
+      let lo = Number(card.querySelector('[data-field="ctx_range_lo"]').value) || 0;
+      let hi = Number(card.querySelector('[data-field="ctx_range_hi"]').value) || 0;
+      if (hi && hi < lo) [lo, hi] = [hi, lo];
+      body = { op: "update", name: teamId, cfg: { ctx_range: [lo, hi] } };
+      const out = card.querySelector(".team-range output");
+      if (out) out.textContent = `${lo ? fmtCtx(lo) : "0"} – ${hi ? fmtCtx(hi) : "不限"}`;
+    } else {
+      const value = field === "passthrough" ? el.checked : Number(el.value);
+      body = { op: "update", name: teamId, cfg: { [field]: value } };
+    }
     try {
       await jsonFetch("/api/ui/teams", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ op: "update", name: teamId, cfg: { [field]: value } }),
+        body: JSON.stringify(body),
       });
       const out = el.closest(".team-row")?.querySelector("output");
       if (out && field === "ctx_min") out.textContent = fmtCtx(value);
       else if (out && field === "ctx_pref") out.textContent = `${value}%`;
-      toast(`已更新 ${teamId} · ${field}=${field === "passthrough" ? value : value}`);
+      toast(`已更新 ${teamId} · ${field}${body.cfg.ctx_range ? "=" + body.cfg.ctx_range.join("-") : ""}`);
       if (field === "passthrough") refreshRegistry();
     } catch (err) {
       toast(`更新失败：${err.message}`, "error");

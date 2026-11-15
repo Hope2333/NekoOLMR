@@ -2119,6 +2119,26 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
   font-variant-numeric: tabular-nums;
 }
 
+.team-range .range-pair {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.team-range .range-pair input[type="range"] { width: 100%; }
+.team-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.team-chips .mini { height: 24px; padding: 0 9px; font-size: 12px; }
+.team-hint {
+  margin: 0 0 8px;
+  color: var(--on-surface-variant);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .team-members {
   font-family: var(--font-mono);
   font-size: 10.5px;

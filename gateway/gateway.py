@@ -4007,7 +4007,7 @@ async def ui_gp_refresh():
 # 团队编辑字段白名单（t15）：只改这些键；kind/members 结构由 gp 提议与
 # 既有 op 管理，避免误改选择器分派依据。
 _TEAM_EDIT_FIELDS = {
-    "ctx_min": int, "ctx_pref": int, "passthrough": bool,
+    "ctx_min": int, "ctx_pref": int, "ctx_range": list, "passthrough": bool,
     "retry": dict, "limits": dict, "weight": (int, float), "notes": str,
 }
 
@@ -4025,6 +4025,19 @@ def _validate_team_cfg(raw: Any) -> dict[str, Any]:
             if n is None or n < 0:
                 raise ValueError(f"{key} 须为非负整数")
             out[key] = n
+        elif key == "ctx_range":
+            if not isinstance(value, (list, tuple)) or len(value) != 2:
+                raise ValueError("ctx_range 须为 [lo, hi] 两元素数组（hi=0 表示无上界）")
+            pair = []
+            for v in value:
+                n = int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+                if n is None or n < 0:
+                    raise ValueError("ctx_range 元素须为非负整数")
+                pair.append(n)
+            lo, hi = pair
+            if hi and hi < lo:
+                raise ValueError("ctx_range 上界须不小于下界（或为 0 表示无上界）")
+            out[key] = [lo, hi]
         elif key == "passthrough":
             if not isinstance(value, bool):
                 raise ValueError("passthrough 须为布尔")
