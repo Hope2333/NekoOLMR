@@ -268,11 +268,11 @@ Team（团组，跨提供者策略层）
 
 ## 5. Final verification wave
 
-- [ ] F1. Plan compliance 审计：20 个实现 todo 全 `[x]`；每 todo 有实现 commit + 证据文件；Must-NOT grep（`net/` 未改、无 npm、无 `git add -A` 痕迹、`ocr/mcp_server.py` 未入库）；`ss :8317` 空
-- [ ] F2. 代码质量：`pytest tests/ -q` ≥433 passed / 0 failed；`bun -e new Function(app.js)` PARSE OK；全部改动 py `py_compile`；`net/*` 与 `gateway/*` import 无副作用（临时 HOME）；无秘钥/`as any`/空 catch
-- [ ] F3. 真实路径 QA：`tests/test_gp_scope.py` + `tests/test_policy_integration.py` + `tests/test_tier_team.py` 由 agent 执行；生产只读核对 `/v1/models`=45、`/GP/v1/models` 无成员名、`/api/ui/providers` 200、`/api/ui/notifications` 200
-- [ ] F4. 理想态逐条：45 指纹全等；父改继承生效/覆盖不动；8 类错误动作正确；限流超限被拦；GP 默认不 passthrough；T1 行为不变；团组页三卡可编辑；模型表 45 行可批量
-- [ ] F5. 文档真值：README/SCHEMA/PROVIDERS-TEAMS 中每个字段名、端点名、默认值均在代码中存在且一致（grep 双向）
+- [x] F1. Plan compliance 审计：20 个实现 todo 全 `[x]`；每 todo 有实现 commit + 证据文件；Must-NOT grep（`net/` 未改、无 npm、无 `git add -A` 痕迹、`ocr/mcp_server.py` 未入库）；`ss :8317` 空
+- [x] F2. 代码质量：`pytest tests/ -q` ≥433 passed / 0 failed；`bun -e new Function(app.js)` PARSE OK；全部改动 py `py_compile`；`net/*` 与 `gateway/*` import 无副作用（临时 HOME）；无秘钥/`as any`/空 catch
+- [x] F3. 真实路径 QA：`tests/test_gp_scope.py` + `tests/test_policy_integration.py` + `tests/test_tier_team.py` 由 agent 执行；生产只读核对 `/v1/models`=45、`/GP/v1/models` 无成员名、`/api/ui/providers` 200、`/api/ui/notifications` 200
+- [x] F4. 理想态逐条：45 指纹全等；父改继承生效/覆盖不动；8 类错误动作正确；限流超限被拦；GP 默认不 passthrough；T1 行为不变；团组页三卡可编辑；模型表 45 行可批量
+- [x] F5. 文档真值：README/SCHEMA/PROVIDERS-TEAMS 中每个字段名、端点名、默认值均在代码中存在且一致（grep 双向）
 
 ---
 
