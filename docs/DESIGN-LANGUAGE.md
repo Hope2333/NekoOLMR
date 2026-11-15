@@ -147,6 +147,32 @@ FlClash 的核心手法：**层次靠色调，不靠阴影**。
 - 行高 36px，斑马纹用 `--surface-container-low`，等宽时间戳，hover 整行高亮
 - 错误行整行 `--error` 7% 洗色 + 首列文字 `--error`（**禁止彩色侧边竖条**）
 
+**团队卡（#teams 页，t15）**
+- 网格 `.team-grid`（`repeat(auto-fill, minmax(300px, 1fr))`，间距 12px）；卡 `.team-card`
+  背景 `--surface-container`，hover 抬 `--surface-high`（无阴影、无彩条、无 accent 描边）
+- 头部 `.team-head`：团队名 headline-sm + kind 徽标（`gp`/`vram-tier`/`policy` pill，`--surface-container-high`
+  底 + `--on-surface-variant` 字，**非彩色**）+ 右侧 `.switch`（透传开关）
+- 双控滑条 `.team-row`：`ctx_min`（门槛）/ `ctx_pref`（偏好 0–100），原生
+  `input[type=range]` 主题化 —— track 2px `--outline-variant`，thumb 14px
+  `--primary`（hover `scale(1.12)`、`focus-visible` 2px `--primary` 40% 光环）；
+  当前值 `.team-row output` 等宽右对齐（tabular-nums）
+- 成员区 `.team-members`：mono 12px，`ref` + weight，超 5 行折叠「+N」
+- 页脚 `.team-foot`：`.mini` 动作（立即重试 / 锁定 manual）+ `.team-probe-out`
+  探活结果（成功 success 点 / 失败 error 点 + 8px 同色 20% 外晕，状态点规则同模型卡）
+- 开关 `.switch`：34×19 轨道（`--w:34px/--h:19px`）`--surface-highest`（checked 时
+  `--primary-container`），滑珠 15px（`h-4`）`--on-surface`，位移 120ms
+  `--ease-standard`；`focus-visible` 2px 光环
+- GP 工具条（页首）：三个 `.btn`（提议/应用/刷新）+ `.hint` 说明，结果内联
+  toast，不弹模态
+
+**全局规则抽屉（#rules-panel，rail #rules-toggle 后）**
+- scrim `--scrim` + `backdrop-filter: blur(3px)`，面板 `min(400px, 100%)` 右列
+- 错误矩阵 8 行（类名 mono + 动作 select + wait 输入）/ 限流 3 桶（rpm/tpm/concurrency）/
+  通知（事件白名单 checkbox + webhook url）
+- 开合 240ms `--ease-emph`（`drawer-in`）；Esc 关、焦点陷阱、
+  关闭焦点归还 `#rules-toggle`（overlay 栈规则同模态）
+- 应用热生效不重启（`set-global` 写 `policy_global` + 备份）；「恢复默认」= `reset-global`
+
 ## 8. 动效
 
 ```css
