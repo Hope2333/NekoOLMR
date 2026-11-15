@@ -135,9 +135,16 @@ def test_provider_rule_inherits_and_overrides_are_cleared(tmp_path, monkeypatch)
     from gateway.registry import Registry
 
     data = copy.deepcopy(BASE)
-    for p in data["providers"].values():
-        for child in p.get("models", {}):
+    data["models"] = {}
+    for pid, p in data["providers"].items():
+        p["base_url"] = "http://x"
+        p["key_path"] = "~/.secrets/k"
+        for child in list(p.get("models", {})):
             p["models"][child] = {"retry": copy.deepcopy(INSTANT)}
+            data["models"][child] = {
+                "backend": "online", "base_url": "http://x", "key_path": "~/.secrets/k",
+                "retry": copy.deepcopy(INSTANT),
+            }
     path = tmp_path / "registry.json"
     path.write_text(json.dumps(data))
     reg = Registry(str(path), json.loads(path.read_text()))

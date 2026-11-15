@@ -33,6 +33,7 @@ from neko_config import resolve_bin, resolve_file  # noqa: E402
 REG_PATH = resolve_file(
     "registry.json", "GATEWAY_REGISTRY", default=os.path.join(_HERE, "registry.json")
 )
+_ORIG_REG_PATH = REG_PATH  # 测试 seam 判定基准（REG_PATH 被改写=测试重定向）
 LLAMA_BIN = resolve_bin("llama-server", "GATEWAY_LLAMA_BIN")
 if not os.path.exists(LLAMA_BIN):
     print(
@@ -3427,10 +3428,12 @@ def _registry_save() -> str:
 
     返回本次生成的备份文件路径（首次写/文件不存在时为空串）。
     """
-    # 测试可能只 monkeypatch REG_PATH（历史 seam）；把写盘目标同步过去，
-    # 避免把测试内存改动落到真实 registry。
-    if str(REG.path) != str(REG_PATH):
-        REG.path = Path(REG_PATH)
+    # 两套测试 seam 都保住：
+    #  - REG_PATH 被显式改过（monkeypatch）→ 以它为准（历史 seam）；
+    #  - REG_PATH 未动 → 用 Registry 自身 path（tmp registry 只写 tmp）。
+    target = str(REG_PATH) if str(REG_PATH) != str(_ORIG_REG_PATH) else str(getattr(REG, "path", None) or REG_PATH)
+    if str(getattr(REG, "path", "")) != target:
+        REG.path = Path(target)
     REG.save()
     return str(REG.last_backup) if REG.last_backup else ""
 
