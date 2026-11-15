@@ -9,7 +9,8 @@
     "bonsai2-t1": {
       "backend": "router",
       "kind": "auto",
-      "note": "Bonsai2 T1 显卡资源路由器：网关按 nvidia-smi 余显存 + 在跑后端数 + 请求上下文动态解析到 27b(-long)/9b/4b/2b；opencode 侧模型名传 bonsai2-t1 即可",
+      "team": "T1",
+      "note": "Bonsai2 T1 团组别名壳（teams.T1 kind=vram-tier）：选档由 _tier_decision 按 nvidia-smi 余显存 + 在跑后端数 + 请求上下文动态解析到 27b(-long)/9b/4b/2b；opencode 侧模型名传 bonsai2-t1 即可",
       "tiers": [
         "bonsai-2b",
         "bonsai-4b",
@@ -2152,6 +2153,24 @@
     }
   },
   "teams": {
+    "T1": {
+      "kind": "vram-tier",
+      "passthrough": true,
+      "members": [
+        {
+          "ref": "model:bonsai-2b"
+        },
+        {
+          "ref": "model:bonsai-4b"
+        },
+        {
+          "ref": "model:bonsai-9b"
+        },
+        {
+          "ref": "model:bonsai-27b"
+        }
+      ]
+    },
     "online_groups": {
       "kind": "policy",
       "passthrough": true,

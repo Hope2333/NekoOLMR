@@ -47,6 +47,9 @@ NO_MEMBERS = "no_members"
 ALL_FILTERED = "all_filtered"
 ALL_COOLING = "all_cooling"
 
+#: 团组 kind：团队自带专属选择器（t16 T1 VRAM 选档），不走权重打分。
+VRAM_TIER = "vram-tier"
+
 
 # ---- 团组对象（只读查询，接线留给后续 todo） --------------------------------
 
@@ -82,12 +85,26 @@ def normalize_team(team: dict[str, Any] | None, team_id: str = "") -> dict[str, 
     return out
 
 
+def _team_store(registry: Any) -> dict[str, Any]:
+    """团队字典取数：Registry 对象（.data）与 plain dict 两种输入都支持。"""
+    data = getattr(registry, "data", None)
+    if data is None and isinstance(registry, dict):
+        data = registry
+    return (data or {}).get("teams") or {}
+
+
+def _teams_of(registry: Any) -> dict[str, Any]:
+    """registry 可能是 Registry 对象（.data）或 plain dict（测试注入）——双输入容错。"""
+    data = getattr(registry, "data", None)
+    if data is None:
+        data = registry if isinstance(registry, dict) else {}
+    teams = data.get("teams")
+    return teams if isinstance(teams, dict) else {}
+
+
 def get_team(registry: Any, team_id: str) -> dict[str, Any] | None:
     """按 id 取团组（补默认值）；不存在/非对象 → None。"""
-    teams = (getattr(registry, "data", None) or {}).get("teams") or {}
-    if not isinstance(teams, dict):
-        return None
-    team = teams.get(team_id)
+    team = _teams_of(registry).get(team_id)
     if not isinstance(team, dict):
         return None
     return normalize_team(team, team_id)
@@ -95,12 +112,9 @@ def get_team(registry: Any, team_id: str) -> dict[str, Any] | None:
 
 def list_teams(registry: Any) -> dict[str, dict[str, Any]]:
     """全部团组视图 ``{team_id: team}``。"""
-    teams = (getattr(registry, "data", None) or {}).get("teams") or {}
-    if not isinstance(teams, dict):
-        return {}
     return {
         tid: normalize_team(team, tid)
-        for tid, team in teams.items()
+        for tid, team in _teams_of(registry).items()
         if isinstance(team, dict)
     }
 
@@ -167,9 +181,8 @@ def _resolve_member(registry: Any, member: dict[str, Any]) -> dict[str, Any] | N
     if not sep or not name:
         return None
     if kind == "model":
-        try:
-            cfg = registry.resolve_model(name)
-        except KeyError:
+        cfg = _cfg_of_model(registry, name)
+        if cfg is None:
             return None
         return {
             "model": name,
@@ -186,9 +199,8 @@ def _resolve_member(registry: Any, member: dict[str, Any]) -> dict[str, Any] | N
             return None
         if model not in (provider.get("models") or {}):
             return None
-        try:
-            cfg = registry.resolve_model(model)
-        except KeyError:
+        cfg = _cfg_of_model(registry, model)
+        if cfg is None:
             return None
         return {
             "model": model,
@@ -196,6 +208,18 @@ def _resolve_member(registry: Any, member: dict[str, Any]) -> dict[str, Any] | N
             "ctx": _r_int(cfg.get("ctx"), 0),
         }
     return None
+
+
+def _cfg_of_model(registry: Any, name: str) -> dict[str, Any] | None:
+    """取模型解析后 cfg；兼容 Registry 对象（.resolve_model）与 plain dict（.models）。"""
+    resolver = getattr(registry, "resolve_model", None)
+    if callable(resolver):
+        try:
+            return resolver(name)
+        except KeyError:
+            return None
+    models = registry.get("models") or {}
+    return models.get(name) if isinstance(models, dict) else None
 
 
 def _score(member: dict[str, Any], ctx: int) -> float:
@@ -279,3 +303,46 @@ def select_member(
         return None, ALL_FILTERED
     best = min(candidates, key=lambda c: (-c["score"], c["ref"]))
     return best, None
+
+
+# ---- kind 分派 --------------------------------------------------------------
+
+
+def select_for_kind(
+    team: dict[str, Any] | None,
+    registry: Any,
+    ctx_hint: int = 0,
+    health: dict[str, float] | None = None,
+    limits: Any = None,
+    now: float | None = None,
+    vram_selector: Any = None,
+) -> tuple[dict[str, Any] | None, str | None]:
+    """按团组 ``kind`` 分派选择器（t16）。
+
+    - ``kind == "vram-tier"``：专属选择器优先。``vram_selector(ctx_hint)``
+      返回档位模型名（T1 = ``_tier_decision`` 的 tier），据此返回成员形态
+      ``{"ref": "model:<tier>", "model", "provider", "score": 0.0, "ctx"}``；
+      未注入选择器 / 档位模型不存在 → ``(None, no_members)``。
+    - 其余 kind（含缺省 ``policy``）：原样走 t12 的 ``select_member`` 打分。
+
+    本函数不做 I/O；VRAM 选档器的 nvidia-smi 副作用由调用方注入。
+    """
+    kind = (team or {}).get("kind") or "policy"
+    if kind != VRAM_TIER:
+        return select_member(team, registry, ctx_hint=ctx_hint, health=health,
+                             limits=limits, now=now)
+    if vram_selector is None:
+        return None, NO_MEMBERS
+    tier = vram_selector(ctx_hint)
+    if not isinstance(tier, str) or not tier:
+        return None, NO_MEMBERS
+    cfg = _cfg_of_model(registry, tier)
+    if cfg is None:
+        return None, NO_MEMBERS
+    return {
+        "ref": f"model:{tier}",
+        "model": tier,
+        "provider": _provider_of_model(registry, tier),
+        "score": 0.0,
+        "ctx": _r_int(cfg.get("ctx"), 0),
+    }, None

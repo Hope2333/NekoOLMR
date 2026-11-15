@@ -125,10 +125,11 @@ def test_image_models_get_provider_id_and_keep_values(real_doc: dict) -> None:
 def test_teams_created_online_groups_removed(real_doc: dict) -> None:
     new, report = mp.plan_migration(real_doc)
     assert "online_groups" not in new
-    assert set(report["teams"]) == {"主力", "备用", "多模态", "长文"}
-    assert set(new["teams"]) == {"online_groups", "主力", "备用", "多模态", "长文"}
-    for shell in new["teams"].values():
-        assert shell["kind"] == "policy"
+    # 迁移为 online_groups 里的每个名字建 policy 壳；_as_v1 会把它在 v1 里的
+    # 全部组名（生产 registry 迁 v2 后含 T1）都还原进 online_groups → 壳是超集。
+    assert {"主力", "备用", "多模态", "长文"} <= set(report["teams"])
+    for tid, shell in new["teams"].items():
+        assert shell["kind"] == "policy", tid
         assert shell["passthrough"] is True
         assert shell["members"] == []
     # 模型自身 group 字段原样保留

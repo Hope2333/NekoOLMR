@@ -87,6 +87,18 @@ try:
 except ImportError:
     import gp as _gp  # type: ignore[no-redef]  # noqa: E402
 
+# /GP/ 镜像作用域（t14）：前缀改写中间件 + GP 模型翻译；导入策略同上。
+try:
+    from gateway import gp_scope as _gp_scope  # noqa: E402
+except ImportError:
+    import gp_scope as _gp_scope  # type: ignore[no-redef]  # noqa: E402
+
+# 团组解析器（t12）：kind 分派（t16 起 T1 走 vram-tier 专属选档）。
+try:
+    from gateway import teams as _teams  # noqa: E402
+except ImportError:
+    import teams as _teams  # type: ignore[no-redef]  # noqa: E402
+
 REG = _registry_load(REG_PATH)
 
 
@@ -136,6 +148,11 @@ ALIASES = {
     "9b": "bonsai-9b",
     "27b": "bonsai-27b",
     "t1": "bonsai2-t1",
+}
+# 团组别名（t16）：`bonsai2-t1` 现在是 teams.T1 的别名壳，选档由团组 kind 分派。
+TEAM_ALIASES = {
+    "bonsai2-t1": "T1",
+    "t1": "T1",
 }
 
 
@@ -305,6 +322,12 @@ def _is_router_cfg(cfg: dict[str, Any]) -> bool:
     return cfg.get("backend") in ("router", "auto")
 
 
+def _team_for(name: str) -> dict[str, Any] | None:
+    """网关模型名/别名 → 团组视图；不是团组 → None（t16 kind 分派入口）。"""
+    team_id = TEAM_ALIASES.get(name, name)
+    return _teams.get_team(REG, team_id)
+
+
 def resolve(name: str | None, ctx_hint: int = 0) -> str | None:
     if not name:
         return REG["default"]
@@ -336,8 +359,12 @@ def resolve(name: str | None, ctx_hint: int = 0) -> str | None:
                 if any(low.startswith(str(pfx).lower()) for pfx in prefixes):
                     return key
             return None
-    if resolved == "bonsai2-t1":
-        return _pick_tier(ctx_hint)
+    team = _team_for(resolved)
+    if team is not None and team.get("kind") == _teams.VRAM_TIER:
+        member, _reason = _teams.select_for_kind(
+            team, REG, ctx_hint=ctx_hint, vram_selector=_pick_tier)
+        if member is not None:
+            return member["model"]
     if resolved in MODELS and _is_router_cfg(MODELS[resolved]) and resolved != "bonsai2-t1":
         tier = _pick_router_tier(resolved, MODELS[resolved], ctx_hint)
         if tier:
@@ -903,6 +930,19 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+# /GP/ 镜像作用域（t14）：裸 ASGI 前缀改写包装层。必须在**全部 @app./mount 注册完成
+# 后**才执行 `app = _gp_scope.install(app)`（模块尾，见下方 __main__ 前），否则 43 个
+# 端点装饰器会打到裸 ASGI 函数上（无 .get/.post）。t14 修复：starlette
+# @middleware("asgi") 按工厂 fn(app, receive, send) 调用，裸 3 参 ASGI 应用不符 →
+# 全请求 TypeError missing 'send'。
+
+
+def _gp_translate(model: Any, ctx_hint: int = 0) -> tuple[str | None, str | None]:
+    """GP 作用域内把 canonical 解析成团队成员；非 GP 请求原样放行。
+    返回 (成员名|None, 错误文案|None)。"""
+    if not _gp_scope.is_gp():
+        return None, None
+    return _gp_scope.translate(REG, model, ctx_hint)
 
 
 async def post_json(backend: Backend, path: str, payload: dict[str, Any]) -> httpx.Response:
@@ -1237,6 +1277,9 @@ async def health():
 
 @app.get("/v1/models")
 async def openai_models():
+    if _gp_scope.is_gp():
+        # GP 面：只列 canonical 团组卡，不含 45 个成员名
+        return {"object": "list", "data": _gp_scope.model_cards(REG, MODELS)}
     return {"object": "list", "data": [model_card(name) for name in MODELS]}
 
 
@@ -1263,6 +1306,11 @@ async def openai_chat(request: Request):
     body = await request.json()
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = _est_tokens(body) + (body.get("max_tokens") or 0)
+    member, gp_err = _gp_translate(body.get("model"), ctx_hint)
+    if gp_err:
+        return JSONResponse({"error": {"message": gp_err, "type": "invalid_request_error"}}, status_code=404)
+    if member:
+        body["model"] = member
     if body.get("stream"):
         client, response, _up = await _open_stream_with_retry("/chat/completions", body, sid, body.get("model"), ctx_hint)
         if response.status_code >= 400:
@@ -1520,6 +1568,11 @@ async def openai_responses(request: Request):
     body = await request.json()
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = body.get("max_output_tokens") or 0
+    member, gp_err = _gp_translate(body.get("model"), ctx_hint)
+    if gp_err:
+        return JSONResponse({"error": {"message": gp_err, "type": "invalid_request_error"}}, status_code=404)
+    if member:
+        body["model"] = member
     messages = responses_input_to_messages(body)
     payload: dict[str, Any] = {"messages": messages}
     if body.get("max_output_tokens"):
@@ -1734,6 +1787,11 @@ async def anthropic_messages(request: Request):
     body = await request.json()
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = body.get("max_tokens") or 0
+    member, gp_err = _gp_translate(body.get("model"), ctx_hint)
+    if gp_err:
+        return JSONResponse({"type": "error", "error": {"type": "not_found_error", "message": gp_err}}, status_code=404)
+    if member:
+        body["model"] = member
     payload = anthropic_to_openai(body)
     backend_name, upstream, _ = await route(body.get("model"), ctx_hint, sid)
     payload["model"] = upstream
@@ -2696,6 +2754,16 @@ def openai_to_gemini(result: dict[str, Any], name: str) -> dict[str, Any]:
 
 @app.get("/v1beta/models")
 async def gemini_models():
+    if _gp_scope.is_gp():
+        # GP 面：canonical 团队卡（ctx 取成员最大），不含成员名
+        return {"models": [{
+            "name": f"models/GP/{card['id'][3:]}",
+            "displayName": card["id"][3:],
+            "description": "GP grouped model",
+            "inputTokenLimit": card["context_length"],
+            "outputTokenLimit": 8192,
+            "supportedGenerationMethods": ["generateContent", "streamGenerateContent"],
+        } for card in _gp_scope.model_cards(REG, MODELS)]}
     return {"models": [{
         "name": f"models/{name}",
         "displayName": name,
@@ -2713,6 +2781,11 @@ async def gemini_generate(model_path: str, request: Request):
     body = await request.json()
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = (body.get("generationConfig") or body.get("generation_config") or {}).get("maxOutputTokens") or 0
+    member, gp_err = _gp_translate(raw_name, ctx_hint)
+    if gp_err:
+        return JSONResponse({"error": {"code": 404, "message": gp_err, "status": "NOT_FOUND"}}, status_code=404)
+    if member:
+        raw_name = member
     name, upstream, _ = await route(raw_name, ctx_hint, sid)
     payload = gemini_to_openai(body)
     payload["model"] = upstream
@@ -2927,7 +3000,13 @@ async def _probe_online(name: str) -> dict[str, Any]:
 
 
 def _backend_runtime(name: str) -> dict[str, Any]:
-    backend = BACKENDS[name]
+    backend = BACKENDS.get(name)
+    if backend is None:
+        # MODELS 有而 BACKENDS 无（测试注入 / 热加模型未重启）→ 不崩整页
+        return {
+            "static": False, "online": False, "running": False, "port": None,
+            "active": False, "idle_seconds": None, "cooldown_seconds": 0.0, "pid": None,
+        }
     now = time.monotonic()
     return {
         "static": backend.static,
@@ -4011,6 +4090,10 @@ async def net_contract_drift():
             entry["extra"] = sorted(actual_set - declared_set)
         out.append(entry)
     return out
+
+
+# /GP/ 镜像作用域（t14）：全部 @app./mount 注册完成后才包裸 ASGI 前缀改写层
+app = _gp_scope.install(app)
 
 
 if __name__ == "__main__":
