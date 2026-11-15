@@ -218,7 +218,7 @@ Team（团组，跨提供者策略层）
   - Commit: `feat(gateway): /GP 镜像 API 作用域`
   - Recommended task executor category: unspecified-high
 
-- [ ] 15. 团组页：卡片 + 组行编辑按钮 + 双滑条 + 立即重试 + passthrough 开关
+- [x] 15. 团组页：卡片 + 组行编辑按钮 + 双滑条 + 立即重试 + passthrough 开关
   - What to do: 新页 `#teams`（rail 第 5 键，键盘 `5`；`#apis` 与 `#providers` 深链 307 到 `#providers`）；每张团队卡右上「编辑」→ 就地弹批量面板（重试/限流/`ctx_min`+`ctx_pref` 双滑条/成员权重/「立即重试」）；`passthrough` 开关（GP 卡片默认 off）；GP 分组提议区（刷新/确认）。
   - Acceptance: 三张内置团队卡（T1 / GP / 旧在线组迁入）渲染；双滑条数值写入 registry；passthrough 切换后 `/v1/models` 计数相应变化；「立即重试」对成员并发探活并回写健康。
   - QA: 端到端 temp registry；DOM + registry 双断言；截图 1440/390 亮暗。
