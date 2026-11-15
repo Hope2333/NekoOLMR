@@ -682,6 +682,75 @@ table.data td.row-acts { text-align: right; white-space: nowrap; }
 table.data td.chk { width: 30px; }
 table.data input[type="checkbox"] { accent-color: var(--primary); width: 15px; height: 15px; cursor: pointer; }
 
+/* ------------------------------------------------------- models data table */
+
+.models-table { min-width: 960px; }
+
+.models-table td.model-name {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.models-table td.provider-cell,
+.models-table td.mods-cell { color: var(--on-surface-variant); }
+
+.models-table td.mods-cell { font-size: 12px; }
+
+.models-table td.ov-cell .pill { height: 22px; padding: 0 8px; }
+
+.models-table .muted { color: var(--on-surface-variant); opacity: 0.7; }
+
+.models-table th .th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  border-radius: var(--r-xs);
+}
+
+.models-table th .th-sort:hover,
+.models-table th .th-sort[data-active="1"] { color: var(--on-surface); }
+
+.models-table th .th-sort:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.models-table th .sort-ind {
+  display: inline-block;
+  min-width: 9px;
+  font-size: 9px;
+  color: var(--primary);
+}
+
+.models-toolbar .check-ctrl { gap: 7px; cursor: pointer; }
+
+.models-toolbar .check-ctrl input {
+  accent-color: var(--primary);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.models-toolbar .model-count {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.models-empty .mini { margin-left: 10px; vertical-align: middle; }
+
 table.data tr.grp td {
   background: var(--surface-high);
   padding: 8px 14px;
@@ -1564,6 +1633,10 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
   .main { padding-bottom: 0; }
   .page { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
   .models { grid-template-columns: 1fr; }
+  .models-toolbar .search { flex: 1 0 100%; }
+  .models-toolbar .ctrl { flex: 1 1 auto; }
+  .models-toolbar .ctrl .sel { flex: 1 1 auto; min-width: 0; }
+  .models-toolbar .model-count { flex: 0 0 100%; margin-left: 0; }
   .gpu-meter { padding: 0 9px; }
   .gpu-meter .bar { display: none; }
   .topbar .sub { display: none; }

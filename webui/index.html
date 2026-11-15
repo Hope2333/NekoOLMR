@@ -129,34 +129,49 @@
       </section>
 
       <section class="page" id="page-models">
-        <div class="toolbar">
+        <div class="toolbar models-toolbar">
           <input class="search" id="model-search" type="search" placeholder="搜索模型 / 文件 / provider" aria-label="搜索模型">
-          <button class="chip" data-filter="all" aria-pressed="true">全部</button>
-          <button class="chip" data-filter="local" aria-pressed="false">本地</button>
-          <button class="chip" data-filter="online" aria-pressed="false">在线</button>
-          <button class="chip" data-filter="vision" aria-pressed="false">视觉</button>
-          <button class="chip" data-filter="running" aria-pressed="false">运行中</button>
           <label class="ctrl">
-            <span>排序</span>
-            <select id="model-sort" class="sel" aria-label="排序">
-              <option value="name">名称</option>
-              <option value="ctx">上下文</option>
-              <option value="status">状态</option>
-              <option value="provider">提供商</option>
+            <span>提供者</span>
+            <select id="model-provider" class="sel" aria-label="按提供者筛选">
+              <option value="">全部</option>
+              <option value="__local__">本地</option>
+              <option value="router">router</option>
             </select>
           </label>
           <label class="ctrl">
-            <span>分组</span>
-            <select id="model-group" class="sel" aria-label="分组">
-              <option value="none">不分组</option>
-              <option value="backend">按后端</option>
-              <option value="provider" selected>按提供商</option>
-              <option value="tier">按档位</option>
+            <span>模态</span>
+            <select id="model-modality" class="sel" aria-label="按模态筛选">
+              <option value="">全部</option>
+              <option value="text">文本</option>
+              <option value="image">图像</option>
+              <option value="video">视频</option>
+              <option value="multimodal">多模态</option>
             </select>
           </label>
-          <button class="chip" id="model-collapse-all">全折叠</button>
+          <label class="ctrl check-ctrl">
+            <input type="checkbox" id="model-overrides-only">
+            <span>仅覆盖项</span>
+          </label>
+          <span class="hint model-count" id="model-count" role="status" aria-live="polite">—</span>
         </div>
-        <div class="models" id="models"></div>
+        <div class="card flush">
+          <div class="table-wrap models-table-wrap">
+            <table class="data models-table">
+              <thead><tr id="models-head-row">
+                <th scope="col"><button type="button" class="th-sort" data-sort="name">名称<span class="sort-ind">▲</span></button></th>
+                <th scope="col">提供者</th>
+                <th scope="col"><button type="button" class="th-sort" data-sort="ctx">ctx<span class="sort-ind"></span></button></th>
+                <th scope="col">模态</th>
+                <th scope="col">推理</th>
+                <th scope="col">覆盖项</th>
+                <th scope="col"><button type="button" class="th-sort" data-sort="status">状态<span class="sort-ind"></span></button></th>
+                <th class="ta-r" scope="col">操作</th>
+              </tr></thead>
+              <tbody id="models-body"><tr><td colspan="8" class="empty">加载中</td></tr></tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <section class="page" id="page-sessions">

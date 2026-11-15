@@ -12,12 +12,15 @@ const state = {
   metrics: null,
   metrics24h: null,
   nav: "overview",
-  filter: "all",
   query: "",
+  providerFilter: "",
+  modalityFilter: "",
+  overridesOnly: false,
   busy: new Set(),
   sort: "name",
-  group: "provider",
-  collapsed: new Set(),
+  sortDir: "asc",
+  providers: null,
+  providersAt: 0,
   registry: null,
   registryAt: 0,
   tiles: loadTiles(),
@@ -297,7 +300,10 @@ function applyPage(name) {
     if (chart) delete chart.dataset.drawn;
     refreshMetrics();
   }
-  if (name === "models") renderModels();
+  if (name === "models") {
+    renderModels();
+    refreshProviders();
+  }
   if (name === "net") refreshNet();
   if (name === "apis") {
     refreshRegistry();
@@ -402,8 +408,8 @@ function trendSpark() {
   return `
     <svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
       <path d="${area}" fill="var(--primary)" opacity="0.18"/>
-      <path d="${areaPts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ")}" fill="none" stroke="var(--primary)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
-      <path d="M${p95Path}" fill="none" stroke="var(--warning)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+      <path d="M${areaPts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" L")}" fill="none" stroke="var(--primary)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+      ${p95Path ? `<path d="M${p95Path.split(" ").map((pt, i) => (i ? `L${pt}` : pt)).join(" ")}" fill="none" stroke="var(--warning)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : ""}
       ${dots}
     </svg>`;
 }
@@ -646,131 +652,223 @@ function renderRecent(metrics) {
 
 /* --------------------------------------------------------------- models */
 
-function modelMatches(model) {
-  if (state.filter === "local" && model.cfg.backend !== "llama" && model.cfg.backend !== "static") return false;
-  if (state.filter === "online" && model.cfg.backend !== "online") return false;
-  if (state.filter === "vision" && !model.cfg.vision) return false;
-  if (state.filter === "running" && !model.runtime.running) return false;
+const MODALITY_LABEL = { text: "文本", image: "图像", video: "视频", audio: "音频", pdf: "PDF" };
+
+function providerIndex() {
+  const map = new Map();
+  const providers = state.providers?.providers || {};
+  for (const [pid, provider] of Object.entries(providers)) {
+    for (const [name, cfg] of Object.entries(provider.models || {})) {
+      map.set(name, {
+        provider: pid,
+        cfg,
+        overrides: Array.isArray(cfg.overrides) ? cfg.overrides : [],
+      });
+    }
+  }
+  return map;
+}
+
+function modelModalities(model, meta) {
+  const cfg = meta?.cfg || state.registry?.registry?.models?.[model.id] || model.cfg || {};
+  const input = cfg.modalities?.input;
+  if (Array.isArray(input) && input.length) return input;
+  if (cfg.kind === "vision") return ["text", "image"];
+  if (cfg.kind === "image") return ["image"];
+  if (cfg.kind === "text") return ["text"];
+  if (model.cfg?.vision) return ["text", "image"];
+  return [];
+}
+
+function modelMatches(model, meta) {
+  if (state.providerFilter === "__local__"
+    && model.cfg.backend !== "llama" && model.cfg.backend !== "static") return false;
+  if (state.providerFilter === "router" && model.cfg.backend !== "router") return false;
+  if (state.providerFilter && state.providerFilter !== "__local__" && state.providerFilter !== "router") {
+    const pid = meta?.provider || model.cfg.provider;
+    if (pid !== state.providerFilter) return false;
+  }
+  if (state.modalityFilter) {
+    const mods = modelModalities(model, meta);
+    if (state.modalityFilter === "multimodal") {
+      if (mods.length < 2) return false;
+    } else if (!mods.includes(state.modalityFilter)) return false;
+  }
+  if (state.overridesOnly && !(meta?.overrides?.length)) return false;
   if (!state.query) return true;
-  const haystack = [model.id, model.cfg.file, model.cfg.provider, model.cfg.backend, model.cfg.quant]
+  const regCfg = state.registry?.registry?.models?.[model.id] || {};
+  const haystack = [model.id, model.cfg.file, model.cfg.provider, model.cfg.backend,
+    model.cfg.quant, regCfg.provider, meta?.provider]
     .filter(Boolean).join(" ").toLowerCase();
   return haystack.includes(state.query);
 }
 
-function modelStatus(model) {
-  const rt = model.runtime;
-  if (rt.online) {
-    if (rt.cooldown_seconds > 0) return ["warn", `冷却 ${Math.ceil(rt.cooldown_seconds)}s`];
-    return ["ok", "在线"];
-  }
-  if (rt.static) return ["ok", "常驻"];
-  if (rt.running) return ["ok", rt.active > 0 ? `推理 ${rt.active}` : `运行 · 空闲 ${rel(rt.idle_seconds)}`];
-  return ["idle", "未加载"];
+function statusRank(model) {
+  if (model.runtime.online) return 0;
+  if (model.cfg.backend === "router") return 1;
+  if (model.runtime.running) return 2;
+  if (model.runtime.static) return 3;
+  return 4;
 }
 
 function modelSortCmp(a, b) {
-  switch (state.sort) {
-    case "ctx":
-      return (Number(b.cfg.ctx) || 0) - (Number(a.cfg.ctx) || 0);
-    case "status": {
-      const rank = (m) => (m.runtime.running ? 0 : m.runtime.online ? 1 : m.runtime.static ? 2 : 3);
-      return rank(a) - rank(b) || a.id.localeCompare(b.id);
-    }
-    case "provider":
-      return (a.cfg.provider || a.cfg.backend || "").localeCompare(b.cfg.provider || b.cfg.backend || "");
-    default:
-      return a.id.localeCompare(b.id);
+  const dir = state.sortDir === "asc" ? 1 : -1;
+  let cmp = 0;
+  if (state.sort === "ctx") {
+    cmp = (Number(a.context_length || a.cfg.ctx) || 0) - (Number(b.context_length || b.cfg.ctx) || 0);
+  } else if (state.sort === "status") {
+    cmp = statusRank(a) - statusRank(b);
+  } else {
+    cmp = a.id.localeCompare(b.id);
   }
+  return cmp * dir || a.id.localeCompare(b.id);
 }
 
-function modelGroupKey(model) {
-  if (state.group === "backend") return model.runtime.online ? "在线" : model.runtime.static ? "常驻" : "本地";
-  if (state.group === "tier") return model.cfg.backend === "router" ? "T1 路由" : model.cfg.backend;
-  if (model.runtime.online) return model.cfg.provider || "在线";
-  if (model.runtime.static) return "常驻 (static)";
-  if (model.cfg.backend === "router") return "T1 路由";
-  const family = model.id.split(/[-\d]/)[0] || "本地";
-  return `本地 · ${family}`;
+function tableStatus(model, onlineRow) {
+  if (model.runtime.online) {
+    if (model.runtime.cooldown_seconds > 0) {
+      return { tone: "warn", text: `冷却 ${Math.ceil(model.runtime.cooldown_seconds)}s`, ms: null };
+    }
+    const ms = onlineRow?.probe?.ok ? onlineRow.probe.ms : null;
+    return { tone: "ok", text: "在线", ms };
+  }
+  if (model.runtime.static) return { tone: "ok", text: "本地 · 常驻", ms: null };
+  if (model.cfg.backend === "router") return { tone: "mute", text: "自动", ms: null };
+  if (model.runtime.running) return { tone: "ok", text: "本地 · 运行", ms: null };
+  return { tone: "idle", text: "本地", ms: null };
 }
 
-function modelCard(model) {
-  const [tone, text] = modelStatus(model);
-  const rt = model.runtime;
-  const canStart = !rt.online && !rt.static && !rt.running;
-  const canStop = !rt.online && !rt.static && rt.running;
-  const busy = state.busy.has(model.id);
-  const badge = rt.online ? "online" : rt.static ? "static" : "local";
+function modelRow(model, meta, onlineRow) {
+  const st = tableStatus(model, onlineRow);
+  const mods = modelModalities(model, meta);
+  const ov = meta?.overrides || [];
+  const provider = model.cfg.backend === "online"
+    ? (meta?.provider || model.cfg.provider || "—")
+    : model.cfg.backend === "router" ? "router" : "—";
+  const reasoning = meta?.cfg?.reasoning === true;
+  const canStart = !model.runtime.online && !model.runtime.static && !model.runtime.running;
+  const canStop = !model.runtime.online && !model.runtime.static && model.runtime.running;
+  const acts = [
+    canStart ? `<button class="mini" data-act="start" data-name="${esc(model.id)}" title="加载 ${esc(model.id)}">加载</button>` : "",
+    canStop ? `<button class="mini danger" data-act="stop" data-name="${esc(model.id)}" title="卸载 ${esc(model.id)}">卸载</button>` : "",
+    `<button class="mini" data-act="pin" data-name="${esc(model.id)}" title="将 ${esc(model.id)} 设为默认模型">默认</button>`,
+    ov.length ? `<button class="mini warn" data-restore="${esc(model.id)}" title="恢复继承：移除全部 ${ov.length} 项覆盖">恢复继承</button>` : "",
+  ].filter(Boolean).join("");
   return `
-      <article class="model" data-model="${esc(model.id)}">
-        <div class="head">
-          <span class="status-dot ${tone}"></span>
-          <div style="min-width:0;flex:1">
-            <div class="title" title="${esc(model.id)}">${esc(model.id)}</div>
-            <div class="file" title="${esc(model.cfg.host || model.cfg.file || "")}">${esc(model.cfg.host || model.cfg.file || model.cfg.provider || "")}</div>
-          </div>
-          <div class="actions">
-            ${canStart ? `<button class="btn primary" data-act="start" data-name="${esc(model.id)}" aria-label="加载 ${esc(model.id)}" ${busy ? "disabled" : ""}>加载</button>` : ""}
-            ${canStop ? `<button class="btn danger" data-act="stop" data-name="${esc(model.id)}" aria-label="卸载 ${esc(model.id)}" ${busy ? "disabled" : ""}>卸载</button>` : ""}
-            <button class="btn" data-act="pin" data-name="${esc(model.id)}" title="设为默认模型" aria-label="将 ${esc(model.id)} 设为默认模型">设为默认</button>
-          </div>
-        </div>
-        <div class="nums">
-          <div><span class="k">ctx</span><span class="v">${fmtCtx(model.cfg.ctx)}</span></div>
-          <div><span class="k">量化</span><span class="v">${esc(model.cfg.quant || "—")}</span></div>
-          <div><span class="k">显存</span><span class="v">${esc(model.cfg.estimate ? String(model.cfg.estimate).replace("约 ", "") : (rt.port ? `:${rt.port}` : "—"))}</span></div>
-        </div>
-        <div class="foot">
-          <span class="pill plain">${esc(badge)}</span>
-          <span class="pill ${tone === "ok" ? "ok" : tone === "warn" ? "warn" : "mute"}"><span class="dot"></span>${esc(text)}</span>
-          ${model.cfg.vision ? '<span class="pill plain">视觉</span>' : ""}
-          ${model.cfg.params ? `<span class="pill plain">${esc(model.cfg.params)}</span>` : ""}
-        </div>
-      </article>`;
+      <tr data-model="${esc(model.id)}">
+        <td class="mono model-name" title="${esc(model.id)}">${esc(model.id)}</td>
+        <td class="mono provider-cell">${esc(provider)}</td>
+        <td class="mono ctx-cell">${esc(fmtCtx(model.cfg.ctx || model.context_length))}</td>
+        <td class="mods-cell">${mods.length ? esc(mods.map((m) => MODALITY_LABEL[m] || m).join(" / ")) : "—"}</td>
+        <td>${reasoning ? '<span class="pill accent">推理</span>' : '<span class="muted">—</span>'}</td>
+        <td class="ov-cell">${ov.length
+          ? `<span class="pill accent" title="${esc(ov.join(", "))}">${ov.length} 项</span>`
+          : '<span class="muted">—</span>'}</td>
+        <td><span class="pill ${st.tone === "ok" ? "ok" : st.tone === "warn" ? "warn" : "mute"}"><span class="dot"></span>${esc(st.text)}${st.ms ? ` · ${fmtInt(st.ms)}ms` : ""}</span></td>
+        <td class="row-acts">${acts}</td>
+      </tr>`;
+}
+
+function syncProviderOptions() {
+  const sel = $("#model-provider");
+  if (!sel) return;
+  const current = sel.value;
+  const known = new Set([...sel.options].map((o) => o.value));
+  const pids = Object.keys(state.providers?.providers || {}).sort();
+  for (const pid of pids) {
+    if (known.has(pid)) continue;
+    const opt = document.createElement("option");
+    opt.value = pid;
+    opt.textContent = pid;
+    sel.appendChild(opt);
+  }
+  sel.value = current;
+}
+
+function syncSortIndicators() {
+  $$("#models-head-row .th-sort").forEach((btn) => {
+    const active = btn.dataset.sort === state.sort;
+    btn.dataset.active = active ? "1" : "0";
+    btn.setAttribute("aria-sort", active ? (state.sortDir === "asc" ? "ascending" : "descending") : "none");
+    const ind = btn.querySelector(".sort-ind");
+    if (ind) ind.textContent = active ? (state.sortDir === "asc" ? "▲" : "▼") : "";
+  });
 }
 
 function renderModels() {
   const overview = state.overview;
-  if (!overview) {
-    const host = $("#models");
-    if (host && !host.dataset.skel) {
-      host.dataset.skel = "1";
-      host.innerHTML = Array.from({ length: 8 }, () => '<div class="skeleton card"></div>').join("");
-    }
-    return;
-  }
-  const host0 = $("#models");
-  if (host0?.dataset.skel) { host0.innerHTML = ""; delete host0.dataset.skel; }
-  const models = overview.models.filter(modelMatches).sort(modelSortCmp);
-  const host = $("#models");
+  const host = $("#models-body");
+  if (!host) return;
+  if (!overview) return;
+  const pidx = providerIndex();
+  const onlineIdx = new Map((overview.online || []).map((o) => [o.name, o]));
+  const all = overview.models;
+  const models = all.filter((m) => modelMatches(m, pidx.get(m.id))).sort(modelSortCmp);
+  syncProviderOptions();
+  syncSortIndicators();
+  const count = $("#model-count");
+  if (count) count.textContent = `${models.length} / ${all.length}`;
   if (!models.length) {
-    host.innerHTML = '<div class="empty">没有匹配的模型</div>';
+    host.innerHTML = `<tr><td colspan="8" class="empty models-empty">无匹配模型
+      <button type="button" class="mini" data-clear-models>清除筛选</button></td></tr>`;
     return;
   }
-  if (state.group === "none") {
-    host.innerHTML = models.map(modelCard).join("");
-    return;
+  host.innerHTML = models.map((m) => modelRow(m, pidx.get(m.id), onlineIdx.get(m.id))).join("");
+}
+
+async function refreshProviders(force = false) {
+  if (!force && state.providers && Date.now() - state.providersAt < 30000) return;
+  try {
+    state.providers = await jsonFetch("/api/ui/providers");
+    state.providersAt = Date.now();
+  } catch (err) {
+    state.providersError = err.message;
   }
-  const groups = new Map();
-  for (const model of models) {
-    const key = modelGroupKey(model);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(model);
+  if (state.nav === "models") renderModels();
+}
+
+function clearModelFilters() {
+  state.query = "";
+  state.providerFilter = "";
+  state.modalityFilter = "";
+  state.overridesOnly = false;
+  const search = $("#model-search");
+  if (search) search.value = "";
+  const prov = $("#model-provider");
+  if (prov) prov.value = "";
+  const mod = $("#model-modality");
+  if (mod) mod.value = "";
+  const ov = $("#model-overrides-only");
+  if (ov) ov.checked = false;
+  renderModels();
+}
+
+async function restoreInherit(name) {
+  if (state.busy.has(name)) return;
+  const meta = providerIndex().get(name);
+  const n = meta?.overrides?.length || 0;
+  if (!n) return;
+  const ok = await askConfirm(
+    `恢复继承将移除 ${name} 的全部 ${n} 项覆盖（${meta.overrides.join(", ")}），并回退到 provider 基座。`,
+    { okText: "恢复继承", danger: true },
+  );
+  if (!ok) return;
+  state.busy.add(name);
+  renderModels();
+  try {
+    await jsonFetch("/api/ui/providers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "restore-inherit", model: name }),
+    });
+    toast(`已恢复继承 · ${name}`);
+    await Promise.all([refreshProviders(true), refreshOverview(), refreshRegistry()]);
+  } catch (err) {
+    toast(`恢复继承失败：${err.message}`, "error");
+  } finally {
+    state.busy.delete(name);
+    renderModels();
   }
-  const keys = [...groups.keys()].sort((a, b) => a.localeCompare(b));
-  host.innerHTML = keys.map((key) => {
-    const items = groups.get(key);
-    const id = `grp-${esc(key)}`;
-    const isOpen = !state.collapsed.has(id);
-    return `
-      <section class="model-group" data-grp="${id}">
-        <button class="group-toggle" data-grp="${id}" aria-expanded="${isOpen}">
-          <span class="grp-caret">${isOpen ? "▾" : "▸"}</span>
-          <span class="grp-name">${esc(key)}</span>
-          <span class="grp-count">${items.length}</span>
-        </button>
-        <div class="group-body" ${isOpen ? "" : 'hidden'}>${items.map(modelCard).join("")}</div>
-      </section>`;
-  }).join("");
 }
 
 /* --------------------------------------------------------------- sessions */
@@ -1812,56 +1910,35 @@ function wire() {
     if (ev.target === ev.currentTarget) finishDialog(false);
   });
 
-  $$(".chip[data-filter]").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      state.filter = chip.dataset.filter;
-      $$(".chip[data-filter]").forEach((c) => c.setAttribute("aria-pressed", String(c === chip)));
-      renderModels();
-    });
-  });
-
   $("#model-search").addEventListener("input", (event) => {
     state.query = event.target.value.trim().toLowerCase();
     renderModels();
   });
-
-  const sortSel = $("#model-sort");
-  if (sortSel) sortSel.addEventListener("change", (event) => {
-    state.sort = event.target.value;
+  $("#model-provider").addEventListener("change", (event) => {
+    state.providerFilter = event.target.value;
     renderModels();
   });
-  const groupSel = $("#model-group");
-  if (groupSel) groupSel.addEventListener("change", (event) => {
-    state.group = event.target.value;
-    state.collapsed = new Set();
+  $("#model-modality").addEventListener("change", (event) => {
+    state.modalityFilter = event.target.value;
     renderModels();
   });
-  const collapseAll = $("#model-collapse-all");
-  if (collapseAll) collapseAll.addEventListener("click", () => {
-    const keys = [...new Set(state.group === "none" ? [] :
-      (state.overview?.models || []).filter(modelMatches).map(modelGroupKey))];
-    const collapsedCount = keys.filter((k) => state.collapsed.has(`grp-${k}`)).length;
-    const target = collapsedCount === 0 ? "collapse" : "expand";
-    keys.forEach((k) => {
-      const id = `grp-${k}`;
-      if (target === "collapse") state.collapsed.add(id); else state.collapsed.delete(id);
-    });
-    collapseAll.textContent = target === "collapse" ? "全展开" : "全折叠";
+  $("#model-overrides-only").addEventListener("change", (event) => {
+    state.overridesOnly = event.target.checked;
+    renderModels();
+  });
+  $("#models-head-row").addEventListener("click", (event) => {
+    const btn = event.target.closest("button.th-sort");
+    if (!btn) return;
+    const key = btn.dataset.sort;
+    if (state.sort === key) state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+    else { state.sort = key; state.sortDir = "asc"; }
     renderModels();
   });
 
-  $("#models").addEventListener("click", (event) => {
-    const grp = event.target.closest("button.group-toggle");
-    if (grp) {
-      const id = grp.dataset.grp;
-      if (state.collapsed.has(id)) state.collapsed.delete(id); else state.collapsed.add(id);
-      const body = grp.parentElement.querySelector(".group-body");
-      if (body) body.hidden = state.collapsed.has(id);
-      grp.setAttribute("aria-expanded", String(!state.collapsed.has(id)));
-      const caret = grp.querySelector(".grp-caret");
-      if (caret) caret.textContent = state.collapsed.has(id) ? "▸" : "▾";
-      return;
-    }
+  $("#models-body").addEventListener("click", (event) => {
+    if (event.target.closest("[data-clear-models]")) { clearModelFilters(); return; }
+    const restore = event.target.closest("button[data-restore]");
+    if (restore) { restoreInherit(restore.dataset.restore); return; }
     const btn = event.target.closest("button[data-act]");
     if (!btn) return;
     const map = { start: "start", stop: "stop", pin: "pin-default" };
