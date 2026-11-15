@@ -1,0 +1,255 @@
+"""registry v2：提供者实体与派生模型镜像（t2）。
+
+纯逻辑模块，不 import fastapi/httpx。支持两种文件格式：
+
+- **v1**（无 `providers` 键，现状）：`models` 是 source of truth。
+  `save()` 原样写回（绝不创建 providers 键），`models()` 返回活 dict。
+- **v2**（有 `providers` 键）：`providers` 是 online 模型的 source of truth，
+  `models` 是派生镜像。`save()` 先把镜像的 online 条目 re-split 回 providers
+  （旧写路径直接改 `REG["models"]` 也不会丢），再重算镜像并原子写盘。
+
+不变量：任何模式下 `Registry.models()` 派生结果与旧 `models` 逐字段相等
+（base_url/key_path/proxy 等上移字段的值不变，只是存放位置变了）。
+"""
+from __future__ import annotations
+
+import json
+import time
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+#: 可上移到 provider 的自动提升候选（模型子条目只保留与 provider 默认不同的值）。
+#: 注意：`model_prefix` **故意不自动提升**——它有 pin 语义（_pinned_model /
+#: pick_online_backend 前缀命中），缺键(不 pin) ≠ 空列表(不 pin) 之外还有
+#: 「全体继承会改变路由行为」的零回归风险；provider 可显式携带 model_prefix
+#: 作为默认字段（save 时随 base 合并进镜像），但 t2 阶段绝不自动合成。
+LIFT_CANDIDATES = ("backend", "base_url", "key_path", "proxy",
+                   "retry", "limits", "notify", "accounts")
+
+_META_KEYS = ("id", "models")
+
+
+def _stamp() -> str:
+    return time.strftime("%Y%m%d-%H%M%S")
+
+
+def _host_slug(base_url: str | None) -> str:
+    """base_url → 可读 provider id：https://apihub.agnes-ai.com/v1 → apihub-agnes-ai-com"""
+    if not base_url:
+        return "local"
+    host = str(base_url).split("//", 1)[-1].split("/", 1)[0]
+    return host.replace(".", "-")
+
+
+def _base_fields(provider: dict[str, Any]) -> dict[str, Any]:
+    """provider 条目去掉 meta 键后的「默认字段」基座（None 值剔除，避免污染镜像）。"""
+    return {k: v for k, v in provider.items()
+            if k not in _META_KEYS and v is not None}
+
+
+def _diff(cfg: dict[str, Any], base: dict[str, Any]) -> dict[str, Any]:
+    """cfg 相对 base 的差异集（镜像条目 → 模型子条目）。缺失视为 None 比较。"""
+    out: dict[str, Any] = {}
+    for k, v in cfg.items():
+        if k in _META_KEYS:
+            continue
+        if base.get(k, None) != v:
+            out[k] = v
+    return out
+
+
+class Registry:
+    """registry 文档加载器 + 派生视图 + 备份写盘。
+
+    顶层标量/容器访问走 dict 语义（``REG["default"]`` / ``REG.get("port_pool")`` /
+    ``REG.setdefault("templates", {})``），与旧 ``json.load`` 结果兼容。
+    """
+
+    def __init__(self, path: str | Path, data: dict[str, Any]) -> None:
+        self.path = Path(path)
+        self.data = data
+        self._derived: dict[str, dict] | None = None
+
+    # ---- 顶层访问（dict 语义，保持 gateway.py 既有读法） -------------------
+    def get(self, key: str, default: Any = None) -> Any:
+        return self.data.get(key, default)
+
+    def setdefault(self, key: str, default: Any) -> Any:
+        return self.data.setdefault(key, default)
+
+    def __getitem__(self, key: str) -> Any:
+        return self.data[key]
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        self.data[key] = value
+        self._derived = None
+
+    def __contains__(self, key: str) -> bool:
+        return key in self.data
+
+    @property
+    def has_providers(self) -> bool:
+        return "providers" in self.data
+
+    # ---- 派生视图 -----------------------------------------------------------
+    def models(self) -> dict[str, dict]:
+        """flat 模型视图。v1 返回活 dict（写路径原地改）；v2 返回派生（写走 save re-split）。"""
+        if self._derived is None:
+            if self.has_providers:
+                self._derived = self._derive_from_providers()
+            else:
+                self._derived = self.data.setdefault("models", {})
+        return self._derived
+
+    def resolved(self, name: str) -> dict:
+        """单模型解析结果（深拷贝，改不影响 registry）。"""
+        m = self.models()
+        if name not in m:
+            raise KeyError(name)
+        return deepcopy(m[name])
+
+    def derived_models(self) -> dict[str, dict]:
+        return {k: deepcopy(v) for k, v in self.models().items()}
+
+    def _derive_from_providers(self) -> dict[str, dict]:
+        out: dict[str, dict] = {}
+        for cfg in (self.data.get("models") or {}).values():
+            pass  # v2 下镜像可能过期：先收非 online 条目（本地/static/router 不归 provider）
+        for name, cfg in (self.data.get("models") or {}).items():
+            if str((cfg or {}).get("backend") or "").lower() != "online":
+                out[name] = cfg
+        for provider in (self.data.get("providers") or {}).values():
+            base = _base_fields(provider)
+            for child, override in (provider.get("models") or {}).items():
+                merged = dict(base)
+                merged.update(override or {})
+                out[child] = merged
+        return out
+
+    def providers_view(self) -> dict[str, dict]:
+        """provider 视图。v1：按 (base_url,key_path,proxy) 三元组即时合成（只读，不落盘）；
+        v2：直接返回文档中的 providers。"""
+        if self.has_providers:
+            return deepcopy(self.data["providers"])
+        view: dict[str, dict] = {}
+        groups: dict[tuple, list[tuple[str, dict]]] = {}
+        for name, cfg in self.models().items():
+            if str((cfg or {}).get("backend") or "").lower() != "online":
+                continue
+            key = (cfg.get("base_url"), cfg.get("key_path"), cfg.get("proxy"))
+            groups.setdefault(key, []).append((name, cfg))
+        for key, items in groups.items():
+            base_url, key_path, proxy = key
+            pid = _host_slug(base_url)
+            taken = set(view)
+            while pid in taken:
+                pid += "-2"
+            common = {k: items[0][1].get(k) for k in LIFT_CANDIDATES}
+            for _, cfg in items[1:]:
+                for k in list(common):
+                    if cfg.get(k) != common[k]:
+                        common[k] = None
+            base = {"id": pid, "backend": "online",
+                    "base_url": base_url, "key_path": key_path, "proxy": proxy}
+            for k, v in common.items():
+                if v is None:
+                    continue
+                if k not in ("base_url", "key_path", "proxy"):
+                    base[k] = v
+            # 三字段中值为 None 的不入 base（原 cfg 可能根本没有该键）：
+            for k in ("base_url", "key_path", "proxy"):
+                if base.get(k) is None:
+                    base.pop(k, None)
+            children = {n: _diff(cfg, base) for n, cfg in items}
+            view[pid] = {**base, "models": children}
+        return view
+
+    # ---- 写盘 ---------------------------------------------------------------
+    def _resplit_v2(self) -> None:
+        """把镜像里的 online 条目 re-split 回 providers（含旧写路径的直接改动）。"""
+        data = self.data
+        providers = data.setdefault("providers", {})
+        mirror = data.get("models") or {}
+        online = {n: c for n, c in mirror.items()
+                  if str((c or {}).get("backend") or "").lower() == "online"}
+        # 1) 已归属的子条目：按当前镜像更新 override；镜像中消失的移除
+        for pid, p in providers.items():
+            base = _base_fields(p)
+            kept = {}
+            for child in list((p.get("models") or {}).keys()):
+                if child in online:
+                    kept[child] = _diff(online[child], base)
+            p["models"] = kept
+        # 2) 未归属的 online 条目：找三元组相同的 provider 挂入，否则新建
+        for name, cfg in online.items():
+            owner = None
+            for pid, p in providers.items():
+                base = _base_fields(p)
+                if all(base.get(k) == cfg.get(k) for k in ("base_url", "key_path", "proxy")) \
+                        and name not in (p.get("models") or {}):
+                    owner = pid
+                    break
+            if owner is not None:
+                providers[owner]["models"][name] = _diff(cfg, _base_fields(providers[owner]))
+                continue
+            key = (cfg.get("base_url"), cfg.get("key_path"), cfg.get("proxy"))
+            pid = _host_slug(key[0])
+            taken = set(providers)
+            while pid in taken:
+                pid += "-2"
+            common = {k: cfg.get(k) for k in LIFT_CANDIDATES
+                      if cfg.get(k) is not None}
+            base = {"id": pid, "backend": "online"}
+            for k, v in (("base_url", key[0]), ("key_path", key[1]), ("proxy", key[2])):
+                if v is not None:
+                    base[k] = v
+            base.update(common)
+            providers[pid] = {**base, "models": {name: _diff(cfg, base)}}
+        # 3) 无子条目的 provider 移除；重算镜像
+        self.data["providers"] = {k: v for k, v in providers.items() if v.get("models")}
+        self._rebuild_mirror()
+
+    def _rebuild_mirror(self) -> None:
+        out: dict[str, dict] = {}
+        for name, cfg in (self.data.get("models") or {}).items():
+            if str((cfg or {}).get("backend") or "").lower() != "online":
+                out[name] = cfg
+        for provider in (self.data.get("providers") or {}).values():
+            base = _base_fields(provider)
+            for child, override in (provider.get("models") or {}).items():
+                merged = dict(base)
+                merged.update(override or {})
+                out[child] = merged
+        self.data["models"] = out
+        self._derived = None
+
+    def save(self) -> Path:
+        """备份 + （v2 时 re-split + 镜像重算）+ 原子写盘。"""
+        if self.has_providers:
+            self._resplit_v2()
+        self._derived = None
+        text = json.dumps(self.data, ensure_ascii=False, indent=2) + "\n"
+        if self.path.exists():
+            self.path.with_name(f"{self.path.name}.bak-{_stamp()}").write_text(
+                self.path.read_text(), encoding="utf-8")
+        tmp = self.path.with_name(f".{self.path.name}.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(self.path)
+        return self.path
+
+
+def load(path: str | Path) -> Registry:
+    """加载 registry 文档（v1/v2 自动识别）。文件缺失/损坏 → 带上下文的 ValueError。"""
+    p = Path(path)
+    try:
+        raw = p.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ValueError(f"registry 不可读 {p}: {exc}") from exc
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"registry JSON 损坏 {p}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"registry 顶层必须是对象 {p}")
+    return Registry(p, data)
