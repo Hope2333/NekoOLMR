@@ -175,16 +175,18 @@ def test_update_model_rewrites_diff_and_moves_provider(rig):
     assert r.status_code == 200, r.text
     providers = _providers(rig)
     assert providers["tok-a"]["models"]["alpha-2"] == {"ctx": 32000}
-    # 换三元组 = 整体替换后重新 diff（归入 tok-b）
+    # 换三元组 = FROZEN 变更 → 400 拒绝（t4 计划语义：模型不可覆盖 base_url/key_path，
+    # 合法路径是父级 provider update / 新建模型）。原 t5 上移语义已废（evil proxy 事故）。
     r2 = _post(rig, "update-model", name="alpha-2", cfg={
         "backend": "online", "base_url": "https://b.example/v1",
         "key_path": "~/.secrets/b", "ctx": 12000,
     })
-    assert r2.status_code == 200, r2.text
+    assert r2.status_code == 400, r2.text
+    assert "FROZEN" in r2.json()["error"]
     providers = _providers(rig)
-    assert "alpha-2" not in providers["tok-a"]["models"]
-    assert providers["tok-b"]["models"]["alpha-2"] == {"ctx": 12000}
-    assert gw.MODELS["alpha-2"]["base_url"] == "https://b.example/v1"
+    assert providers["tok-a"]["models"]["alpha-2"] == {"ctx": 32000}  # 未动
+    assert "alpha-2" not in providers["tok-b"]["models"]
+    assert gw.MODELS["alpha-2"]["base_url"] == "https://a.example/v1"
 
 
 def test_remove_model_and_default_guard(rig):

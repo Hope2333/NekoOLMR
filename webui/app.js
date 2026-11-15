@@ -654,6 +654,9 @@ function renderRecent(metrics) {
 
 const MODALITY_LABEL = { text: "文本", image: "图像", video: "视频", audio: "音频", pdf: "PDF" };
 
+/* 模型页多选（批量编辑）。保存在 state 外，避免 render 时被重置。 */
+const stateModels = { sel: new Set() };
+
 function providerIndex() {
   const map = new Map();
   const providers = state.providers?.providers || {};
@@ -756,6 +759,7 @@ function modelRow(model, meta, onlineRow) {
   ].filter(Boolean).join("");
   return `
       <tr data-model="${esc(model.id)}">
+        <td class="chk"><input type="checkbox" data-models-sel="${esc(model.id)}"${stateModels.sel.has(model.id) ? " checked" : ""} aria-label="选择 ${esc(model.id)}"></td>
         <td class="mono model-name" title="${esc(model.id)}">${esc(model.id)}</td>
         <td class="mono provider-cell">${esc(provider)}</td>
         <td class="mono ctx-cell">${esc(fmtCtx(model.cfg.ctx || model.context_length))}</td>
@@ -803,17 +807,187 @@ function renderModels() {
   const pidx = providerIndex();
   const onlineIdx = new Map((overview.online || []).map((o) => [o.name, o]));
   const all = overview.models;
+  for (const id of [...stateModels.sel]) {
+    if (!all.some((m) => m.id === id)) stateModels.sel.delete(id);
+  }
   const models = all.filter((m) => modelMatches(m, pidx.get(m.id))).sort(modelSortCmp);
   syncProviderOptions();
   syncSortIndicators();
   const count = $("#model-count");
   if (count) count.textContent = `${models.length} / ${all.length}`;
   if (!models.length) {
-    host.innerHTML = `<tr><td colspan="8" class="empty models-empty">无匹配模型
+    host.innerHTML = `<tr><td colspan="9" class="empty models-empty">无匹配模型
       <button type="button" class="mini" data-clear-models>清除筛选</button></td></tr>`;
+    renderModelsBulk();
     return;
   }
   host.innerHTML = models.map((m) => modelRow(m, pidx.get(m.id), onlineIdx.get(m.id))).join("");
+  const selall = $("#models-selall");
+  if (selall) selall.checked = models.length > 0 && models.every((m) => stateModels.sel.has(m.id));
+  renderModelsBulk();
+}
+
+/* -------------------------------------------------- 模型批量编辑（t11） */
+
+function bulkScope() {
+  return $("#edit-scope input:checked")?.value || "child";
+}
+
+function bulkFields() {
+  const out = {};
+  const ctx = ($("#bulk-ctx")?.value || "").trim();
+  const maxOutput = ($("#bulk-max-output")?.value || "").trim();
+  if (ctx) out.ctx = Number(ctx);
+  if (maxOutput) out.max_output = Number(maxOutput);
+  const reasoning = $("#bulk-reasoning")?.value || "";
+  if (reasoning) out.reasoning = reasoning === "true";
+  const mods = $$("input[data-bulk-mod]").filter((el) => el.checked).map((el) => el.dataset.bulkMod);
+  if (mods.length) out.modalities = { input: mods, output: mods };
+  return out;
+}
+
+/* 父模式只允许「同一 provider 的在线子模型」：跨 provider / 含本地模型 → null。 */
+function bulkParentPid() {
+  const ids = [...stateModels.sel];
+  if (!ids.length) return null;
+  const idx = providerIndex();
+  const metas = ids.map((id) => idx.get(id));
+  if (metas.some((m) => !m)) return null;
+  const pids = new Set(metas.map((m) => m.provider));
+  return pids.size === 1 ? [...pids][0] : null;
+}
+
+function bulkCoveredCount(fields, metas) {
+  return metas.filter((meta) => fields.some((f) => (meta?.overrides || []).includes(f))).length;
+}
+
+function renderModelsBulk() {
+  const bar = $("#models-bulk");
+  if (!bar) return;
+  const n = stateModels.sel.size;
+  bar.hidden = n === 0;
+  if (!n) return;
+  $("#models-bulk-txt").textContent = `已选 ${n}`;
+  const pid = bulkParentPid();
+  const parentRadio = $('#edit-scope input[value="parent"]');
+  if (parentRadio) parentRadio.disabled = !pid;
+  if (!pid && bulkScope() === "parent") {
+    const childRadio = $('#edit-scope input[value="child"]');
+    if (childRadio) childRadio.checked = true;
+  }
+  const hint = $("#models-bulk-hint");
+  if (hint) hint.textContent = pid ? "" : "父模式需同一 provider 的模型（本地模型不可用）";
+  const preview = $("#models-bulk-preview");
+  if (!preview) return;
+  const fields = Object.keys(bulkFields());
+  if (!fields.length) {
+    preview.textContent = "选择字段后显示影响范围";
+    return;
+  }
+  const idx = providerIndex();
+  let total = 0;
+  let covered = 0;
+  if (bulkScope() === "parent") {
+    const provider = state.providers?.providers?.[pid];
+    if (!provider) {
+      preview.textContent = "父模式需同一 provider 的模型";
+      return;
+    }
+    const children = Object.values(provider.models || {});
+    total = children.length;
+    covered = bulkCoveredCount(fields, children);
+  } else {
+    const metas = [...stateModels.sel].map((id) => idx.get(id));
+    total = n;
+    covered = bulkCoveredCount(fields, metas);
+  }
+  preview.textContent = `将影响 ${total} 个模型（其中 ${covered} 个已覆盖）`;
+}
+
+async function applyModelsBulk() {
+  if (!stateModels.sel.size) return;
+  const fields = bulkFields();
+  const keys = Object.keys(fields);
+  if (!keys.length) {
+    toast("至少选择一个字段再应用", "error");
+    return;
+  }
+  for (const name of ["ctx", "max_output"]) {
+    if (name in fields && (!Number.isInteger(fields[name]) || fields[name] <= 0)) {
+      toast(`${name} 须为正整数`, "error");
+      return;
+    }
+  }
+  const idx = providerIndex();
+  if (bulkScope() === "parent") {
+    const pid = bulkParentPid();
+    const provider = state.providers?.providers?.[pid];
+    if (!pid || !provider) {
+      toast("父模式需同一 provider 的模型", "error");
+      return;
+    }
+    const cfg = { ...provider };
+    delete cfg.id;
+    delete cfg.models;
+    delete cfg.health;
+    const children = Object.values(provider.models || {});
+    const covered = bulkCoveredCount(keys, children);
+    const ok = await askConfirm(
+      `将写入提供者「${pid}」默认字段（${keys.join(", ")}）：影响 ${children.length} 个模型，`
+      + `其中 ${covered} 个已覆盖该字段（保留原覆盖值）。`,
+      { okText: "应用到父级" },
+    );
+    if (!ok) return;
+    try {
+      await jsonFetch("/api/ui/providers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: "update", name: pid, cfg: Object.assign(cfg, fields) }),
+      });
+      toast(`已更新父级 ${pid} · 影响 ${children.length} 个模型`);
+      stateModels.sel.clear();
+    } catch (err) {
+      toast(`批量编辑失败：${err.message}`, "error");
+      return;
+    }
+  } else {
+    const items = [...stateModels.sel].map((id) => ({ id, meta: idx.get(id) })).filter((x) => x.meta);
+    if (!items.length) {
+      toast("选中行没有 provider 子模型，无法写覆盖", "error");
+      return;
+    }
+    const ok = await askConfirm(
+      `将为 ${items.length} 个模型写入覆盖（${keys.join(", ")}）？`,
+      { okText: "应用覆盖" },
+    );
+    if (!ok) return;
+    let done = 0;
+    const errs = [];
+    const failed = new Set();
+    for (const { id, meta } of items) {
+      const cfg = { ...meta.cfg };
+      delete cfg.overrides;
+      Object.assign(cfg, fields);
+      try {
+        await jsonFetch("/api/ui/providers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ op: "update-model", name: id, cfg }),
+        });
+        done += 1;
+      } catch (err) {
+        failed.add(id);
+        errs.push(`${id}: ${err.message}`);
+      }
+    }
+    toast(`批量覆盖 ${done}/${items.length} 成功${failed.size ? ` · ${failed.size} 失败` : ""}`,
+      failed.size ? "error" : "ok");
+    if (errs.length) toast(errs.slice(0, 3).join("；"), "error");
+    stateModels.sel.clear();
+    failed.forEach((id) => stateModels.sel.add(id));
+  }
+  await Promise.all([refreshProviders(true), refreshOverview(), refreshRegistry()]);
+  renderModels();
 }
 
 async function refreshProviders(force = false) {
@@ -1924,6 +2098,34 @@ function wire() {
   });
   $("#model-overrides-only").addEventListener("change", (event) => {
     state.overridesOnly = event.target.checked;
+    renderModels();
+  });
+  $("#models-body").addEventListener("change", (event) => {
+    const cb = event.target.closest("input[data-models-sel]");
+    if (!cb) return;
+    const id = cb.dataset.modelsSel;
+    if (cb.checked) stateModels.sel.add(id);
+    else stateModels.sel.delete(id);
+    const visible = $$("#models-body input[data-models-sel]");
+    const selall = $("#models-selall");
+    if (selall) selall.checked = visible.length > 0 && visible.every((el) => el.checked);
+    renderModelsBulk();
+  });
+  $("#models-selall").addEventListener("change", (event) => {
+    const ids = $$("#models-body tr[data-model]").map((tr) => tr.dataset.model);
+    if (event.target.checked) ids.forEach((id) => stateModels.sel.add(id));
+    else ids.forEach((id) => stateModels.sel.delete(id));
+    renderModels();
+  });
+  $("#edit-scope").addEventListener("change", renderModelsBulk);
+  ["#bulk-ctx", "#bulk-max-output"].forEach((sel) => {
+    $(sel).addEventListener("input", renderModelsBulk);
+  });
+  $("#bulk-reasoning").addEventListener("change", renderModelsBulk);
+  $$("input[data-bulk-mod]").forEach((el) => el.addEventListener("change", renderModelsBulk));
+  $("#models-bulk-apply").addEventListener("click", applyModelsBulk);
+  $("#models-bulk-clear").addEventListener("click", () => {
+    stateModels.sel.clear();
     renderModels();
   });
   $("#models-head-row").addEventListener("click", (event) => {

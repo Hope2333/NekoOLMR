@@ -751,6 +751,103 @@ table.data input[type="checkbox"] { accent-color: var(--primary); width: 15px; h
 
 .models-empty .mini { margin-left: 10px; vertical-align: middle; }
 
+/* ------------------------------------------------- models bulk edit (t11) */
+
+.models-bulk {
+  flex-wrap: wrap;
+  gap: 10px;
+  row-gap: 8px;
+}
+
+.models-bulk .scope-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.models-bulk .scope-seg label,
+.models-bulk .bulk-mods label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.models-bulk .scope-seg label[data-disabled="1"],
+.models-bulk .scope-seg input[disabled] + span,
+.models-bulk .scope-seg input[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+.models-bulk .ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.models-bulk .ctrl input[type="number"] {
+  width: 92px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.models-bulk .ctrl input[type="number"]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  border-color: var(--primary);
+}
+
+.models-bulk .ctrl .sel {
+  height: 26px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 0 8px;
+}
+
+.models-bulk .bulk-mods input[type="checkbox"] {
+  accent-color: var(--primary);
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+.models-bulk .bulk-hint { color: var(--on-surface-variant); }
+
+.models-bulk .bulk-preview {
+  margin-left: auto;
+  color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#models-bulk-apply {
+  background: var(--primary);
+  border-color: transparent;
+  color: #08131f;
+}
+
+#models-bulk-apply:hover {
+  background: var(--primary);
+  color: #08131f;
+  filter: brightness(1.07);
+}
+
 table.data tr.grp td {
   background: var(--surface-high);
   padding: 8px 14px;
@@ -1637,6 +1734,8 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
   .models-toolbar .ctrl { flex: 1 1 auto; }
   .models-toolbar .ctrl .sel { flex: 1 1 auto; min-width: 0; }
   .models-toolbar .model-count { flex: 0 0 100%; margin-left: 0; }
+  .models-bulk { align-items: flex-start; }
+  .models-bulk .bulk-preview { flex: 1 1 100%; margin-left: 0; }
   .gpu-meter { padding: 0 9px; }
   .gpu-meter .bar { display: none; }
   .topbar .sub { display: none; }

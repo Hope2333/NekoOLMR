@@ -67,6 +67,7 @@ try:
     from gateway.registry import Registry as _Registry  # noqa: E402
     from gateway.registry import RegistryConflict as _RegistryConflict  # noqa: E402
     from gateway.registry import RegistryMissing as _RegistryMissing  # noqa: E402
+    from gateway.registry import FROZEN_FIELDS as _FROZEN_FIELDS  # noqa: E402
     from gateway.registry import load as _registry_load  # noqa: E402
 except ModuleNotFoundError as _reg_mnfe:  # noqa: F821
     if _reg_mnfe.name not in ("gateway", "gateway.registry"):
@@ -74,6 +75,7 @@ except ModuleNotFoundError as _reg_mnfe:  # noqa: F821
     from registry import Registry as _Registry  # type: ignore[no-redef]  # noqa: E402
     from registry import RegistryConflict as _RegistryConflict  # type: ignore[no-redef]  # noqa: E402
     from registry import RegistryMissing as _RegistryMissing  # type: ignore[no-redef]  # noqa: E402
+    from registry import FROZEN_FIELDS as _FROZEN_FIELDS  # type: ignore[no-redef]  # noqa: E402
     from registry import load as _registry_load  # type: ignore[no-redef]  # noqa: E402
 
 REG = _registry_load(REG_PATH)
@@ -3448,6 +3450,23 @@ def _registry_model_write(core: str, name: str, cfg: dict, *, is_image: bool) ->
                 "section": "image_models", "backup": backup}
     if core == "remove" and name == REG.get("default"):
         return JSONResponse({"error": "不能删除默认模型（先 pin-default 换一个）"}, status_code=409)
+    if core == "update" and REG.has_providers:
+        # FROZEN 字段（连接目标/代理/方言）不可经模型级覆盖改写——否则一个模型
+        # 就能改写整组 provider 的连接语义；父级 provider update（op=update）是唯一合法路径。
+        exists = True
+        try:
+            old_cfg = REG.resolve_model(name)
+        except (KeyError, _RegistryMissing):
+            old_cfg, exists = {}, False
+        if exists:
+            frozen_changes = sorted(k for k in _FROZEN_FIELDS
+                                    if k in cfg and cfg.get(k) is not None
+                                    and cfg.get(k) != old_cfg.get(k))
+            if frozen_changes:
+                return JSONResponse({
+                    "error": (f"FROZEN 字段 {frozen_changes} 不可经模型级覆盖修改"
+                              f"（须走父级 provider update：op=update，name=provider id）"),
+                }, status_code=400)
     try:
         if core == "add":
             REG.add_model(name, cfg)

@@ -406,7 +406,9 @@ class Registry:
                     base[k] = cfg[k]
             providers[pid] = {**base, "models": {}}
         provider = providers[pid]
-        # FROZEN 字段只能落在 provider 基座（子条目不可覆盖）
+        # FROZEN 字段只能落在 provider 基座（子条目不可覆盖）：子级携带 FROZEN 值
+        # 时上移/改写基座。变更合法性由端点层校验（ui_providers_edit update-model
+        # 分支比对旧镜像，FROZEN 变更 → 400），Registry 层保持宽容。
         for k in FROZEN_FIELDS & set(cfg):
             if cfg[k] is not None:
                 provider[k] = deepcopy(cfg[k])

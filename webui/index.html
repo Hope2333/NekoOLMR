@@ -155,10 +155,40 @@
           </label>
           <span class="hint model-count" id="model-count" role="status" aria-live="polite">—</span>
         </div>
+        <div class="bulk-bar models-bulk" id="models-bulk" hidden>
+          <span id="models-bulk-txt">已选 0</span>
+          <fieldset class="scope-seg" id="edit-scope" aria-label="编辑范围">
+            <label><input type="radio" name="edit-scope" value="parent"> 父 · 提供者默认</label>
+            <label><input type="radio" name="edit-scope" value="child" checked> 子 · 选中行覆盖</label>
+          </fieldset>
+          <label class="ctrl">ctx
+            <input type="number" id="bulk-ctx" min="1" step="1" placeholder="不变" aria-label="批量设置 ctx">
+          </label>
+          <label class="ctrl">max_output
+            <input type="number" id="bulk-max-output" min="1" step="1" placeholder="不变" aria-label="批量设置 max_output">
+          </label>
+          <label class="ctrl">推理
+            <select class="sel" id="bulk-reasoning" aria-label="批量设置 reasoning">
+              <option value="">不变</option>
+              <option value="true">开</option>
+              <option value="false">关</option>
+            </select>
+          </label>
+          <span class="ctrl bulk-mods">模态
+            <label><input type="checkbox" data-bulk-mod="text"> 文本</label>
+            <label><input type="checkbox" data-bulk-mod="image"> 图像</label>
+            <label><input type="checkbox" data-bulk-mod="video"> 视频</label>
+          </span>
+          <span class="hint bulk-hint" id="models-bulk-hint"></span>
+          <span class="bulk-preview" id="models-bulk-preview" role="status" aria-live="polite">选择字段后显示影响范围</span>
+          <button class="mini" id="models-bulk-apply">应用</button>
+          <button class="mini" id="models-bulk-clear">清除选择</button>
+        </div>
         <div class="card flush">
           <div class="table-wrap models-table-wrap">
             <table class="data models-table">
               <thead><tr id="models-head-row">
+                <th class="chk" scope="col"><input type="checkbox" id="models-selall" aria-label="全选当前筛选模型"></th>
                 <th scope="col"><button type="button" class="th-sort" data-sort="name">名称<span class="sort-ind">▲</span></button></th>
                 <th scope="col">提供者</th>
                 <th scope="col"><button type="button" class="th-sort" data-sort="ctx">ctx<span class="sort-ind"></span></button></th>
@@ -168,7 +198,7 @@
                 <th scope="col"><button type="button" class="th-sort" data-sort="status">状态<span class="sort-ind"></span></button></th>
                 <th class="ta-r" scope="col">操作</th>
               </tr></thead>
-              <tbody id="models-body"><tr><td colspan="8" class="empty">加载中</td></tr></tbody>
+              <tbody id="models-body"><tr><td colspan="9" class="empty">加载中</td></tr></tbody>
             </table>
           </div>
         </div>
