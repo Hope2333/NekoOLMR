@@ -1188,6 +1188,21 @@ def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
     print(f"[route] {backend.name} 429/RPS cooldown {cooldown:.1f}s (attempt={attempt})")
 
 
+def _live_cfg(name: str, backend: Any = None) -> dict[str, Any]:
+    """每次调用现取模型配置（provider 继承 + 子级覆盖 + 全局），使规则热生效。
+
+    Backend.cfg 是进程启动时的快照；UI/蓝图改完 registry 后不重启也要立刻生效，
+    故重试/限流分支一律走这里。
+    """
+    try:
+        cfg = REG.resolve_model(name)
+        if isinstance(cfg, dict) and cfg:
+            return cfg
+    except Exception:
+        pass
+    return (getattr(backend, "cfg", None) or {}) if backend is not None else {}
+
+
 def _pinned_model(raw_model: str | None, name: str) -> bool:
     """该模型是否被 registry（精确键或 model_prefix）钉死在 name 上。
 
@@ -1513,7 +1528,7 @@ async def _post_json_with_retry(
         p["model"] = upstream
         if not backend.online:
             p["messages"] = _normalize_system_first(p.get("messages"))
-        cfg = backend.cfg or {}
+        cfg = _live_cfg(name, backend)
         # 本地准入桶：rpm/tpm/并发任一非 0 才建桶；溢出 → 网关自撰 429，不打上游
         bucket = None
         lease = None
@@ -1834,7 +1849,7 @@ async def _open_stream_with_retry(
         p["model"] = upstream
         if not backend.online:
             p["messages"] = _normalize_system_first(p.get("messages"))
-        cfg = backend.cfg or {}
+        cfg = _live_cfg(name, backend)
         bucket = None
         lease = None
         lim = cfg.get("limits") or _global_limits()
