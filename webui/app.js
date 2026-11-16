@@ -1372,6 +1372,31 @@ function smoothPath(points) {
   return d;
 }
 
+function chartSeries() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("olmr.chartSeries") || "null");
+    if (Array.isArray(raw) && raw.length) return new Set(raw);
+  } catch (err) {
+    /* ignore */
+  }
+  return new Set(["latency", "errors"]);
+}
+
+function saveChartSeries(set) {
+  localStorage.setItem("olmr.chartSeries", JSON.stringify([...set]));
+  $$("#chart-series .series-chip").forEach((chip) => {
+    const on = set.has(chip.dataset.series);
+    chip.classList.toggle("is-on", on);
+    chip.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+function windowLabel(seconds) {
+  if (seconds >= 86400) return `-${Math.round(seconds / 86400)}d`;
+  if (seconds >= 3600) return `-${Math.round(seconds / 3600)}h`;
+  return `-${Math.max(1, Math.round(seconds / 60))}m`;
+}
+
 function renderChart(metrics) {
   const svg = $("#chart");
   const width = Math.max(320, Math.round(svg.clientWidth || 720));
@@ -1379,17 +1404,30 @@ function renderChart(metrics) {
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   const padTop = 26;
   const padBottom = 18;
-  const buckets = bucketize(metrics?.calls || [], metrics?.window_seconds || 900, 15);
+  const series = chartSeries();
+  const winSec = metrics?.window_seconds || metricsWindow();
+  const buckets = bucketize(metrics?.calls || [], winSec, 15);
   const values = buckets.map((b) => b.p95);
   const peak = Math.max(60, ...values) * 1.18;
+  const peakCalls = Math.max(1, ...buckets.map((b) => b.n));
   const stepX = width / Math.max(1, buckets.length - 1);
   const y = (value) => padTop + (1 - value / peak) * (height - padTop - padBottom);
+  const yCalls = (value) => padTop + (1 - value / peakCalls) * (height - padTop - padBottom);
   const points = buckets.map((bucket, i) => [i * stepX, y(bucket.p95)]);
-  const line = smoothPath(points);
+  const line = series.has("latency") ? smoothPath(points) : "";
   const area = line ? `${line} L ${width} ${height - padBottom} L 0 ${height - padBottom} Z` : "";
-  const errors = buckets.map((bucket, i) => [i * stepX, bucket.err]).filter(([, n]) => n > 0);
+  const callsLine = series.has("calls")
+    ? buckets.map((bucket, i) => `${i === 0 ? "M" : "L"} ${i * stepX.toFixed(1)} ${yCalls(bucket.n).toFixed(1)}`).join(" ")
+    : "";
+  const errors = series.has("errors")
+    ? buckets.map((bucket, i) => [i * stepX, bucket.err]).filter(([, n]) => n > 0)
+    : [];
 
-  if (!line) {
+  if (!series.size) {
+    svg.innerHTML = `<text x="${width / 2}" y="${height / 2}" fill="var(--on-surface-variant)" font-size="12" text-anchor="middle" font-family="var(--font-mono)">选择至少一个系列</text>`;
+    return;
+  }
+  if (!line && !callsLine) {
     svg.innerHTML = `<text x="${width / 2}" y="${height / 2}" fill="var(--on-surface-variant)" font-size="12" text-anchor="middle" font-family="var(--font-mono)">窗口内无调用</text>`;
     $("#p95-value").textContent = "—";
     return;
@@ -1408,13 +1446,14 @@ function renderChart(metrics) {
       </linearGradient>
     </defs>
     ${grid}
-    <path d="${area}" fill="url(#fill)"/>
-    <path d="${line}" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    ${errors.map(([x, n]) => `<circle cx="${x}" cy="${padTop}" r="2.5" fill="var(--error)"/>`).join("")}
+    ${line ? `<path d="${area}" fill="url(#fill)"/>` : ""}
+    ${line ? `<path d="${line}" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` : ""}
+    ${callsLine ? `<path d="${callsLine}" fill="none" stroke="var(--prism-violet)" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.85"/>` : ""}
+    ${errors.map(([x, n]) => `<circle cx="${x}" cy="${padTop + 2}" r="${Math.min(4, 2 + Math.log2(n + 1))}" fill="var(--error)"/>`).join("")}
     <line x1="0" x2="${width}" y1="${height - padBottom}" y2="${height - padBottom}" stroke="var(--outline)" stroke-width="1"/>
-    <text x="0" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">-15m</text>
+    <text x="0" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${windowLabel(winSec)}</text>
     <text x="${width - 4}" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" text-anchor="end" font-family="var(--font-mono)">now</text>
-    <text x="0" y="11" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${Math.round(peak)} ms</text>
+    <text x="0" y="11" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${series.has("latency") ? `${Math.round(peak)} ms` : `峰值 ${peakCalls} 次/桶`}</text>
   `;
   $("#p95-value").textContent = fmtInt(metrics.summary.p95_ms);
 
@@ -1502,9 +1541,15 @@ async function refreshOverview() {
   }
 }
 
+function metricsWindow() {
+  const n = Number(localStorage.getItem("olmr.metricsWindow") || 900);
+  return Number.isFinite(n) && n >= 30 ? n : 900;
+}
+
 async function refreshMetrics() {
   try {
-    const data = await jsonFetch("/api/ui/metrics?window=900");
+    const win = metricsWindow();
+    const data = await jsonFetch(`/api/ui/metrics?window=${win}`);
     state.metrics = data;
     renderRecent(data);
     if (state.nav === "metrics") {
@@ -3228,6 +3273,28 @@ function wire() {
     tab.addEventListener("click", () => showPage(tab.dataset.mtab));
   });
   $("#theme-toggle").addEventListener("click", cycleTheme);
+  const seriesBox = $("#chart-series");
+  if (seriesBox) {
+    const set = chartSeries();
+    saveChartSeries(set);
+    seriesBox.addEventListener("click", (event) => {
+      const chip = event.target.closest(".series-chip");
+      if (!chip) return;
+      const next = chartSeries();
+      if (next.has(chip.dataset.series)) next.delete(chip.dataset.series);
+      else next.add(chip.dataset.series);
+      saveChartSeries(next);
+      if (state.metrics) renderChart(state.metrics);
+    });
+  }
+  const winSel = $("#metrics-window");
+  if (winSel) {
+    winSel.value = String(metricsWindow());
+    winSel.addEventListener("change", () => {
+      localStorage.setItem("olmr.metricsWindow", winSel.value);
+      refreshMetrics();
+    });
+  }
 
   $("#stats").addEventListener("click", (ev) => {
     const restore = ev.target.closest("[data-restore]");

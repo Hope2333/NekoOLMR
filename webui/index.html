@@ -255,15 +255,26 @@
             <span class="big" id="p95-value">—</span>
             <span class="unit">ms · P95</span>
             <div class="spacer"></div>
-            <div class="legend">
-              <span><i style="background:var(--primary)"></i>延迟</span>
-              <span><i style="background:var(--error)"></i>错误</span>
+            <div class="legend series" id="chart-series" role="group" aria-label="图表系列">
+              <button class="series-chip is-on" type="button" data-series="latency" aria-pressed="true"><i style="background:var(--primary)"></i>延迟 P95</button>
+              <button class="series-chip" type="button" data-series="calls" aria-pressed="false"><i style="background:var(--prism-violet)"></i>调用量</button>
+              <button class="series-chip is-on" type="button" data-series="errors" aria-pressed="true"><i style="background:var(--error)"></i>错误</button>
             </div>
           </div>
           <svg class="chart" id="chart" role="img" aria-label="调用延迟趋势"></svg>
         </div>
 
-        <div class="section-title"><h2>后端调用分布</h2><span class="hint" id="metrics-window">最近 15 分钟</span></div>
+        <div class="section-title"><h2>后端调用分布</h2>
+          <label class="ctrl"><span>窗口</span>
+            <select class="sel" id="metrics-window" aria-label="统计窗口">
+              <option value="300">最近 5 分钟</option>
+              <option value="900" selected>最近 15 分钟</option>
+              <option value="3600">最近 1 小时</option>
+              <option value="21600">最近 6 小时</option>
+              <option value="86400">最近 24 小时</option>
+            </select>
+          </label>
+        </div>
         <div class="card"><div class="bars" id="bars"></div></div>
 
         <div class="section-title"><h2>汇总</h2></div>

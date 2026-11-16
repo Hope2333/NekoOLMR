@@ -2444,3 +2444,25 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 .me-mods { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .me-cost { gap: var(--sp-2); }
 .mini-ctl { min-width: 110px; }
+
+/* 图表系列开关（指标页）：色调层表达开关态，无彩描边 */
+.legend.series { gap: 4px; align-items: center; }
+.series-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-full);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font: 600 11px/1 var(--font-mono);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-std), color var(--dur-1) var(--ease-std);
+}
+.series-chip i { opacity: 0.3; transition: opacity var(--dur-1) var(--ease-std); }
+.series-chip:hover { background: var(--surface-container-low); color: var(--on-surface); }
+.series-chip.is-on { background: var(--surface-container-high); color: var(--on-surface); }
+.series-chip.is-on i { opacity: 1; }
+.series-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
