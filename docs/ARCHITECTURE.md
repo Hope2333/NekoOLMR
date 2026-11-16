@@ -97,3 +97,8 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/ 
 bun -e "new Function(require('fs').readFileSync('webui/app.js','utf8'))"
 tools/snapshot_registry.py --compare .omo/evidence/registry-before.json   # aggregate 03aaf589…（45 模型）
 ```
+
+## 重写预研
+
+数据面（转发/策略/限流/流式）与 Go/Rust 的边界分析、契约冻结项与灰度路径见
+`docs/REWRITE-STUDY.md`。控制面（registry/WebUI/蓝图编译）不进入迁移范围。
