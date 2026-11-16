@@ -1990,8 +1990,367 @@ const BP_PRESET_LABELS = {
   accelerate: "加量提速",
   hedged: "固定对冲",
   backoff: "指数退避",
+  "cost-saver": "省额度",
+  strict: "严格串行",
   off: "不重试",
 };
+
+/* ---------------------------------------------------------------- 蓝图节点图
+ * Blender 式数据流：trigger → (condition) → action 链；hedge/budget/limits 是修饰器。
+ * 画布是 SVG：拖节点、拖背景平移、滚轮缩放、端口连线、Delete 删除。
+ */
+const BP_NODE = {
+  trigger: { label: "触发器", w: 176, h: 96, color: "var(--primary)" },
+  condition: { label: "条件", w: 176, h: 92, color: "var(--prism-violet)" },
+  action: { label: "动作", w: 176, h: 96, color: "var(--success)" },
+  hedge: { label: "对冲", w: 176, h: 104, color: "var(--prism-amber)" },
+  budget: { label: "预算", w: 176, h: 92, color: "var(--prism-amber)" },
+  limits: { label: "限流", w: 176, h: 92, color: "var(--prism-amber)" },
+};
+const BP_CLASSES = ["rate_limit", "server", "auth", "model_missing", "bad_request", "timeout", "moderation", "other"];
+const BP_KINDS = ["retry", "next_provider", "stop", "strip_and_retry", "blacklist_model", "notify"];
+
+function bpState() {
+  if (!state.bpGraph) state.bpGraph = { nodes: [], edges: [] };
+  if (!state.bpView) state.bpView = { x: 40, y: 30, z: 1 };
+  return state.bpGraph;
+}
+
+function bpNodeDef(type) {
+  return BP_NODE[type] || BP_NODE.action;
+}
+
+function bpNodeSummary(n) {
+  const p = n.props || {};
+  if (n.type === "trigger") return (p.classes && p.classes.length ? p.classes.join(", ") : "全部错误类");
+  if (n.type === "condition") return p.class ? `class = ${p.class}` : p.attempt_gt !== undefined ? `attempt > ${p.attempt_gt}` : "（未设条件）";
+  if (n.type === "action") {
+    const bits = [p.kind || "?"];
+    if (p.kind === "retry") bits.push(`wait=${p.wait_ms ?? 0}ms`, `max=${p.max ?? -1}`);
+    if (p.ignore_retry_after) bits.push("忽略RA");
+    if (p.no_cooldown) bits.push("无冷却");
+    return bits.join(" · ");
+  }
+  if (n.type === "hedge") return `n=${p.n ?? 2} · ${p.delay_ms ?? 300}ms${p.adaptive ? " · 自适应" : ""}`;
+  if (n.type === "budget") return `${p.max_wall_s ?? 0}s / ${p.max_waves ?? 0} 波`;
+  if (n.type === "limits") return ["rpm", "tpm", "并发"].map((k, i) => [p.rpm, p.tpm, p.concurrency][i] ? `${k}${[p.rpm, p.tpm, p.concurrency][i]}` : "").filter(Boolean).join(" ") || "（未设）";
+  return "";
+}
+
+function bpNodeSvg(n) {
+  const d = bpNodeDef(n.type);
+  const sel = state.bpSel && state.bpSel.kind === "node" && state.bpSel.id === n.id;
+  const hasIn = n.type !== "trigger" && n.type !== "hedge" && n.type !== "budget" && n.type !== "limits";
+  const hasOut = n.type !== "hedge" && n.type !== "budget" && n.type !== "limits";
+  const cx = n.x + d.w / 2;
+  const lines = String(bpNodeSummary(n)).split(" · ");
+  return `<g class="bp-node${sel ? " is-sel" : ""}" data-node="${esc(n.id)}" transform="translate(${n.x},${n.y})">
+    <rect class="bp-node-box" width="${d.w}" height="${d.h}" rx="10" style="--node-accent:${d.color}"></rect>
+    <text class="bp-node-type" x="12" y="20">${esc(d.label)}</text>
+    <text class="bp-node-id" x="${d.w - 12}" y="20" text-anchor="end">${esc(n.id)}</text>
+    ${lines.slice(0, 2).map((t, i) => `<text class="bp-node-sub" x="12" y="${40 + i * 16}">${esc(t.slice(0, 26))}</text>`).join("")}
+    ${n.type === "action" && (n.props || {}).kind ? `<text class="bp-node-kind" x="12" y="${d.h - 12}">${esc((n.props || {}).kind)}</text>` : ""}
+    ${hasIn ? `<circle class="bp-port" data-port="in" data-node="${esc(n.id)}" cx="0" cy="${d.h / 2}" r="6"></circle>` : ""}
+    ${hasOut ? `<circle class="bp-port" data-port="out" data-node="${esc(n.id)}" cx="${d.w}" cy="${d.h / 2}" r="6"></circle>` : ""}
+  </g>`;
+}
+
+function bpEdgePath(a, b, temp) {
+  const dy = Math.max(40, Math.abs(b.y - a.y) / 2);
+  return `M ${a.x} ${a.y} C ${a.x + dy} ${a.y}, ${b.x - dy} ${b.y}, ${b.x} ${b.y}`;
+}
+
+function bpPortPos(nodeId, side) {
+  const n = bpState().nodes.find((x) => x.id === nodeId);
+  if (!n) return { x: 0, y: 0 };
+  const d = bpNodeDef(n.type);
+  return side === "out" ? { x: n.x + d.w, y: n.y + d.h / 2 } : { x: n.x, y: n.y + d.h / 2 };
+}
+
+function bpRender() {
+  const g = bpState();
+  const vp = $("#bp-viewport");
+  if (!vp) return;
+  const v = state.bpView;
+  vp.setAttribute("transform", `translate(${v.x},${v.y}) scale(${v.z})`);
+  $("#bp-edges").innerHTML =
+    g.edges
+      .map((e, i) => {
+        const a = bpPortPos(e.from.split(":")[0], "out");
+        const b = bpPortPos(e.to.split(":")[0], "in");
+        const sel = state.bpSel && state.bpSel.kind === "edge" && state.bpSel.id === i;
+        return `<path class="bp-edge${sel ? " is-sel" : ""}" data-edge="${i}" d="${bpEdgePath(a, b)}"></path>`;
+      })
+      .join("") +
+    (state.bpLink
+      ? `<path class="bp-edge is-temp" d="${bpEdgePath(state.bpLink.a, state.bpLink.b)}"></path>`
+      : "");
+  $("#bp-nodes").innerHTML = g.nodes.map(bpNodeSvg).join("");
+  bpRenderInspector();
+}
+
+function bpRenderInspector() {
+  const host = $("#bp-inspector");
+  if (!host) return;
+  const sel = state.bpSel;
+  if (!sel || sel.kind !== "node") {
+    host.innerHTML = '<span class="hint">未选中节点（点击节点编辑属性；拖端口连线）</span>';
+    return;
+  }
+  const n = bpState().nodes.find((x) => x.id === sel.id);
+  if (!n) {
+    host.innerHTML = '<span class="hint">节点已删除</span>';
+    return;
+  }
+  const p = n.props || {};
+  const num = (key, label, step = 1, min = 0) =>
+    `<label class="ctrl"><span>${label}</span><input type="number" data-prop="${key}" step="${step}" min="${min}" value="${p[key] ?? ""}"></label>`;
+  const bool = (key, label) =>
+    `<label class="chk"><input type="checkbox" data-prop="${key}"${p[key] ? " checked" : ""}> ${label}</label>`;
+  let body = "";
+  if (n.type === "trigger") {
+    body = `<div class="bp-classes">${BP_CLASSES.map(
+      (c) => `<label class="chk"><input type="checkbox" data-class="${c}"${(p.classes || []).includes(c) ? " checked" : ""}> ${c}</label>`,
+    ).join("")}</div><span class="hint">全不选 = 承接全部错误类</span>`;
+  } else if (n.type === "condition") {
+    body = `<label class="ctrl"><span>错误类</span><select data-prop="class" class="sel"><option value="">（不限）</option>${BP_CLASSES.map(
+      (c) => `<option value="${c}"${p.class === c ? " selected" : ""}>${c}</option>`,
+    ).join("")}</select></label>${num("attempt_gt", "attempt >")}`;
+  } else if (n.type === "action") {
+    body = `<label class="ctrl"><span>动作</span><select data-prop="kind" class="sel">${BP_KINDS.map(
+      (k) => `<option value="${k}"${p.kind === k ? " selected" : ""}>${k}</option>`,
+    ).join("")}</select></label><div class="bp-row">${num("wait_ms", "wait ms", 50)}${num("max", "max（-1 不限）", 1, -1)}</div><div class="bp-flags">${bool("ignore_retry_after", "忽略 Retry-After")}${bool("no_cooldown", "禁用冷却")}</div>`;
+  } else if (n.type === "hedge") {
+    body = `<div class="bp-row">${num("n", "n 路", 1)}${num("delay_ms", "错峰 ms", 50)}</div><div class="bp-row">${num("min_delay_ms", "自适应下限", 50)}${num("max_delay_ms", "自适应上限", 50)}${num("max_parallel", "并行上限", 1)}${num("escalate_after", "升档阈值", 1)}</div><div class="bp-flags">${bool("adaptive", "自适应错峰")}</div>`;
+  } else if (n.type === "budget") {
+    body = `<div class="bp-row">${num("max_wall_s", "预算时长 s", 5)}${num("max_waves", "预算波数", 1)}${num("max_parallel", "并行上限", 1)}</div><span class="hint">0 = 不限</span>`;
+  } else if (n.type === "limits") {
+    body = `<div class="bp-row">${num("rpm", "rpm", 10)}${num("tpm", "tpm", 1000)}${num("concurrency", "并发", 1)}</div>`;
+  }
+  host.innerHTML = `<div class="bp-inspect-head"><strong>${esc(bpNodeDef(n.type).label)}</strong><span class="mono hint">${esc(n.id)}</span></div>${body}`;
+  host.querySelectorAll("[data-prop]").forEach((el) => {
+    el.addEventListener("change", () => {
+      const key = el.dataset.prop;
+      if (el.type === "checkbox") n.props[key] = el.checked;
+      else if (el.type === "number") n.props[key] = el.value === "" ? undefined : Number(el.value);
+      else n.props[key] = el.value;
+      if (n.props[key] === undefined) delete n.props[key];
+      bpRender();
+      bpPreview();
+    });
+  });
+  host.querySelectorAll("[data-class]").forEach((el) => {
+    el.addEventListener("change", () => {
+      const set = new Set(n.props.classes || []);
+      if (el.checked) set.add(el.dataset.class);
+      else set.delete(el.dataset.class);
+      n.props.classes = [...set];
+      bpRender();
+      bpPreview();
+    });
+  });
+}
+
+function bpScreenToGraph(ev) {
+  const svg = $("#bp-svg");
+  const rect = svg.getBoundingClientRect();
+  const v = state.bpView;
+  return { x: (ev.clientX - rect.left - v.x) / v.z, y: (ev.clientY - rect.top - v.y) / v.z };
+}
+
+function bpWireCanvas() {
+  const svg = $("#bp-svg");
+  if (!svg) return;
+  let drag = null;
+  let pan = null;
+
+  svg.addEventListener("pointerdown", (ev) => {
+    const port = ev.target.closest("[data-port]");
+    if (port) {
+      ev.preventDefault();
+      const nid = port.dataset.node;
+      const side = port.dataset.port;
+      const p = bpPortPos(nid, side);
+      state.bpLink = { from: nid, side, a: p, b: p };
+      drag = { kind: "link" };
+      svg.setPointerCapture(ev.pointerId);
+      return;
+    }
+    const nodeEl = ev.target.closest("[data-node]");
+    if (nodeEl) {
+      const id = nodeEl.dataset.node;
+      const n = bpState().nodes.find((x) => x.id === id);
+      state.bpSel = { kind: "node", id };
+      bpRender();
+      const g = bpScreenToGraph(ev);
+      drag = { kind: "node", id, dx: g.x - n.x, dy: g.y - n.y };
+      svg.setPointerCapture(ev.pointerId);
+      return;
+    }
+    const edgeEl = ev.target.closest("[data-edge]");
+    if (edgeEl) {
+      state.bpSel = { kind: "edge", id: Number(edgeEl.dataset.edge) };
+      bpRender();
+      return;
+    }
+    // 背景：平移 + 取消选择
+    state.bpSel = null;
+    bpRender();
+    pan = { x: state.bpView.x, y: state.bpView.y, sx: ev.clientX, sy: ev.clientY };
+    svg.setPointerCapture(ev.pointerId);
+  });
+
+  svg.addEventListener("pointermove", (ev) => {
+    if (drag && drag.kind === "node") {
+      const n = bpState().nodes.find((x) => x.id === drag.id);
+      const g = bpScreenToGraph(ev);
+      n.x = Math.round(g.x - drag.dx);
+      n.y = Math.round(g.y - drag.dy);
+      bpRender();
+    } else if (drag && drag.kind === "link" && state.bpLink) {
+      state.bpLink.b = bpScreenToGraph(ev);
+      bpRender();
+    } else if (pan) {
+      state.bpView.x = pan.x + (ev.clientX - pan.sx);
+      state.bpView.y = pan.y + (ev.clientY - pan.sy);
+      bpRender();
+    }
+  });
+
+  svg.addEventListener("pointerup", (ev) => {
+    if (drag && drag.kind === "link" && state.bpLink) {
+      const target = document.elementFromPoint(ev.clientX, ev.clientY);
+      const port = target && target.closest("[data-port]");
+      const link = state.bpLink;
+      if (port && port.dataset.port !== link.side) {
+        const other = port.dataset.node;
+        const from = link.side === "out" ? link.from : other;
+        const to = link.side === "out" ? other : link.from;
+        if (from !== to) {
+          bpState().edges = bpState().edges.filter((e) => e.from.split(":")[0] !== from);
+          bpState().edges.push({ from: `${from}:out`, to: `${to}:in` });
+        }
+      }
+      state.bpLink = null;
+      drag = null;
+      bpRender();
+      bpPreview();
+      return;
+    }
+    drag = null;
+    pan = null;
+  });
+
+  svg.addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const v = state.bpView;
+    const rect = svg.getBoundingClientRect();
+    const mx = ev.clientX - rect.left;
+    const my = ev.clientY - rect.top;
+    const factor = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
+    const nz = Math.min(2.2, Math.max(0.35, v.z * factor));
+    v.x = mx - ((mx - v.x) * nz) / v.z;
+    v.y = my - ((my - v.y) * nz) / v.z;
+    v.z = nz;
+    bpRender();
+  }, { passive: false });
+
+  $("#bp-canvas").addEventListener("keydown", (ev) => {
+    if (ev.key === "Delete" || ev.key === "Backspace") {
+      ev.preventDefault();
+      bpDeleteSel();
+    }
+  });
+}
+
+function bpDeleteSel() {
+  const sel = state.bpSel;
+  if (!sel) return;
+  const g = bpState();
+  if (sel.kind === "node") {
+    g.nodes = g.nodes.filter((n) => n.id !== sel.id);
+    g.edges = g.edges.filter((e) => e.from.split(":")[0] !== sel.id && e.to.split(":")[0] !== sel.id);
+  } else if (sel.kind === "edge") {
+    g.edges.splice(sel.id, 1);
+  }
+  state.bpSel = null;
+  bpRender();
+  bpPreview();
+}
+
+function bpAutoLayout() {
+  const g = bpState();
+  const nextOf = {};
+  for (const e of g.edges) nextOf[e.from.split(":")[0]] = e.to.split(":")[0];
+  const depth = {};
+  const roots = g.nodes.filter((n) => n.type === "trigger");
+  const walk = (id, d) => {
+    if (depth[id] !== undefined && depth[id] <= d) return;
+    depth[id] = d;
+    const nx = nextOf[id];
+    if (nx) walk(nx, d + 1);
+  };
+  roots.forEach((r) => walk(r.id, 0));
+  let orphanY = 0;
+  for (const n of g.nodes) {
+    if (depth[n.id] !== undefined) {
+      n.x = 40 + depth[n.id] * 230;
+      n.y = 40 + roots.findIndex((r) => r.id === n.id) * 0 + (depth[n.id] ? 120 : 0);
+    } else {
+      n.x = 40;
+      n.y = 300 + orphanY;
+      orphanY += 120;
+    }
+  }
+  // 同层纵向错开，避免重叠
+  const byDepth = {};
+  for (const n of g.nodes) (byDepth[depth[n.id] ?? 99] ||= []).push(n);
+  for (const list of Object.values(byDepth)) list.forEach((n, i) => { n.y = 60 + i * 130; });
+  bpRender();
+  bpPreview();
+}
+
+function bpAddNode(type) {
+  const g = bpState();
+  const id = `n${Date.now().toString(36).slice(-4)}`;
+  const props =
+    type === "trigger" ? { classes: [] }
+    : type === "condition" ? { class: "rate_limit" }
+    : type === "action" ? { kind: "retry", wait_ms: 0, max: -1 }
+    : type === "hedge" ? { n: 2, delay_ms: 300, adaptive: true }
+    : type === "budget" ? { max_wall_s: 90, max_waves: 12, max_parallel: 3 }
+    : { rpm: 0, tpm: 0, concurrency: 0 };
+  g.nodes.push({ id, type, x: 60 + (g.nodes.length % 4) * 220, y: 60 + Math.floor(g.nodes.length / 4) * 150, props });
+  state.bpSel = { kind: "node", id };
+  bpRender();
+  bpPreview();
+}
+
+async function bpPreview() {
+  const out = $("#bp-json");
+  if (!out) return;
+  const spec = bpCollect();
+  if (!spec.graph.nodes.length) {
+    out.textContent = "{}";
+    return;
+  }
+  try {
+    const data = await jsonFetch("/api/ui/blueprints", {
+      method: "POST",
+      body: JSON.stringify({ op: "validate", spec }),
+    });
+    out.textContent = data.ok ? JSON.stringify(data.spec.retry, null, 2) : `校验失败：${data.error}`;
+  } catch (err) {
+    out.textContent = `校验失败：${err.message}`;
+  }
+}
+
+function bpCollect() {
+  const g = bpState();
+  const lo = Number($("#bp-ctx-lo")?.value || 0);
+  const hi = Number($("#bp-ctx-hi")?.value || 0);
+  return { graph: JSON.parse(JSON.stringify(g)), ctx_range: [lo, hi] };
+}
 
 function bpListHtml(items, current) {
   if (!items.length) return '<div class="empty">暂无蓝图</div>';
@@ -2001,6 +2360,7 @@ function bpListHtml(items, current) {
       const h = r.hedge || {};
       const bud = r.budget || {};
       const chips = [];
+      if (b.graph) chips.push("节点图");
       if (b.preset) chips.push(BP_PRESET_LABELS[b.preset] || b.preset);
       if (h.n >= 2) chips.push(`对冲×${h.n}${h.adaptive ? " 自适应" : ""}`);
       if (bud.max_wall_s) chips.push(`预算 ${bud.max_wall_s}s`);
@@ -2029,9 +2389,17 @@ async function refreshBlueprints() {
     const data = await jsonFetch("/api/ui/blueprints");
     state.blueprints = data.blueprints || [];
     state.bpPresets = data.presets || {};
+    state.bpPresetGraphs = data.preset_graphs || {};
     renderBlueprints();
     fillBpPresets();
     fillBpTargets();
+    if (!state.bpCurrent && (state.blueprints || []).length) {
+      state.bpCurrent = state.blueprints[0].id;
+      renderBlueprints();
+      bpFillForm(state.blueprints[0]);
+    } else {
+      bpRender();
+    }
   } catch (err) {
     $("#bp-list").innerHTML = `<div class="empty">蓝图加载失败：${esc(err.message)}</div>`;
   }
@@ -2048,8 +2416,8 @@ function fillBpPresets() {
   if (!sel) return;
   const presets = state.bpPresets || {};
   const opts = ['<option value="">自定义</option>'];
-  for (const [id, label] of Object.entries(presets)) {
-    opts.push(`<option value="${esc(id)}">${esc(label)}</option>`);
+  for (const [id, meta] of Object.entries(presets)) {
+    opts.push(`<option value="${esc(id)}">${esc(meta.label || id)}</option>`);
   }
   sel.innerHTML = opts.join("");
   sel.value = "";
@@ -2057,164 +2425,107 @@ function fillBpPresets() {
 
 async function fillBpTargets() {
   try {
-    const [prov, teams] = await Promise.all([
-      jsonFetch("/api/ui/providers"),
-      jsonFetch("/api/ui/teams"),
-    ]);
+    const [prov, teams] = await Promise.all([jsonFetch("/api/ui/providers"), jsonFetch("/api/ui/teams")]);
     const psel = $("#bp-apply-provider");
-    const providers = Object.keys(prov.providers || prov || {});
-    psel.innerHTML = providers.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+    if (psel) psel.innerHTML = '<option value="">选择提供者</option>' + Object.keys(prov.providers || {}).map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
     const tsel = $("#bp-apply-team");
-    const list = teams.teams || {};
-    const ids = Object.keys(list);
-    tsel.innerHTML = ids.map((id) => `<option value="${esc(id)}">${esc(list[id].name || id)}</option>`).join("");
-  } catch { /* 目标列表失败不阻塞编辑 */ }
+    if (tsel) {
+      const list = teams.teams ? (Array.isArray(teams.teams) ? teams.teams : Object.values(teams.teams)) : [];
+      tsel.innerHTML = '<option value="">选择团组</option>' + list.map((t) => `<option value="${esc(t.id)}">${esc(t.name || t.id)}</option>`).join("");
+    }
+  } catch {
+    /* 目标列表失败不影响编辑 */
+  }
 }
 
 function bpFillForm(bp) {
-  const r = (bp && bp.retry) || {};
-  const h = r.hedge || {};
-  const bud = r.budget || {};
-  const lim = (bp && bp.limits) || {};
+  $("#bp-name").value = bp ? bp.label : "";
+  $("#bp-id").value = bp ? bp.id : "";
+  $("#bp-desc").value = bp ? bp.hint || "" : "";
   const rng = (bp && bp.ctx_range) || [0, 0];
-  $("#bp-name").value = bp ? bp.label || "" : "";
-  $("#bp-id").value = bp && !bp.builtin ? bp.id : "";
-  $("#bp-desc").value = (bp && bp.hint) || "";
-  $("#bp-preset").value = (bp && bp.preset) || "";
-  $("#bp-max").value = r.max ?? "";
-  $("#bp-backoff-cap").value = r.backoff_cap_ms ?? "";
-  $("#bp-cooldown-cap").value = r.cooldown_cap_s ?? "";
-  $("#bp-ignore-ra").checked = !!r.ignore_retry_after;
-  $("#bp-no-cooldown").checked = !!r.no_cooldown;
-  $("#bp-hedge-n").value = h.n ?? "";
-  $("#bp-hedge-delay").value = h.delay_ms ?? "";
-  $("#bp-hedge-min").value = h.min_delay_ms ?? "";
-  $("#bp-hedge-max").value = h.max_delay_ms ?? "";
-  $("#bp-hedge-escalate").value = h.escalate_after ?? "";
-  $("#bp-hedge-adaptive").checked = !!h.adaptive;
-  $("#bp-budget-wall").value = bud.max_wall_s ?? "";
-  $("#bp-budget-waves").value = bud.max_waves ?? "";
-  $("#bp-budget-parallel").value = bud.max_parallel ?? "";
-  $("#bp-rpm").value = lim.rpm ?? "";
-  $("#bp-tpm").value = lim.tpm ?? "";
-  $("#bp-concurrency").value = lim.concurrency ?? "";
-  $("#bp-ctx-lo").value = rng[0] || 0;
-  $("#bp-ctx-hi").value = rng[1] || 0;
+  $("#bp-ctx-lo").value = rng[0] || "";
+  $("#bp-ctx-hi").value = rng[1] || "";
   $("#bp-delete").hidden = !bp || bp.builtin;
-  $("#bp-status").textContent = bp ? `当前：${bp.label}${bp.builtin ? "（内置，只读；保存会另存新蓝图）" : ""}` : "新建蓝图";
-}
-
-function bpNum(sel) {
-  const v = $(sel).value.trim();
-  return v === "" ? undefined : Number(v);
-}
-
-function bpCollect() {
-  const retry = {};
-  const max = bpNum("#bp-max");
-  if (max !== undefined) retry.max = max;
-  const cap = bpNum("#bp-backoff-cap");
-  if (cap !== undefined) retry.backoff_cap_ms = cap;
-  const cd = bpNum("#bp-cooldown-cap");
-  if (cd !== undefined) retry.cooldown_cap_s = cd;
-  if ($("#bp-ignore-ra").checked) retry.ignore_retry_after = true;
-  if ($("#bp-no-cooldown").checked) retry.no_cooldown = true;
-  if (retry.max === -1 && retry.on === undefined) {
-    retry.on = { rate_limit: [{ kind: "retry", wait_ms: 0 }], server: [{ kind: "retry", wait_ms: 0 }], timeout: [{ kind: "retry", wait_ms: 0 }] };
+  $("#bp-status").textContent = bp && bp.builtin ? "内置蓝图：另存为新 id 才能修改" : "";
+  const graph = (bp && bp.graph) || (bp && state.bpPresetGraphs && state.bpPresetGraphs[bp.preset]) || { nodes: [], edges: [] };
+  state.bpGraph = JSON.parse(JSON.stringify(graph));
+  state.bpSel = null;
+  state.bpView = { x: 40, y: 30, z: 1 };
+  if (!state.bpGraph.nodes.length) {
+    state.bpGraph = {
+      nodes: [
+        { id: "t1", type: "trigger", x: 40, y: 60, props: { classes: [] } },
+        { id: "a1", type: "action", x: 280, y: 60, props: { kind: "retry", wait_ms: 0, max: -1 } },
+      ],
+      edges: [{ from: "t1:out", to: "a1:in" }],
+    };
   }
-  const hn = bpNum("#bp-hedge-n");
-  if (hn !== undefined && hn >= 2) {
-    const hedge = { n: hn };
-    const d = bpNum("#bp-hedge-delay");
-    if (d !== undefined) hedge.delay_ms = d;
-    if ($("#bp-hedge-adaptive").checked) hedge.adaptive = true;
-    const mn = bpNum("#bp-hedge-min");
-    if (mn !== undefined) hedge.min_delay_ms = mn;
-    const mx = bpNum("#bp-hedge-max");
-    if (mx !== undefined) hedge.max_delay_ms = mx;
-    const esc = bpNum("#bp-hedge-escalate");
-    if (esc !== undefined) hedge.escalate_after = esc;
-    retry.hedge = hedge;
-  }
-  const budget = {};
-  const bw = bpNum("#bp-budget-wall");
-  if (bw) budget.max_wall_s = bw;
-  const bv = bpNum("#bp-budget-waves");
-  if (bv) budget.max_waves = bv;
-  const bp = bpNum("#bp-budget-parallel");
-  if (bp) budget.max_parallel = bp;
-  if (Object.keys(budget).length) retry.budget = budget;
-  const limits = {};
-  for (const [sel, key] of [["#bp-rpm", "rpm"], ["#bp-tpm", "tpm"], ["#bp-concurrency", "concurrency"]]) {
-    const n = bpNum(sel);
-    if (n) limits[key] = n;
-  }
-  const lo = bpNum("#bp-ctx-lo") || 0;
-  const hi = bpNum("#bp-ctx-hi") || 0;
-  const spec = { retry, limits };
-  if (lo || hi) spec.ctx_range = [lo, hi];
-  return {
-    name: $("#bp-name").value.trim(),
-    hint: $("#bp-desc").value.trim(),
-    id: $("#bp-id").value.trim(),
-    spec,
-  };
-}
-
-function bpPreview() {
-  const { spec } = bpCollect();
-  $("#bp-json").textContent = JSON.stringify(spec, null, 2);
+  bpRender();
+  bpPreview();
 }
 
 async function bpValidate() {
-  const { spec } = bpCollect();
+  const spec = bpCollect();
   try {
-    const r = await jsonFetch("/api/ui/blueprints", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ op: "validate", spec }),
-    });
-    $("#bp-status").textContent = "校验通过";
-    $("#bp-json").textContent = JSON.stringify(r.spec, null, 2);
-    toast("蓝图校验通过");
+    const data = await jsonFetch("/api/ui/blueprints", { method: "POST", body: JSON.stringify({ op: "validate", spec }) });
+    $("#bp-status").textContent = data.ok
+      ? `校验通过：${Object.keys((data.spec.retry || {}).on || {}).length} 个错误类`
+      : `校验失败：${data.error}`;
+    toast(data.ok ? "校验通过" : `校验失败：${data.error}`, data.ok ? "ok" : "error");
   } catch (err) {
-    $("#bp-status").textContent = `校验失败：${err.message}`;
     toast(`校验失败：${err.message}`, "error");
   }
 }
 
 async function bpSave() {
-  const { name, hint, id, spec } = bpCollect();
+  const name = $("#bp-name").value.trim();
+  if (!name) {
+    toast("请填写蓝图名称", "error");
+    $("#bp-name").focus();
+    return;
+  }
+  const spec = bpCollect();
+  spec.id = $("#bp-id").value.trim() || undefined;
   try {
-    const r = await jsonFetch("/api/ui/blueprints", {
+    const data = await jsonFetch("/api/ui/blueprints", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ op: "save", name, hint, id: id || undefined, spec }),
+      body: JSON.stringify({
+        op: "save",
+        name,
+        id: $("#bp-id").value.trim(),
+        hint: $("#bp-desc").value.trim(),
+        spec,
+      }),
     });
-    toast(`蓝图已保存：${r.id}`);
-    state.bpCurrent = r.id;
+    if (!data.ok) throw new Error(data.error || "保存失败");
+    toast(`蓝图已保存${data.backup ? "（registry 已备份）" : ""}`);
+    state.bpCurrent = data.id;
     await refreshBlueprints();
-    const saved = (state.blueprints || []).find((b) => b.id === r.id);
-    bpFillForm(saved || null);
   } catch (err) {
     toast(`保存失败：${err.message}`, "error");
   }
 }
 
 async function bpApply(kind) {
-  const id = state.bpCurrent;
-  if (!id) return toast("先选一个蓝图", "error");
-  const name = kind === "provider" ? $("#bp-apply-provider").value : $("#bp-apply-team").value;
-  if (!name) return toast("先选择目标", "error");
+  const bpId = state.bpCurrent;
+  if (!bpId) {
+    toast("先选择一个蓝图", "error");
+    return;
+  }
+  const sel = kind === "provider" ? $("#bp-apply-provider") : $("#bp-apply-team");
+  const target = sel.value;
+  if (!target) {
+    toast(kind === "provider" ? "选择提供者" : "选择团组", "error");
+    return;
+  }
   try {
-    const r = await jsonFetch("/api/ui/blueprints", {
+    const data = await jsonFetch("/api/ui/blueprints", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ op: kind === "provider" ? "apply-provider" : "apply-team", name, blueprint: id }),
+      body: JSON.stringify({ op: `apply-${kind}`, blueprint: bpId, name: target }),
     });
-    toast(`已应用 ${r.blueprint} → ${r.applied_to}`);
-    if (kind === "team") refreshTeams();
-    refreshRegistry();
+    if (!data.ok) throw new Error(data.error || "应用失败");
+    toast(`已应用到 ${target}（热生效）`);
+    await refreshBlueprints();
   } catch (err) {
     toast(`应用失败：${err.message}`, "error");
   }
@@ -2223,17 +2534,14 @@ async function bpApply(kind) {
 async function bpDelete() {
   const id = state.bpCurrent;
   if (!id) return;
-  if (!(await askConfirm(`删除蓝图 ${id}？已应用到提供者/团组的规则不会回滚。`, { okText: "删除", danger: true }))) return;
+  if (!(await askConfirm(`删除蓝图 ${id}？`, { title: "删除蓝图", okText: "删除", danger: true }))) return;
   try {
-    await jsonFetch("/api/ui/blueprints", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ op: "delete", id }),
-    });
+    const data = await jsonFetch("/api/ui/blueprints", { method: "POST", body: JSON.stringify({ op: "delete", id }) });
+    if (!data.ok) throw new Error(data.error || "删除失败");
+    toast("蓝图已删除");
     state.bpCurrent = "";
     await refreshBlueprints();
     bpFillForm(null);
-    toast("蓝图已删除");
   } catch (err) {
     toast(`删除失败：${err.message}`, "error");
   }
@@ -2249,29 +2557,30 @@ function wireBlueprints() {
     renderBlueprints();
     const bp = (state.blueprints || []).find((b) => b.id === state.bpCurrent);
     bpFillForm(bp || null);
-    bpPreview();
   });
   $("#bp-new").addEventListener("click", () => {
     state.bpCurrent = "";
     renderBlueprints();
     bpFillForm(null);
-    bpPreview();
   });
   $("#bp-preset").addEventListener("change", () => {
     const preset = $("#bp-preset").value;
     if (!preset) return;
-    const bp = (state.blueprints || []).find((b) => b.preset === preset && b.builtin);
-    if (bp) {
-      const keepName = $("#bp-name").value;
-      const keepId = $("#bp-id").value;
-      bpFillForm(bp);
-      $("#bp-name").value = keepName || `${bp.label} 副本`;
-      $("#bp-id").value = keepId;
-      $("#bp-delete").hidden = true;
-      bpPreview();
-    }
+    const graph = (state.bpPresetGraphs || {})[preset];
+    if (!graph) return;
+    const keepName = $("#bp-name").value;
+    const keepId = $("#bp-id").value;
+    state.bpGraph = JSON.parse(JSON.stringify(graph));
+    state.bpSel = null;
+    bpRender();
+    $("#bp-name").value = keepName || `${BP_PRESET_LABELS[preset] || preset} 副本`;
+    $("#bp-id").value = keepId;
+    $("#bp-delete").hidden = true;
+    bpPreview();
   });
-  $("#bp-editor").addEventListener("input", bpPreview);
+  $("#bp-add-btn").addEventListener("click", () => bpAddNode($("#bp-add-node").value));
+  $("#bp-del-node").addEventListener("click", bpDeleteSel);
+  $("#bp-autolayout").addEventListener("click", bpAutoLayout);
   $("#bp-validate").addEventListener("click", bpValidate);
   $("#bp-save").addEventListener("click", (ev) => {
     ev.preventDefault();
@@ -2280,6 +2589,7 @@ function wireBlueprints() {
   $("#bp-apply-provider-btn").addEventListener("click", () => bpApply("provider"));
   $("#bp-apply-team-btn").addEventListener("click", () => bpApply("team"));
   $("#bp-delete").addEventListener("click", bpDelete);
+  bpWireCanvas();
 }
 
 function wireTeams() {

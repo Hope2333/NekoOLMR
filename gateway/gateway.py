@@ -94,6 +94,12 @@ try:
 except ImportError:
     import gp_scope as _gp_scope  # type: ignore[no-redef]  # noqa: E402
 
+# 蓝图节点图编译器（Blender 式）：graph JSON -> retry/limits；导入策略同上。
+try:
+    from gateway import bluegraph as _bluegraph  # noqa: E402
+except ImportError:
+    import bluegraph as _bluegraph  # type: ignore[no-redef]  # noqa: E402
+
 # 团组解析器（t12）：kind 分派（t16 起 T1 走 vram-tier 专属选档）。
 try:
     from gateway import teams as _teams  # noqa: E402
@@ -4681,6 +4687,7 @@ def _blueprint_view(bid: str, spec: dict[str, Any], builtin: bool) -> dict[str, 
         "notify": spec.get("notify") or {},
         "ctx_range": rng if isinstance(rng, list) and len(rng) == 2 else [0, 0],
         "preset": _preset_of(spec.get("retry") or {}),
+        "graph": spec.get("graph") or None,
     }
 
 
@@ -4688,6 +4695,31 @@ def _validate_blueprint_spec(raw: Any) -> tuple[dict[str, Any] | None, str]:
     if not isinstance(raw, dict):
         return None, "spec 必须是对象"
     out: dict[str, Any] = {}
+    graph_raw = raw.get("graph")
+    if graph_raw is not None:
+        clean_graph, gerr = _bluegraph.validate_graph(graph_raw)
+        if gerr or clean_graph is None:
+            return None, f"graph: {gerr or '结构非法'}"
+        compiled, cerr = _bluegraph.compile_graph(clean_graph)
+        if cerr or compiled is None:
+            return None, f"graph: {cerr or '编译失败'}"
+        out["graph"] = clean_graph
+        out["retry"] = compiled["retry"]
+        out["limits"] = compiled["limits"]
+        if compiled.get("notify"):
+            out["notify"] = compiled["notify"]
+        rng = raw.get("ctx_range")
+        if rng is not None:
+            if not isinstance(rng, (list, tuple)) or len(rng) != 2:
+                return None, "ctx_range 须为 [lo, hi]"
+            try:
+                lo, hi = int(rng[0]), int(rng[1])
+            except (TypeError, ValueError):
+                return None, "ctx_range 元素必须是整数"
+            if lo < 0 or hi < 0 or (hi and hi < lo):
+                return None, "ctx_range 须非负且 hi >= lo（或 hi=0）"
+            out["ctx_range"] = [lo, hi]
+        return out, ""
     retry, err = _validate_retry_payload(raw.get("retry"))
     if err:
         return None, f"retry: {err}"
@@ -4782,7 +4814,11 @@ async def ui_blueprints_view() -> dict[str, Any]:
     bindings = _blueprint_bindings(data)
     for item in items:
         item["applied_to"] = bindings.get(item["id"], [])
-    return {"blueprints": items, "presets": {k: {"label": v["label"], "hint": v["hint"]} for k, v in RULE_PRESETS.items()}}
+    return {
+        "blueprints": items,
+        "presets": {k: {"label": v["label"], "hint": v["hint"]} for k, v in RULE_PRESETS.items()},
+        "preset_graphs": {k: _bluegraph.preset_graph(k) for k in RULE_PRESETS},
+    }
 
 
 @app.post("/api/ui/blueprints")
@@ -4818,6 +4854,7 @@ async def ui_blueprints_edit(request: Request) -> Any:
             "limits": spec["limits"],
             "notify": spec.get("notify") or {},
             "ctx_range": spec.get("ctx_range") or [0, 0],
+            "graph": spec.get("graph") or None,
             "updated_at": iso_now(),
         }
         store[bid] = record
