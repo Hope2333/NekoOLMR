@@ -17,8 +17,8 @@
     <div class="brand" aria-hidden="true">
       <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
         <path d="M13 2.5 23.5 21.5H2.5z" stroke="var(--primary)" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M13 8v10.5" stroke="#b48cff" stroke-width="1.2"/>
-        <path d="M8.4 21.5h9.2" stroke="#ffc46b" stroke-width="1.2" stroke-linecap="round"/>
+        <path d="M13 8v10.5" style="stroke:var(--prism-violet)" stroke-width="1.2"/>
+        <path d="M8.4 21.5h9.2" style="stroke:var(--prism-amber)" stroke-width="1.2" stroke-linecap="round"/>
       </svg>
     </div>
     <nav aria-label="主导航">
@@ -132,11 +132,12 @@
         </div>
       </section>
 
+      <div class="mtabs" id="models-tabs" role="tablist" aria-label="模型与提供者" hidden>
+        <button class="mtab is-on" type="button" data-mtab="models" role="tab" aria-selected="true">模型</button>
+        <button class="mtab" type="button" data-mtab="providers" role="tab" aria-selected="false">提供者</button>
+      </div>
+
       <section class="page" id="page-models">
-        <div class="mtabs" role="tablist" aria-label="模型与提供者">
-          <button class="mtab is-on" type="button" data-mtab="models" role="tab" aria-selected="true">模型</button>
-          <button class="mtab" type="button" data-mtab="providers" role="tab" aria-selected="false">提供者</button>
-        </div>
         <div class="toolbar models-toolbar">
           <input class="search" id="model-search" type="search" placeholder="搜索模型 / 文件 / provider" aria-label="搜索模型">
           <label class="ctrl">
@@ -436,6 +437,12 @@
               <button class="btn" type="button" id="bp-add-btn">添加节点</button>
               <button class="btn" type="button" id="bp-del-node">删除选中</button>
               <button class="btn" type="button" id="bp-autolayout">自动布局</button>
+              <span class="bp-zoom">
+                <button class="mini" type="button" id="bp-zoom-out" aria-label="缩小">−</button>
+                <button class="mini mono" type="button" id="bp-zoom-val" aria-label="缩放比例" title="点击恢复 100%">100%</button>
+                <button class="mini" type="button" id="bp-zoom-in" aria-label="放大">+</button>
+                <button class="mini" type="button" id="bp-zoom-fit" aria-label="适配画布">适配</button>
+              </span>
               <span class="hint bp-canvas-hint">滚轮缩放 · 拖背景平移 · 从右端口拖到左端口连线 · Delete 删除</span>
             </div>
 
@@ -536,6 +543,26 @@
       <button type="button" class="btn" id="rules-reset">恢复默认</button>
       <span class="spacer"></span>
       <button type="button" class="btn primary" id="rules-apply">应用</button>
+    </div>
+  </div>
+</div>
+
+<div class="drawer" id="model-editor" hidden>
+  <div class="drawer-card" role="dialog" aria-modal="true" aria-labelledby="model-editor-title">
+    <div class="drawer-head">
+      <h3 id="model-editor-title">模型属性</h3>
+      <span class="hint" id="model-editor-sub"></span>
+      <span class="spacer"></span>
+      <button type="button" class="modal-x" data-model-close aria-label="关闭">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body" id="model-editor-body"></div>
+    <div class="drawer-foot">
+      <span class="hint" id="model-editor-status"></span>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-model-close>取消</button>
+      <button type="button" class="btn primary" id="model-editor-save">保存覆盖</button>
     </div>
   </div>
 </div>

@@ -294,6 +294,9 @@ function applyPage(name) {
     if (btn.dataset.nav === railKey) btn.setAttribute("aria-current", "page");
     else btn.removeAttribute("aria-current");
   });
+  const tabs = $("#models-tabs");
+  if (tabs) tabs.hidden = !(name === "models" || name === "providers");
+  if (tabs) tabs.classList.toggle("is-stuck", window.scrollY > 8);
   $$(".mtab[data-mtab]").forEach((tab) => {
     const on = tab.dataset.mtab === (name === "providers" ? "providers" : "models");
     tab.classList.toggle("is-on", on && (name === "models" || name === "providers"));
@@ -784,6 +787,7 @@ function modelRow(model, meta, onlineRow) {
     canStart ? `<button class="mini" data-act="start" data-name="${esc(model.id)}" title="加载 ${esc(model.id)}">加载</button>` : "",
     canStop ? `<button class="mini danger" data-act="stop" data-name="${esc(model.id)}" title="卸载 ${esc(model.id)}">卸载</button>` : "",
     `<button class="mini" data-act="pin" data-name="${esc(model.id)}" title="将 ${esc(model.id)} 设为默认模型">默认</button>`,
+    meta ? `<button class="mini" data-act="edit" data-name="${esc(model.id)}" title="查看并编辑该模型的覆盖字段">属性</button>` : "",
     ov.length ? `<button class="mini warn" data-restore="${esc(model.id)}" title="恢复继承：移除全部 ${ov.length} 项覆盖">恢复继承</button>` : "",
   ].filter(Boolean).join("");
   return `
@@ -794,12 +798,208 @@ function modelRow(model, meta, onlineRow) {
         <td class="mono ctx-cell">${esc(fmtCtx(model.cfg.ctx || model.context_length))}</td>
         <td class="mods-cell">${mods.length ? esc(mods.map((m) => MODALITY_LABEL[m] || m).join(" / ")) : "—"}</td>
         <td>${reasoning ? '<span class="pill accent">推理</span>' : '<span class="muted">—</span>'}</td>
-        <td class="ov-cell">${ov.length
-          ? `<span class="pill accent" title="${esc(ov.join(", "))}">${ov.length} 项</span>`
+        <td class="ov-cell">${meta
+          ? `<button type="button" class="pill accent ov-btn" data-act="edit" data-name="${esc(model.id)}" title="${esc(ov.length ? "覆盖：" + ov.join(", ") : "查看继承来源与逐字段编辑")}">${ov.length ? `覆盖 ${ov.length}` : "继承"}</button>`
           : '<span class="muted">—</span>'}</td>
         <td><span class="pill ${st.tone === "ok" ? "ok" : st.tone === "warn" ? "warn" : "mute"}"><span class="dot"></span>${esc(st.text)}${st.ms ? ` · ${fmtInt(st.ms)}ms` : ""}</span></td>
         <td class="row-acts">${acts}</td>
       </tr>`;
+}
+
+/* ---------------------------------------------------------------- 模型属性编辑器
+   覆盖项不再只是一个数字：打开抽屉即可看清每一项的值、来源（继承/覆盖），
+   逐字段编辑或恢复继承。写盘走 /api/ui/providers（update-model / restore-inherit）。 */
+const ME_MODS = ["text", "image", "audio", "video", "pdf"];
+
+function modelEntry(modelId) {
+  const provs = state.providers?.providers || {};
+  for (const [pid, p] of Object.entries(provs)) {
+    const ent = (p.models || {})[modelId];
+    if (ent) return { pid, ent, provider: p };
+  }
+  return null;
+}
+
+function openModelEditor(modelId) {
+  const found = modelEntry(modelId);
+  if (!found) {
+    toast("本地/路由模型没有提供者继承信息，可直接在表格编辑");
+    return;
+  }
+  const ent = found.ent || {};
+  state.modelEdit = {
+    model: modelId,
+    pid: found.pid,
+    base: ent,
+    cfg: { ...(ent || {}) },
+    ov: new Set(ent.overrides || []),
+    draft: {
+      ctx: ent.ctx,
+      max_output: ent.max_output,
+      reasoning: ent.reasoning === true,
+      tool_call: ent.tool_call === true,
+      attachment: ent.attachment === true,
+      modalities: {
+        input: [...(((ent.modalities || {}).input) || ["text"])],
+        output: [...(((ent.modalities || {}).output) || ["text"])],
+      },
+      cost: { ...(ent.cost || {}) },
+    },
+  };
+  renderModelEditor();
+  openOverlay($("#model-editor"), "#model-editor-save");
+}
+
+function meField(key, label, control, hint) {
+  const st = state.modelEdit;
+  const ov = st.ov.has(key);
+  return `<label class="me-row${ov ? " is-ov" : ""}">
+    <span class="me-label">${esc(label)}${ov ? '<i class="pill accent me-badge">覆盖</i>' : ""}</span>
+    <span class="me-ctl">${control}</span>
+    <span class="me-actions">${ov ? `<button type="button" class="mini" data-me-restore="${esc(key)}" title="移除该字段覆盖，回退到 provider 基座">恢复继承</button>` : '<span class="hint">继承</span>'}</span>
+    ${hint ? `<span class="me-hint hint">${esc(hint)}</span>` : ""}
+  </label>`;
+}
+
+function renderModelEditor() {
+  const st = state.modelEdit;
+  const body = $("#model-editor-body");
+  if (!st || !body) return;
+  const d = st.draft;
+  const b = st.base || {};
+  $("#model-editor-title").textContent = st.model;
+  $("#model-editor-sub").textContent = `${st.pid} · ${b.backend || "online"}${b.upstream_model && b.upstream_model !== st.model ? ` · 上游 ${b.upstream_model}` : ""}`;
+  const modsRow = (side, label) => `
+    <div class="me-mods" data-me-mods="${side}">
+      ${ME_MODS.map(
+        (m) => `<label class="chk"><input type="checkbox" data-me-mod="${side}" value="${m}"${(d.modalities[side] || []).includes(m) ? " checked" : ""}> ${MODALITY_LABEL[m] || m}</label>`,
+      ).join("")}
+    </div>`;
+  const numCtl = (key, step = 1024) =>
+    `<input type="number" min="0" step="${step}" data-me="${key}" value="${d[key] ?? ""}" placeholder="继承 ${b[key] ?? "—"}">`;
+  const swCtl = (key, label) =>
+    `<label class="chk"><input type="checkbox" data-me="${key}"${d[key] ? " checked" : ""}> ${label}</label>`;
+  const costCtl = (key, label) =>
+    `<label class="ctrl mini-ctl"><span>${label}</span><input type="number" min="0" step="0.01" data-me-cost="${key}" value="${d.cost?.[key] ?? ""}" placeholder="继承 ${b.cost?.[key] ?? "—"}"></label>`;
+  body.innerHTML = `
+    <section class="drawer-sec">
+      <h4>路由（只读）</h4>
+      <div class="me-static mono hint">backend=${esc(b.backend || "—")} · base=${esc(b.base_url || "—")} · ctx_source=${esc(b.ctx_source || "provider")}</div>
+    </section>
+    <section class="drawer-sec">
+      <h4>窗口与输出</h4>
+      ${meField("ctx", "上下文长度", numCtl("ctx"), d.ctx ? `当前 ${fmtCtx(d.ctx)}` : "")}
+      ${meField("max_output", "最大输出", numCtl("max_output", 512), d.max_output ? `当前 ${fmtCtx(d.max_output)}` : "")}
+    </section>
+    <section class="drawer-sec">
+      <h4>能力</h4>
+      ${meField("modalities", "模态", `<div class="me-mods-wrap"><span class="hint">输入</span>${modsRow("input")}<span class="hint">输出</span>${modsRow("output")}</div>`)}
+      ${meField("reasoning", "推理标记", swCtl("reasoning", "开启"), "影响客户端是否展示思考过程")}
+      ${meField("tool_call", "工具调用", swCtl("tool_call", "允许"), "关闭后该模型不接收 tools")}
+      ${meField("attachment", "附件", swCtl("attachment", "允许"), "允许图片/文件输入")}
+    </section>
+    <section class="drawer-sec">
+      <h4>成本（每百万 token）</h4>
+      <div class="me-row"><span class="me-label">价格</span><span class="me-ctl me-cost">${costCtl("input", "输入")}${costCtl("output", "输出")}</span><span class="me-actions"></span></div>
+    </section>
+    <section class="drawer-sec">
+      <h4>覆盖了什么</h4>
+      <div class="hint" id="me-ov-list">${st.ov.size ? [...st.ov].map((k) => `<span class="pill mono">${esc(k)}</span>`).join(" ") : "无覆盖，全部继承 provider 基座"}</div>
+    </section>`;
+  body.querySelectorAll("[data-me]").forEach((el) => {
+    el.addEventListener("change", () => {
+      const key = el.dataset.me;
+      if (el.type === "checkbox") state.modelEdit.draft[key] = el.checked;
+      else state.modelEdit.draft[key] = el.value === "" ? undefined : Number(el.value);
+    });
+  });
+  body.querySelectorAll("[data-me-mod]").forEach((el) => {
+    el.addEventListener("change", () => {
+      const side = el.dataset.meMod;
+      const set = new Set(state.modelEdit.draft.modalities[side] || []);
+      el.checked ? set.add(el.value) : set.delete(el.value);
+      state.modelEdit.draft.modalities[side] = [...set];
+    });
+  });
+  body.querySelectorAll("[data-me-cost]").forEach((el) => {
+    el.addEventListener("change", () => {
+      const key = el.dataset.meCost;
+      const v = el.value === "" ? undefined : Number(el.value);
+      if (v === undefined) delete state.modelEdit.draft.cost[key];
+      else state.modelEdit.draft.cost[key] = v;
+    });
+  });
+  body.querySelectorAll("[data-me-restore]").forEach((el) => {
+    el.addEventListener("click", () => restoreModelField(el.dataset.meRestore));
+  });
+}
+
+async function restoreModelField(field) {
+  const st = state.modelEdit;
+  if (!st) return;
+  $("#model-editor-status").textContent = "恢复中…";
+  try {
+    await jsonFetch("/api/ui/providers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "restore-inherit", model: st.model, fields: [field] }),
+    });
+    toast(`${field} 已恢复继承`);
+    await refreshProvidersData();
+    const again = modelEntry(st.model);
+    if (again) {
+      openModelEditor(st.model);
+    } else {
+      closeOverlay($("#model-editor"));
+    }
+  } catch (err) {
+    $("#model-editor-status").textContent = `失败：${err.message || err}`;
+  }
+}
+
+async function saveModelEditor() {
+  const st = state.modelEdit;
+  if (!st) return;
+  const d = st.draft;
+  const cfg = { ...(st.base || {}) };
+  delete cfg.overrides;
+  if (d.ctx !== undefined) cfg.ctx = d.ctx;
+  if (d.max_output !== undefined) cfg.max_output = d.max_output;
+  cfg.reasoning = !!d.reasoning;
+  cfg.tool_call = !!d.tool_call;
+  cfg.attachment = !!d.attachment;
+  cfg.modalities = { input: d.modalities.input, output: d.modalities.output };
+  const cost = {};
+  for (const [k, v] of Object.entries(d.cost || {})) if (v !== undefined && v !== null) cost[k] = v;
+  cfg.cost = cost;
+  $("#model-editor-status").textContent = "保存中…";
+  try {
+    await jsonFetch("/api/ui/providers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "update-model", model: st.model, cfg }),
+    });
+    toast(`${st.model} 覆盖已保存`);
+    closeOverlay($("#model-editor"));
+    await refreshProvidersData();
+  } catch (err) {
+    $("#model-editor-status").textContent = `失败：${err.message || err}`;
+  }
+}
+
+async function refreshProvidersData() {
+  try {
+    state.providers = await jsonFetch("/api/ui/providers");
+  } catch {
+    /* 保留旧数据 */
+  }
+  renderModels();
+  if (state.nav === "providers") renderApis();
+}
+
+function wireModelEditor() {
+  $$("[data-model-close]").forEach((el) => el.addEventListener("click", () => closeOverlay($("#model-editor"))));
+  $("#model-editor-save")?.addEventListener("click", saveModelEditor);
 }
 
 function syncProviderOptions() {
@@ -2014,8 +2214,36 @@ const BP_NODE = {
   budget: { label: "预算", w: 176, h: 92, color: "var(--prism-amber)" },
   limits: { label: "限流", w: 176, h: 92, color: "var(--prism-amber)" },
 };
+const BP_NODE_TIPS = {
+  trigger: "蓝图由触发器开始：选择它要接管的错误类型",
+  condition: "按错误类或尝试次数过滤，不满足则跳过该分支",
+  action: "命中后执行的动作；重试动作可配置等待时间与次数上限",
+  hedge: "同时打多路请求，最先返回正常响应的一路胜出（加量提速）",
+  budget: "防止无限放大的护栏：超出预算立即返回明确的 503",
+  limits: "网关侧限流，避免打满上游 rpm / tpm 配额",
+};
 const BP_CLASSES = ["rate_limit", "server", "auth", "model_missing", "bad_request", "timeout", "moderation", "other"];
 const BP_KINDS = ["retry", "next_provider", "stop", "strip_and_retry", "blacklist_model", "notify"];
+const BP_CLASS_LABELS = {
+  rate_limit: "限流 429",
+  server: "服务端 5xx",
+  auth: "鉴权失败",
+  model_missing: "模型不存在",
+  bad_request: "请求非法",
+  timeout: "超时",
+  moderation: "内容审核",
+  other: "其他",
+};
+const BP_KIND_LABELS = {
+  retry: "重试",
+  next_provider: "切换后端",
+  stop: "停止",
+  strip_and_retry: "剥离参数后重试",
+  blacklist_model: "拉黑模型",
+  notify: "发送通知",
+};
+const bpClassLabel = (c) => BP_CLASS_LABELS[c] || c;
+const bpKindLabel = (k) => BP_KIND_LABELS[k] || k;
 
 function bpState() {
   if (!state.bpGraph) state.bpGraph = { nodes: [], edges: [] };
@@ -2027,20 +2255,45 @@ function bpNodeDef(type) {
   return BP_NODE[type] || BP_NODE.action;
 }
 
+const BP_CLASS_SHORT = {
+  rate_limit: "429 限流",
+  server: "5xx",
+  auth: "鉴权",
+  model_missing: "模型缺失",
+  bad_request: "请求非法",
+  timeout: "超时",
+  moderation: "审核",
+  other: "其他",
+};
+const bpClassShort = (c) => BP_CLASS_SHORT[c] || c;
+
 function bpNodeSummary(n) {
   const p = n.props || {};
-  if (n.type === "trigger") return (p.classes && p.classes.length ? p.classes.join(", ") : "全部错误类");
-  if (n.type === "condition") return p.class ? `class = ${p.class}` : p.attempt_gt !== undefined ? `attempt > ${p.attempt_gt}` : "（未设条件）";
+  if (n.type === "trigger") return p.classes && p.classes.length ? p.classes.map(bpClassShort).join(" · ") : "全部错误";
+  if (n.type === "condition")
+    return p.class ? `仅 ${bpClassShort(p.class)}` : p.attempt_gt !== undefined ? `第 ${p.attempt_gt} 次之后` : "（未设条件）";
   if (n.type === "action") {
-    const bits = [p.kind || "?"];
-    if (p.kind === "retry") bits.push(`wait=${p.wait_ms ?? 0}ms`, `max=${p.max ?? -1}`);
-    if (p.ignore_retry_after) bits.push("忽略RA");
+    const bits = [bpKindLabel(p.kind)];
+    if (p.kind === "retry") {
+      bits.push(p.wait_ms ? `等 ${p.wait_ms}ms` : "立即");
+      bits.push(p.max === -1 || p.max === undefined ? "不限次数" : `最多 ${p.max} 次`);
+    }
+    if (p.ignore_retry_after) bits.push("忽略 RA");
     if (p.no_cooldown) bits.push("无冷却");
     return bits.join(" · ");
   }
-  if (n.type === "hedge") return `n=${p.n ?? 2} · ${p.delay_ms ?? 300}ms${p.adaptive ? " · 自适应" : ""}`;
-  if (n.type === "budget") return `${p.max_wall_s ?? 0}s / ${p.max_waves ?? 0} 波`;
-  if (n.type === "limits") return ["rpm", "tpm", "并发"].map((k, i) => [p.rpm, p.tpm, p.concurrency][i] ? `${k}${[p.rpm, p.tpm, p.concurrency][i]}` : "").filter(Boolean).join(" ") || "（未设）";
+  if (n.type === "hedge") return `${p.n ?? 2} 路并行 · 错峰 ${p.delay_ms ?? 0}ms${p.adaptive ? " · 自适应" : ""}`;
+  if (n.type === "budget") {
+    const w = p.max_waves ? `${p.max_waves} 波` : "不限波数";
+    return `${p.max_wall_s ? `${p.max_wall_s}s 内` : "不限时长"} · ${w}`;
+  }
+  if (n.type === "limits") {
+    const bits = [];
+    if (p.rpm) bits.push(`rpm ${p.rpm}`);
+    if (p.tpm) bits.push(`tpm ${p.tpm}`);
+    if (p.concurrency) bits.push(`并发 ${p.concurrency}`);
+    return bits.length ? bits.join(" · ") : "（未设限流）";
+  }
   return "";
 }
 
@@ -2057,8 +2310,8 @@ function bpNodeSvg(n) {
     <text class="bp-node-id" x="${d.w - 12}" y="20" text-anchor="end">${esc(n.id)}</text>
     ${lines.slice(0, 2).map((t, i) => `<text class="bp-node-sub" x="12" y="${40 + i * 16}">${esc(t.slice(0, 26))}</text>`).join("")}
     ${n.type === "action" && (n.props || {}).kind ? `<text class="bp-node-kind" x="12" y="${d.h - 12}">${esc((n.props || {}).kind)}</text>` : ""}
-    ${hasIn ? `<circle class="bp-port" data-port="in" data-node="${esc(n.id)}" cx="0" cy="${d.h / 2}" r="6"></circle>` : ""}
-    ${hasOut ? `<circle class="bp-port" data-port="out" data-node="${esc(n.id)}" cx="${d.w}" cy="${d.h / 2}" r="6"></circle>` : ""}
+    ${hasIn ? `<circle class="bp-port-hit" data-port="in" data-node="${esc(n.id)}" cx="0" cy="${d.h / 2}" r="14"></circle><circle class="bp-port" cx="0" cy="${d.h / 2}" r="5"><title>输入</title></circle>` : ""}
+    ${hasOut ? `<circle class="bp-port-hit" data-port="out" data-node="${esc(n.id)}" cx="${d.w}" cy="${d.h / 2}" r="14"></circle><circle class="bp-port" cx="${d.w}" cy="${d.h / 2}" r="5"><title>输出</title></circle>` : ""}
   </g>`;
 }
 
@@ -2080,6 +2333,8 @@ function bpRender() {
   if (!vp) return;
   const v = state.bpView;
   vp.setAttribute("transform", `translate(${v.x},${v.y}) scale(${v.z})`);
+  const zv = $("#bp-zoom-val");
+  if (zv) zv.textContent = `${Math.round(v.z * 100)}%`;
   $("#bp-edges").innerHTML =
     g.edges
       .map((e, i) => {
@@ -2093,6 +2348,7 @@ function bpRender() {
       ? `<path class="bp-edge is-temp" d="${bpEdgePath(state.bpLink.a, state.bpLink.b)}"></path>`
       : "");
   $("#bp-nodes").innerHTML = g.nodes.map(bpNodeSvg).join("");
+  if (state.bpLink) $$(".bp-port-hit").forEach((p) => p.classList.add("is-link-target"));
   bpRenderInspector();
 }
 
@@ -2110,31 +2366,62 @@ function bpRenderInspector() {
     return;
   }
   const p = n.props || {};
-  const num = (key, label, step = 1, min = 0) =>
-    `<label class="ctrl"><span>${label}</span><input type="number" data-prop="${key}" step="${step}" min="${min}" value="${p[key] ?? ""}"></label>`;
+  const sec = (title, inner) => `<div class="bp-sec"><div class="bp-sec-h">${title}</div>${inner}</div>`;
+  const num = (key, label, step = 1, min = 0, hint = "") =>
+    `<label class="ctrl"><span>${label}</span><input type="number" data-prop="${key}" step="${step}" min="${min}" value="${p[key] ?? ""}" placeholder="${hint}"></label>`;
   const bool = (key, label) =>
     `<label class="chk"><input type="checkbox" data-prop="${key}"${p[key] ? " checked" : ""}> ${label}</label>`;
   let body = "";
   if (n.type === "trigger") {
-    body = `<div class="bp-classes">${BP_CLASSES.map(
-      (c) => `<label class="chk"><input type="checkbox" data-class="${c}"${(p.classes || []).includes(c) ? " checked" : ""}> ${c}</label>`,
-    ).join("")}</div><span class="hint">全不选 = 承接全部错误类</span>`;
+    body = sec(
+      "匹配哪些错误",
+      `<div class="bp-classes">${BP_CLASSES.map(
+        (c) =>
+          `<label class="chk"><input type="checkbox" data-class="${c}"${(p.classes || []).includes(c) ? " checked" : ""}> ${bpClassLabel(c)}</label>`,
+      ).join("")}</div><span class="hint">全不选 = 该触发器承接全部错误类</span>`,
+    );
   } else if (n.type === "condition") {
-    body = `<label class="ctrl"><span>错误类</span><select data-prop="class" class="sel"><option value="">（不限）</option>${BP_CLASSES.map(
-      (c) => `<option value="${c}"${p.class === c ? " selected" : ""}>${c}</option>`,
-    ).join("")}</select></label>${num("attempt_gt", "attempt >")}`;
+    body =
+      sec(
+        "过滤条件",
+        `<div class="bp-row"><label class="ctrl"><span>错误类</span><select data-prop="class" class="sel"><option value="">（不限）</option>${BP_CLASSES.map(
+          (c) => `<option value="${c}"${p.class === c ? " selected" : ""}>${bpClassLabel(c)}</option>`,
+        ).join("")}</select></label>${num("attempt_gt", "第几次之后", 1, 0, "留空 = 不限")}</div><span class="hint">条件不满足时沿出边跳过该分支</span>`,
+      );
   } else if (n.type === "action") {
-    body = `<label class="ctrl"><span>动作</span><select data-prop="kind" class="sel">${BP_KINDS.map(
-      (k) => `<option value="${k}"${p.kind === k ? " selected" : ""}>${k}</option>`,
-    ).join("")}</select></label><div class="bp-row">${num("wait_ms", "wait ms", 50)}${num("max", "max（-1 不限）", 1, -1)}</div><div class="bp-flags">${bool("ignore_retry_after", "忽略 Retry-After")}${bool("no_cooldown", "禁用冷却")}</div>`;
+    body =
+      sec(
+        "执行动作",
+        `<label class="ctrl"><span>动作类型</span><select data-prop="kind" class="sel">${BP_KINDS.map(
+          (k) => `<option value="${k}"${p.kind === k ? " selected" : ""}>${bpKindLabel(k)}</option>`,
+        ).join("")}</select></label>`,
+      ) +
+      sec(
+        "重试参数",
+        `<div class="bp-row">${num("wait_ms", "等待 ms", 50, 0, "0 = 立即")}${num("max", "最多次数", 1, -1, "-1 = 不限")}</div><div class="bp-flags">${bool("ignore_retry_after", "忽略上游 Retry-After")}${bool("no_cooldown", "禁用冷却期")}</div>`,
+      );
   } else if (n.type === "hedge") {
-    body = `<div class="bp-row">${num("n", "n 路", 1)}${num("delay_ms", "错峰 ms", 50)}</div><div class="bp-row">${num("min_delay_ms", "自适应下限", 50)}${num("max_delay_ms", "自适应上限", 50)}${num("max_parallel", "并行上限", 1)}${num("escalate_after", "升档阈值", 1)}</div><div class="bp-flags">${bool("adaptive", "自适应错峰")}</div>`;
+    body =
+      sec(
+        "并行对冲",
+        `<div class="bp-row">${num("n", "并行路数", 1, 1)}${num("delay_ms", "固定错峰 ms", 50, 0, "0 = 同时发出")}</div><div class="bp-flags">${bool("adaptive", "自适应错峰（按 P50 延迟）")}</div>`,
+      ) +
+      sec(
+        "自适应范围",
+        `<div class="bp-row">${num("min_delay_ms", "下限 ms", 50, 0)}${num("max_delay_ms", "上限 ms", 50, 0)}${num("max_parallel", "并行上限", 1, 1)}${num("escalate_after", "升档阈值", 1, 0)}</div>`,
+      );
   } else if (n.type === "budget") {
-    body = `<div class="bp-row">${num("max_wall_s", "预算时长 s", 5)}${num("max_waves", "预算波数", 1)}${num("max_parallel", "并行上限", 1)}</div><span class="hint">0 = 不限</span>`;
+    body = sec(
+      "重试预算上限",
+      `<div class="bp-row">${num("max_wall_s", "总时长 s", 5, 0)}${num("max_waves", "总波数", 1, 0)}${num("max_parallel", "并行上限", 1, 1)}</div><span class="hint">任一项为 0 表示该项不限制</span>`,
+    );
   } else if (n.type === "limits") {
-    body = `<div class="bp-row">${num("rpm", "rpm", 10)}${num("tpm", "tpm", 1000)}${num("concurrency", "并发", 1)}</div>`;
+    body = sec(
+      "本地限流（保护上游配额）",
+      `<div class="bp-row">${num("rpm", "每分钟请求", 10, 0)}${num("tpm", "每分钟 token", 1000, 0)}${num("concurrency", "并发上限", 1, 0)}</div><span class="hint">超限请求在网关侧自撰 429，不打到上游</span>`,
+    );
   }
-  host.innerHTML = `<div class="bp-inspect-head"><strong>${esc(bpNodeDef(n.type).label)}</strong><span class="mono hint">${esc(n.id)}</span></div>${body}`;
+  host.innerHTML = `<div class="bp-inspect-head"><strong>${esc(bpNodeDef(n.type).label)}</strong><span class="pill mono">${esc(n.id)}</span><span class="hint">${esc(BP_NODE_TIPS[n.type] || "")}</span></div>${body}`;
   host.querySelectorAll("[data-prop]").forEach((el) => {
     el.addEventListener("change", () => {
       const key = el.dataset.prop;
@@ -2180,7 +2467,7 @@ function bpWireCanvas() {
       const p = bpPortPos(nid, side);
       state.bpLink = { from: nid, side, a: p, b: p };
       drag = { kind: "link" };
-      svg.setPointerCapture(ev.pointerId);
+      try { svg.setPointerCapture(ev.pointerId); } catch { /* 合成事件无指针 */ }
       return;
     }
     const nodeEl = ev.target.closest("[data-node]");
@@ -2191,7 +2478,7 @@ function bpWireCanvas() {
       bpRender();
       const g = bpScreenToGraph(ev);
       drag = { kind: "node", id, dx: g.x - n.x, dy: g.y - n.y };
-      svg.setPointerCapture(ev.pointerId);
+      try { svg.setPointerCapture(ev.pointerId); } catch { /* 合成事件无指针 */ }
       return;
     }
     const edgeEl = ev.target.closest("[data-edge]");
@@ -2204,7 +2491,7 @@ function bpWireCanvas() {
     state.bpSel = null;
     bpRender();
     pan = { x: state.bpView.x, y: state.bpView.y, sx: ev.clientX, sy: ev.clientY };
-    svg.setPointerCapture(ev.pointerId);
+    try { svg.setPointerCapture(ev.pointerId); } catch { /* 合成事件无指针 */ }
   });
 
   svg.addEventListener("pointermove", (ev) => {
@@ -2588,6 +2875,34 @@ function wireBlueprints() {
   $("#bp-add-btn").addEventListener("click", () => bpAddNode($("#bp-add-node").value));
   $("#bp-del-node").addEventListener("click", bpDeleteSel);
   $("#bp-autolayout").addEventListener("click", bpAutoLayout);
+  const setZoom = (z, cx, cy) => {
+    const next = Math.min(2.4, Math.max(0.35, z));
+    const anchor = cx ?? $("#bp-svg").clientWidth / 2;
+    const anchorY = cy ?? $("#bp-svg").clientHeight / 2;
+    const k = next / state.bpView.z;
+    state.bpView.x = anchor - (anchor - state.bpView.x) * k;
+    state.bpView.y = anchorY - (anchorY - state.bpView.y) * k;
+    state.bpView.z = next;
+    bpRender();
+  };
+  $("#bp-zoom-in")?.addEventListener("click", () => setZoom(state.bpView.z * 1.2));
+  $("#bp-zoom-out")?.addEventListener("click", () => setZoom(state.bpView.z / 1.2));
+  $("#bp-zoom-val")?.addEventListener("click", () => setZoom(1));
+  $("#bp-zoom-fit")?.addEventListener("click", () => {
+    const g = bpState();
+    if (!g.nodes.length) return setZoom(1);
+    const xs = g.nodes.map((n) => n.x), ys = g.nodes.map((n) => n.y);
+    const xe = g.nodes.map((n) => n.x + bpNodeDef(n.type).w), ye = g.nodes.map((n) => n.y + bpNodeDef(n.type).h);
+    const minX = Math.min(...xs), maxX = Math.max(...xe), minY = Math.min(...ys), maxY = Math.max(...ye);
+    const svg = $("#bp-svg");
+    const pad = 40;
+    const z = Math.min(
+      2,
+      Math.max(0.35, Math.min((svg.clientWidth - pad * 2) / Math.max(1, maxX - minX), (svg.clientHeight - pad * 2) / Math.max(1, maxY - minY))),
+    );
+    state.bpView = { z, x: (svg.clientWidth - (maxX - minX) * z) / 2 - minX * z, y: (svg.clientHeight - (maxY - minY) * z) / 2 - minY * z };
+    bpRender();
+  });
   $("#bp-validate").addEventListener("click", bpValidate);
   $("#bp-save").addEventListener("click", (ev) => {
     ev.preventDefault();
@@ -3217,6 +3532,10 @@ function wire() {
     if (restore) { restoreInherit(restore.dataset.restore); return; }
     const btn = event.target.closest("button[data-act]");
     if (!btn) return;
+    if (btn.dataset.act === "edit") {
+      openModelEditor(btn.dataset.name);
+      return;
+    }
     const map = { start: "start", stop: "stop", pin: "pin-default" };
     act(map[btn.dataset.act], btn.dataset.name);
   });
@@ -3253,6 +3572,7 @@ function wire() {
 
   window.addEventListener("resize", positionRail);
   wireTeams();
+  wireModelEditor();
   wireRules();
   $("#model-unhide")?.addEventListener("click", unhideModels);
   wireBlueprints();
