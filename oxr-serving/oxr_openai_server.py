@@ -23,6 +23,7 @@ from typing import Any
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from PIL import Image
 
@@ -119,10 +120,35 @@ def _load_model():
     return net, tok
 
 
+class ModelLoadError(RuntimeError):
+    def __init__(self, message: str, status: int = 503):
+        super().__init__(message)
+        self.status = status
+
+
 def _acquire():
     with _state_lock:
         if _state["model"] is None:
-            net, tok = _load_model()
+            try:
+                net, tok = _load_model()
+            except Exception as exc:  # noqa: BLE001
+                torch = _runtime.get("torch")
+                oom = torch is not None and isinstance(exc, torch.OutOfMemoryError)
+                if oom:
+                    # 显存被其它模型占用：清缓存后重试一次，仍失败则给明确 503 而不是 500
+                    print("[oxr] CUDA OOM on load, retrying once after cache clear", flush=True)
+                    try:
+                        torch.cuda.empty_cache()
+                        torch.cuda.ipc_collect()
+                        time.sleep(3)
+                        net, tok = _load_model()
+                    except Exception as exc2:  # noqa: BLE001
+                        raise ModelLoadError(
+                            "GPU 显存不足：OXR 需要约 3.5 GiB，当前被其它模型（llama/OCR）占用。"
+                            "请等空闲释放或手动卸载后重试。",
+                        ) from exc2
+                else:
+                    raise ModelLoadError(f"模型加载失败：{exc}", status=500) from exc
             _state["model"], _state["tokenizer"] = net, tok
             _state["served"] = True
             print(f"[oxr] ready on {DEVICE}", flush=True)
@@ -240,7 +266,13 @@ def models():
 
 @app.post("/v1/chat/completions")
 def chat_completions(req: ChatRequest):
-    model, tokenizer = _acquire()
+    try:
+        model, tokenizer = _acquire()
+    except ModelLoadError as exc:
+        return JSONResponse(
+            {"error": {"message": str(exc), "type": "oxr_unavailable"}},
+            status_code=exc.status,
+        )
     try:
         return _complete(req, model, tokenizer)
     finally:

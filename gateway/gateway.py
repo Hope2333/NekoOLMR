@@ -1919,6 +1919,9 @@ def _est_tokens(body: dict[str, Any]) -> int:
 @app.post("/v1/chat/completions")
 async def openai_chat(request: Request):
     body = await request.json()
+    _kind = _media_only_kind(body.get("model"))
+    if _kind:
+        return JSONResponse({"error": {"message": _media_only_message(str(body.get("model")), _kind), "type": "invalid_request_error"}}, status_code=400)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = _est_tokens(body) + (body.get("max_tokens") or 0)
     member, gp_err = _gp_translate(body.get("model"), ctx_hint)
@@ -2157,6 +2160,9 @@ async def _open_stream_with_retry(
 @app.post("/v1/completions")
 async def openai_completions(request: Request):
     body = await request.json()
+    _kind = _media_only_kind(body.get("model"))
+    if _kind:
+        return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": _media_only_message(str(body.get("model")), _kind)}}, status_code=400)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = body.get("max_tokens") or 0
     if body.get("stream"):
@@ -2207,6 +2213,9 @@ def responses_input_to_messages(body: dict[str, Any]) -> list[dict[str, Any]]:
 @app.post("/v1/responses")
 async def openai_responses(request: Request):
     body = await request.json()
+    _kind = _media_only_kind(body.get("model"))
+    if _kind:
+        return JSONResponse({"error": {"message": _media_only_message(str(body.get("model")), _kind), "type": "invalid_request_error"}}, status_code=400)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = body.get("max_output_tokens") or 0
     member, gp_err = _gp_translate(body.get("model"), ctx_hint)
@@ -2426,6 +2435,9 @@ ANTHROPIC_STOP = {"stop": "end_turn", "length": "max_tokens", "tool_calls": "too
 @app.post("/v1/messages")
 async def anthropic_messages(request: Request):
     body = await request.json()
+    _kind = _media_only_kind(body.get("model"))
+    if _kind:
+        return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": _media_only_message(str(body.get("model")), _kind)}}, status_code=400)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = body.get("max_tokens") or 0
     member, gp_err = _gp_translate(body.get("model"), ctx_hint)
@@ -2587,6 +2599,22 @@ async def anthropic_count_tokens(request: Request):
 
 # 非文本模态（图像/视频）直通代理：上游这些模型不走 /chat/completions。
 # 连接配置复用同 provider 的在线 chat 后端，避免在 registry 重复存 key。
+
+def _media_only_kind(name: str | None) -> str | None:
+    """图像/视频专用模型被拿来做 chat 时给出明确 400，而不是让上游报 model_missing。"""
+    key = str(name or "")
+    if key in IMAGE_MODELS:
+        return "图像"
+    if key in VIDEO_MODELS:
+        return "视频"
+    return None
+
+
+def _media_only_message(name: str, kind: str) -> str:
+    endpoint = "/v1/images/generations 或 /v1/images/edits" if kind == "图像" else "/v1/videos"
+    return f"{name} 是{kind}模型，只支持 {endpoint}，不能用于 chat/completions"
+
+
 IMAGE_MODELS: dict[str, dict[str, str]] = {
     "sensenova-u1.5-lite":   {"provider": "sensenova", "upstream_model": "sensenova-u1.5-lite"},
     "sensenova-u1.5-fast":   {"provider": "sensenova", "upstream_model": "sensenova-u1.5-fast"},
@@ -3450,6 +3478,9 @@ async def gemini_generate(model_path: str, request: Request):
     streaming = model_path.endswith(":streamGenerateContent")
     raw_name = model_path.rsplit(":", 1)[0].removeprefix("models/")
     body = await request.json()
+    _kind = _media_only_kind(raw_name)
+    if _kind:
+        return JSONResponse({"error": {"code": 400, "message": _media_only_message(raw_name, _kind), "status": "INVALID_ARGUMENT"}}, status_code=400)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = (body.get("generationConfig") or body.get("generation_config") or {}).get("maxOutputTokens") or 0
     member, gp_err = _gp_translate(raw_name, ctx_hint)
