@@ -60,13 +60,20 @@
 
 | 优先级 | 债务 | 影响 | 处置 |
 |---|---|---|---|
-| P1 | `app.js` 3,000 行单文件 | 任何 UI 改动都要读全量；冲突高发 | 拆 `ui/core.js` `ui/pages/*.js`，按 `data-page` 懒加载 |
-| P1 | `gateway.py` 5,700 行 | 同上 | 按域拆 `routes/{providers,teams,blueprints,rules,metrics,net}.py`，用 APIRouter 挂载 |
-| P1 | `online_groups` 与 `teams` 重叠 | 两个「组」概念 | 迁移为 `teams[kind=tag]`，删顶层键 |
-| P2 | `templates` 与「添加模型」流程耦合 | 顶层概念多一个 | 并入模型页快捷表单，registry 保留兼容读取 |
+| P1 | `app.js` 3,300 行单文件（`<script type="module">`） | 任何 UI 改动都要读全量；冲突高发 | 拆分需显式 `import/export`（模块作用域，不是全局脚本）：`ui/core.js` + `ui/pages/*.js` + `ui/bind.js`，按页懒加载；未拆前以文件内 section 注释为边界 |
+| P1 | `gateway.py` 5,700 行 / 51 端点 | 同上 | 拆 `routes/*.py` 前必须先解决测试缝：700+ 测试 monkeypatch 的是 `gateway.gateway` 模块属性（`gw.REG`、`gw._post_json_with_retry`…）；拆后需把共享状态收敛到 `gateway/state.py` 并让测试改为 patch 该模块 |
+| ~~P1~~ | ~~`online_groups` 与 `teams` 重叠~~ | 两个「组」概念 | ✅ 已迁移：`teams[kind=tag]`，顶层键删除；`/api/ui/registry` 派生兼容、团组页过滤 tag |
+| P2 | `templates`（模型字段模板）与 `blueprints`（规则包）名字易混 | 用户看到两个「模板」 | UI 文案统一定名「模型模板」/「规则蓝图」；registry 键不动 |
 | ~~P0~~ | 三条重试路径语义漂移 | 已三次不一致 | ✅ `_plan_retry` 统一（2026-11-16） |
 | ~~P0~~ | 429/5xx/503 透传给客户端 | 客户端重复重试、双倍放大 | ✅ 网关自撰 503 + 冷却开关 + 预算 |
 | ~~P0~~ | 规则三处可写（rules/blueprint/provider） | 重复规则 | ✅ 蓝图绑定 `blueprint=<id>` + 生效层来源标注 |
+
+## 6. 导航 IA（2026-11-16 收敛）
+
+- rail 7 入口：总览 / 模型 / 团组 / 蓝图 / 网络 / 会话 / 指标。
+- 「提供者」并入模型页分栏（`.mtabs`，`#providers` 深链），旧的 `#apis` 兼容重定向。
+- 「全局规则」从 rail 移入蓝图页工具条（`#rules-open`），抽屉不变。
+- 在线组降级为 `teams[kind=tag]`，只在提供者页做归类词表。
 
 ## 6. 导航信息架构（提案，未实施）
 
