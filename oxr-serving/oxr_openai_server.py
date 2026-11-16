@@ -21,12 +21,13 @@ import time
 import uuid
 from typing import Any
 
-import torch
 import uvicorn
 from fastapi import FastAPI
 from pydantic import BaseModel
 from PIL import Image
-from transformers import AutoModelForCausalLM
+
+# 重型依赖（torch/transformers/模型包）全部延迟导入：
+# 空闲退出后 systemd 重启的进程应只有几十 MB RSS，等真正有请求再热载。
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.dirname(_HERE)
@@ -34,28 +35,41 @@ if _REPO not in sys.path:
     sys.path.insert(0, _REPO)
 from neko_config import resolve_file  # noqa: E402
 
-torch.backends.cudnn.enabled = os.environ.get("OXR_CUDNN", "0") == "1"
-
 MODEL_DIR = resolve_file("oxr-model", "OXR_MODEL_DIR", default=os.path.join(_REPO, "weights", "oxr-model"))
 HOST = os.environ.get("OXR_HOST", "127.0.0.1")
 PORT = int(os.environ.get("OXR_PORT", "8090"))
-DEVICE = os.environ.get("OXR_DEVICE", "cuda" if torch.cuda.is_available() else "cpu")
-DTYPE_NAME = os.environ.get("OXR_DTYPE", "bf16" if DEVICE.startswith("cuda") else "fp32")
+DEVICE = os.environ.get("OXR_DEVICE", "").strip()
+DTYPE_NAME = os.environ.get("OXR_DTYPE", "").strip()
 MAX_PIXELS = int(os.environ.get("OXR_MAX_PIXELS", str(1344 * 1792)))
 
-_DTYPES = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}
+_dtype = None
+_runtime: dict[str, Any] = {"torch": None, "OK": None}
 
-print(f"[oxr] configured model={MODEL_DIR} device={DEVICE} dtype={DTYPE_NAME}", flush=True)
-_dtype = _DTYPES[DTYPE_NAME]
+
+def _ensure_runtime():
+    """首次热载时才导入 torch/transformers 与模型包，并解析 device/dtype。"""
+    global DEVICE, DTYPE_NAME, _dtype
+    if _runtime["torch"] is not None:
+        return _runtime["torch"]
+    import torch  # noqa: PLC0415
+
+    torch.backends.cudnn.enabled = os.environ.get("OXR_CUDNN", "0") == "1"
+    DEVICE = DEVICE or ("cuda" if torch.cuda.is_available() else "cpu")
+    DTYPE_NAME = DTYPE_NAME or ("bf16" if DEVICE.startswith("cuda") else "fp32")
+    _dtype = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}[DTYPE_NAME]
+    sys.path.insert(0, MODEL_DIR)
+    from _oxrpkg.configuration_oxr import OXRConfig  # noqa: PLC0415
+    from _oxrpkg.modeling_oxr import OXR  # noqa: PLC0415
+
+    _runtime.update(torch=torch, OK=OXR, OXRConfig=OXRConfig)
+    print(f"[oxr] runtime ready device={DEVICE} dtype={DTYPE_NAME}", flush=True)
+    return torch
 
 # Upstream ships configuration_oxr.py / modeling_oxr.py via auto_map. transformers
 # loads each auto_map file into its OWN dynamic module, so the Siglip2NavitConfig
 # instance and the one registered with AutoModel end up as different classes and
 # AutoModel.from_config() rejects them. Import both from one package namespace
 # instead: single class identity, one registration, no dynamic modules.
-sys.path.insert(0, MODEL_DIR)
-from _oxrpkg.configuration_oxr import OXRConfig  # noqa: E402
-from _oxrpkg.modeling_oxr import OXR  # noqa: E402
 
 IDLE_UNLOAD = float(os.environ.get("OXR_IDLE_UNLOAD", "120"))
 IDLE_EXIT = float(os.environ.get("OXR_IDLE_EXIT", "300"))
@@ -65,11 +79,14 @@ _state: dict[str, Any] = {
     "tokenizer": None,
     "last_used": time.monotonic(),
     "active": 0,
+    "served": False,  # 是否真正服务过：避免"重启后的空进程"再触发空闲退出
 }
 _state_lock = threading.Lock()
 
 
 def _load_model():
+    torch = _ensure_runtime()
+    OXR, OXRConfig = _runtime["OK"], _runtime["OXRConfig"]
     print(f"[oxr] loading model from {MODEL_DIR} device={DEVICE} dtype={DTYPE_NAME}", flush=True)
     int8_dir = os.environ.get("OXR_INT8_DIR", "").strip()
     if int8_dir:
@@ -107,6 +124,7 @@ def _acquire():
         if _state["model"] is None:
             net, tok = _load_model()
             _state["model"], _state["tokenizer"] = net, tok
+            _state["served"] = True
             print(f"[oxr] ready on {DEVICE}", flush=True)
         _state["active"] += 1
         _state["last_used"] = time.monotonic()
@@ -119,6 +137,16 @@ def _release():
         _state["last_used"] = time.monotonic()
 
 
+def _trim_heap():
+    """把 glibc 空闲 arena 还给内核：卸载后 RSS 不该假装还占着显存。"""
+    try:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+
 def _unload_model():
     with _state_lock:
         if _state["model"] is None or _state["active"] > 0:
@@ -126,9 +154,11 @@ def _unload_model():
         _state["model"] = None
         _state["tokenizer"] = None
         gc.collect()
-        if torch.cuda.is_available():
+        torch = _runtime.get("torch")
+        if torch is not None and torch.cuda.is_available():
             torch.cuda.empty_cache()
             torch.cuda.ipc_collect()
+        _trim_heap()
         print(f"[oxr] idle {IDLE_UNLOAD:.0f}s, GPU released", flush=True)
 
 
@@ -138,7 +168,7 @@ def _watch_idle():
         idle = time.monotonic() - _state["last_used"]
         if _state["model"] is not None and _state["active"] == 0 and idle > IDLE_UNLOAD:
             _unload_model()
-        elif (_state["model"] is None and _state["active"] == 0
+        elif (_state["served"] and _state["model"] is None and _state["active"] == 0
               and IDLE_EXIT > 0 and idle > IDLE_EXIT):
             print(f"[oxr] idle {idle:.0f}s, exiting so the CUDA context is freed", flush=True)
             os._exit(0)
@@ -192,7 +222,15 @@ class ChatRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "device": DEVICE, "model": MODEL_DIR}
+    return {
+        "status": "ok",
+        "device": DEVICE or "unloaded",
+        "model": MODEL_DIR,
+        "loaded": _state["model"] is not None,
+        "active": _state["active"],
+        "idle_unload_s": IDLE_UNLOAD,
+        "idle_exit_s": IDLE_EXIT,
+    }
 
 
 @app.get("/v1/models")
@@ -201,7 +239,6 @@ def models():
 
 
 @app.post("/v1/chat/completions")
-@torch.inference_mode()
 def chat_completions(req: ChatRequest):
     model, tokenizer = _acquire()
     try:
@@ -210,7 +247,6 @@ def chat_completions(req: ChatRequest):
         _release()
 
 
-@torch.inference_mode()
 def _complete(req: ChatRequest, model, tokenizer):
     t0 = time.time()
     oxr_messages = _to_oxr_messages(req.messages)

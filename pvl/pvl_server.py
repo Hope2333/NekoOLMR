@@ -4,7 +4,9 @@ OpenAI-compatible /v1/chat/completions + /ocr + /health. Lazy load + idle unload
 Usage: PVL_PORT=8094 python pvl_server.py   (or systemd socket-activated on fd=3)
 """
 import os, sys, time, base64, json, threading
-import torch
+
+# torch 延迟导入：空闲退出后重启的进程只占几十 MB，真正有请求时才热载。
+torch = None
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 import uvicorn
@@ -25,13 +27,17 @@ IDLE_UNLOAD = float(os.environ.get("PVL_IDLE_UNLOAD", "120"))
 IDLE_EXIT = float(os.environ.get("PVL_IDLE_EXIT", "300"))
 MAX_NEW_TOKENS = int(os.environ.get("PVL_MAX_NEW_TOKENS", "1024"))
 
-_state = {"model": None, "proc": None, "active": 0, "last_used": time.monotonic(), "loading": None}
+_state = {"model": None, "proc": None, "active": 0, "last_used": time.monotonic(), "loading": None, "served": False}
 _lock = threading.Lock()
 app = FastAPI(title="pvl-serve", version="1.0")
 
 
 def _load():
-    from transformers import AutoProcessor, AutoModelForImageTextToText
+    global torch
+    import torch as _torch  # noqa: PLC0415
+
+    torch = _torch
+    from transformers import AutoProcessor, AutoModelForImageTextToText  # noqa: PLC0415
     if _state["model"] is not None:
         return
     print(f"[pvl] loading {MD} -> {DEVICE}", flush=True)
@@ -42,15 +48,27 @@ def _load():
     )
     model.eval()
     _state["model"], _state["proc"] = model, proc
+    _state["served"] = True
     print(f"[pvl] ready in {time.monotonic()-t0:.1f}s, "
           f"params={sum(p.numel() for p in model.parameters())/1e6:.1f}M", flush=True)
+
+
+def _trim_heap():
+    try:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
 
 
 def _unload():
     if _state["model"] is None:
         return
     _state["model"] = _state["proc"] = None
-    torch.cuda.empty_cache()
+    if torch is not None and torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    _trim_heap()
     print(f"[pvl] idle {IDLE_UNLOAD:.0f}s, GPU released", flush=True)
 
 
@@ -60,7 +78,7 @@ def _watch_idle():
         idle = time.monotonic() - _state["last_used"]
         if _state["model"] is not None and _state["active"] == 0 and idle > IDLE_UNLOAD:
             _unload()
-        if _state["model"] is None and IDLE_EXIT > 0 and idle > IDLE_EXIT:
+        if _state["served"] and _state["model"] is None and IDLE_EXIT > 0 and idle > IDLE_EXIT:
             print(f"[pvl] idle {idle:.0f}s, exiting so the CUDA context is freed", flush=True)
             os._exit(0)
 
@@ -106,7 +124,8 @@ def _infer(images, prompt, max_new_tokens):
 
 @app.get("/health")
 def health():
-    return {"ok": True, "loaded": _state["model"] is not None, "device": DEVICE, "port": PORT}
+    return {"ok": True, "loaded": _state["model"] is not None, "device": DEVICE, "port": PORT,
+            "idle_unload_s": IDLE_UNLOAD, "idle_exit_s": IDLE_EXIT}
 
 
 @app.post("/ocr")

@@ -12,7 +12,7 @@ WorkingDirectory=%h/Projects/NekoOLMR/pvl
 Environment=PVL_PORT=8094
 Environment=PVL_DEVICE=cuda
 Environment=PVL_IDLE_UNLOAD=120
-Environment=PVL_IDLE_EXIT=600
+Environment=PVL_IDLE_EXIT=900
 Environment=PVL_MAX_NEW_TOKENS=1024
 ExecStart=%h/.venvs/oxr/bin/python %h/Projects/NekoOLMR/pvl/pvl_server.py
 Restart=always

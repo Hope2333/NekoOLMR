@@ -14,7 +14,8 @@ Environment=OXR_DEVICE=cuda
 Environment=OXR_DTYPE=bf16
 Environment=OXR_CUDNN=0
 Environment=OXR_IDLE_UNLOAD=60
-Environment=OXR_IDLE_EXIT=300
+Environment=OXR_IDLE_EXIT=600
 ExecStart=%h/.venvs/oxr/bin/python -u %h/Projects/NekoOLMR/oxr-serving/oxr_openai_server.py
-Restart=no
+Restart=always
+StartLimitIntervalSec=0
 TimeoutStopSec=15
