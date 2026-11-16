@@ -114,8 +114,9 @@ def test_accelerate_preset_shape():
     spec, _ = bg.compile_graph(bg.preset_graph("accelerate"))
     assert spec["retry"]["max"] == -1
     assert spec["retry"]["ignore_retry_after"] is True
-    assert spec["retry"]["hedge"]["n"] == 2 and spec["retry"]["hedge"]["adaptive"] is True
-    assert spec["retry"]["budget"]["max_wall_s"] == 90
+    hedge = spec["retry"]["hedge"]
+    assert hedge["n"] == 4 and hedge["delay_ms"] == 320 and hedge["max_parallel"] == 4
+    assert spec["retry"]["budget"] == {"max_wall_s": 120, "max_waves": 24, "max_parallel": 4}
 
 
 def test_endpoint_accepts_graph(tmp_registry_client):

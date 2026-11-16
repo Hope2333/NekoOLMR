@@ -66,8 +66,9 @@ def test_view_lists_builtins_including_accelerate(client):
     assert {"instant", "accelerate", "hedged", "backoff", "cost-saver", "strict"} <= ids
     acc = next(b for b in data["blueprints"] if b["id"] == "accelerate")
     assert acc["builtin"] is True
-    assert acc["retry"]["hedge"]["adaptive"] is True
-    assert acc["retry"]["budget"]["max_wall_s"] == 90
+    hedge = acc["retry"]["hedge"]
+    assert hedge["n"] == 4 and hedge["delay_ms"] == 320 and hedge["max_parallel"] == 4
+    assert acc["retry"]["budget"] == {"max_wall_s": 120, "max_waves": 24, "max_parallel": 4}
 
 
 def test_save_and_delete_custom_blueprint(client):
@@ -100,7 +101,7 @@ def test_apply_provider_clears_child_overrides(client):
     assert r.status_code == 200, r.text
     disk = _disk(path)
     prov = disk["providers"]["p1"]
-    assert prov["retry"]["hedge"]["adaptive"] is True
+    assert prov["retry"]["hedge"]["n"] == 4 and prov["retry"]["hedge"]["delay_ms"] == 320
     assert "retry" not in prov["models"]["m1"]  # 子级覆盖被清掉，否则会压过提供者层
     assert prov["models"]["m2"]["ctx"] == 2000
 

@@ -351,8 +351,7 @@ def preset_graph(kind: str) -> dict[str, Any]:
                 "props": (
                     {"n": 2, "delay_ms": 300}
                     if kind == "hedged"
-                    else {"n": 2, "delay_ms": 300, "adaptive": True, "min_delay_ms": 150,
-                          "max_delay_ms": 1200, "max_parallel": 3, "escalate_after": 2}
+                    else {"n": 4, "delay_ms": 320, "adaptive": False, "max_parallel": 4}
                 ),
             }
         )
@@ -363,7 +362,7 @@ def preset_graph(kind: str) -> dict[str, Any]:
                 "type": "budget",
                 "x": 560,
                 "y": 280,
-                "props": {"max_wall_s": 90, "max_waves": 12, "max_parallel": 3},
+                "props": {"max_wall_s": 120, "max_waves": 24, "max_parallel": 4},
             }
         )
     return {"nodes": nodes, "edges": [{"from": "t1:out", "to": "a1:in"}]}

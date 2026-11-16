@@ -1594,15 +1594,29 @@ def _authored_budget_exhausted(
     return httpx.Response(503, json=body, headers={"Retry-After": "2"})
 
 
-async def _hedge_open_stream(backend: "Backend", path: str, p: dict[str, Any], n: int, delay: float):
-    """并行延时开流：第 i 路延 i*delay 秒后发；首个 2xx 胜出，其余取消并关闭。
-    返回 (client, response)；全败返回 (None, None)。"""
-    async def attempt(idx: int):
+async def _hedge_open_stream(
+    backend: "Backend",
+    path: str,
+    p: dict[str, Any],
+    cap: int,
+    delay: float,
+    *,
+    max_wall_s: float = 0.0,
+    max_launches: int = 0,
+) -> tuple[Any, httpx.Response | None, int]:
+    """持续替补池（流式）：每 ``delay`` 秒增派一路，最多 ``cap`` 路在飞。
+
+    首个 2xx 胜出并撤销其余（含其 client）；全败返回 ``(None, None, launches)``。
+    """
+    cap = max(2, int(cap))
+    t0 = time.monotonic()
+    inflight: set[asyncio.Task] = set()
+    next_at = t0
+    launches = 0
+
+    async def attempt():
         client = None
-        response = None
         try:
-            if idx and delay > 0:
-                await asyncio.sleep(idx * delay)
             client, response = await _upstream_open_stream(backend, path, dict(p))
             if response.status_code >= 400:
                 await response.aclose()
@@ -1610,67 +1624,125 @@ async def _hedge_open_stream(backend: "Backend", path: str, p: dict[str, Any], n
                 return None
             return client, response
         except asyncio.CancelledError:
-            if response is not None:
-                try:
-                    await response.aclose()
-                except Exception:
-                    pass
+            raise
+        except Exception:  # noqa: BLE001
             if client is not None:
                 try:
                     await client.aclose()
-                except Exception:
+                except Exception:  # noqa: BLE001
                     pass
-            raise
+            return None
 
-    tasks = [asyncio.create_task(attempt(i)) for i in range(n)]
-    winner = None
     try:
-        while tasks:
-            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        while True:
+            now = time.monotonic()
+            while len(inflight) < cap:
+                if max_launches and launches >= max_launches:
+                    break
+                if max_wall_s and now - t0 >= max_wall_s:
+                    break
+                if inflight and delay > 0 and now < next_at:
+                    break
+                inflight.add(asyncio.create_task(attempt()))
+                launches += 1
+                if delay > 0:
+                    next_at = now + delay
+                    break
+                now = time.monotonic()
+            if not inflight:
+                break
+            timeout = None
+            if len(inflight) < cap and (not max_launches or launches < max_launches) and delay > 0:
+                timeout = max(0.0, next_at - time.monotonic())
+            done, _ = await asyncio.wait(inflight, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
-                tasks.remove(task)
+                inflight.discard(task)
                 try:
-                    result = task.result()
-                except Exception:
+                    got = task.result()
+                except (asyncio.CancelledError, Exception):  # noqa: BLE001
                     continue
-                if result is not None and winner is None:
-                    winner = result
-                    for other in tasks:
-                        other.cancel()
-                    return winner
-    finally:
-        for other in tasks:
-            other.cancel()
-    return winner if winner else (None, None)
-
-
-async def _hedge_post_json(backend: "Backend", path: str, p: dict[str, Any], n: int, delay: float):
-    """并行延时 POST：首个非 4xx/5xx 胜出，其余取消。全败返回 None。"""
-    async def attempt(idx: int):
-        if idx and delay > 0:
-            await asyncio.sleep(idx * delay)
-        return await _upstream_post(backend, path, dict(p))
-
-    tasks = [asyncio.create_task(attempt(i)) for i in range(n)]
-    try:
-        while tasks:
-            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-            for task in done:
-                tasks.remove(task)
-                try:
-                    response = task.result()
-                except Exception:
+                if not got:
                     continue
-                if response.status_code < 400:
-                    for other in tasks:
-                        other.cancel()
-                    return response
-            if not tasks:
+                client, response = got
+                for other in inflight:
+                    other.cancel()
+                inflight.clear()
+                return client, response, launches
+            if max_wall_s and time.monotonic() - t0 >= max_wall_s:
                 break
     finally:
-        for other in tasks:
+        for other in inflight:
             other.cancel()
-    return None
+    return None, None, launches
+
+
+async def _hedge_post_json(
+    backend: "Backend",
+    path: str,
+    p: dict[str, Any],
+    cap: int,
+    delay: float,
+    *,
+    max_wall_s: float = 0.0,
+    max_launches: int = 0,
+) -> tuple[httpx.Response | None, int]:
+    """持续替补池（非流式）：每 ``delay`` 秒增派一路，最多 ``cap`` 路在飞。
+
+    任一返回 <400 立即撤销其余；全部失败返回最后一个响应（供调用方分类）。
+    返回 ``(response|None, launches)``——launches 计入重试预算的"波数"。
+    """
+    cap = max(2, int(cap))
+    t0 = time.monotonic()
+    inflight: set[asyncio.Task] = set()
+    next_at = t0
+    launches = 0
+    last: httpx.Response | None = None
+
+    async def attempt():
+        return await _upstream_post(backend, path, dict(p))
+
+    try:
+        while True:
+            now = time.monotonic()
+            while len(inflight) < cap:
+                if max_launches and launches >= max_launches:
+                    break
+                if max_wall_s and now - t0 >= max_wall_s:
+                    break
+                if inflight and delay > 0 and now < next_at:
+                    break
+                inflight.add(asyncio.create_task(attempt()))
+                launches += 1
+                if delay > 0:
+                    next_at = now + delay
+                    break
+                now = time.monotonic()
+            if not inflight:
+                break
+            timeout = None
+            if len(inflight) < cap and (not max_launches or launches < max_launches) and delay > 0:
+                timeout = max(0.0, next_at - time.monotonic())
+            done, _ = await asyncio.wait(inflight, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                inflight.discard(task)
+                try:
+                    resp = task.result()
+                except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                    continue
+                if resp is None:
+                    continue
+                last = resp
+                if resp.status_code < 400:
+                    for other in inflight:
+                        other.cancel()
+                    inflight.clear()
+                    return resp, launches
+            if max_wall_s and time.monotonic() - t0 >= max_wall_s:
+                break
+    finally:
+        for other in inflight:
+            other.cancel()
+    return last, launches
 
 
 async def _post_json_with_retry(
@@ -1791,8 +1863,12 @@ async def _post_json_with_retry(
                 )
             if hn >= 2 and backend.online:
                 # 加量提速：n 路错峰重发，首个成功即采用（失败路由 helper 关闭）
-                _bump_retry("hedge_waves")
-                hres = await _hedge_post_json(backend, path, p, hn, hdelay)
+                hres, hlaunched = await _hedge_post_json(
+                    backend, path, p, hn, hdelay,
+                    max_wall_s=budget["max_wall_s"], max_launches=budget["max_waves"],
+                )
+                waves += hlaunched
+                _bump_retry("hedge_waves", None, hlaunched)
                 if hres is not None and hres.status_code < 400:
                     _bump_retry("hedge_wins")
                     return _record_call(name, upstream, hres, t0)
@@ -2137,8 +2213,12 @@ async def _open_stream_with_retry(
                 return client, syn, upstream
             if hn >= 2 and backend.online:
                 # 加量提速：n 路错峰重开流，首个成功流即采用，其余取消关闭
-                _bump_retry("hedge_waves")
-                hcl, hresp = await _hedge_open_stream(backend, path, p, hn, hdelay)
+                hcl, hresp, hlaunched = await _hedge_open_stream(
+                    backend, path, p, hn, hdelay,
+                    max_wall_s=budget["max_wall_s"], max_launches=budget["max_waves"],
+                )
+                waves += hlaunched
+                _bump_retry("hedge_waves", None, hlaunched)
                 if hcl is not None and hresp is not None:
                     _bump_retry("hedge_wins")
                     _note_model_ok(raw_model or name)
@@ -4564,22 +4644,20 @@ RULE_PRESETS: dict[str, dict[str, Any]] = {
         },
     },
     "accelerate": {
-        "label": "加量提速（自适应对冲 2–3 路 · 带预算）",
-        "hint": "按近期 p50 自适应错峰；429 密集时自动升到 3 路；全程受重试预算约束（默认 90s / 12 波 / 3 路）",
+        "label": "加量提速（替补池：每 320ms 增派 · 最多 4 路）",
+        "hint": "每 320ms 增派一个替补，最多 4 路并行；任一成功立即撤销其余；预算 120s / 24 波",
         "retry": {
             "max": -1,
             "ignore_retry_after": True,
             "no_cooldown": True,
             "on": {c: [{"kind": "retry", "wait_ms": 0}] for c in ("rate_limit", "server", "timeout")},
             "hedge": {
-                "n": 2,
-                "adaptive": True,
-                "min_delay_ms": 150,
-                "max_delay_ms": 1200,
-                "max_parallel": 3,
-                "escalate_after": 2,
+                "n": 4,
+                "delay_ms": 320,
+                "adaptive": False,
+                "max_parallel": 4,
             },
-            "budget": {"max_wall_s": 90, "max_waves": 12, "max_parallel": 3},
+            "budget": {"max_wall_s": 120, "max_waves": 24, "max_parallel": 4},
         },
     },
     "backoff": {

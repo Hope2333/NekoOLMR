@@ -150,6 +150,8 @@ def test_hedge_open_stream_first_success_wins(monkeypatch):
         return FC(), FR(429 if idx <= 2 else 200)
 
     monkeypatch.setattr(gw, "_upstream_open_stream", fake_open)
-    client, resp = asyncio.run(gw._hedge_open_stream(_Backend(), "/chat", {"model": "m"}, 3, 0.01))
+    client, resp, launched = asyncio.run(
+        gw._hedge_open_stream(_Backend(), "/chat", {"model": "m"}, 3, 0.01)
+    )
     assert resp is not None and resp.status_code == 200
-    assert client is not None
+    assert client is not None and launched >= 3
