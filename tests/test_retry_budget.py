@@ -144,3 +144,30 @@ def test_authored_budget_body_shape():
     assert err["type"] == "neko.retry_budget_exhausted"
     assert err["neko"]["provider"] == "p1" and err["neko"]["upstream_model"] == "m1"
     assert err["neko"]["attempts"] == 4
+
+def test_plan_retry_waves_and_wall(monkeypatch):
+    cfg = {"retry": {**UNLIMITED, "budget": {"max_wall_s": 5, "max_waves": 2}}}
+    t0 = 1000.0
+    monkeypatch.setattr(gw.time, "monotonic", lambda: t0 + 0.1)
+    budget, waves, wall, exhausted, hn, hdelay = gw._plan_retry(cfg, 1, t0)
+    assert waves == 2 and exhausted is False and budget["max_waves"] == 2
+    _, waves2, _, exhausted2, _, _ = gw._plan_retry(cfg, 2, t0)
+    assert waves2 == 3 and exhausted2 is True
+
+
+def test_plan_retry_wall_clock_exhaustion(monkeypatch):
+    cfg = {"retry": {**UNLIMITED, "budget": {"max_wall_s": 1, "max_waves": 0}}}
+    monkeypatch.setattr(gw.time, "monotonic", lambda: 100.0)
+    budget, waves, wall, exhausted, _, _ = gw._plan_retry(cfg, 0, 50.0)
+    assert budget["max_wall_s"] == 1
+    assert wall == 50.0 and exhausted is True
+
+
+def test_plan_retry_no_hedge_for_modality(monkeypatch):
+    cfg = {"retry": {**UNLIMITED, "hedge": {"n": 4, "delay_ms": 50}}}
+    monkeypatch.setattr(gw.time, "monotonic", lambda: 1000.5)
+    budget, waves, wall, exhausted, hn, hdelay = gw._plan_retry(cfg, 0, 1000.0, hedge=False)
+    assert (hn, hdelay) == (1, 0.0) and exhausted is False
+    # hedge=True 时才读 hedge 配置
+    _, _, _, _, hn2, hdelay2 = gw._plan_retry(cfg, 0, 1000.0)
+    assert hn2 == 3 and hdelay2 > 0  # n 被默认并行上限 3 截断

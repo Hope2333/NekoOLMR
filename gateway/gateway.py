@@ -1506,6 +1506,26 @@ def _hedge_plan(cfg: dict[str, Any]) -> tuple[int, float, int]:
     return n, max(delay_ms, 0.0) / 1000.0, parallel
 
 
+def _plan_retry(cfg: dict[str, Any], waves: int, t0: float, *, hedge: bool = True) -> tuple[dict, int, float, bool, int, float]:
+    """统一预算 + 对冲规划（三套上游路径共用，防语义漂移）。
+
+    返回 (budget, waves, wall_s, exhausted, hn, hdelay)；exhausted=True 时调用方
+    应自撰 503，不得再打上游。hedge=False 用于图像/视频（对冲=双倍计费）。
+    """
+    budget = _retry_budget(cfg)
+    waves += 1
+    wall_s = time.monotonic() - t0
+    exhausted = bool(
+        (budget["max_wall_s"] and wall_s > budget["max_wall_s"])
+        or (budget["max_waves"] and waves > budget["max_waves"])
+    )
+    if hedge:
+        hn, hdelay, _cap = _hedge_plan(cfg)
+    else:
+        hn, hdelay = 1, 0.0
+    return budget, waves, wall_s, exhausted, hn, hdelay
+
+
 def _authored_budget_exhausted(
     cls: str, name: str, upstream: str | None, attempts: int, wall_s: float, max_wall_s: int, waves: int
 ) -> httpx.Response:
@@ -1716,12 +1736,8 @@ async def _post_json_with_retry(
             print(f"[policy] {name} {cls} -> route (chain={chain})")
             continue
         if decision == "retry":
-            budget = _retry_budget(cfg)
-            waves += 1
-            wall_s = time.monotonic() - t0
-            if (budget["max_wall_s"] and wall_s > budget["max_wall_s"]) or (
-                budget["max_waves"] and waves > budget["max_waves"]
-            ):
+            budget, waves, wall_s, exhausted, hn, hdelay = _plan_retry(cfg, waves, t0)
+            if exhausted:
                 _bump_retry("budget_exhausted", cls)
                 _note_model_fail(raw_model or name, cls)
                 print(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波，网关自撰 503")
@@ -1730,7 +1746,6 @@ async def _post_json_with_retry(
                     _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves),
                     t0,
                 )
-            hn, hdelay, _cap = _hedge_plan(cfg)
             if hn >= 2 and backend.online:
                 # 加量提速：n 路错峰重发，首个成功即采用（失败路由 helper 关闭）
                 _bump_retry("hedge_waves")
@@ -2066,19 +2081,14 @@ async def _open_stream_with_retry(
             print(f"[policy] {name} {cls} -> route (chain={chain}, stream held)")
             continue
         if decision == "retry":
-            budget = _retry_budget(cfg)
-            waves += 1
-            wall_s = time.monotonic() - t0
-            if (budget["max_wall_s"] and wall_s > budget["max_wall_s"]) or (
-                budget["max_waves"] and waves > budget["max_waves"]
-            ):
+            budget, waves, wall_s, exhausted, hn, hdelay = _plan_retry(cfg, waves, t0)
+            if exhausted:
                 _bump_retry("budget_exhausted", cls)
                 _note_model_fail(raw_model or name, cls)
                 syn = _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves)
                 _record_call(name, upstream, syn, t0)
                 print(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波（流）")
                 return client, syn, upstream
-            hn, hdelay, _cap = _hedge_plan(cfg)
             if hn >= 2 and backend.online:
                 # 加量提速：n 路错峰重开流，首个成功流即采用，其余取消关闭
                 _bump_retry("hedge_waves")
@@ -2621,7 +2631,6 @@ async def _modal_policy_call(
     stripped = False
     p0 = dict(payload)
     bucket = None
-    budget = _retry_budget(cfg)
     waves = 0
     t0 = time.monotonic()
     lim = cfg.get("limits") or {}
@@ -2669,11 +2678,8 @@ async def _modal_policy_call(
         )
         _release_lease(bucket, lease, 0)
         if decision == "retry":
-            waves += 1
-            wall_s = time.monotonic() - t0
-            if (budget["max_wall_s"] and wall_s > budget["max_wall_s"]) or (
-                budget["max_waves"] and waves > budget["max_waves"]
-            ):
+            budget, waves, wall_s, exhausted, _hn, _hdelay = _plan_retry(cfg, waves, t0, hedge=False)
+            if exhausted:
                 _bump_retry("budget_exhausted", cls)
                 return _authored_budget_exhausted(
                     cls, backend.name, upstream_model, attempt + 1, wall_s,
