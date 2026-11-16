@@ -116,7 +116,7 @@ def test_accelerate_preset_shape():
     assert spec["retry"]["ignore_retry_after"] is True
     hedge = spec["retry"]["hedge"]
     assert hedge["n"] == 4 and hedge["delay_ms"] == 320 and hedge["max_parallel"] == 4
-    assert spec["retry"]["budget"] == {"max_wall_s": 120, "max_waves": 24, "max_parallel": 4}
+    assert spec["retry"]["budget"] == {"max_wall_s": 120, "max_waves": 120, "max_parallel": 4}
 
 
 def test_endpoint_accepts_graph(tmp_registry_client):

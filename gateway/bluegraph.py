@@ -362,7 +362,7 @@ def preset_graph(kind: str) -> dict[str, Any]:
                 "type": "budget",
                 "x": 560,
                 "y": 280,
-                "props": {"max_wall_s": 120, "max_waves": 24, "max_parallel": 4},
+                "props": {"max_wall_s": 120, "max_waves": 120, "max_parallel": 4},
             }
         )
     return {"nodes": nodes, "edges": [{"from": "t1:out", "to": "a1:in"}]}

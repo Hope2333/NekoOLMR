@@ -68,7 +68,7 @@ def test_view_lists_builtins_including_accelerate(client):
     assert acc["builtin"] is True
     hedge = acc["retry"]["hedge"]
     assert hedge["n"] == 4 and hedge["delay_ms"] == 320 and hedge["max_parallel"] == 4
-    assert acc["retry"]["budget"] == {"max_wall_s": 120, "max_waves": 24, "max_parallel": 4}
+    assert acc["retry"]["budget"] == {"max_wall_s": 120, "max_waves": 120, "max_parallel": 4}
 
 
 def test_save_and_delete_custom_blueprint(client):

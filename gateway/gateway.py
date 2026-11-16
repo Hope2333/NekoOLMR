@@ -1871,7 +1871,7 @@ async def _post_json_with_retry(
                     backend, path, p, hn, hdelay,
                     max_wall_s=budget["max_wall_s"], max_launches=budget["max_waves"],
                 )
-                waves += hlaunched
+                waves += 1  # 预算按“轮”计：一轮内可并行多路替补，由 wall 与 max_parallel 限定总量
                 _bump_retry("hedge_waves", None, hlaunched)
                 if hres is not None and hres.status_code < 400:
                     _bump_retry("hedge_wins")
@@ -2043,6 +2043,26 @@ async def openai_chat(request: Request):
     return JSONResponse(data, status_code=response.status_code)
 
 
+class _StreamResult:
+    """流式收尾时补记调用：只有 usage，没有可读 body。"""
+
+    status_code = 200
+
+    def __init__(self, usage: dict[str, Any]) -> None:
+        self._usage = usage
+
+    def json(self) -> dict[str, Any]:
+        return {"usage": self._usage}
+
+
+def _tap_stream(client: Any, response: Any, upstream: Any, name: str, t0: float) -> Any:
+    try:
+        response._neko = {"backend": name, "upstream": upstream, "t0": t0}
+    except Exception:
+        pass
+    return client, response, upstream
+
+
 async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
     """Relay upstream SSE to the client.
 
@@ -2050,12 +2070,28 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
     [DONE] so the client sees a well-formed termination instead of a silent
     truncation. Per spec D there is no retry after the first byte is flushed;
     the pre-first-byte 429/RPS backoff lives in _open_stream_with_retry.
+
+    Also taps the final usage chunk (OpenAI stream_options / provider default)
+    so streaming calls are not invisible in the metrics ledger.
     """
     started = False
+    usage: dict[str, Any] = {}
     try:
         async for line in response.aiter_lines():
             if line.strip():
                 started = True
+                if line.startswith("data:"):
+                    chunk = line[5:].strip()
+                    if chunk and chunk != "[DONE]":
+                        try:
+                            obj = json.loads(chunk)
+                            got = obj.get("usage") if isinstance(obj, dict) else None
+                            if isinstance(got, dict) and (
+                                got.get("prompt_tokens") or got.get("input_tokens") or got.get("total_tokens")
+                            ):
+                                usage = got
+                        except json.JSONDecodeError:
+                            pass
                 yield (line + "\n\n").encode()
     except Exception as exc:
         if started:
@@ -2066,6 +2102,12 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
         else:
             raise
     finally:
+        meta = getattr(response, "_neko", None)
+        if isinstance(meta, dict):
+            try:
+                _record_call(meta.get("backend") or "?", meta.get("upstream"), _StreamResult(usage), float(meta.get("t0") or time.monotonic()))
+            except Exception:
+                pass
         await response.aclose()
         await client.aclose()
 
@@ -2146,8 +2188,8 @@ async def _open_stream_with_retry(
         if response.status_code < 400:
             _release_lease(bucket, lease, _usage_tokens(response))
             _note_model_ok(raw_model or name)
-            _record_call(name, upstream, response, t0)
-            return client, response, upstream
+            # 流式调用由 _relay_sse 在收尾时补记（带 usage）；此处不重复计数
+            return _tap_stream(client, response, upstream, name, t0)
         if response.status_code in (401, 403):
             _release_lease(bucket, lease, ctx_hint or 0)
             try:
@@ -2155,12 +2197,12 @@ async def _open_stream_with_retry(
             except Exception:
                 pass
             _record_call(name, upstream, response, t0)
-            return client, response, upstream
+            return _tap_stream(client, response, upstream, name, t0)
         # 400 走策略引擎（strip_and_retry），与同步路径一致
         if not backend.online and response.status_code != 429 and response.status_code < 500:
             _release_lease(bucket, lease, ctx_hint or 0)
             _record_call(name, upstream, response, t0)
-            return client, response, upstream
+            return _tap_stream(client, response, upstream, name, t0)
         # 非 2xx 的错误体必须带超时读：部分上游（实测 Google 503）会保持连接不关闭，
         # 裸 aread() 会一直等到客户端超时（实测挂死 60s+）。
         try:
@@ -2221,7 +2263,7 @@ async def _open_stream_with_retry(
                     backend, path, p, hn, hdelay,
                     max_wall_s=budget["max_wall_s"], max_launches=budget["max_waves"],
                 )
-                waves += hlaunched
+                waves += 1  # 预算按“轮”计：一轮内可并行多路替补，由 wall 与 max_parallel 限定总量
                 _bump_retry("hedge_waves", None, hlaunched)
                 if hcl is not None and hresp is not None:
                     _bump_retry("hedge_wins")
@@ -2238,7 +2280,7 @@ async def _open_stream_with_retry(
             _record_call(name, upstream, syn, t0)
             return client, syn, upstream
         _record_call(name, upstream, response, t0)
-        return client, response, upstream
+        return _tap_stream(client, response, upstream, name, t0)
 
 
 @app.post("/v1/completions")
@@ -4932,7 +4974,7 @@ RULE_PRESETS: dict[str, dict[str, Any]] = {
                 "adaptive": False,
                 "max_parallel": 4,
             },
-            "budget": {"max_wall_s": 120, "max_waves": 24, "max_parallel": 4},
+            "budget": {"max_wall_s": 120, "max_waves": 120, "max_parallel": 4},
         },
     },
     "backoff": {
