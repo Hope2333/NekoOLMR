@@ -309,6 +309,7 @@ function applyPage(name) {
     const chart = $("#chart");
     if (chart) delete chart.dataset.drawn;
     refreshMetrics();
+    refreshLogs();
   }
   if (name === "models") {
     renderModels();
@@ -1481,6 +1482,108 @@ function renderBars(metrics) {
       <span class="track"><i style="width:${((count / max) * 100).toFixed(1)}%"></i></span>
       <span class="v">${fmtInt(count)}</span>
     </div>`).join("");
+}
+
+const LOG_TARGETS = [
+  ["notifications", "通知流", "条"],
+  ["metrics", "遥测快照", "条"],
+  ["outputs", "生成产物", "个"],
+  ["backups", "配置备份", "个"],
+];
+
+function fmtBytes(n) {
+  const v = Number(n) || 0;
+  if (v >= 1073741824) return `${(v / 1073741824).toFixed(2)} GiB`;
+  if (v >= 1048576) return `${(v / 1048576).toFixed(1)} MiB`;
+  if (v >= 1024) return `${(v / 1024).toFixed(1)} KiB`;
+  return `${v} B`;
+}
+
+function fmtAge(ts) {
+  if (!ts) return "—";
+  const sec = Math.max(0, Date.now() / 1000 - Number(ts));
+  if (sec < 3600) return `${Math.max(1, Math.round(sec / 60))} 分钟前`;
+  if (sec < 86400) return `${Math.round(sec / 3600)} 小时前`;
+  return `${Math.round(sec / 86400)} 天前`;
+}
+
+function renderLogs(data) {
+  const body = $("#logs-body");
+  if (!body) return;
+  const targets = data.targets || {};
+  body.innerHTML = LOG_TARGETS.map(([key, label, unit]) => {
+    const item = targets[key] || {};
+    const count = key === "notifications" ? item.lines : key === "metrics" ? item.entries : item.files;
+    const oldest = key === "notifications" ? (item.oldest ? Date.parse(item.oldest) / 1000 : 0) : item.oldest;
+    return `<tr>
+      <td>${label}</td>
+      <td class="mono">${fmtInt(count || 0)} ${unit}</td>
+      <td class="mono">${fmtBytes(item.bytes)}</td>
+      <td class="mono">${fmtAge(oldest)}</td>
+      <td class="ta-r"><button class="mini" data-log-prune="${key}">清理</button></td>
+    </tr>`;
+  }).join("");
+  const policy = data.policy || {};
+  $("#logs-auto").checked = Boolean(policy.auto);
+  $("#logs-days").value = String(policy.keep_days || 7);
+  $("#logs-status").textContent = policy.auto
+    ? `自动清理已开启（每小时检查，保留 ${policy.keep_days} 天）`
+    : "自动清理未开启";
+}
+
+async function refreshLogs() {
+  try {
+    renderLogs(await jsonFetch("/api/ui/logs"));
+  } catch (err) {
+    const status = $("#logs-status");
+    if (status) status.textContent = "日志状态读取失败";
+  }
+}
+
+async function logPrune(target) {
+  const days = Number($("#logs-days").value) || 7;
+  const label = (LOG_TARGETS.find(([key]) => key === target) || [null, "全部"])[1];
+  try {
+    const res = await jsonFetch("/api/ui/logs", {
+      method: "POST",
+      body: JSON.stringify({ op: "prune", target, keep_days: days }),
+    });
+    const removed = res.removed || {};
+    const total = Object.values(removed).reduce((sum, item) => sum + (item.dropped || 0), 0);
+    toast(`已清理${label}：${total} 项（保留 ${days} 天）`);
+    refreshLogs();
+  } catch (err) {
+    toast(`清理失败：${err.message}`);
+  }
+}
+
+async function saveLogPolicy() {
+  try {
+    await jsonFetch("/api/ui/logs", {
+      method: "POST",
+      body: JSON.stringify({
+        op: "policy",
+        auto: $("#logs-auto").checked,
+        keep_days: Number($("#logs-days").value) || 7,
+      }),
+    });
+    toast("日志策略已保存");
+    refreshLogs();
+  } catch (err) {
+    toast(`保存失败：${err.message}`);
+  }
+}
+
+function wireLogs() {
+  const box = $("#logs-body");
+  if (box) {
+    box.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-log-prune]");
+      if (btn) logPrune(btn.dataset.logPrune);
+    });
+  }
+  $("#logs-apply")?.addEventListener("click", saveLogPolicy);
+  $("#logs-prune-all")?.addEventListener("click", () => logPrune("all"));
 }
 
 function renderMetricStats(metrics) {
@@ -3273,6 +3376,7 @@ function wire() {
     tab.addEventListener("click", () => showPage(tab.dataset.mtab));
   });
   $("#theme-toggle").addEventListener("click", cycleTheme);
+  wireLogs();
   const seriesBox = $("#chart-series");
   if (seriesBox) {
     const set = chartSeries();

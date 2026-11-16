@@ -2466,3 +2466,19 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 .series-chip.is-on { background: var(--surface-container-high); color: var(--on-surface); }
 .series-chip.is-on i { opacity: 1; }
 .series-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* 日志与存储：紧凑表格 + 底部策略条 */
+.logs-table td { font-size: 12px; }
+.logs-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-top: 1px solid var(--outline-variant);
+  color: var(--on-surface-variant);
+  font-size: 12px;
+}
+.logs-foot .ctrl-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.logs-foot input[type="number"] { width: 64px; }
+.logs-foot .spacer { flex: 1 1 auto; }

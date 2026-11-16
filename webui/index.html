@@ -279,6 +279,27 @@
 
         <div class="section-title"><h2>汇总</h2></div>
         <div class="stats" id="metric-stats"></div>
+
+        <div class="section-title">
+          <h2>日志与存储</h2>
+          <span class="hint">通知流 / 遥测快照 / 生成产物 / 配置备份</span>
+        </div>
+        <div class="card flush">
+          <div class="table-wrap">
+            <table class="data logs-table">
+              <thead><tr><th scope="col">目标</th><th scope="col">条目</th><th scope="col">体积</th><th scope="col">最旧</th><th class="ta-r" scope="col">操作</th></tr></thead>
+              <tbody id="logs-body"><tr><td colspan="5" class="empty">加载中</td></tr></tbody>
+            </table>
+          </div>
+          <div class="logs-foot">
+            <label class="ctrl-wrap"><input type="checkbox" id="logs-auto"><span>自动清理</span></label>
+            <label class="ctrl-wrap"><span>保留</span><input type="number" id="logs-days" class="ctrl" min="1" max="3650" value="7" size="4"/><span>天</span></label>
+            <button class="mini" id="logs-apply">保存策略</button>
+            <span class="spacer"></span>
+            <button class="mini warn" id="logs-prune-all">清理全部过期</button>
+            <span class="hint" id="logs-status"></span>
+          </div>
+        </div>
       </section>
 
       <section class="page" id="page-providers">

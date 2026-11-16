@@ -20,7 +20,7 @@ from typing import Any
 
 import httpx
 import uvicorn
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -858,6 +858,10 @@ async def _reaper() -> None:
                     backend.proc.kill()
                 backend.proc = None
                 backend.port = None
+        try:
+            _maybe_auto_prune(now)
+        except Exception:
+            pass
 
 
 # 网络层编排单例（todo 8）：只 import netctl（net.* + stdlib），不反向依赖 gateway.gateway；
@@ -3928,6 +3932,277 @@ def _usage_rollup(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "last_ts": s["last_ts"],
         })
     return out
+
+
+# --------------------------------------------------------------------------- #
+# 日志与存储：查看 / 手动清理 / 自动清理（notifications、metrics、outputs、registry 备份）
+# --------------------------------------------------------------------------- #
+LOG_POLICY_DEFAULT = {"auto": False, "keep_days": 7}
+_LOG_PRUNE_INTERVAL_S = 3600.0
+_LOG_PRUNE_LAST = 0.0
+
+
+def _log_policy() -> dict[str, Any]:
+    raw = REG.get("log_policy") if hasattr(REG, "get") else None
+    if not isinstance(raw, dict):
+        raw = {}
+    try:
+        days = int(raw.get("keep_days"))
+    except (TypeError, ValueError):
+        days = LOG_POLICY_DEFAULT["keep_days"]
+    return {"auto": bool(raw.get("auto", False)), "keep_days": max(1, min(3650, days))}
+
+
+def _file_stats(path: str) -> dict[str, Any]:
+    try:
+        st = os.stat(path)
+    except OSError:
+        return {"exists": False, "bytes": 0, "mtime": 0.0, "path": path}
+    return {"exists": True, "bytes": st.st_size, "mtime": st.st_mtime, "path": path}
+
+
+def _notify_stats(path: str) -> dict[str, Any]:
+    stats = _file_stats(path)
+    lines = 0
+    oldest: str | None = None
+    latest: str | None = None
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                lines += 1
+                try:
+                    ts = json.loads(line).get("ts")
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(ts, str) and ts:
+                    oldest = oldest or ts
+                    latest = ts
+    except OSError:
+        pass
+    stats.update({"lines": lines, "oldest": oldest, "latest": latest})
+    return stats
+
+
+def _dir_stats(path: str) -> dict[str, Any]:
+    files = 0
+    total = 0
+    oldest = 0.0
+    try:
+        for name in os.listdir(path):
+            full = os.path.join(path, name)
+            try:
+                st = os.stat(full)
+            except OSError:
+                continue
+            if not os.path.isfile(full):
+                continue
+            files += 1
+            total += st.st_size
+            oldest = min(oldest, st.st_mtime) if oldest else st.st_mtime
+    except OSError:
+        return {"exists": False, "files": 0, "bytes": 0, "oldest": None, "path": path}
+    return {"exists": True, "files": files, "bytes": total, "oldest": oldest or None, "path": path}
+
+
+def _backup_stats() -> dict[str, Any]:
+    folder = os.path.dirname(REG_PATH) or "."
+    files = 0
+    total = 0
+    oldest = 0.0
+    try:
+        for name in os.listdir(folder):
+            if not name.startswith("registry.json.bak-"):
+                continue
+            full = os.path.join(folder, name)
+            try:
+                st = os.stat(full)
+            except OSError:
+                continue
+            files += 1
+            total += st.st_size
+            oldest = min(oldest, st.st_mtime) if oldest else st.st_mtime
+    except OSError:
+        pass
+    return {"exists": files > 0, "files": files, "bytes": total, "oldest": oldest or None, "path": folder}
+
+
+def _iso_epoch(value: str) -> float:
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _prune_logs(target: str, keep_days: int) -> dict[str, Any]:
+    """按保留天数清理。target ∈ notifications / metrics / outputs / backups / all。"""
+    cutoff = time.time() - max(1, int(keep_days)) * 86400
+    removed: dict[str, Any] = {}
+
+    if target in ("all", "notifications"):
+        path = str(getattr(_notify_store(), "path", "") or "")
+        kept = 0
+        dropped = 0
+        if path and os.path.exists(path):
+            rows: list[str] = []
+            with open(path, "r", encoding="utf-8") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        ts = json.loads(line).get("ts")
+                    except json.JSONDecodeError:
+                        ts = None
+                    if ts is None or _iso_epoch(ts) >= cutoff:
+                        rows.append(line)
+                        kept += 1
+                    else:
+                        dropped += 1
+            if dropped:
+                tmp = path + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    fh.write("\n".join(rows) + ("\n" if rows else ""))
+                os.replace(tmp, path)
+                try:
+                    store = _notify_store()
+                    store._items = None  # 下次读取重新加载
+                except Exception:
+                    pass
+        removed["notifications"] = {"kept": kept, "dropped": dropped}
+
+    if target in ("all", "metrics"):
+        dropped = 0
+        kept = 0
+        try:
+            with open(METRICS_STATE, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            rows = [r for r in (data.get("metrics") or []) if isinstance(r, dict)]
+            fresh = [r for r in rows if float(r.get("ts") or 0) >= cutoff]
+            dropped = len(rows) - len(fresh)
+            kept = len(fresh)
+            if dropped:
+                data["metrics"] = fresh
+                tmp = METRICS_STATE + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    json.dump(data, fh, ensure_ascii=False)
+                os.replace(tmp, METRICS_STATE)
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            pass
+        removed["metrics"] = {"kept": kept, "dropped": dropped}
+
+    for label, folder in (("outputs", str(MODALITY_OUTPUT_DIR)),):
+        if target in ("all", label):
+            dropped = 0
+            try:
+                for name in os.listdir(folder):
+                    full = os.path.join(folder, name)
+                    try:
+                        if os.path.isfile(full) and os.stat(full).st_mtime < cutoff:
+                            os.unlink(full)
+                            dropped += 1
+                    except OSError:
+                        continue
+            except OSError:
+                pass
+            removed[label] = {"dropped": dropped}
+
+    if target in ("all", "backups"):
+        dropped = 0
+        folder = os.path.dirname(REG_PATH) or "."
+        try:
+            for name in os.listdir(folder):
+                if not name.startswith("registry.json.bak-"):
+                    continue
+                full = os.path.join(folder, name)
+                try:
+                    if os.stat(full).st_mtime < cutoff:
+                        os.unlink(full)
+                        dropped += 1
+                except OSError:
+                    continue
+        except OSError:
+            pass
+        removed["backups"] = {"dropped": dropped}
+
+    return removed
+
+
+def _maybe_auto_prune(now: float) -> None:
+    global _LOG_PRUNE_LAST
+    if now - _LOG_PRUNE_LAST < _LOG_PRUNE_INTERVAL_S:
+        return
+    _LOG_PRUNE_LAST = now
+    policy = _log_policy()
+    if policy["auto"]:
+        _prune_logs("all", policy["keep_days"])
+
+
+def _metrics_file_summary(path: str) -> tuple[int, float]:
+    """返回 (条目数, 最旧时间戳)。"""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        rows = data.get("metrics") if isinstance(data, dict) else None
+        if not isinstance(rows, list) or not rows:
+            return 0, 0.0
+        stamps = [float(r.get("ts") or 0) for r in rows if isinstance(r, dict)]
+        stamps = [ts for ts in stamps if ts > 0]
+        return len(rows), (min(stamps) if stamps else 0.0)
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        return 0, 0.0
+
+
+@app.get("/api/ui/logs")
+async def ui_logs():
+    notify_path = str(getattr(_notify_store(), "path", "") or "")
+    return {
+        "policy": _log_policy(),
+        "targets": {
+            "notifications": _notify_stats(notify_path),
+            "metrics": {
+                **_file_stats(METRICS_STATE),
+                "entries": _metrics_file_summary(METRICS_STATE)[0],
+                "oldest": _metrics_file_summary(METRICS_STATE)[1] or None,
+                "memory_entries": len(METRICS),
+            },
+            "outputs": _dir_stats(str(MODALITY_OUTPUT_DIR)),
+            "backups": _backup_stats(),
+        },
+    }
+
+
+@app.post("/api/ui/logs")
+async def ui_logs_op(request: Request):
+    payload = await request.json()
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="body 必须是 JSON 对象")
+    op = str(payload.get("op") or "")
+    if op == "policy":
+        auto = bool(payload.get("auto"))
+        try:
+            days = int(payload.get("keep_days"))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="keep_days 必须是整数")
+        if days < 1 or days > 3650:
+            raise HTTPException(status_code=400, detail="keep_days 范围 1-3650")
+        if not isinstance(REG, dict) and not hasattr(REG, "setdefault"):
+            raise HTTPException(status_code=500, detail="registry 不可写")
+        REG["log_policy"] = {"auto": auto, "keep_days": days}
+        _registry_save()
+        return {"policy": _log_policy()}
+    if op == "prune":
+        target = str(payload.get("target") or "all")
+        if target not in ("all", "notifications", "metrics", "outputs", "backups"):
+            raise HTTPException(status_code=400, detail="未知目标")
+        try:
+            days = int(payload.get("keep_days") or _log_policy()["keep_days"])
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="keep_days 必须是整数")
+        return {"removed": _prune_logs(target, days), "keep_days": days}
+    raise HTTPException(status_code=400, detail="未知操作")
 
 
 @app.get("/api/ui/metrics")
