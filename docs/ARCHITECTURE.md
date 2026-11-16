@@ -1,0 +1,92 @@
+# NekoOLMR 架构与迭代记录
+
+> 本文件是「系统为什么长这样」的权威说明。新增模块前先读它，并同步更新。
+> 最近一次深度审计：2026-11-16。
+
+## 1. 模块地图
+
+| 模块 | 行数 | 职责 | 不该做什么 |
+|---|---|---|---|
+| `gateway/gateway.py` | ~5,700 | FastAPI 应用、18 个对外端点 + 40 余个 UI 端点、上游调用、策略/限流接线 | 不该再长业务逻辑，新逻辑进独立模块 |
+| `gateway/registry.py` | ~510 | registry v2：provider 实体、模型派生、覆盖项、原子写、备份 | 不 import fastapi；不做 HTTP 语义 |
+| `gateway/teams.py` | ~380 | 团组选成员（policy / vram-tier / gp）、ctx 区间、权重打分 | 不直接读文件 |
+| `gateway/bluegraph.py` | ~400 | 蓝图节点图：校验、编译成 retry/limits/notify、预设图 | 不感知 transport |
+| `gateway/gp.py` | ~210 | GP 编组：规范化、提议、应用、手动保护 | 不写 registry（由调用方存盘） |
+| `gateway/gp_scope.py` | ~170 | `/GP/*` 镜像作用域的 ASGI 中间件 | 不改路由表 |
+| `gateway/policy.py` | ~250 | 错误分类 + 动作引擎（retry / next_provider / stop / strip / blacklist / notify） | 不 I/O |
+| `gateway/limits.py` | ~270 | rpm/tpm/并发桶、冷却、状态落盘 | 不决定重试策略 |
+| `gateway/notify.py` | ~200 | 通知收件箱（jsonl ring）+ webhook | 不发 HTTP 给模型 |
+| `net/*` | ~2,600 | mihomo 生命周期、订阅、节点守护、自愈 | 不感知模型路由 |
+| `webui/app.js` | ~3,000 | 全部 UI 行为（9 个页面） | 不做业务判断 |
+| `webui/app.css` | ~2,350 | Prism v2 设计系统 | 不写死颜色（只用 token） |
+
+## 2. 三条上游调用路径
+
+```
+非流式  /v1/chat/completions ─┐
+流式    /v1/chat/completions ─┼─→ resolve() ─→ route() ─→ [限流桶] ─→ 上游
+图像/视频 /v1/images, /videos ─┘                                   │
+                                                                  ├─ 2xx → 计量/落库
+                                                                  ├─ 401/403 → 原样 + 通知
+                                                                  └─ 其它 → policy engine
+                                                                        ├─ retry  → _plan_retry() → 顺序重试 / 对冲
+                                                                        ├─ route  → 换后端（受 max_chain）
+                                                                        └─ stop   → 网关自撰 503（429/5xx 永不透传）
+```
+
+三条路径共用：`_live_cfg()`（热配置）、`_plan_retry()`（预算+对冲）、`_run_policy_actions()`
+（动作执行）、`_record_cooldown()`。**新增路径必须复用这四件套，不要再抄一份。**
+
+## 3. 概念地图（谁是真的）
+
+| 概念 | 存储在 | 作用 | 状态 |
+|---|---|---|---|
+| provider | `registry.providers` | 谁（base_url/key/proxy/dialect/默认 retry+limits） | 权威 |
+| model | `registry.providers[*].models` + 镜像 `registry.models` | 什么（ctx/模态/覆盖项） | 权威（镜像只读派生） |
+| team | `registry.teams` | 路由到谁（policy / vram-tier / gp） | 权威 |
+| blueprint | `registry.blueprints` | 规则包（节点图或表单） | 权威 |
+| policy_global | `registry.policy_global` | 全局兜底规则 | 权威（可缺省） |
+| template | `registry.templates` | 添加模型的表单预设 | **候选并入模型页** |
+| online_groups | `registry.online_groups` | 模型标签词表 | **候选并入 team(kind=tag)** |
+| tool_mode | `registry.tool_mode` | 模态工具注入开关 | 权威 |
+
+## 4. 请求期热配置
+
+`Backend.cfg` 是**启动快照**。任何规则类字段（retry/limits/notify/hedge/budget）
+读取都必须走 `_live_cfg(name, backend)`，否则 UI 改完不重启不生效——这是 429 透传
+问题的根因，已修。
+
+## 5. 已知债务（按优先级）
+
+| 优先级 | 债务 | 影响 | 处置 |
+|---|---|---|---|
+| P1 | `app.js` 3,000 行单文件 | 任何 UI 改动都要读全量；冲突高发 | 拆 `ui/core.js` `ui/pages/*.js`，按 `data-page` 懒加载 |
+| P1 | `gateway.py` 5,700 行 | 同上 | 按域拆 `routes/{providers,teams,blueprints,rules,metrics,net}.py`，用 APIRouter 挂载 |
+| P1 | `online_groups` 与 `teams` 重叠 | 两个「组」概念 | 迁移为 `teams[kind=tag]`，删顶层键 |
+| P2 | `templates` 与「添加模型」流程耦合 | 顶层概念多一个 | 并入模型页快捷表单，registry 保留兼容读取 |
+| ~~P0~~ | 三条重试路径语义漂移 | 已三次不一致 | ✅ `_plan_retry` 统一（2026-11-16） |
+| ~~P0~~ | 429/5xx/503 透传给客户端 | 客户端重复重试、双倍放大 | ✅ 网关自撰 503 + 冷却开关 + 预算 |
+| ~~P0~~ | 规则三处可写（rules/blueprint/provider） | 重复规则 | ✅ 蓝图绑定 `blueprint=<id>` + 生效层来源标注 |
+
+## 6. 导航信息架构（提案，未实施）
+
+现顶部/底栏 9 个入口：总览 / 模型 / 会话 / 指标 / APIs / 网络 / 团组 / 蓝图 / 规则。
+其中「APIs」= 提供者 + 模板，「规则」= 全局蓝图。建议收敛为 7 个：
+
+```
+总览   模型   团组   蓝图   网络   会话   指标
+```
+
+- 「APIs」→ 改名 **提供者**（模板收进模型页「添加模型」弹窗）
+- 「规则」抽屉 → 收进 **蓝图** 页的「全局默认」卡（与蓝图同一心智模型）
+- 「在线组」→ 併入 **团组**（kind=tag 的轻量团组）
+
+迁移步骤见 `docs/PROVIDERS-TEAMS.md` §迁移回滚。
+
+## 7. 验证基线
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/ -q   # 716 passed / 4 skipped
+bun -e "new Function(require('fs').readFileSync('webui/app.js','utf8'))"
+tools/snapshot_registry.py --compare .omo/evidence/registry-before.json   # aggregate 03aaf589…（45 模型）
+```

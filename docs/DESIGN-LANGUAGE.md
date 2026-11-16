@@ -209,3 +209,22 @@ FlClash 的核心手法：**层次靠色调，不靠阴影**。
 | 次级按钮 | 透明底 + `--outline` 边框 |
 | 危险操作 | `--error` 文字 + `--error` 16% 底 |
 | 选中项 | `--primary-container` 底 + `--on-primary-container` 字 |
+## 9. 蓝图节点编辑器（Blender 式，2026-11）
+
+- **画布**：`--surface-container-low` 底 + 左上径向 primary 7% 洗色；高 `clamp(320px, 42vh, 520px)`；
+  1px `--outline-variant` 描边、`--r-md` 圆角；`cursor: grab`，拖拽时 `grabbing`。
+- **节点**：`--surface-container-high` 填充、1px outline 描边、`--r-md` 圆角、宽 176px；
+  hover 升 `--surface-highest`；选中 1.5px `--node-accent` 描边（**仅 1.5px，不构成 accent outline**）。
+  类型色：trigger=primary / condition=prism-violet / action=success / 修饰器=prism-amber。
+  文本层次：类型 11px mono 大写 +0.06em 彩色；id 10px mono 右对齐；摘要 11px mono 82% 不透明。
+- **端口**：6px 圆点，`--surface` 填充 + `--outline` 1.5px 描边，hover 变 primary 且 r→8（120ms）。
+- **连线**：1.6px `--outline` 贝塞尔（C 控制点 ±40px），hover/选中变 primary；拖拽中虚线 5/4。
+- **交互**：拖节点移动、拖背景平移、滚轮以光标为锚缩放 0.35–2.2、端口对拖连线（同源出边唯一）、
+  Delete/Backspace 删除选中、自动布局按 trigger 深度分层。
+- **检查器**：`--surface-container-low` 卡 + 1px 描边；按节点类型渲染字段；
+  触发器用错误类多选（全不选=承接全部）。
+- **编译结果**：`details` 折叠 + `pre` mono 12px，实时显示编译后的 `retry`（只读）。
+- **列表**：左栏 `minmax(240px,320px)`，卡片 active 用 `--surface-highest` + primary 文字；
+  chips 用 24px pill；「应用于」chip 用 primary 文字（不用彩色底）。
+- **移动端 ≤840px**：单列（列表在上、编辑器在下），画布高降到 `clamp(260px, 38vh, 420px)`，
+  图例隐藏。
