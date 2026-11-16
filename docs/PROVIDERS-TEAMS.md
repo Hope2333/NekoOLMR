@@ -150,3 +150,13 @@ team > provider > global > default
 - 成功一次即清零计数（`_note_model_ok`）。
 - 观测/恢复：`GET /api/ui/model-health`（hidden/stats/total/visible）· `POST /api/ui/model-health {op:"reset", model?}`（省略 model 全清）。
 - UI：模型页工具条显示「已隐藏 N 个失败模型」（悬停看名单），旁边「恢复隐藏模型」一键清零。
+
+### 客户端重试归零
+
+指向本网关的两个 provider（`neko-olmr`、`sensenova`）已写入 `options.maxRetries = 0`，
+让 AI SDK 层不再自行重试——重试策略只有网关一处（`accelerate` 蓝图）。
+
+- 网关对 429/5xx/timeout 一律内部消化，成功才返回；客户端只会在**预算耗尽**
+  （`neko.retry_budget_exhausted`，503）或凭据错误时看到失败。
+- 若客户端仍显示 `retrying in … attempt #N`，说明 opencode 该版本未读取 `maxRetries`；
+  这不影响正确性（网关不会再回 429），只多一层兜底。
