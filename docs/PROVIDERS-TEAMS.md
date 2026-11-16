@@ -121,3 +121,17 @@ POST 最新一条）。
 - `~/.omo/omo.jsonc` 的 agent/category 绑定统一指向 `neko-olmr/<模型>`（历史上 18 处 `agnes/agnes-3.0-flash` 已迁移）。
 - 改完 `opencode.json` / `omo.jsonc` **需重启 opencode** 才生效；网关侧规则改完即时热生效（`_live_cfg` 每次调用现取）。
 - 客户端自带重试（如 3 次）是最后兜底；若网关已启用 `accelerate`，正常不会走到客户端重试。
+
+## 规则生效层（谁在生效）
+
+`GET /api/ui/rules` 的每个提供者带 `sources` / `child_overrides`，`GET /api/ui/teams` 的每个团组带 `rule_sources`：
+
+```
+team > provider > global > default
+```
+
+- `provider`：该提供者自带 `retry/limits/notify`（蓝图 apply 或手工写入）。
+- `child_overrides`：有多少子模型自带同名规则（子级覆盖优先于提供者）。
+- 团组的 `provider`：团组自身没写规则，但**成员的提供者**写了（按成员反查所属 provider）。
+- `default`：三层都没有，用内置默认（policy.py `DEFAULT_POLICY`）。
+- UI：规则抽屉的提供者行显示「重试来自提供者/全局/内置默认（N 个子模型覆盖）」；团组卡显示「规则 团组/提供者/全局/内置默认」。

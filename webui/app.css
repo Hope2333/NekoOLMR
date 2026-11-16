@@ -1394,6 +1394,13 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 .prov-row:last-child { border-bottom: 0; }
 .prov-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .prov-name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prov-src {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--on-surface-variant);
+  padding: 0 0 2px;
+}
+
 .prov-sum { font-size: 11px; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; }
 .prov-acts { display: flex; align-items: center; gap: 6px; }
 .prov-acts .sel { min-width: 148px; }

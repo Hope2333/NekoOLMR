@@ -159,3 +159,39 @@ def test_provider_rule_inherits_and_overrides_are_cleared(tmp_path, monkeypatch)
     child_cfg = disk["models"]["m2"]
     assert child_cfg["retry"]["hedge"] == {"n": 2, "delay_ms": 300}
     assert "retry" not in (disk["providers"]["p-hedge"]["models"]["m2"] or {})
+
+
+
+def test_rule_sources_provider_and_default(client):
+    """来源标注：provider 层写了 → provider；清空后 → default（无全局时）。"""
+    c, reg = client
+    view = c.get("/api/ui/rules").json()
+    row = next(p for p in view["providers"] if p["id"] == "p-inst")
+    assert row["sources"]["retry"] == "provider"
+    assert row["child_overrides"]["retry"] == 0
+
+    r = c.post("/api/ui/rules", json={"op": "clear-provider", "provider": "p-inst"})
+    assert r.status_code == 200
+    view = c.get("/api/ui/rules").json()
+    row = next(p for p in view["providers"] if p["id"] == "p-inst")
+    assert row["sources"]["retry"] == "default"
+
+    r = c.post("/api/ui/rules", json={"op": "apply", "provider": "p-inst", "preset": "instant"})
+    assert r.status_code == 200
+    row = next(p for p in c.get("/api/ui/rules").json()["providers"] if p["id"] == "p-inst")
+    assert row["sources"]["retry"] == "provider"
+
+
+def test_rule_sources_team_pill(client, monkeypatch):
+    """团组来源：团组自身写了 retry → team；未写 → default。"""
+    c, reg = client
+    reg["teams"] = {
+        "team-a": {"id": "team-a", "kind": "policy", "members": [], "retry": {"max": 1}},
+        "team-b": {"id": "team-b", "kind": "policy", "members": []},
+    }
+    view = c.get("/api/ui/teams").json()
+    teams = view["teams"]
+    items = teams if isinstance(teams, list) else list(teams.values())
+    by_id = {t["id"]: t for t in items}
+    assert by_id["team-a"]["rule_sources"]["retry"] == "team"
+    assert by_id["team-b"]["rule_sources"]["retry"] == "default"

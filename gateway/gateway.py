@@ -1292,6 +1292,72 @@ def _global_notify() -> dict[str, Any]:
     return v if isinstance(v, dict) else {}
 
 
+# 规则生效层（重复规则根治）：team > provider > global > default
+_RULE_FIELDS = ("retry", "limits", "notify")
+
+
+def _team_rule_sources(data: dict[str, Any], team: dict[str, Any]) -> dict[str, str]:
+    """团组生效层：team 自身 > 成员的提供者 > 全局 > 默认。
+
+    成员 ref 形如 ``model:<名>`` / ``provider:<id>``；模型名反查所属 provider，
+    避免把「成员走 provider 规则」误标成内置默认。
+    """
+    glob = _policy_global()
+    team = team if isinstance(team, dict) else {}
+    prov_ids: set[str] = set()
+    models = data.get("models") or {}
+    providers = data.get("providers") or {}
+    for member in team.get("members") or []:
+        ref = member.get("ref") if isinstance(member, dict) else member
+        ref = str(ref or "")
+        kind, _, name = ref.partition(":")
+        if kind == "provider" and name in providers:
+            prov_ids.add(name)
+        elif name:
+            for pid, prov in providers.items():
+                if name in ((prov or {}).get("models") or {}):
+                    prov_ids.add(pid)
+                    break
+            else:
+                cfg = models.get(name) or {}
+                pid = cfg.get("provider_id") or cfg.get("provider")
+                if isinstance(pid, str) and pid in providers:
+                    prov_ids.add(pid)
+    out: dict[str, str] = {}
+    for field in _RULE_FIELDS:
+        if isinstance(team.get(field), dict) and team.get(field):
+            out[field] = "team"
+        elif any(
+            isinstance((providers.get(pid) or {}).get(field), dict)
+            and (providers.get(pid) or {}).get(field)
+            for pid in prov_ids
+        ):
+            out[field] = "provider"
+        elif isinstance(glob.get(field), dict) and glob.get(field):
+            out[field] = "global"
+        else:
+            out[field] = "default"
+    return out
+
+
+def _rule_sources(provider: dict[str, Any] | None, team: dict[str, Any] | None = None) -> dict[str, str]:
+    """每个规则字段当前由哪一层提供：``team`` / ``provider`` / ``global`` / ``default``。"""
+    glob = _policy_global()
+    prov = provider if isinstance(provider, dict) else {}
+    tm = team if isinstance(team, dict) else {}
+    out: dict[str, str] = {}
+    for field in _RULE_FIELDS:
+        if isinstance(tm.get(field), dict) and tm.get(field):
+            out[field] = "team"
+        elif isinstance(prov.get(field), dict) and prov.get(field):
+            out[field] = "provider"
+        elif isinstance(glob.get(field), dict) and glob.get(field):
+            out[field] = "global"
+        else:
+            out[field] = "default"
+    return out
+
+
 async def _upstream_post(backend: "Backend", path: str, p: dict[str, Any],
                          absolute: bool = False) -> httpx.Response:
     """单次上游 POST（测试 seam）：带 backend.headers()（API key）；传输异常原样上抛。
@@ -4314,11 +4380,13 @@ async def ui_teams_view() -> dict[str, Any]:
             if isinstance(team, dict):
                 ent = raw_teams.get(tid) or {}
                 team["blueprint"] = ent.get("blueprint") or "" if isinstance(ent, dict) else ""
+                team["rule_sources"] = _team_rule_sources(data, ent if isinstance(ent, dict) else {})
     else:
         for team in teams:
             if isinstance(team, dict):
                 ent = raw_teams.get(team.get("id") or "") or {}
                 team["blueprint"] = ent.get("blueprint") or "" if isinstance(ent, dict) else ""
+                team["rule_sources"] = _team_rule_sources(data, ent if isinstance(ent, dict) else {})
     return {
         "teams": teams,
         "cooling": cooling,
@@ -4786,6 +4854,15 @@ async def ui_rules_view():
                 "notify": prov.get("notify") if isinstance(prov.get("notify"), dict) else {},
                 "preset": _preset_of(retry),
                 "blueprint": prov.get("blueprint") or "",
+                "sources": _rule_sources(prov),
+                "child_overrides": {
+                    f: sum(
+                        1
+                        for child in (prov.get("models") or {}).values()
+                        if isinstance(child, dict) and isinstance(child.get(f), dict) and child.get(f)
+                    )
+                    for f in ("retry", "limits")
+                },
             }
         )
     providers.sort(key=lambda x: x["id"])

@@ -1904,6 +1904,8 @@ const CTX_PRESETS = [
   { label: "不限", range: [0, 0], hint: "不设区间" },
 ];
 
+const SRC_TEAM = { team: "团组", provider: "提供者", global: "全局", default: "内置默认" };
+
 function teamCard(t) {
   const members = (t.members || [])
     .map((m) => (typeof m === "string" ? m : (m.ref || "")))
@@ -1922,6 +1924,7 @@ function teamCard(t) {
       <span class="pill ${t.kind === "gp" ? "accent" : "mute"}">${esc(t.kind)}</span>
       ${t.manual ? `<span class="pill mute" title="手动锁定，GP 刷新不覆盖">手动</span>` : ""}
       ${t.blueprint ? `<span class="pill accent" title="由蓝图应用：${esc(t.blueprint)}">蓝图 ${esc(t.blueprint)}</span>` : ""}
+      ${t.rule_sources ? `<span class="pill mute" title="规则生效层（team > provider > global > default）">规则 ${SRC_TEAM[t.rule_sources.retry] || "内置默认"}</span>` : ""}
     </span>
     <label class="switch"><input type="checkbox" data-field="passthrough"${t.passthrough ? " checked" : ""}><i></i><span>透传</span></label>
   </header>
@@ -2429,6 +2432,7 @@ async function refreshProviderRules() {
   let data = null;
   try { data = await jsonFetch("/api/ui/rules"); } catch { /* 降级为空 */ }
   if (!data) { host.innerHTML = `<p class="hint">规则读取失败</p>`; return; }
+  const SRC_LABELS = { team: "团组", provider: "提供者", global: "全局", default: "内置默认" };
   $("#rules-client-note").textContent = data.client_note || "";
   const presets = data.presets || {};
   const opts = (cur) => ["", ...Object.keys(presets)].map((k) =>
@@ -2449,6 +2453,7 @@ async function refreshProviderRules() {
         ${p.blueprint ? `<span class="pill accent" title="由蓝图应用：${esc(p.blueprint)}">蓝图 ${esc(p.blueprint)}</span>` : ""}
         <span class="hint">${p.models_count} 模型${limBits ? ` · ${esc(limBits)}` : ""}</span>
       </div>
+      <div class="prov-src mono">${["retry", "limits"].map((f) => `${f === "retry" ? "重试" : "限流"}来自${SRC_LABELS[(p.sources || {})[f]] || "内置默认"}${(p.child_overrides || {})[f] ? `（${(p.child_overrides || {})[f]} 个子模型覆盖）` : ""}`).join(" · ")}</div>
       <div class="prov-sum mono">${esc(bits.join(" · ") || "—")}</div>
       <div class="prov-acts">
         <select class="sel" data-prov-preset aria-label="${esc(p.id)} 规则预设">${opts(p.preset)}</select>
