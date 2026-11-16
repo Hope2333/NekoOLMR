@@ -3,7 +3,7 @@ slug: quality-design-uplift
 status: awaiting-approval
 intent: clear
 review_required: false
-approach: "两波：Wave A 正确性/一致性（无不可逆取舍，直接做）；Wave B 结构重构（拆 app.js / gateway.py，需 owner 拍板是否本轮做）；Wave C 体验深化（蓝图交互、可访问、设计打磨）"
+approach: "Wave1 正确性 → Wave2 地基 → Wave3 拆 app.js → Wave4 缓存+通知 → Wave5 契约 M0/M1 → Wave6 ocr 线（owner 追加「碰 ocr」）→ F1–F5 终验"
 head_at_draft: 2941a93
 created: 2026-11-17
 ---

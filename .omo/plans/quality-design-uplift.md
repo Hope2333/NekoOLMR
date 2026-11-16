@@ -1,6 +1,6 @@
 # Plan: Quality & Design Uplift
 
-> 状态：已批准（2026-11-17，「按推荐」= Q1② / Q2做 / Q3缓存+通知 / Q4 M0M1）
+> 状态：已批准（2026-11-17，「按推荐」= Q1② / Q2做 / Q3缓存+通知 / Q4 M0M1；追加 owner 决策「碰 ocr」= 纳入 Wave 6）
 > 意图：CLEAR · review_required: false · 草稿：`.omo/drafts/quality-design-uplift.md`
 > 批准时 HEAD：2941a93
 
@@ -24,8 +24,8 @@
 
 ## 2. Must-NOT-Have（硬约束，违反即失败）
 
-1. **不改 `ocr/` 任何文件**——该目录 M 状态属另一会话 multi-tools 线，不入库、不触碰。
-2. **不提交 `.omo/notepads/`、`*.bak-*`、`ocr/multi_tools.py`**。
+1. ~~不改 `ocr/` 任何文件~~ **已解除**（owner「碰 ocr」）：ocr/ 纳入 Wave 6，但仍有硬约束——`multi_tools.py` 必须与 `mcp_server.py` 同批入库（后者 import 前者，单独入库会崩）；5 个 `.bak-*` 纯时间戳备份**必须清理、不入库**。
+2. **不提交 `.omo/notepads/`、`*.bak-*`**（含 ocr 下 5 个 bak；入库清单须逐文件 `git add`，禁 `git add -A`/`git add .`）。
 3. **不切换生产 cutover**：`NEKO_NET_DISABLED=1` 保持；不动 `nexorouter-mihomo.service` / 哨兵。
 4. **不改三个 `error.type` 不变量**：`neko.upstream_error` / `neko.local_rate_limit` / `neko.retry_budget_exhausted` 及 `Retry-After` 语义；429 永不透传。
 5. **不删除任何 monkeypatch 缝**：拆 `app.js` 后 166 处 `monkeypatch.setattr(gw, …)` 必须全部继续有效，全套测试零改测试即通过。
@@ -36,6 +36,7 @@
 
 - 前端：`index.html` 604 / `app.css` 2484 / `app.js` 3761（142 函数）/ `ui.js` 37 行；`innerHTML` 62（全部 `esc()`，无 XSS）；`box-shadow` 实样 3（app.css:575-577）；硬编码 `#hex` 仅在 `:root` token 块；`onclick=` 0；emoji 0；`addEventListener` 96。
 - 后端：`gateway.py` 6133 行 / 53 端点 / 214 顶层函数；`monkeypatch.setattr(gw` 166 次 / 25 文件 / 37 属性；16 处模块级可变状态；`_registry_save` 18 处调用。
+- **ocr（第三份勘探，2026-11-17）**：`ocr.py` 704 行 / `mcp_server.py` 370 行 / `multi_tools.py` 267 行（未跟踪，被 mcp_server import）/ `paddle_worker.py` 139 / `oxr_int8_loader.py` 77；11 工具单 stdio MCP server（无 SDK，逐行 JSON-RPC），注册于 opencode.json:1563-1571；未提交改动 +371/−20（imggen/imgedit 走网关端点 + 4 模型配置键 + 多工具升级）；**0 测试覆盖**；同步 requests + `IMG_TIMEOUT_S=380` 卡会话 6 分钟；硬编码 `"agnes-3.0-flash"` 3 处；README.md:144 工具数过期（写 5 实 11）。
 - 具体缺陷（带行号）见草稿 `.omo/drafts/quality-design-uplift.md` §2，每个 todo 的 What-to-do 已内联对应行号与 grep 定位式。
 
 ## 4. 依赖矩阵
@@ -52,9 +53,11 @@
 | 8 | 1,4 | — | `gateway/gateway.py`, `gateway/notify.py`, `webui/app.js` |
 | 9 | — | 10 | `gateway/gateway.py`, `gateway/registry.py`, `docs/REWRITE-STUDY.md` |
 | 10 | 9 | — | `tools/replay_diff.py`(新), `tests/test_replay_diff.py`, `docs/REWRITE-STUDY.md` |
-| F1–F5 | 1–10 | — | 全仓只读验证 |
+| 11 | — | 12 | `ocr/`（入库止血，独占 ocr/ 全目录） |
+| 12 | 11 | — | `ocr/mcp_server.py`, `ocr/multi_tools.py`, `ocr/ocr.py`, `tests/test_ocr_*`(新), `README.md` |
+| F1–F5 | 1–12 | — | 全仓只读验证 |
 
-**执行顺序**：Wave1 = 1 → 2 → 3；Wave2 = 4 → 5；Wave3 = 6；Wave4 = 7 → 8（7/8 不同文件域但都碰 gateway.py，串行）；Wave5 = 9 → 10；终验 = F1–F5。同一时刻只跑一个子代理。
+**执行顺序**：Wave1 = 1 → 2 → 3；Wave2 = 4 → 5；Wave3 = 6；Wave4 = 7 → 8（7/8 不同文件域但都碰 gateway.py，串行）；Wave5 = 9 → 10；**Wave6 = 11 → 12**（ocr 线，与前面文件域完全不重叠，可放在最后独立执行）；终验 = F1–F5。同一时刻只跑一个子代理。
 
 ## 5. 测试与产物路径
 
@@ -138,10 +141,24 @@
   - Commit: `feat(tools): 差分回放 golden 工具（M1，不切流）`
   - Recommended task executor category: deep-high
 
+- [ ] 11. ocr 线止血入库：multi-tools 半成品安全收编 + 备份清理
+  - What to do: 把另一会话遗留的 ocr 未提交改动整理为可提交状态。前置必查：`git diff ocr/mcp_server.py | grep -n 'import multi_tools'` 确认 mcp_server 顶部 import 了 multi_tools → 则 `ocr/multi_tools.py`（未跟踪）**必须同批入库**，否则 mcp_server 启动 import 崩。逐文件 `git add ocr/mcp_server.py ocr/ocr.py ocr/config.json ocr/multi_tools.py`（**禁 `-A`/`.`**，绝不 add 5 个 `.bak-*`）；确认这 4 文件改动自洽（mcp_server 11 工具 dispatch、imggen/imgedit 走网关 images 端点 `IMG_TIMEOUT_S=380`、config 4 新模型键）。清理 5 个 `ocr/*.bak-*`（纯时间戳备份，git 已有等价历史）——用 `rm` 删除工作树文件，不入提交。验证 ocr 层作为 opencode MCP server 可启动：用 `~/.venvs/oxr/bin/python ocr/mcp_server.py` 走一次 JSON-RPC `tools/list` 握手（stdin 喂一行 `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`，stdout 应返 11 工具），确认无 import 错。README.md:144 工具数「5」改「11」并入本提交。
+  - Acceptance: 提交后 `git status ocr/` 只剩 `.bak` 删除（另行确认）与 `__pycache__`（忽略）；tools/list 返回 11 工具无异常；config.json 4 新键可被 mcp_server 读取；5 个 .bak 从工作树消失且未入库。
+  - QA: agent 执行：tools/list 握手输出（11 工具名列表）+ `git show --stat` 确认 4 文件+README + `git status --short ocr/`（无 .bak、无 multi_tools.py 未跟踪遗留）；证据写 task-11 md。
+  - Commit: `feat(ocr): 收编 multi-tools 升级线（11 工具 MCP server + 网关图像端点）`
+  - Recommended task executor category: deep-low
+
+- [ ] 12. ocr 质量加固：测试覆盖 / 超时阻塞 / 硬编码 / 冗余工具裁定
+  - What to do: 在 task-11 已入库基线上加固，全部在 `ocr/` + 新测试。 (a) **测试覆盖**（勘探：0 测试）——新建 `tests/test_ocr_layer.py`，用 mock HTTP（不真打网关/OXR）覆盖：`ocr.ocr_engines()` 健康检查解析、`mcp_server` 的 JSON-RPC dispatch（tools/list 计数、单工具调用成功/失败形状）、`multi_tools.look()` 的 OXR→网关回退路径（mock 8090 返 500，断言回退 chat/completions）、img_gen 的错误截断与落盘。测试解释器用 `~/.venvs/neko-test/bin/python`，注意 ocr 模块依赖（requests/yaml）在该 venv 的可用性，缺则对 ocr 模块用 `sys.modules` 桩或归入可选 skip 并写明。(b) **同步阻塞**：`ocr.py:448/514` 的 `requests` + `IMG_TIMEOUT_S=380` 会卡死 MCP stdio 会话 6 分钟——改为可配置超时（默认降到 60s，env `OCR_IMG_TIMEOUT_S` 覆盖）+ 超时返回结构化 MCP error 而非挂起；`multi_tools.look` 的 OXR 调用同理设短超时（5s）再回退。(c) **硬编码**：`multi_tools.py:62/125/253` 三处 `"agnes-3.0-flash"` 提为 `config.json` 的 `fallback_model` 键（缺省仍 agnes-3.0-flash），读取走既有 config 加载函数。(d) **冗余工具裁定**：`ml_process`（multi_tools.py:196）是 reserved stub（`wired=False`）——**保留但在 MCP schema description 明确标注「预留/未接线，调用返回 reserved=true」**，避免下游误用；不删除（保留契约）。(e) README.md 工具表补全 11 工具一行说明。
+  - Acceptance: `tests/test_ocr_layer.py` 全绿（happy+失败+回退）；tools/list 握手仍 11 工具；img_gen 超时 ≤60s 返结构化错误不挂起；`grep -c 'agnes-3.0-flash' ocr/multi_tools.py` 应为 0（移到 config）；全量 pytest 零回归。
+  - QA: agent 执行：新测试文件运行结果 + tools/list 输出 + grep 计数 + 超时行为实测（mock 慢响应断言 60s 内返回错误，用 monkeypatch 缩短超时到 0.2s 做快测）；证据写 task-12 md。
+  - Commit: `test+fix(ocr): 测试覆盖/超时可配/去硬编码/预留工具标注`
+  - Recommended task executor category: deep-low
+
 ## Final verification wave
 
 - [ ] F1. 全套测试与语法门零回归
-  - `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/ -q` 期望 ≥740 passed / 4 skipped / 0 failed（新增测试后总数应上升）；`bun` 对 webui/ 全部 js 逐文件 PARSE OK；`py_compile` 对 gateway/*.py 全绿。证据：命令原文 + 退出码 + 末尾统计行。
+  - `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/ -q` 期望 ≥740 passed / 4 skipped / 0 failed（新增测试后总数应上升，含 ocr 测试）；`bun` 对 webui/ 全部 js 逐文件 PARSE OK；`py_compile` 对 gateway/*.py 全绿；`~/.venvs/oxr/bin/python -m py_compile ocr/*.py` 全绿。证据：命令原文 + 退出码 + 末尾统计行。
   - Recommended task executor category: unspecified-high
 
 - [ ] F2. 活体 API 冒烟（生产网关，只读）
@@ -157,9 +174,10 @@
   - Recommended task executor category: unspecified-high
 
 - [ ] F5. 文档真值与工作树卫生
-  - `docs/ARCHITECTURE.md`/`DESIGN-LANGUAGE.md`/`REWRITE-STUDY.md`/`IDEAS-SYNTHESIS.md` 与代码一致（死链 0、行号/函数名 grep 命中）；工作树只剩 `M ocr/*` + `?? .omo/notepads/` + `?? ocr/*`（另一会话线），本计划产出全部已提交且无 `*.bak-*` 误入库。
+  - `docs/ARCHITECTURE.md`/`DESIGN-LANGUAGE.md`/`REWRITE-STUDY.md`/`IDEAS-SYNTHESIS.md`/`README.md`（工具数 11）与代码一致（死链 0、行号/函数名 grep 命中）；工作树只剩 `?? .omo/notepads/`（scratch），ocr/ 线已全部入库、5 个 `.bak-*` 已清理、无未跟踪遗留；本计划产出全部已提交且无 `*.bak-*` 误入库。
   - Recommended task executor category: unspecified-high
 
 ## 6. 已决不做（Deferred，非本计划范围）
 
-- routes/*.py 拆分（Q1 只建地基）、成本闸/会话粘性档位/OpenAPI scope（Q3 未选）、Rust/Go 实现与切流（Q4 只 M0/M1）、网络层 cutover、ocr/ 归属、视频余额充值。
+- routes/*.py 拆分（Q1 只建地基）、成本闸/会话粘性档位/OpenAPI scope（Q3 未选）、Rust/Go 实现与切流（Q4 只 M0/M1）、网络层 cutover、视频余额充值。
+- ~~ocr/ 归属~~ 已纳入 Wave 6（owner「碰 ocr」，2026-11-17）。
