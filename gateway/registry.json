@@ -2633,7 +2633,8 @@
       "members": []
     },
     "主力": {
-      "kind": "policy",
+      "kind": "tag",
+      "name": "主力",
       "passthrough": true,
       "members": []
     },

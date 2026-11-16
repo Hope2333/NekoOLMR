@@ -3912,7 +3912,13 @@ async def ui_registry() -> dict[str, Any]:
         if p:
             rt["probe"] = p
         runtime[n] = rt
-    return {"registry": REG.data, "runtime": runtime}
+    data = REG.data
+    teams = data.get("teams") if isinstance(data.get("teams"), dict) else {}
+    tags = sorted(k for k, v in teams.items() if isinstance(v, dict) and v.get("kind") == "tag")
+    if tags or "online_groups" in data:
+        data = dict(data)
+        data["online_groups"] = tags
+    return {"registry": data, "runtime": runtime}
 
 
 def _registry_save() -> str:
@@ -3963,17 +3969,17 @@ async def _registry_meta_op(op: str, name: str, body: dict) -> Any:
     if not name:
         return JSONResponse({"error": "name 必填"}, status_code=400)
     if op == "add-online-group":
-        groups = REG.setdefault("online_groups", [])
-        if name in groups:
+        # 在线组 = 标签团组（kind=tag）：只做模型归类词表，不参与路由
+        teams = REG.setdefault("teams", {})
+        if isinstance(teams.get(name), dict) and teams[name].get("kind") == "tag":
             return JSONResponse({"error": f"在线组 {name} 已存在"}, status_code=409)
-        groups.append(name)
-        groups.sort()
-        cleared = None
+        teams[name] = {"kind": "tag", "name": name, "passthrough": True, "members": []}
     elif op == "remove-online-group":
-        groups = REG.get("online_groups", [])
-        if name not in groups:
+        teams = REG.get("teams", {})
+        entry = teams.get(name) if isinstance(teams, dict) else None
+        if not (isinstance(entry, dict) and entry.get("kind") == "tag"):
             return JSONResponse({"error": f"在线组 {name} 不存在"}, status_code=404)
-        groups.remove(name)
+        del teams[name]
         # 组删了，引用它的在线模型清掉 group 字段
         for c in REG.get("models", {}).values():
             if c.get("group") == name:
@@ -4436,6 +4442,11 @@ async def ui_teams_view() -> dict[str, Any]:
     data = getattr(REG, "data", None) or (REG if isinstance(REG, dict) else {})
     raw_teams = data.get("teams") or {}
     teams = _teams.list_teams(REG)
+    # 标签团组（kind=tag）只是模型归类词表，不在团组页渲染
+    if isinstance(teams, dict):
+        teams = {k: v for k, v in teams.items() if not (isinstance(v, dict) and v.get("kind") == "tag")}
+    else:
+        teams = [t for t in teams if not (isinstance(t, dict) and t.get("kind") == "tag")]
     if isinstance(teams, dict):
         for tid, team in teams.items():
             if isinstance(team, dict):

@@ -31,7 +31,7 @@ const TITLES = {
   models: ["模型", "全部注册档位与运行状态"],
   sessions: ["会话", "亲和与失败学习"],
   metrics: ["指标", "调用延迟与分布"],
-  apis: ["APIs", "模型注册表 · 热编辑管理"],
+  providers: ["提供者", "在线提供者 · 后端模型 · 模板与探活"],
   net: ["网络", "节点 / 出口 IP / 切换与刷新"],
   teams: ["团组", "组级策略 · GP 编组与透传 · 立即重试"],
   blueprints: ["蓝图", "可复用规则包 · 加量提速 / 预算 / 限流 / ctx 区间"],
@@ -282,15 +282,22 @@ function showPage(name) {
 }
 
 function applyPage(name) {
-  const bootHash = location.hash; // replaceState 前捕获，深链 #apis&new 才生效
+  const bootHash = location.hash; // replaceState 前捕获，深链 #providers&new 才生效
+  if (name === "apis") name = "providers"; // 旧深链兼容
   state.nav = name;
   $$(".page").forEach((page) => {
     if (page.id === `page-${name}`) page.dataset.active = "1";
     else delete page.dataset.active;
   });
+  const railKey = name === "providers" ? "models" : name;
   $$(".rail-btn[data-nav]").forEach((btn) => {
-    if (btn.dataset.nav === name) btn.setAttribute("aria-current", "page");
+    if (btn.dataset.nav === railKey) btn.setAttribute("aria-current", "page");
     else btn.removeAttribute("aria-current");
+  });
+  $$(".mtab[data-mtab]").forEach((tab) => {
+    const on = tab.dataset.mtab === (name === "providers" ? "providers" : "models");
+    tab.classList.toggle("is-on", on && (name === "models" || name === "providers"));
+    tab.setAttribute("aria-selected", on && (name === "models" || name === "providers") ? "true" : "false");
   });
   const [title, sub] = TITLES[name] || TITLES.overview;
   $("#page-title").textContent = title;
@@ -311,9 +318,9 @@ function applyPage(name) {
   }
   if (name === "net") refreshNet();
   if (name === "teams") refreshTeams();
-  if (name === "apis") {
+  if (name === "providers") {
     refreshRegistry();
-    // 深链 #apis&new = 打开「添加 API」模态（取证/直达）
+    // 深链 #providers&new = 打开「添加提供者模型」模态（取证/直达）
     if (bootHash.endsWith("&new")) setTimeout(() => openRegModal("add", "", false), 350);
   }
 }
@@ -1299,7 +1306,7 @@ async function refreshOverview() {
         })
         .catch(() => {});
     }
-    if (state.nav === "apis" && Date.now() - state.registryAt > 30000) refreshRegistry();
+    if ((state.nav === "providers" || state.nav === "apis") && Date.now() - state.registryAt > 30000) refreshRegistry();
   } catch (err) {
     setLink(false);
   }
@@ -1543,7 +1550,7 @@ async function refreshRegistry() {
     const modeSel = $("#tool-mode");
     const mode = state.registry?.registry?.tool_mode || "inject";
     if (modeSel && modeSel.value !== mode) modeSel.value = mode;
-    if (state.nav === "apis") renderApis();
+    if (state.nav === "providers" || state.nav === "apis") renderApis();
   } catch {
     /* 保留旧数据 */
   }
@@ -2900,7 +2907,7 @@ function wireRules() {
     } catch { toast("规则保存失败", "error"); }
   });
   const panel = $("#rules-panel");
-  $("#rules-toggle").addEventListener("click", openRules);
+  $("#rules-open")?.addEventListener("click", openRules);
   panel.querySelector("[data-rules-close]").addEventListener("click", () => closeOverlay(panel));
   $("#rules-apply").addEventListener("click", rulesApply);
   $("#rules-reset").addEventListener("click", rulesReset);
@@ -2911,6 +2918,9 @@ function wireRules() {
 function wire() {
   $$(".rail-btn[data-nav]").forEach((btn) => {
     btn.addEventListener("click", () => showPage(btn.dataset.nav));
+  });
+  $$(".mtab[data-mtab]").forEach((tab) => {
+    tab.addEventListener("click", () => showPage(tab.dataset.mtab));
   });
   $("#theme-toggle").addEventListener("click", cycleTheme);
 
@@ -3008,7 +3018,7 @@ function wire() {
       await refreshRegistry();
     } catch (err) { toast(`创建失败：${err.message}`, "error"); }
   });
-  $("#page-apis").addEventListener("click", async (ev) => {
+  $("#page-providers").addEventListener("click", async (ev) => {
     const gd = ev.target.closest("button[data-gdel]");
     if (gd) {
       const g = gd.dataset.gdel;
@@ -3039,7 +3049,7 @@ function wire() {
     else if (btn.dataset.op === "test") testOnline(name);
     else act(btn.dataset.op, name);
   });
-  $("#page-apis").addEventListener("change", (ev) => {
+  $("#page-providers").addEventListener("change", (ev) => {
     const cb = ev.target.closest("input[data-sel]");
     if (cb) {
       cb.checked ? stateApis.sel.add(cb.dataset.sel) : stateApis.sel.delete(cb.dataset.sel);
@@ -3234,12 +3244,11 @@ function wire() {
     if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === "1") showPage("overview");
     if (event.key === "2") showPage("models");
-    if (event.key === "3") showPage("sessions");
-    if (event.key === "4") showPage("metrics");
-    if (event.key === "5") showPage("apis");
-    if (event.key === "6") showPage("net");
-    if (event.key === "7") showPage("teams");
-    if (event.key === "8") showPage("blueprints");
+    if (event.key === "3") showPage("teams");
+    if (event.key === "4") showPage("blueprints");
+    if (event.key === "5") showPage("net");
+    if (event.key === "6") showPage("sessions");
+    if (event.key === "7") showPage("metrics");
   });
 
   window.addEventListener("resize", positionRail);
@@ -3254,7 +3263,8 @@ function boot() {
   applyTheme(THEMES.some((t) => t.id === requested) ? requested : (localStorage.getItem("neko-theme") || "dark"));
   wire();
   const initial = location.hash.replace("#", "").split("&")[0];
-  showPage(TITLES[initial] ? initial : "overview");
+  const initialKey = initial === "apis" ? "providers" : initial;
+  showPage(TITLES[initialKey] ? initialKey : "overview");
   const statsHost = $("#stats");
   if (!state.overview && statsHost) {
     statsHost.dataset.skel = "1";
