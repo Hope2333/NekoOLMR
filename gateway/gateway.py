@@ -1126,6 +1126,7 @@ async def lifespan(_: FastAPI):
         yield
     finally:
         _metrics_flush(force=True)
+        await _close_pool()
         task.cancel()
         refresh_task.cancel()
         if not netlayer.disabled:
@@ -1234,15 +1235,30 @@ def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
     print(f"[route] {backend.name} 429/RPS cooldown {cooldown:.1f}s (attempt={attempt})")
 
 
+_CFG_CACHE: dict[str, dict[str, Any]] = {}
+
+
+def _invalidate_cfg_cache() -> None:
+    """registry 任何写盘后调用：缓存的解析结果立即失效（规则热生效的前提）。"""
+    _CFG_CACHE.clear()
+
+
 def _live_cfg(name: str, backend: Any = None) -> dict[str, Any]:
-    """每次调用现取模型配置（provider 继承 + 子级覆盖 + 全局），使规则热生效。
+    """现取模型配置（provider 继承 + 子级覆盖 + 全局），带解析缓存。
 
     Backend.cfg 是进程启动时的快照；UI/蓝图改完 registry 后不重启也要立刻生效，
-    故重试/限流分支一律走这里。
+    故重试/限流分支一律走这里。resolve_model 会深拷贝整份 cfg，每请求一次在
+    高频路径上是纯浪费——按模型名缓存，写盘时整体失效。
+
+    返回值为共享只读字典：调用方不得就地修改。
     """
+    cached = _CFG_CACHE.get(name)
+    if cached is not None:
+        return cached
     try:
         cfg = REG.resolve_model(name)
         if isinstance(cfg, dict) and cfg:
+            _CFG_CACHE[name] = cfg
             return cfg
     except Exception:
         pass
@@ -1404,13 +1420,40 @@ def _rule_sources(provider: dict[str, Any] | None, team: dict[str, Any] | None =
     return out
 
 
+_HTTP_POOL: dict[tuple[str, float], httpx.AsyncClient] = {}
+
+
+def _pool_client(proxy: str | None, timeout: float) -> httpx.AsyncClient:
+    """按 (proxy, timeout) 复用 AsyncClient：保留 keep-alive，省掉每次请求的
+    TCP/TLS 握手与 FD 抖动。调用方**不**负责关闭（进程退出时统一关）。"""
+    key = (str(proxy or ""), float(timeout))
+    client = _HTTP_POOL.get(key)
+    if client is None or client.is_closed:
+        client = httpx.AsyncClient(
+            timeout=timeout,
+            proxy=proxy,
+            limits=httpx.Limits(max_connections=64, max_keepalive_connections=16, keepalive_expiry=90.0),
+        )
+        _HTTP_POOL[key] = client
+    return client
+
+
+async def _close_pool() -> None:
+    for client in list(_HTTP_POOL.values()):
+        try:
+            await client.aclose()
+        except Exception:
+            pass
+    _HTTP_POOL.clear()
+
+
 async def _upstream_post(backend: "Backend", path: str, p: dict[str, Any],
                          absolute: bool = False) -> httpx.Response:
     """单次上游 POST（测试 seam）：带 backend.headers()（API key）；传输异常原样上抛。
     absolute=True 时 path 为完整 URL（模态端点调用方已拼好 backend.base()+url）。"""
-    async with httpx.AsyncClient(timeout=1800.0, proxy=backend.proxy) as client:
-        url = path if absolute else backend.base() + path
-        return await client.post(url, json=p, headers=backend.headers())
+    client = _pool_client(backend.proxy, 1800.0)
+    url = path if absolute else backend.base() + path
+    return await client.post(url, json=p, headers=backend.headers())
 
 
 async def _upstream_open_stream(backend: "Backend", path: str, p: dict[str, Any]):
@@ -3933,6 +3976,7 @@ def _registry_save() -> str:
     if str(getattr(REG, "path", "")) != target:
         REG.path = Path(target)
     REG.save()
+    _invalidate_cfg_cache()
     return str(REG.last_backup) if REG.last_backup else ""
 
 
