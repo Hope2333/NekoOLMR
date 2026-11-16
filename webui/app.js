@@ -1,9 +1,4 @@
-const $ = (sel, root = document) => root.querySelector(sel);
-const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-
-const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => (
-  { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
-));
+import { $, $$, esc, pill, statTile, emptyRow } from "./ui.js";
 
 const TILE_DEFAULTS = ["gpu", "tier", "calls", "cache", "sess", "p95", "probes", "trend"];
 
@@ -571,7 +566,7 @@ function renderTierHistory(overview) {
   const last = rows.length ? rows[rows.length - 1] : null;
   if (hint) hint.textContent = last ? `${rows.length} 次切换 · 最近 ${rel(Date.now() / 1000 - last.ts)} 前` : "仅记录档位变化 · 最多 120 条";
   if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="5" class="empty">暂无档位切换</td></tr>';
+    body.innerHTML = emptyRow(5, "暂无档位切换");
     return;
   }
   body.innerHTML = rows.slice().reverse().map((row) => {
@@ -664,7 +659,7 @@ function renderRecent(metrics) {
   const body = $("#recent-body");
   const rows = (metrics?.calls || []).slice(-14).reverse();
   if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="5" class="empty">暂无调用</td></tr>';
+    body.innerHTML = emptyRow(5, "暂无调用");
     $("#recent-hint").textContent = "窗口内无记录";
     return;
   }
@@ -1320,7 +1315,7 @@ function renderSessions(overview) {
         <td class="mono">${esc(row.backend)}</td>
         <td class="mono">${rel(row.age_seconds)}</td>
       </tr>`).join("")
-    : '<tr><td colspan="3" class="empty">暂无会话亲和</td></tr>';
+    : emptyRow(3, "暂无会话亲和");
 
   const blacklist = overview.blacklist || [];
   $("#blacklist-hint").textContent = blacklist.length ? `${blacklist.length} 条记录` : "无";
@@ -1331,7 +1326,7 @@ function renderSessions(overview) {
         <td class="mono">${esc(row.backend)}</td>
         <td class="mono">${rel(row.age_seconds)}</td>
       </tr>`).join("")
-    : '<tr><td colspan="3" class="empty">没有 404 学习记录</td></tr>';
+    : emptyRow(3, "没有 404 学习记录");
 }
 
 /* --------------------------------------------------------------- metrics */
@@ -1468,12 +1463,7 @@ function renderMetricStats(metrics) {
     { label: "P95", value: fmtInt(summary?.p95_ms ?? 0), unit: "ms", foot: "尾部延迟" },
     { label: "Max", value: fmtInt(summary?.max_ms ?? 0), unit: "ms", foot: "窗口内峰值" },
   ];
-  $("#metric-stats").innerHTML = items.map((s) => `
-    <div class="stat">
-      <div class="label">${esc(s.label)}</div>
-      <div class="value">${esc(s.value)}<small>${esc(s.unit)}</small></div>
-      <div class="foot">${esc(s.foot)}</div>
-    </div>`).join("");
+  $("#metric-stats").innerHTML = items.map(statTile).join("");
 }
 
 /* --------------------------------------------------------------- data loop */
@@ -1704,7 +1694,7 @@ function renderApis() {
     if (!stateApis.groups.has(g)) html += groups.get(g).map(([n, c]) => regRow(n, c, runtime)).join("");
     return html;
   });
-  $("#apis-body").innerHTML = rows.join("") || '<tr><td colspan="7" class="empty">无后端模型</td></tr>';
+  $("#apis-body").innerHTML = rows.join("") || emptyRow(7, "无后端模型");
   renderGroupsChips();
   $("#apis-selall").checked = stateApis.sel.size > 0 && stateApis.sel.size === Object.keys(reg.models || {}).length;
   renderBulkBar();
