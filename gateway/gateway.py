@@ -521,6 +521,46 @@ RETRY_STATS: dict[str, Any] = {
 SESSION_SEEN: dict[str, dict[str, Any]] = {}
 SESSION_SEEN_TTL = 1800.0
 
+
+# ---- 死模型健康（连续失败 N 次 → 从 /v1/models 隐去）----------------------
+MODEL_HEALTH: dict[str, dict[str, Any]] = {}
+MODEL_HIDE_AFTER = int(os.environ.get("NEKO_MODEL_HIDE_AFTER", "3") or 3)
+MODEL_HIDE_TTL_S = float(os.environ.get("NEKO_MODEL_HIDE_TTL_S", "600") or 600.0)
+MODEL_HIDE_CLASSES = frozenset({"model_missing", "server", "timeout"})
+
+
+def _note_model_ok(name: str | None) -> None:
+    st = MODEL_HEALTH.get(str(name or ""))
+    if st:
+        st.pop("fails", None)
+        st["last_ok"] = time.time()
+
+
+def _note_model_fail(name: str | None, cls: str) -> None:
+    key = str(name or "")
+    if not key or cls not in MODEL_HIDE_CLASSES:
+        return
+    st = MODEL_HEALTH.setdefault(key, {})
+    st["fails"] = int(st.get("fails") or 0) + 1
+    st["last_fail"] = time.time()
+    st["cls"] = cls
+
+
+def _model_hidden(name: str) -> bool:
+    default = REG.get("default") if isinstance(REG, dict) else None
+    if name == default:
+        return False  # 默认模型永不禁用，避免客户端整体不可用
+    st = MODEL_HEALTH.get(name)
+    if not st:
+        return False
+    if time.time() - float(st.get("last_fail") or 0.0) > MODEL_HIDE_TTL_S:
+        return False
+    return int(st.get("fails") or 0) >= MODEL_HIDE_AFTER
+
+
+def _visible_models() -> dict[str, Any]:
+    return {k: v for k, v in MODELS.items() if not _model_hidden(k)}
+
 # 遥测落盘：重启不丢（极简 JSON，节流写，失败不影响请求路径）
 METRICS_STATE = os.environ.get("GATEWAY_METRICS_STATE") or os.path.join(
     os.path.expanduser("~/.local/share/neko-olmr/gateway"), "metrics.json"
@@ -1626,6 +1666,7 @@ async def _post_json_with_retry(
             backend.last_used = time.monotonic()
         if response.status_code < 400:
             _release_lease(bucket, lease, _usage_tokens(response))
+            _note_model_ok(raw_model or name)
             return _record_call(name, upstream, response, t0)
         if response.status_code in (401, 403):
             _release_lease(bucket, lease, ctx_hint or 0)
@@ -1664,6 +1705,7 @@ async def _post_json_with_retry(
             if chain > int(cfg.get("max_chain", 2) or 2):
                 print(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503")
                 _bump_retry("exhausted", cls)
+                _note_model_fail(raw_model or name, cls)
                 return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0)
             print(f"[policy] {name} {cls} -> route (chain={chain})")
             continue
@@ -1675,6 +1717,7 @@ async def _post_json_with_retry(
                 budget["max_waves"] and waves > budget["max_waves"]
             ):
                 _bump_retry("budget_exhausted", cls)
+                _note_model_fail(raw_model or name, cls)
                 print(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波，网关自撰 503")
                 return _record_call(
                     name, upstream,
@@ -1692,6 +1735,7 @@ async def _post_json_with_retry(
             _bump_retry("retries", cls)
             continue
         if cls in ("rate_limit", "server", "timeout"):
+            _note_model_fail(raw_model or name, cls)
             return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0)
         return _record_call(name, upstream, response, t0)
 
@@ -1785,7 +1829,7 @@ async def openai_models():
         # GP 面：只列 canonical 团组卡，不含 45 个成员名
         return {"object": "list", "data": _gp_scope.model_cards(REG, MODELS)}
     # 整体面：45 成员 + passthrough=True 的 GP 透传别名（t15；默认全关 → 45 不变）
-    data = [model_card(name) for name in MODELS]
+    data = [model_card(name) for name in _visible_models()]
     data.extend(_gp_scope.passthrough_alias_cards(REG, MODELS))
     return {"object": "list", "data": data}
 
@@ -1954,6 +1998,7 @@ async def _open_stream_with_retry(
         backend.last_used = time.monotonic()
         if response.status_code < 400:
             _release_lease(bucket, lease, _usage_tokens(response))
+            _note_model_ok(raw_model or name)
             _record_call(name, upstream, response, t0)
             return client, response, upstream
         if response.status_code in (401, 403):
@@ -2007,6 +2052,7 @@ async def _open_stream_with_retry(
             chain += 1
             if chain > int(cfg.get("max_chain", 2) or 2):
                 _bump_retry("exhausted", cls)
+                _note_model_fail(raw_model or name, cls)
                 syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
                 _record_call(name, upstream, syn, t0)
                 print(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503（流首字节前）")
@@ -2021,6 +2067,7 @@ async def _open_stream_with_retry(
                 budget["max_waves"] and waves > budget["max_waves"]
             ):
                 _bump_retry("budget_exhausted", cls)
+                _note_model_fail(raw_model or name, cls)
                 syn = _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves)
                 _record_call(name, upstream, syn, t0)
                 print(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波（流）")
@@ -2032,6 +2079,7 @@ async def _open_stream_with_retry(
                 hcl, hresp = await _hedge_open_stream(backend, path, p, hn, hdelay)
                 if hcl is not None and hresp is not None:
                     _bump_retry("hedge_wins")
+                    _note_model_ok(raw_model or name)
                     _record_call(name, upstream, hresp, t0)
                     print(f"[policy] {name} {cls} -> hedge wave n={hn} won (stream)")
                     return hcl, hresp, upstream
@@ -2039,6 +2087,7 @@ async def _open_stream_with_retry(
             continue
         if cls in ("rate_limit", "server", "timeout"):
             _bump_retry("exhausted", cls)
+            _note_model_fail(raw_model or name, cls)
             syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
             _record_call(name, upstream, syn, t0)
             return client, syn, upstream
@@ -4834,6 +4883,37 @@ async def ui_blueprints_edit(request: Request) -> Any:
         return {"ok": True, "op": op, "blueprint": bp_id, "applied_to": applied_to, "backup": backup}
 
     return JSONResponse({"ok": False, "error": f"未知 op: {op}"}, status_code=400)
+
+
+@app.get("/api/ui/model-health")
+async def ui_model_health():
+    """死模型健康：连续失败 N 次（TTL 内）的模型会从 /v1/models 隐去。"""
+    hidden = [n for n in MODELS if _model_hidden(n)]
+    return {
+        "ok": True,
+        "hide_after": MODEL_HIDE_AFTER,
+        "ttl_seconds": MODEL_HIDE_TTL_S,
+        "classes": sorted(MODEL_HIDE_CLASSES),
+        "hidden": hidden,
+        "stats": {k: dict(v) for k, v in MODEL_HEALTH.items()},
+        "total": len(MODELS),
+        "visible": len(MODELS) - len(hidden),
+    }
+
+
+@app.post("/api/ui/model-health")
+async def ui_model_health_edit(request: Request):
+    """op=reset（model 省略则全清）。"""
+    body = await request.json()
+    op = str(body.get("op", "")).strip()
+    if op != "reset":
+        return JSONResponse({"error": "未知 op（只支持 reset）"}, status_code=400)
+    model = body.get("model")
+    if model:
+        MODEL_HEALTH.pop(str(model), None)
+    else:
+        MODEL_HEALTH.clear()
+    return {"ok": True, "op": op, "hidden": [n for n in MODELS if _model_hidden(n)]}
 
 
 @app.get("/api/ui/rules")

@@ -135,3 +135,18 @@ team > provider > global > default
 - 团组的 `provider`：团组自身没写规则，但**成员的提供者**写了（按成员反查所属 provider）。
 - `default`：三层都没有，用内置默认（policy.py `DEFAULT_POLICY`）。
 - UI：规则抽屉的提供者行显示「重试来自提供者/全局/内置默认（N 个子模型覆盖）」；团组卡显示「规则 团组/提供者/全局/内置默认」。
+
+## 死模型过滤
+
+连续失败达到阈值的模型会从 `/v1/models` 隐去，避免客户端反复选中必然失败的模型：
+
+| 项 | 默认 | 说明 |
+|---|---|---|
+| `NEKO_MODEL_HIDE_AFTER` | `3` | 连续失败次数阈值 |
+| `NEKO_MODEL_HIDE_TTL_S` | `600` | 隐藏有效期（秒），过期自动恢复可见 |
+| 计入失败的类 | `model_missing` / `server` / `timeout` | 429 属提供者限流，不计入模型健康；401/403 属凭据问题，不计入 |
+| 默认模型 | 永不隐藏 | 防止客户端整体不可用 |
+
+- 成功一次即清零计数（`_note_model_ok`）。
+- 观测/恢复：`GET /api/ui/model-health`（hidden/stats/total/visible）· `POST /api/ui/model-health {op:"reset", model?}`（省略 model 全清）。
+- UI：模型页工具条显示「已隐藏 N 个失败模型」（悬停看名单），旁边「恢复隐藏模型」一键清零。

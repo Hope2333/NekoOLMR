@@ -821,6 +821,40 @@ function syncSortIndicators() {
   });
 }
 
+async function refreshModelHealth() {
+  const el = $("#model-health");
+  const btn = $("#model-unhide");
+  if (!el) return;
+  try {
+    const h = await (await fetch("/api/ui/model-health")).json();
+    const hidden = h.hidden || [];
+    el.textContent = hidden.length ? `已隐藏 ${hidden.length} 个失败模型` : "";
+    el.title = hidden.length
+      ? `连续失败 ≥${h.hide_after} 次（${Math.round((h.ttl_seconds || 0) / 60)} 分钟内）自动隐藏：${hidden.join("、")}`
+      : "";
+    if (btn) btn.hidden = !hidden.length;
+  } catch {
+    el.textContent = "";
+    if (btn) btn.hidden = true;
+  }
+}
+
+async function unhideModels() {
+  try {
+    const r = await fetch("/api/ui/model-health", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "reset" }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    toast("已恢复全部隐藏模型");
+    await refreshOverview();
+  } catch (err) {
+    toast(`恢复失败：${err.message}`, "error");
+  }
+}
+
+
 function renderModels() {
   const overview = state.overview;
   const host = $("#models-body");
@@ -2901,6 +2935,7 @@ function wire() {
   window.addEventListener("resize", positionRail);
   wireTeams();
   wireRules();
+  $("#model-unhide")?.addEventListener("click", unhideModels);
   wireBlueprints();
 }
 
