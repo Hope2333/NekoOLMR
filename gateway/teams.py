@@ -32,9 +32,12 @@ policy 链级重试、通知）在后续 todo。
 """
 from __future__ import annotations
 
+import logging
 import math
 import time
 from typing import Any
+
+_LOG = logging.getLogger("nekolmr.teams")
 
 #: ctx 偏好参照基线：低于此值无 ctx 增益（spec-amendment 见 _score docstring）
 _CTX_BASE = 8192
@@ -291,6 +294,7 @@ def select_member(
     required_hint = max(_r_int(ctx_hint, 0), 0)
     range_lo, range_hi = ctx_range_of(team)
     parsed: list[dict[str, Any]] = []
+    pre_range: list[dict[str, Any]] = []
     any_ctx_ok = False
     for raw in raw_members:
         member = _parse_member(raw)
@@ -303,15 +307,24 @@ def select_member(
         if ctx < max(required_hint, member["min_ctx"]):
             continue
         any_ctx_ok = True
-        if range_lo and ctx < range_lo:
-            continue
-        parsed.append({
+        entry = {
             "ref": member["ref"],
             "model": resolved["model"],
             "provider": resolved["provider"],
             "score": _score(member, ctx),
             "ctx": ctx,
-        })
+        }
+        pre_range.append(entry)
+        if range_lo and ctx < range_lo:
+            continue
+        parsed.append(entry)
+
+    # 下界是硬约束，但配置把团队清空时回退并告警（可用性优先，别让一个滑条打死整组）
+    if not parsed and pre_range:
+        _LOG.warning(
+            "ctx_range 下界 %s 过滤后无成员，回退忽略区间（团队配置可能过严）", range_lo
+        )
+        parsed = pre_range
 
     # 区间上界是软约束：区间内有成员就用区间内，否则忽略上界回到原有行为。
     in_range = [m for m in parsed if not range_hi or m["ctx"] <= range_hi]

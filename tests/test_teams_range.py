@@ -69,3 +69,18 @@ def test_range_absent_behaves_as_before():
     team = _team(_members("mid", "big"))
     member, reason = teams.select_member(team, reg)
     assert reason is None and member["model"] in {"mid", "big"}
+
+def test_range_lower_never_empties_team():
+    """下界过严时回退忽略区间：团队仍有可用成员（可用性优先）+ 记 warning。"""
+    team = _team(_members("small", "mid"), ctx_range=[1048576, 0])
+    member, reason = teams.select_member(team, FakeRegistry(M), ctx_hint=0)
+    assert reason is None
+    assert member and member["model"] in ("small", "mid")
+
+
+def test_reason_is_all_filtered_not_all_cooling_when_ctx_hint_excludes_all():
+    """ctx_hint 把成员全排除时应报 all_filtered（而不是误报 all_cooling）。"""
+    team = _team(_members("small", "mid"))
+    member, reason = teams.select_member(team, FakeRegistry(M), ctx_hint=1048576 * 2)
+    assert member is None
+    assert reason == teams.ALL_FILTERED
