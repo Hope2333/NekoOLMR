@@ -33,5 +33,5 @@ export function emptyRow(cols, text) {
 
 /** 骨架占位块（列表加载中）。 */
 export function skeleton(lines = 3) {
-  return Array.from({ length: lines }, () => '<div class="skel"></div>').join("");
+  return Array.from({ length: lines }, () => '<div class="skeleton"></div>').join("");
 }

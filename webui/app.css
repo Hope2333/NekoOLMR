@@ -565,6 +565,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 .status-dot {
+  position: relative;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -572,9 +573,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--outline);
 }
 
-.status-dot.ok { background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 18%, transparent); }
-.status-dot.warn { background: var(--warning); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 18%, transparent); }
-.status-dot.err { background: var(--error); box-shadow: 0 0 0 3px color-mix(in srgb, var(--error) 18%, transparent); }
+.status-dot.ok { background: color-mix(in srgb, var(--success) 22%, transparent); }
+.status-dot.warn { background: color-mix(in srgb, var(--warning) 22%, transparent); }
+.status-dot.err { background: color-mix(in srgb, var(--error) 22%, transparent); }
+.status-dot.ok::after, .status-dot.warn::after, .status-dot.err::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+}
+.status-dot.ok::after { background: var(--success); }
+.status-dot.warn::after { background: var(--warning); }
+.status-dot.err::after { background: var(--error); }
 .status-dot.idle { background: var(--outline); }
 
 /* --------------------------------------------------------- online backends */
@@ -2319,7 +2329,7 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 .bp-port-hit.is-link-target + .bp-port {
   fill: var(--primary);
   stroke: var(--primary);
-  r: 7;
+  r: 8;
 }
 .bp-zoom {
   display: inline-flex;

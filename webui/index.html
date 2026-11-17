@@ -5,6 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>NekoOLMR · 统一路由控制台</title>
+<script>
+  // 同步主题：在任何样式加载前设置 data-theme，避免亮色/纯黑用户刷新时闪暗色（FOUC）。
+  // 与 app.js applyTheme 同源：key "neko-theme"，三主题 dark/light/amoled；amoled 底层走 dark。
+  (function () {
+    try {
+      var t = localStorage.getItem("neko-theme");
+      if (t !== "dark" && t !== "light" && t !== "amoled") t = "dark";
+      var root = document.documentElement;
+      root.dataset.theme = t === "amoled" ? "dark" : t;
+      if (t === "amoled") root.dataset.amoled = "1";
+    } catch (e) { /* localStorage 不可用时保持默认 dark */ }
+  })();
+</script>
 <link rel="stylesheet" href="/ui/assets/app.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 29 26H3z' fill='none' stroke='%239ec5ff' stroke-width='2'/%3E%3Cpath d='M16 10v16' stroke='%23b48cff' stroke-width='1.5'/%3E%3C/svg%3E">
 </head>
@@ -505,7 +518,7 @@
             </div>
             <div class="bp-actions">
               <button class="btn danger" type="button" id="bp-delete">删除蓝图</button>
-              <span class="hint" id="bp-status"></span>
+              <span class="hint" id="bp-status" role="status"></span>
             </div>
             <details class="bp-json"><summary>编译结果（只读）</summary><pre id="bp-json">{}</pre></details>
           </section>

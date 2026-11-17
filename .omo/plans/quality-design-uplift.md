@@ -78,7 +78,7 @@
   - Commit: `fix(gateway): 错误体双重编码/空choices/同步阻塞/registry写竞态加固`
   - Recommended task executor category: deep-high
 
-- [ ] 2. 前端设计契约一致性：box-shadow / skeleton / FOUC / aria 基础
+- [x] 2. 前端设计契约一致性：box-shadow / skeleton / FOUC / aria 基础
   - What to do: 四处，文件 `webui/app.css`、`webui/index.html`、`webui/ui.js`。(a) `app.css:575-577` `.status-dot` 三环 box-shadow → 改同色 ink 洗（外层 `background: color-mix(in srgb, currentColor 18%, transparent)` + 内层实心），保持状态色语义（up=绿/warn=琥珀/down=红）；这是全文件仅有的 box-shadow 实样，去掉后 `grep -n box-shadow webui/app.css` 应为 0。(b) `ui.js:35-37` `skeleton()` 产 `.skel`，CSS 定义 `.skeleton`（app.css:1234-1248）且 helper 未被使用 → 统一为 `.skeleton` 并在后续 todo 3 真正复用；保留 helper API。(c) `index.html:2` 硬编码 `data-theme="dark"` 致亮色/amoled 用户 FOUC → 在 `<head>` 内 `<script>` 同步读 `localStorage['neko-theme']`（缺省 dark）并 `document.documentElement.dataset.theme = ...`，与 app.js:3744 的 applyTheme 同源。(d) `index.html:508` `#bp-status` 加 `role="status"`，toast 容器（app.js:63-80 创建的节点）创建时设 `aria-live="polite"`。(e) `app.css:2324` 端口 hover 圆点 `r:7` 与 DESIGN-LANGUAGE.md:220 的 `r→8` 不一致 → 与文档对齐改 8（或同步改文档，择一并记账）。
   - Acceptance: `grep -c box-shadow webui/app.css` = 0；切到亮色/amoled 刷新无暗色闪屏（截图首帧背景色正确）；`role=status` 与 `aria-live` 在 DOM 中可查；暗/亮/amoled 三主题各截一图无残留暗色（PIL 采样亮色暗像素 <1%）。
   - QA: agent 执行：三主题各刷新截图 `.omo/evidence/quality-design-uplift/task-2-{dark,light,amoled}.png`；PIL 采样暗像素比例；`grep` 计数三条；bun 语法门校验 ui.js（app.js 本 todo 不改）。证据写 task-2 md。
