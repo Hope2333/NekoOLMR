@@ -33,6 +33,7 @@ import concurrent.futures
 import fnmatch
 import json
 import mimetypes
+import os
 import subprocess
 import sys
 import time
@@ -204,7 +205,7 @@ def ocr_oxr(files, output_formats: str = "markdown", cfg: dict | None = None) ->
 # ---------------------------------------------------------------- OXR VLM
 
 
-def ocr_vlm(image, prompt: str, cfg: dict | None = None) -> dict:
+def ocr_vlm(image, prompt: str, cfg: dict | None = None, timeout: float | None = None) -> dict:
     cfg = cfg or load_config()
     p = Path(image)
     if not p.is_file():
@@ -223,7 +224,7 @@ def ocr_vlm(image, prompt: str, cfg: dict | None = None) -> dict:
     }
     t0 = time.time()
     try:
-        r = requests.post(url, json=payload, timeout=DEFAULT_TIMEOUT_S)
+        r = requests.post(url, json=payload, timeout=timeout if timeout is not None else DEFAULT_TIMEOUT_S)
         body: dict = {}
         try:
             body = r.json()
@@ -398,7 +399,17 @@ def ocr_pvl(files, prompt: str = "Please convert to markdown.", cfg: dict | None
 
 # ---------------------------------------------------------------- gateway images (img gen / img edit)
 
-IMG_TIMEOUT_S = 380  # gateway allows up to 360s upstream for image tasks
+def _timeout_env(name: str, default: float) -> float:
+    """Read a positive float timeout from env; ignore malformed/<=0 values."""
+    try:
+        v = float(os.environ.get(name, ""))
+        return v if v > 0 else default
+    except (ValueError, TypeError):
+        return default
+
+
+# 图像生成/编辑默认 60s（原 380s 会卡死 MCP stdio 会话 6 分钟）；env 可覆盖。
+IMG_TIMEOUT_S = _timeout_env("OCR_IMG_TIMEOUT_S", 60.0)
 MAX_REF_IMAGES = 5   # gateway /v1/images/edits accepts at most 5 reference images
 
 

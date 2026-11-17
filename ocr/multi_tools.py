@@ -6,7 +6,8 @@ document->text work; this module adds the language-model-paired side:
 
   look        "multi-looker": image(s) + prompt -> LLM text.
               Default backend is the local OXR VLM (fast, free); `model=` can
-              select a gateway vision model (agnes-3.0-flash, gemini-flash, ...)
+              select a gateway vision model (see config look_model/fallback_model,
+              e.g. the configured flash vision model, gemini-flash, ...)
               for higher quality.
   nl_process  natural-language processing (text -> text via an LLM).
               RESERVABLE: contract fixed now, wired to gateway chat/completions.
@@ -38,10 +39,16 @@ from ocr import (
     MAX_REF_IMAGES,
 )
 
-LOOK_TIMEOUT_S = 380          # gateway chat allow ample time for vision models
+LOOK_TIMEOUT_S = 60           # gateway chat for vision models (原 380s 卡 MCP stdio)
+LOOK_OXR_TIMEOUT_S = 5        # 本地 OXR VLM 短超时，失败即回退 gateway（避免卡 6 分钟）
 NL_TIMEOUT_S = 300
 DEFAULT_LOOK_BACKEND = "oxr"  # local OXR VLM first (free, fast)
 DEFAULT_NL_MODEL = "sensenova-6.8-flash"
+
+
+def _look_fallback_model(cfg: dict) -> str:
+    """解析 look 的兜底视觉模型：显式 model > config.look_model > config.fallback_model。"""
+    return cfg.get("look_model") or cfg.get("fallback_model") or ""
 
 
 def _data_url(path: str) -> str:
@@ -59,7 +66,7 @@ def look(files, prompt: str = "Describe this image in detail.", model: str | Non
     backend='oxr'    -> local OXR VLM (model ignored; fast/free, good default).
     backend='gateway'-> gateway chat/completions with `model` (vision-capable LM).
     backend=None     -> OXR VLM if reachable, else gateway with model (default
-                        look_model from config, else 'agnes-3.0-flash').
+                        look_model / fallback_model from config).
 
     files: 1-5 absolute image paths. Returns per-file isolation like ocr tools.
     """
@@ -101,7 +108,8 @@ def _look_oxr(files, prompt: str, cfg: dict) -> dict:
     # OXR VLM single-image path reuses ocr.ocr_vlm for one file; multi: concat prompts.
     from ocr import ocr_vlm
     if len(files) == 1:
-        one = ocr_vlm(files[0], prompt or "Describe this image in detail.", cfg=cfg)
+        one = ocr_vlm(files[0], prompt or "Describe this image in detail.", cfg=cfg,
+                      timeout=LOOK_OXR_TIMEOUT_S)
         rec.update({k: one.get(k) for k in ("ok", "text", "error", "elapsed_s")})
         rec["backend"] = "oxr_vlm"
         return rec
@@ -109,7 +117,8 @@ def _look_oxr(files, prompt: str, cfg: dict) -> dict:
     texts = []
     all_ok = True
     for f in files:
-        one = ocr_vlm(f, prompt or "Describe this image in detail.", cfg=cfg)
+        one = ocr_vlm(f, prompt or "Describe this image in detail.", cfg=cfg,
+                      timeout=LOOK_OXR_TIMEOUT_S)
         all_ok = all_ok and bool(one.get("ok"))
         texts.append(f"[{f}]\n{one.get('text') or one.get('error')}")
     rec["ok"] = all_ok
@@ -122,7 +131,7 @@ def _look_oxr(files, prompt: str, cfg: dict) -> dict:
 
 def _look_gateway(files, prompt: str, model: str | None, cfg: dict) -> dict:
     gw = _gw_base(cfg)
-    model = model or cfg.get("look_model") or "agnes-3.0-flash"
+    model = model or _look_fallback_model(cfg)
     content = [{"type": "text", "text": prompt or "Describe these images in detail."}]
     for f in files:
         import os
@@ -136,7 +145,7 @@ def _look_gateway(files, prompt: str, model: str | None, cfg: dict) -> dict:
         elapsed = round(time.time() - t0, 3)
     except requests.RequestException as exc:
         return {"engine": "multi_look", "backend": "gateway", "model": model, "files": files,
-                "ok": False, "elapsed_s": elapsed, "text": None,
+                "ok": False, "elapsed_s": round(time.time() - t0, 3), "text": None,
                 "error": f"gateway chat unreachable: {exc}"}
     body = _safe_json(r)
     text = None
@@ -176,7 +185,7 @@ def nl_process(text: str, instruction: str | None = None, model: str | None = No
         r = requests.post(f"{gw}/chat/completions", json=payload, timeout=NL_TIMEOUT_S)
         elapsed = round(time.time() - t0, 3)
     except requests.RequestException as exc:
-        raise OcrEngineError(f"gateway NL unreachable: {exc}")
+        raise OcrEngineError(f"gateway NL unreachable (elapsed={round(time.time() - t0, 3)}s): {exc}")
     body = _safe_json(r)
     text_out = None
     choices = body.get("choices") or []
@@ -254,7 +263,7 @@ def multi_engines(cfg: dict | None = None) -> dict:
     # Gateway chat/completions (NL + gateway look).
     rec = {"url": f"{_gw_base(cfg)}/chat/completions", "reachable": False,
            "note": None, "nl_default_model": cfg.get("nl_model") or DEFAULT_NL_MODEL,
-           "look_default_model": cfg.get("look_model") or "agnes-3.0-flash"}
+           "look_default_model": _look_fallback_model(cfg)}
     try:
         r = requests.post(f"{_gw_base(cfg)}/chat/completions", json={}, timeout=15)
         rec["reachable"] = r.status_code < 500

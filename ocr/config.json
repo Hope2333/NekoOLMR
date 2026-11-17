@@ -11,5 +11,6 @@
   "image_gen_model": "agnes-image-2.5-flash",
   "image_edit_model": "sensenova-u1.5-lite",
   "look_model": "agnes-3.0-flash",
+  "fallback_model": "agnes-3.0-flash",
   "nl_model": "sensenova-6.8-flash"
 }
