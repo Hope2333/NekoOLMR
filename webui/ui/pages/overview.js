@@ -52,7 +52,11 @@ function tileDefs(overview) {
       value: state.metrics?.cache ? `${((state.metrics.cache.hit_ratio || 0) * 100).toFixed(0)}` : "—",
       unit: "%",
       foot: state.metrics?.cache
-        ? `${fmtInt(state.metrics.cache.cached_tokens)} / ${fmtInt(state.metrics.cache.prompt_tokens)} prompt tokens`
+        ? `${fmtInt(state.metrics.cache.cached_tokens)} / ${fmtInt(state.metrics.cache.prompt_tokens)} prompt tokens` +
+          (state.metrics.cache.saved_tokens > 0
+            ? ` · 已省 ≈ ${fmtInt(state.metrics.cache.saved_tokens)} token` +
+              (state.metrics.cache.saved_usd_est > 0 ? ` / ≈ $${state.metrics.cache.saved_usd_est.toFixed(4)}（估算）` : "")
+            : "")
         : "窗口内无数据",
     },
     sess: {

@@ -4308,6 +4308,35 @@ async def ui_metrics(window: int = 900):
     cached_tokens = sum(int(m.get("tokens_cached") or 0) for m in rows)
     out_tokens = sum(int(m.get("tokens_out") or 0) for m in rows)
     total_ms = sum(float(m.get("ms") or 0) for m in rows)
+
+    # 缓存经济学（Task 7）：按每个调用行的上游模型查 registry cost.cache_read（per 1M token）
+    # 加权估算「缓存省下的钱」。cost 单位统一按 per-1M（registry 现状）；缺失/非数不记且不崩。
+    def _cache_rate(model: str | None) -> float:
+        if not model:
+            return 0.0
+        cfg = MODELS.get(model) or {}
+        cost = cfg.get("cost") if isinstance(cfg, dict) else None
+        if not isinstance(cost, dict):
+            return 0.0
+        try:
+            rate = cost.get("cache_read")
+            return float(rate) if rate is not None else 0.0
+        except (TypeError, ValueError):
+            return 0.0
+
+    saved_usd_est = 0.0
+    priced_tokens = 0
+    for m in rows:
+        c = int(m.get("tokens_cached") or 0)
+        if c <= 0:
+            continue
+        rate = _cache_rate(m.get("model"))
+        if rate <= 0:
+            continue  # 无成本字段的模型不计入
+        saved_usd_est += c * rate / 1_000_000.0
+        priced_tokens += c
+    saved_usd_est = round(saved_usd_est, 6)
+
     now = time.time()
     active_sessions = sum(1 for v in SESSION_SEEN.values() if now - float(v.get("last", 0)) <= SESSION_SEEN_TTL)
     status_buckets = {"ok": 0, "rate_limited": 0, "client_error": 0, "server_error": 0}
@@ -4337,6 +4366,9 @@ async def ui_metrics(window: int = 900):
             "cached_tokens": cached_tokens,
             "prompt_tokens": prompt_tokens,
             "hit_ratio": round(cached_tokens / prompt_tokens, 4) if prompt_tokens else 0.0,
+            "saved_tokens": priced_tokens,
+            "saved_usd_est": saved_usd_est,
+            "priced_models": len({m.get("model") for m in rows if m.get("tokens_cached") and _cache_rate(m.get("model")) > 0}),
         },
         "sessions": {
             "tracked": len(SESSION_SEEN),
