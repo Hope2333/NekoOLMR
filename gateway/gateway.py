@@ -31,11 +31,19 @@ if _REPO not in sys.path:
     sys.path.insert(0, _REPO)
 from neko_config import resolve_bin, resolve_file  # noqa: E402
 
+try:
+    from gateway.state import create_state  # noqa: E402
+except ImportError:  # 脚本模式：gateway 包未建立时回落顶层模块
+    from state import create_state  # type: ignore[no-redef]  # noqa: E402
+
+# 可变状态容器集中在 state.py；下方仍以原模块名绑定，monkeypatch 缝零改动。
+_state = create_state()
+
 REG_PATH = resolve_file(
     "registry.json", "GATEWAY_REGISTRY", default=os.path.join(_HERE, "registry.json")
 )
 _ORIG_REG_PATH = REG_PATH  # 测试 seam 判定基准（REG_PATH 被改写=测试重定向）
-_REGISTRY_WRITE_LOCK = threading.RLock()  # 串行化并发写盘（多个 UI 端点可同时改 registry）
+_REGISTRY_WRITE_LOCK = _state.registry_write_lock  # 串行化并发写盘（多 UI 端点可同时改 registry）
 LLAMA_BIN = resolve_bin("llama-server", "GATEWAY_LLAMA_BIN")
 if not os.path.exists(LLAMA_BIN):
     print(
@@ -440,12 +448,12 @@ def pick_online_backend(
     return None
 
 
-SESSION_AFFINITY: dict[str, tuple[str, float]] = {}
+SESSION_AFFINITY: dict[str, tuple[str, float]] = _state.session_affinity
 
 #: 团组成员探活冷却（t15「立即重试」回写健康）：模型名 → 冷却结束 monotonic。
 #: 探活失败置 now+TEAM_PROBE_COOLDOWN；成功清除。select_member/select_for_kind
 #: 读它做冷却过滤（teams._cooling），让冷却中的成员在团组选择里被跳过。
-TEAM_HEALTH: dict[str, float] = {}
+TEAM_HEALTH: dict[str, float] = _state.team_health
 TEAM_PROBE_COOLDOWN: float = 300.0
 
 
@@ -520,18 +528,15 @@ async def route(
 
 
 METRICS_MAX = int(os.environ.get("GATEWAY_METRICS_MAX", "1500"))
-METRICS: list[dict[str, Any]] = []
+METRICS: list[dict[str, Any]] = _state.metrics
 METRICS_MAX = globals().get("METRICS_MAX", 1500)
-RETRY_STATS: dict[str, Any] = {
-    "retries": 0, "by_class": {}, "hedge_wins": 0, "hedge_waves": 0,
-    "cooldown_disabled": 0, "exhausted": 0, "local_limited": 0,
-}
-SESSION_SEEN: dict[str, dict[str, Any]] = {}
+RETRY_STATS: dict[str, Any] = _state.retry_stats
+SESSION_SEEN: dict[str, dict[str, Any]] = _state.session_seen
 SESSION_SEEN_TTL = 1800.0
 
 
 # ---- 死模型健康（连续失败 N 次 → 从 /v1/models 隐去）----------------------
-MODEL_HEALTH: dict[str, dict[str, Any]] = {}
+MODEL_HEALTH: dict[str, dict[str, Any]] = _state.model_health
 MODEL_HIDE_AFTER = int(os.environ.get("NEKO_MODEL_HIDE_AFTER", "3") or 3)
 MODEL_HIDE_TTL_S = float(os.environ.get("NEKO_MODEL_HIDE_TTL_S", "600") or 600.0)
 MODEL_HIDE_CLASSES = frozenset({"model_missing", "server", "timeout"})
@@ -901,7 +906,7 @@ except ModuleNotFoundError as _pol_mnfe:  # noqa: F821
     _LimitManager = _limits_mod.LimitManager  # type: ignore[no-redef]
     _RateLimited = _limits_mod.RateLimited  # type: ignore[no-redef]
 
-_POLICY_SINGLETON: dict[str, Any] = {"limits": None}  # notify 走 :3317 的 NOTIFY_STORE，不另开实例
+_POLICY_SINGLETON: dict[str, Any] = _state.policy_singleton  # notify 走 NOTIFY_STORE，不另开实例
 
 
 def _limits_mgr() -> Any:
@@ -1241,7 +1246,7 @@ def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
     print(f"[route] {backend.name} 429/RPS cooldown {cooldown:.1f}s (attempt={attempt})")
 
 
-_CFG_CACHE: dict[str, dict[str, Any]] = {}
+_CFG_CACHE: dict[str, dict[str, Any]] = _state.cfg_cache
 
 
 def _invalidate_cfg_cache() -> None:
@@ -1426,7 +1431,7 @@ def _rule_sources(provider: dict[str, Any] | None, team: dict[str, Any] | None =
     return out
 
 
-_HTTP_POOL: dict[tuple[str, float], httpx.AsyncClient] = {}
+_HTTP_POOL: dict[tuple[str, float], httpx.AsyncClient] = _state.http_pool
 
 
 def _pool_client(proxy: str | None, timeout: float) -> httpx.AsyncClient:
@@ -3693,7 +3698,7 @@ async def runtime_error_handler(request: Request, exc: RuntimeError):
 
 
 WEBUI_DIR = os.path.join(_REPO, "webui")
-GPU_CACHE: dict[str, Any] = {"ts": 0.0, "value": None}
+GPU_CACHE: dict[str, Any] = _state.gpu_cache
 T1_LADDER = ["bonsai-27b-long", "bonsai-27b", "bonsai-9b", "bonsai-4b", "bonsai-2b"]
 
 
@@ -3752,7 +3757,7 @@ async def _probe_all() -> dict[str, Any]:
     return {name: result for name, result in zip(targets, results)}
 
 
-ONLINE_PROBE: dict[str, dict[str, Any]] = {}
+ONLINE_PROBE: dict[str, dict[str, Any]] = _state.online_probe
 ONLINE_PROBE_TIMEOUT = 6.0
 STREAM_ERROR_READ_TIMEOUT = 12.0
 
