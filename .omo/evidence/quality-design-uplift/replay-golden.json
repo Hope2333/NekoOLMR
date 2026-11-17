@@ -1,0 +1,326 @@
+{
+  "aux_error_types": {
+    "budget_exhausted": {
+      "retry_after": "2",
+      "type": "neko.retry_budget_exhausted"
+    },
+    "local_rate_limit": {
+      "retry_after": "5",
+      "type": "neko.local_rate_limit"
+    }
+  },
+  "compiled_retry": {
+    "budget": {
+      "max_parallel": 4,
+      "max_wall_s": 120,
+      "max_waves": 120
+    },
+    "hedge": {
+      "adaptive": false,
+      "delay_ms": 320,
+      "max_parallel": 4,
+      "n": 4
+    },
+    "ignore_retry_after": true,
+    "max": -1,
+    "no_cooldown": true,
+    "on": {
+      "rate_limit": [
+        {
+          "ignore_retry_after": true,
+          "kind": "retry",
+          "max": -1,
+          "no_cooldown": true,
+          "wait_ms": 0
+        }
+      ],
+      "server": [
+        {
+          "ignore_retry_after": true,
+          "kind": "retry",
+          "max": -1,
+          "no_cooldown": true,
+          "wait_ms": 0
+        }
+      ],
+      "timeout": [
+        {
+          "ignore_retry_after": true,
+          "kind": "retry",
+          "max": -1,
+          "no_cooldown": true,
+          "wait_ms": 0
+        }
+      ]
+    }
+  },
+  "frozen_at": "2026-11-17",
+  "max_attempts": 6,
+  "preset": "accelerate",
+  "samples": [
+    {
+      "action_trace": [
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ]
+      ],
+      "attempts": 6,
+      "class": "rate_limit",
+      "description": "持续 429（rate_limit），ignore_retry_after + 无限立即重试",
+      "error": {
+        "attempts": 6,
+        "class": "rate_limit",
+        "message": "upstream unavailable (rate_limit) after 6 attempts (provider: replay-provider)",
+        "status": 503,
+        "type": "neko.upstream_error"
+      },
+      "input": {
+        "body": "{\"error\":\"rate limit exceeded\"}",
+        "exc": null,
+        "status": 429
+      },
+      "name": "persistent_429",
+      "sse": {
+        "boundaries": [
+          0,
+          53,
+          101
+        ],
+        "complete": true,
+        "frames": [
+          "event: message_start\ndata: {\"type\":\"message_start\"}\n\n",
+          "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n",
+          "data: [DONE]\n\n"
+        ]
+      },
+      "terminal": null,
+      "waves": 6
+    },
+    {
+      "action_trace": [
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ]
+      ],
+      "attempts": 6,
+      "class": "server",
+      "description": "持续 500（server），网关自撰 503 不透传",
+      "error": {
+        "attempts": 6,
+        "class": "server",
+        "message": "upstream unavailable (server) after 6 attempts (provider: replay-provider)",
+        "status": 503,
+        "type": "neko.upstream_error"
+      },
+      "input": {
+        "body": "{\"error\":\"internal error\"}",
+        "exc": null,
+        "status": 500
+      },
+      "name": "server_500",
+      "sse": {
+        "boundaries": [
+          0,
+          53,
+          101
+        ],
+        "complete": true,
+        "frames": [
+          "event: message_start\ndata: {\"type\":\"message_start\"}\n\n",
+          "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n",
+          "data: [DONE]\n\n"
+        ]
+      },
+      "terminal": null,
+      "waves": 6
+    },
+    {
+      "action_trace": [
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ]
+      ],
+      "attempts": 6,
+      "class": "timeout",
+      "description": "连接层超时（timeout，status=0 + exc）",
+      "error": {
+        "attempts": 6,
+        "class": "timeout",
+        "message": "upstream unavailable (timeout) after 6 attempts (provider: replay-provider)",
+        "status": 503,
+        "type": "neko.upstream_error"
+      },
+      "input": {
+        "body": "",
+        "exc": "ConnectionError",
+        "status": 0
+      },
+      "name": "timeout",
+      "sse": {
+        "boundaries": [
+          0,
+          53,
+          101
+        ],
+        "complete": true,
+        "frames": [
+          "event: message_start\ndata: {\"type\":\"message_start\"}\n\n",
+          "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n",
+          "data: [DONE]\n\n"
+        ]
+      },
+      "terminal": null,
+      "waves": 6
+    },
+    {
+      "action_trace": [
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ]
+      ],
+      "attempts": 6,
+      "class": "timeout",
+      "description": "首字节后断流（连接层异常→timeout 类；SSE 帧边界为半截）",
+      "error": {
+        "attempts": 6,
+        "class": "timeout",
+        "message": "upstream unavailable (timeout) after 6 attempts (provider: replay-provider)",
+        "status": 503,
+        "type": "neko.upstream_error"
+      },
+      "input": {
+        "body": "",
+        "exc": "StreamConsumedError",
+        "status": 0
+      },
+      "name": "mid_stream_cut",
+      "sse": {
+        "boundaries": [
+          0,
+          48
+        ],
+        "complete": false,
+        "frames": [
+          "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n",
+          "data: {\"choices\":[{\"delta\":{\"content\":\"w\"}}"
+        ]
+      },
+      "terminal": null,
+      "waves": 6
+    },
+    {
+      "action_trace": [
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ],
+        [
+          "retry"
+        ]
+      ],
+      "attempts": 6,
+      "class": "timeout",
+      "description": "慢速首字节（ReadTimeout→timeout 类；首字节前允许重试/对冲）",
+      "error": {
+        "attempts": 6,
+        "class": "timeout",
+        "message": "upstream unavailable (timeout) after 6 attempts (provider: replay-provider)",
+        "status": 503,
+        "type": "neko.upstream_error"
+      },
+      "input": {
+        "body": "",
+        "exc": "ReadTimeout",
+        "status": 0
+      },
+      "name": "slow_first_byte",
+      "sse": {
+        "boundaries": [
+          0,
+          53,
+          101
+        ],
+        "complete": true,
+        "frames": [
+          "event: message_start\ndata: {\"type\":\"message_start\"}\n\n",
+          "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n",
+          "data: [DONE]\n\n"
+        ]
+      },
+      "terminal": null,
+      "waves": 6
+    }
+  ],
+  "schema": "olmr-replay-golden-v1"
+}
