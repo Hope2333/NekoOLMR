@@ -7,7 +7,9 @@
 
 | 模块 | 行数 | 职责 | 不该做什么 |
 |---|---|---|---|
-| `gateway/gateway.py` | ~5,700 | FastAPI 应用、18 个对外端点 + 40 余个 UI 端点、上游调用、策略/限流接线 | 不该再长业务逻辑，新逻辑进独立模块 |
+| `gateway/gateway.py` | ~6,100 | FastAPI 应用、对外 + UI 端点、上游调用、策略/限流接线 | 不该再长业务逻辑，新逻辑进独立模块 |
+| `gateway/state.py` | ~70 | 可变状态容器工厂（12 个共享容器）+ `create_state()`；gateway 以模块别名绑定，测试缝零改 | 纯数据零 I/O；不 import gateway；不读文件/探测硬件 |
+| `gateway/seams.py` | ~75 | seam 契约清单（27 核心 + 11 补充 patch 名）+ `assert_seams()` 自省 | 只声明名字、不迁函数、不 import gateway |
 | `gateway/registry.py` | ~510 | registry v2：provider 实体、模型派生、覆盖项、原子写、备份 | 不 import fastapi；不做 HTTP 语义 |
 | `gateway/teams.py` | ~380 | 团组选成员（policy / vram-tier / gp）、ctx 区间、权重打分 | 不直接读文件 |
 | `gateway/bluegraph.py` | ~400 | 蓝图节点图：校验、编译成 retry/limits/notify、预设图 | 不感知 transport |
@@ -37,6 +39,11 @@
 三条路径共用：`_live_cfg()`（热配置）、`_plan_retry()`（预算+对冲）、`_run_policy_actions()`
 （动作执行）、`_record_cooldown()`。**新增路径必须复用这四件套，不要再抄一份。**
 
+共享状态由 `gateway/state.py` 的 `_state` 统一持有（METRICS / RETRY_STATS / TEAM_HEALTH /
+MODEL_HEALTH / SESSION_SEEN / 连接池等 12 个容器），gateway.py 以模块别名绑定（见 §1），
+使测试 patch `gw.<name>` 的缝零改生效。`gateway/seams.py` 登记全部稳定 seam 名，
+`assert_seams(gw)` 供未来拆路由时的 CI 自省（拆完必须仍为 True）。
+
 ## 3. 概念地图（谁是真的）
 
 | 概念 | 存储在 | 作用 | 状态 |
@@ -61,7 +68,7 @@
 | 优先级 | 债务 | 影响 | 处置 |
 |---|---|---|---|
 | P1 | `app.js` 3,300 行单文件（`<script type="module">`） | 任何 UI 改动都要读全量；冲突高发 | 拆分需显式 `import/export`（模块作用域，不是全局脚本）：`ui/core.js` + `ui/pages/*.js` + `ui/bind.js`，按页懒加载；未拆前以文件内 section 注释为边界 |
-| P1 | `gateway.py` 5,700 行 / 51 端点 | 同上 | 拆 `routes/*.py` 前必须先解决测试缝：700+ 测试 monkeypatch 的是 `gateway.gateway` 模块属性（`gw.REG`、`gw._post_json_with_retry`…）；拆后需把共享状态收敛到 `gateway/state.py` 并让测试改为 patch 该模块 |
+| P1 | `gateway.py` ~6,100 行 / 53 端点 | 同上 | 拆 `routes/*.py` 前必须先解决测试缝：~166 处 monkeypatch 打在 `gw.<name>`；**地基已建、routes 未拆**：共享容器已收敛到 `gateway/state.py`（`_state` + 模块别名，缝零改），稳定 seam 名已登记 `gateway/seams.py`（`assert_seams(gw)` CI 自省）；拆路由时须保持 `SEAM_NAMES` 全部仍挂在 gateway 模块上，测试无需改写 |
 | ~~P1~~ | ~~`online_groups` 与 `teams` 重叠~~ | 两个「组」概念 | ✅ 已迁移：`teams[kind=tag]`，顶层键删除；`/api/ui/registry` 派生兼容、团组页过滤 tag |
 | P2 | `templates`（模型字段模板）与 `blueprints`（规则包）名字易混 | 用户看到两个「模板」 | UI 文案统一定名「模型模板」/「规则蓝图」；registry 键不动 |
 | ~~P0~~ | 三条重试路径语义漂移 | 已三次不一致 | ✅ `_plan_retry` 统一（2026-11-16） |
