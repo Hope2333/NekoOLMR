@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from collections.abc import Iterable
 from copy import deepcopy
@@ -27,6 +28,11 @@ from typing import Any
 #: 作为默认字段（save 时随 base 合并进镜像），但 t2 阶段绝不自动合成。
 LIFT_CANDIDATES = ("backend", "base_url", "key_path", "proxy",
                    "retry", "limits", "notify", "accounts")
+
+#: 数据面契约版本（REWRITE-STUDY §4 冻结）：save() 写盘前递增 data["version"]；
+#: load() 只记录+记日志，不拒绝低版本（为未来「数据面只接受 version>=本地」预留）。
+CURRENT_SCHEMA_VERSION = 1
+_log = logging.getLogger(__name__)
 
 #: 只能由 provider/全局层决定、模型子条目不可覆盖的字段。
 #: 子条目出现这些键 → ValueError（否则一个模型就能改写连接目标，继承语义失效）。
@@ -94,6 +100,8 @@ class Registry:
         self.data = data
         self._derived: dict[str, dict] | None = None
         self.last_backup: Path | None = None
+        _v = data.get("version", 0)
+        self.version: int = _v if isinstance(_v, int) and _v >= 0 else 0
         if self.has_providers:
             self._validate_overrides()
 
@@ -350,16 +358,19 @@ class Registry:
         return bak
 
     def save(self) -> Path:
-        """备份 + （v2 时 re-split + 镜像重算）+ 原子写盘。"""
+        """备份（含旧 version）+ 递增 version +（v2 时 re-split + 镜像重算）+ 原子写盘。"""
         if self.has_providers:
             self._resplit_v2()
         self._derived = None
-        text = json.dumps(self.data, ensure_ascii=False, indent=2) + "\n"
         self.last_backup = None
         if self.path.exists():
             bak = self._backup_path()
             bak.write_text(self.path.read_text(), encoding="utf-8")
             self.last_backup = bak
+        # 契约版本：缺省 0 → 1；每次写盘 +1。备份已先落旧内容（含旧 version）。
+        self.version = self.version + 1
+        self.data["version"] = self.version
+        text = json.dumps(self.data, ensure_ascii=False, indent=2) + "\n"
         tmp = self.path.with_name(f".{self.path.name}.tmp")
         tmp.write_text(text, encoding="utf-8")
         tmp.replace(self.path)
@@ -508,4 +519,12 @@ def load(path: str | Path) -> Registry:
         raise ValueError(f"registry JSON 损坏 {p}: {exc}") from exc
     if not isinstance(data, dict):
         raise ValueError(f"registry 顶层必须是对象 {p}")
-    return Registry(p, data)
+    reg = Registry(p, data)
+    # 契约 v1：只记录+记日志，不拒绝低版本（数据面「只接受 version>=本地」预留）。
+    if reg.version < CURRENT_SCHEMA_VERSION:
+        _log.warning("registry version=%d < 本地 CURRENT_SCHEMA_VERSION=%d（%s，仅记录不拒绝）",
+                     reg.version, CURRENT_SCHEMA_VERSION, p)
+    elif reg.version > CURRENT_SCHEMA_VERSION:
+        _log.warning("registry version=%d > 本地 CURRENT_SCHEMA_VERSION=%d（%s，可能来自更新版本网关）",
+                     reg.version, CURRENT_SCHEMA_VERSION, p)
+    return reg

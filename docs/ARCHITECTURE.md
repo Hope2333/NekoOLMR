@@ -67,7 +67,7 @@ MODEL_HEALTH / SESSION_SEEN / 连接池等 12 个容器），gateway.py 以模�
 
 | 优先级 | 债务 | 影响 | 处置 |
 |---|---|---|---|
-| P1 | `app.js` 3,300 行单文件（`<script type="module">`） | 任何 UI 改动都要读全量；冲突高发 | 拆分需显式 `import/export`（模块作用域，不是全局脚本）：`ui/core.js` + `ui/pages/*.js` + `ui/bind.js`，按页懒加载；未拆前以文件内 section 注释为边界 |
+| ~~P1~~ | ~~`app.js` 3,300 行单文件~~ | ~~任何 UI 改动都要读全量~~ | ✅ 已拆分（2026-11-17）：`webui/app.js` 变为 2 行重导出壳；实现按页落 `webui/ui/core.js` + `ui/pages/*.js` + `ui/bind.js`（显式 ESM import/export）；8 页 golden 截图 + 交互 EVAL 验收通过 |
 | P1 | `gateway.py` ~6,100 行 / 53 端点 | 同上 | 拆 `routes/*.py` 前必须先解决测试缝：~166 处 monkeypatch 打在 `gw.<name>`；**地基已建、routes 未拆**：共享容器已收敛到 `gateway/state.py`（`_state` + 模块别名，缝零改），稳定 seam 名已登记 `gateway/seams.py`（`assert_seams(gw)` CI 自省）；拆路由时须保持 `SEAM_NAMES` 全部仍挂在 gateway 模块上，测试无需改写 |
 | ~~P1~~ | ~~`online_groups` 与 `teams` 重叠~~ | 两个「组」概念 | ✅ 已迁移：`teams[kind=tag]`，顶层键删除；`/api/ui/registry` 派生兼容、团组页过滤 tag |
 | P2 | `templates`（模型字段模板）与 `blueprints`（规则包）名字易混 | 用户看到两个「模板」 | UI 文案统一定名「模型模板」/「规则蓝图」；registry 键不动 |
@@ -81,21 +81,6 @@ MODEL_HEALTH / SESSION_SEEN / 连接池等 12 个容器），gateway.py 以模�
 - 「提供者」并入模型页分栏（`.mtabs`，`#providers` 深链），旧的 `#apis` 兼容重定向。
 - 「全局规则」从 rail 移入蓝图页工具条（`#rules-open`），抽屉不变。
 - 在线组降级为 `teams[kind=tag]`，只在提供者页做归类词表。
-
-## 6. 导航信息架构（提案，未实施）
-
-现顶部/底栏 9 个入口：总览 / 模型 / 会话 / 指标 / APIs / 网络 / 团组 / 蓝图 / 规则。
-其中「APIs」= 提供者 + 模板，「规则」= 全局蓝图。建议收敛为 7 个：
-
-```
-总览   模型   团组   蓝图   网络   会话   指标
-```
-
-- 「APIs」→ 改名 **提供者**（模板收进模型页「添加模型」弹窗）
-- 「规则」抽屉 → 收进 **蓝图** 页的「全局默认」卡（与蓝图同一心智模型）
-- 「在线组」→ 併入 **团组**（kind=tag 的轻量团组）
-
-迁移步骤见 `docs/PROVIDERS-TEAMS.md` §迁移回滚。
 
 ## 7. 验证基线
 

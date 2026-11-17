@@ -1,5 +1,9 @@
 # OLMR 重写预研：Go / Rust 的边界、契约与迁移路径
 
+> **契约冻结于 2026-11-17**：§4 五组字段为数据面不可变契约，改动需 ADR（架构决策记录）。
+> 冻结字段与 `bluegraph.compile_graph()` 实际输出的逐字段一致性由 `tools/check_contract.py` 离线自省校验
+> （报告 `.omo/evidence/quality-design-uplift/contract-fields.json`）。
+>
 > 状态：预研（不改变现有实现）。目标是把「数据面热路径」从 Python 迁到编译型运行时，
 > 控制面（registry/WebUI/蓝图编译）保留在 Python。本文给出可执行的切分与验收口径。
 
@@ -58,8 +62,12 @@
 ## 4. 契约面（迁移前必须先冻结的东西）
 
 1. **编译结果 JSON**：`bluegraph.compile_graph()` 的输出就是 Rust 的输入结构，禁止两侧各自解释蓝图。
-   字段冻结为：`retry{max, ignore_retry_after, no_cooldown, on{class:[{kind,wait_ms,ignore_retry_after,no_cooldown}]}, hedge{n,delay_ms,adaptive,min_delay_ms,max_delay_ms,max_parallel,escalate_after}, budget{max_wall_s,max_waves,max_parallel}}`、
-   `limits{rpm,tpm,concurrency}`、`notify{events[],webhook}`、`ctx_range{min,max}`。
+   字段冻结为（= `compile_graph()` 实际输出；可选字段可缺省，出现时键名必须在此表内）：
+   `retry{max, ignore_retry_after, no_cooldown, on{rate_limit|server|timeout:[{kind,wait_ms,max,ignore_retry_after,no_cooldown}]}, hedge{n,delay_ms,adaptive,max_parallel}, budget{max_wall_s,max_waves,max_parallel}}`、
+   `limits{}`（空对象透传）、`notify{}`（空对象透传）；`ctx_range{min,max}` 属蓝图层字段
+   （`gateway._validate_blueprint_spec` 消费，不进 compile 输出），一并冻结。
+   注：`hedge` 的输入侧扩展键 `min_delay_ms/max_delay_ms/escalate_after` 由规则编辑器校验后
+   在编译期归一为 `delay_ms`+`max_parallel`，**不进**数据面编译结果（M0 与 check_contract.py 一致）。
 2. **错误形状**：`neko.upstream_error` / `neko.local_rate_limit` / `neko.retry_budget_exhausted`
    三个 `error.type` 与 `Retry-After` 语义不可变；429 永不透传（不变量 #6）。
 3. **流式帧**：SSE 事件切分、`data: [DONE]`、Anthropic `event:` 行、Gemini 增量字段；
@@ -80,7 +88,7 @@
 
 | 阶段 | 交付 | 验收 |
 |---|---|---|
-| M0（当前） | C 路线优化 + 契约冻结文档 | 722 测试全绿；§4 字段固化 |
+| M0（当前） | C 路线优化 + 契约冻结文档 | ✅ 已完成（2026-11-17）：§4 字段固化 + `tools/check_contract.py` 离线自省 + registry `version` 递增；测试全绿 |
 | M1 | 回放语料与差分工具（Python 侧实现） | 可用一组真实序列跑出差异报告 |
 | M2 | Rust 边缘「纯转发 + 限流 + 重试」原型 | 差分压测通过；不支持翻译（限定 OpenAI 面） |
 | M3 | 方言翻译迁移 + `/GP` 镜像 | 端点级一致性全绿 |
