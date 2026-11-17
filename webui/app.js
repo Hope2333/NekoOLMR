@@ -1,4 +1,4 @@
-import { $, $$, esc, pill, statTile, emptyRow } from "./ui.js";
+import { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast } from "./ui.js";
 
 const TILE_DEFAULTS = ["gpu", "tier", "calls", "cache", "sess", "p95", "probes", "trend"];
 
@@ -1058,6 +1058,11 @@ async function unhideModels() {
 }
 
 
+/* 模型表骨架行：仅首次加载（overview 未到、表体为空）时占位。 */
+function modelsSkeletonRows() {
+  return Array.from({ length: 6 }, () => `<tr><td colspan="9">${skeleton(1)}</td></tr>`).join("");
+}
+
 function renderModels() {
   const overview = state.overview;
   const host = $("#models-body");
@@ -1251,6 +1256,8 @@ async function applyModelsBulk() {
 
 async function refreshProviders(force = false) {
   if (!force && state.providers && Date.now() - state.providersAt < 30000) return;
+  const host = $("#models-body");
+  if (host && !host.children.length) host.innerHTML = modelsSkeletonRows();
   try {
     state.providers = await jsonFetch("/api/ui/providers");
     state.providersAt = Date.now();
@@ -2258,6 +2265,7 @@ async function netAct(action, node) {
 async function refreshTeams() {
   const grid = $("#teams-grid");
   if (!grid) return;
+  if (!grid.children.length) grid.innerHTML = skeleton(3, "card");
   let data;
   try {
     data = await jsonFetch("/api/ui/teams");
@@ -2465,6 +2473,16 @@ function bpPortPos(nodeId, side) {
   return side === "out" ? { x: n.x + d.w, y: n.y + d.h / 2 } : { x: n.x, y: n.y + d.h / 2 };
 }
 
+/* 画布空态：节点为空时给一条居中引导文案。
+ * 放在 #bp-svg 直下的覆盖组（不受 #bp-viewport 的 translate/scale 影响），
+ * 用 50%/50% + text-anchor/dominant-baseline 实现屏幕居中，缩放平移都不跑位。 */
+function bpEmptyState() {
+  return '<g class="bp-empty-wrap"><text class="bp-empty" x="50%" y="50%" ' +
+    'text-anchor="middle" dominant-baseline="middle" ' +
+    'fill="var(--on-surface-variant)" font-size="15">' +
+    '画布为空 · 从左侧选择蓝图或点「新建蓝图」开始</text></g>';
+}
+
 function bpRender() {
   const g = bpState();
   const vp = $("#bp-viewport");
@@ -2485,7 +2503,15 @@ function bpRender() {
     (state.bpLink
       ? `<path class="bp-edge is-temp" d="${bpEdgePath(state.bpLink.a, state.bpLink.b)}"></path>`
       : "");
-  $("#bp-nodes").innerHTML = g.nodes.map(bpNodeSvg).join("");
+  const nodesHost = $("#bp-nodes");
+  nodesHost.innerHTML = g.nodes.length ? g.nodes.map(bpNodeSvg).join("") : "";
+  const svg = $("#bp-svg");
+  const existingEmpty = svg?.querySelector(".bp-empty-wrap");
+  if (!g.nodes.length && svg) {
+    if (!existingEmpty) svg.insertAdjacentHTML("beforeend", bpEmptyState());
+  } else if (existingEmpty) {
+    existingEmpty.remove();
+  }
   if (state.bpLink) $$(".bp-port-hit").forEach((p) => p.classList.add("is-link-target"));
   bpRenderInspector();
 }
@@ -2817,6 +2843,8 @@ function bpListHtml(items, current) {
 }
 
 async function refreshBlueprints() {
+  const list = $("#bp-list");
+  if (list && !list.children.length) list.innerHTML = skeleton(4);
   try {
     const data = await jsonFetch("/api/ui/blueprints");
     state.blueprints = data.blueprints || [];
@@ -2900,11 +2928,18 @@ async function bpValidate() {
   const spec = bpCollect();
   try {
     const data = await jsonFetch("/api/ui/blueprints", { method: "POST", body: JSON.stringify({ op: "validate", spec }) });
-    $("#bp-status").textContent = data.ok
+    const st = $("#bp-status");
+    st.textContent = data.ok
       ? `校验通过：${Object.keys((data.spec.retry || {}).on || {}).length} 个错误类`
       : `校验失败：${data.error}`;
+    st.classList.toggle("ok", !!data.ok);
+    st.classList.toggle("err", !data.ok);
     toast(data.ok ? "校验通过" : `校验失败：${data.error}`, data.ok ? "ok" : "error");
   } catch (err) {
+    const st = $("#bp-status");
+    st.textContent = `校验失败：${err.message}`;
+    st.classList.toggle("ok", false);
+    st.classList.toggle("err", true);
     toast(`校验失败：${err.message}`, "error");
   }
 }
@@ -3105,7 +3140,10 @@ function wireTeams() {
         const res = r.results || [];
         const ok = res.filter((x) => x.ok).length;
         out.textContent = res.length ? `${ok}/${res.length} 存活 · ${new Date().toTimeString().slice(0, 8)}` : "无成员";
-        if (ok < res.length) toast(`${teamId}：${res.length - ok} 个成员探活失败，已进冷却`, "error");
+        if (res.length) {
+          const r2 = probeToast({ ok, total: res.length, failed: res.length - ok });
+          toast(r2.message, r2.level);
+        }
       } catch (err) {
         out.textContent = `探活失败：${err.message}`;
       }
@@ -3573,7 +3611,8 @@ function wire() {
         else toast(`✗ ${n} · ${p.status || "—"} ${p.error || ""}`.trim(), "error");
       } catch { /* 单项失败不中断 */ }
     }
-    toast(`批量探活 ${ok}/${names.length} 成功`);
+    const r2 = probeToast({ ok, total: names.length });
+    toast(r2.message, r2.level);
     stateApis.sel.clear();
     await refreshRegistry();
     refreshOverview();
@@ -3754,8 +3793,14 @@ function boot() {
   requestAnimationFrame(positionRail);
   refreshOverview();
   refreshMetrics();
-  setInterval(refreshOverview, 4000);
-  setInterval(() => { if (state.nav !== "sessions") refreshMetrics(); }, 6000);
+  // 轮询门控：页面隐藏时跳过轮询，回到前台立即补刷一次
+  setInterval(() => { if (!document.hidden) refreshOverview(); }, 4000);
+  setInterval(() => { if (!document.hidden && state.nav !== "sessions") refreshMetrics(); }, 6000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    refreshOverview();
+    if (state.nav !== "sessions") refreshMetrics();
+  });
 }
 
 boot();

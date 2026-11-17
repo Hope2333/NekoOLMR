@@ -31,7 +31,22 @@ export function emptyRow(cols, text) {
   return `<tr><td colspan="${Number(cols) || 1}" class="empty">${esc(text)}</td></tr>`;
 }
 
-/** 骨架占位块（列表加载中）。 */
-export function skeleton(lines = 3) {
-  return Array.from({ length: lines }, () => '<div class="skeleton"></div>').join("");
+/** 骨架占位块（列表加载中）。skeleton(3, "card") → 3 个 .skeleton.card。 */
+export function skeleton(lines = 3, mod = "") {
+  const cls = mod ? `skeleton ${mod}` : "skeleton";
+  return Array.from({ length: lines }, () => `<div class="${cls}"></div>`).join("");
+}
+
+/**
+ * 探活结果统一文案：probeToast({ ok, total, failed }) → { message, level }。
+ * failed 缺省时按 total - ok 推算；全成功 level="ok"，否则 level="error"。
+ * 调用方自行 toast(result.message, result.level)，本文件不发请求、不持 toast。
+ */
+export function probeToast({ ok, total, failed } = {}) {
+  const okN = Number(ok) || 0;
+  const totalN = Number(total) || 0;
+  const failedN = Number.isFinite(Number(failed)) ? Number(failed) : Math.max(0, totalN - okN);
+  return totalN > 0 && failedN === 0
+    ? { message: `批量探活 ${okN}/${totalN} 成功`, level: "ok" }
+    : { message: `批量探活 ${okN}/${totalN} 成功，${failedN} 个探活失败`, level: "error" };
 }

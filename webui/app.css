@@ -2243,6 +2243,9 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 .bp-sec { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-top: 4px; }
 .bp-sec h3 { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: 0.01em; }
 .bp-actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+/* 校验结果常显色：仅文本色 token，无侧条/无阴影。#bp-status 本身已在 details 外常显。 */
+.bp-actions #bp-status.ok { color: var(--success); }
+.bp-actions #bp-status.err { color: var(--error); }
 .bp-json { border-top: 1px solid var(--outline-variant); padding-top: 8px; }
 .bp-json summary { cursor: pointer; color: var(--on-surface-variant); font-size: 12px; }
 .bp-json pre {

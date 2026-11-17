@@ -85,7 +85,7 @@
   - Commit: `style(webui): 去 box-shadow/统一 skeleton/消除 FOUC/补 aria`
   - Recommended task executor category: visual-engineering
 
-- [ ] 3. 前端体验深化：全页骨架 / 蓝图空态与校验 / 探活去重 / 轮询门控
+- [x] 3. 前端体验深化：全页骨架 / 蓝图空态与校验 / 探活去重 / 轮询门控
   - What to do: 文件 `webui/app.js`、`webui/index.html`。 (a) 加载骨架：勘探指出仅 stats 有骨架（app.js:3751-3752），models/registry/teams/blueprints 列表无 → 复用 todo 2 修复的 `skeleton()` helper，在这四页的 `refreshXxx()` 发起请求前插入 N 行骨架、数据到达后替换（与现有 stats 模式一致，保持 keyed 更新不重建 hover 菜单）。(b) 蓝图画布空态：`bpRender`（app.js:2471-2491）节点为空时渲染居中引导（SVG `<text>` 或叠加 div：「从左侧选择蓝图，或点『新建蓝图』开始」）；校验结果 `#bp-status`（index.html:508）从折叠 `<details>` 改为常显一行（成功绿/失败红 ink，不用彩条）。(c) 探活 toast 模板两份（app.js:1683-1684 与 3572-3573）收敛为 ui.js 的一个 `probeToast(result)` helper（todo 6 会进一步拆模块，此处只去重）。(d) 轮询门控：app.js:3757/3758 的 4s/6s `setInterval` 包 `if (document.hidden) return;`，并监听 `visibilitychange` 在回前台时立即刷新一次。
   - Acceptance: 四页加载态均有骨架且不破坏 hover 菜单；蓝图空画布有引导文案、校验反馈不用展开即可见；两张探活 toast 模板合并为 1 处调用；后台 tab 不产生轮询请求（CDP 模拟 hidden 后计数网络请求为 0，回前台 +1）。
   - QA: agent 执行：CDP 脚本对 models/registry/teams/blueprints 各截图（1440 + 390）并 EVAL 检查骨架 class 存在；模拟 visibilitychange 断言请求计数；bun PARSE OK。证据写 task-3 md + 4 张截图。
