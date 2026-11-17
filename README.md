@@ -141,7 +141,7 @@ UI 后端 API（全部只读 GET + 单个 POST 动作入口）：
 | 服务 | 旧位置 | 新位置 | 状态 |
 |---|---|---|---|
 | Gateway | `~/models/llm_gateway` | `gateway/` | ✅ active, T1 路由验证 |
-| OCR 工具链 | `~/models/ocr_tools` | `ocr/` | ✅ 5 工具含 ocr_pvl |
+| OCR 工具链 | `~/models/ocr_tools` | `ocr/` | ✅ 11 工具（OCR×5 + 图像生成/编辑 + Multi-Tools：look/nl_process/ml_process/multi_engines；逻辑见 `ocr/multi_tools.py`，MCP server 依赖同批入库） |
 | PVL server | `~/models/pvl` | `pvl/` | ✅ /ocr 验证 |
 | OXR serving | `~/models/oxr`(wrapper) | `oxr-serving/` | ✅ 8090 验证 |
 

@@ -14,6 +14,8 @@ Subcommands:
   batch DIR --engine paddle|oxr    walk DIR, ThreadPoolExecutor, per-file isolation,
                                    append JSONL manifest, optional --out-dir <basename>.md
   vlm IMAGE --prompt '...'         OXR VLM image Q&A (base64 data-URL content block)
+  imggen PROMPT [--out-dir]        gateway text-to-image (POST /v1/images/generations)
+  imgedit IMG... --prompt [--out]  gateway image-to-image, 1-5 refs (POST /v1/images/edits)
 
 Contract:
   * stdout carries valid JSON only; diagnostics go to stderr.
@@ -394,6 +396,141 @@ def ocr_pvl(files, prompt: str = "Please convert to markdown.", cfg: dict | None
     return out
 
 
+# ---------------------------------------------------------------- gateway images (img gen / img edit)
+
+IMG_TIMEOUT_S = 380  # gateway allows up to 360s upstream for image tasks
+MAX_REF_IMAGES = 5   # gateway /v1/images/edits accepts at most 5 reference images
+
+
+def _safe_json(r) -> dict:
+    try:
+        body = r.json()
+        return body if isinstance(body, dict) else {"raw": body}
+    except ValueError:
+        return {"raw": r.text[:300]}
+
+
+def _gw_base(cfg: dict) -> str:
+    return str(cfg["gateway"]).rstrip("/")
+
+
+def _save_result(item: dict, out_path: Path) -> None:
+    """Write one images-API data item to out_path (b64_json preferred, else url download)."""
+    b64 = item.get("b64_json") or ""
+    if b64:
+        out_path.write_bytes(base64.b64decode(b64))
+        return
+    url = item.get("url") or ""
+    if not url:
+        raise OcrEngineError("gateway returned neither b64_json nor url")
+    r = requests.get(url, timeout=120)
+    if r.status_code != 200:
+        raise OcrEngineError(f"image url download failed: HTTP {r.status_code}")
+    out_path.write_bytes(r.content)
+
+
+def img_gen(prompt: str, model: str | None = None, n: int = 1, size: str | None = None,
+            out_dir: str | None = None, cfg: dict | None = None) -> dict:
+    """Text-to-image via the local gateway (POST <gateway>/images/generations).
+
+    Default model comes from config key image_gen_model (fallback 'agnes-image-2.5-flash').
+    Result items carry url (remote) and/or b64_json; with out_dir set, each image is
+    materialized locally as <out_dir>/img_<utcstamp>_<i>.png and recorded under 'out'.
+    """
+    cfg = cfg or load_config()
+    gw = _gw_base(cfg)
+    model = model or cfg.get("image_gen_model") or "agnes-image-2.5-flash"
+    payload: dict = {"model": model, "prompt": prompt, "n": int(n or 1)}
+    if size:
+        payload["size"] = size
+    t0 = time.time()
+    try:
+        r = requests.post(f"{gw}/images/generations", json=payload, timeout=IMG_TIMEOUT_S)
+        elapsed = round(time.time() - t0, 3)
+    except requests.RequestException as exc:
+        raise OcrEngineError(f"gateway image generation unreachable: {exc}")
+    body = _safe_json(r)
+    if r.status_code != 200:
+        raise OcrEngineError(f"gateway image generation HTTP {r.status_code}: {str(body)[:300]}")
+    items = body.get("data") or []
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    out_dir_p = Path(out_dir) if out_dir else None
+    if out_dir_p is not None:
+        out_dir_p.mkdir(parents=True, exist_ok=True)
+    results = []
+    for i, item in enumerate(items or [{}]):
+        rec: dict = {"ok": False, "url": item.get("url") or None, "out": None,
+                     "elapsed_s": elapsed, "error": None}
+        if out_dir_p is not None:
+            try:
+                fp = out_dir_p / f"img_{stamp}_{i}.png"
+                _save_result(item, fp)
+                rec["out"] = str(fp)
+                rec["ok"] = True
+            except OcrEngineError as exc:
+                rec["error"] = str(exc)
+        elif item.get("url") or item.get("b64_json"):
+            rec["ok"] = True
+        results.append(rec)
+    return {
+        "engine": "gateway_images",
+        "op": "generate",
+        "model": model,
+        "task_id": body.get("task_id"),
+        "total": len(results),
+        "ok": sum(1 for x in results if x["ok"]),
+        "results": results,
+    }
+
+
+def img_edit(images, prompt: str, model: str | None = None, size: str | None = None,
+             out_path: str | None = None, cfg: dict | None = None) -> dict:
+    """Image-to-image via the local gateway (POST <gateway>/images/edits).
+
+    Sends 1-5 absolute input image paths as data-URL reference images plus a text
+    prompt. Default model from config key image_edit_model (fallback 'sensenova-u1.5-lite').
+    The first result is written to out_path (or <first_input>.edit.png beside it).
+    """
+    cfg = cfg or load_config()
+    gw = _gw_base(cfg)
+    model = model or cfg.get("image_edit_model") or "sensenova-u1.5-lite"
+    images = [str(f) for f in (images or [])]
+    if not images:
+        raise OcrEngineError("img_edit: at least one input image is required")
+    if len(images) > MAX_REF_IMAGES:
+        raise OcrEngineError(f"img_edit: at most {MAX_REF_IMAGES} reference images")
+    refs = []
+    for f in images:
+        p = Path(f)
+        if not p.is_file():
+            raise OcrEngineError(f"img_edit: image not found: {f}")
+        b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+        refs.append({"image_url": f"data:{_mime(str(p))};base64,{b64}"})
+    payload: dict = {"model": model, "prompt": prompt, "n": 1, "images": refs}
+    if size:
+        payload["size"] = size
+    t0 = time.time()
+    try:
+        r = requests.post(f"{gw}/images/edits", json=payload, timeout=IMG_TIMEOUT_S)
+        elapsed = round(time.time() - t0, 3)
+    except requests.RequestException as exc:
+        raise OcrEngineError(f"gateway image edit unreachable: {exc}")
+    body = _safe_json(r)
+    if r.status_code != 200:
+        raise OcrEngineError(f"gateway image edit HTTP {r.status_code}: {str(body)[:300]}")
+    item = (body.get("data") or [{}])[0]
+    rec: dict = {"inputs": images, "ok": False, "out": None, "elapsed_s": elapsed, "error": None}
+    default_out = Path(images[0]).with_name(Path(images[0]).stem + ".edit.png")
+    target = Path(out_path) if out_path else default_out
+    if item.get("b64_json") or item.get("url"):
+        _save_result(item, target)
+        rec["out"] = str(target)
+        rec["ok"] = True
+    else:
+        rec["error"] = "gateway returned no image data"
+    return {"engine": "gateway_images", "op": "edit", "model": model, **rec}
+
+
 # ---------------------------------------------------------------- engines report
 
 
@@ -449,6 +586,28 @@ def ocr_engines(cfg: dict | None = None) -> dict:
         rec["note"] = f"unreachable: {exc}"
     out["engines"]["gateway"] = rec
 
+    # Gateway image endpoints (POST /images/generations with empty body: a JSON
+    # 4xx naming available models proves the route is alive, mirroring the OXR probe).
+    gw = _gw_base(cfg)
+    rec = {"url": f"{gw}/images/generations", "reachable": False, "status": None,
+           "image_models": [], "note": None}
+    try:
+        r = requests.post(f"{gw}/images/generations", json={}, timeout=15)
+        rec["status"] = r.status_code
+        body = _safe_json(r)
+        err = body.get("error") or {}
+        avail = err.get("available") if isinstance(err, dict) else None
+        if avail:
+            rec["image_models"] = list(avail)
+        if r.status_code < 500:
+            rec["reachable"] = True
+            rec["note"] = f"POST -> HTTP {r.status_code} (route alive)"
+        else:
+            rec["note"] = f"POST -> HTTP {r.status_code}"
+    except requests.RequestException as exc:
+        rec["note"] = f"unreachable: {type(exc).__name__}: {exc}"
+    out["engines"]["gateway_images"] = rec
+
     # PaddleOCR via worker selfcheck (isolated venv subprocess).
     rec = {"ok": False, "version": None, "ocr_version": None, "error": None}
     try:
@@ -494,6 +653,20 @@ def main(argv=None) -> int:
     p.add_argument("image")
     p.add_argument("--prompt", required=True)
 
+    p = sub.add_parser("imggen", help="gateway text-to-image")
+    p.add_argument("prompt")
+    p.add_argument("--model", default=None)
+    p.add_argument("--n", type=int, default=1)
+    p.add_argument("--size", default=None)
+    p.add_argument("--out-dir", default=None)
+
+    p = sub.add_parser("imgedit", help="gateway image-to-image (1-5 reference images)")
+    p.add_argument("images", nargs="+")
+    p.add_argument("--prompt", required=True)
+    p.add_argument("--model", default=None)
+    p.add_argument("--size", default=None)
+    p.add_argument("--out", default=None)
+
     a = ap.parse_args(argv)
     try:
         if a.cmd == "engines":
@@ -507,8 +680,14 @@ def main(argv=None) -> int:
                             recursive=a.recursive, manifest=a.manifest)
         elif a.cmd == "pvl":
             out = ocr_pvl(a.files, a.prompt)
-        else:  # vlm
+        elif a.cmd == "vlm":
             out = ocr_vlm(a.image, a.prompt)
+        elif a.cmd == "imggen":
+            out = img_gen(a.prompt, model=a.model, n=a.n, size=a.size, out_dir=a.out_dir)
+        elif a.cmd == "imgedit":
+            out = img_edit(a.images, a.prompt, model=a.model, size=a.size, out_path=a.out)
+        else:
+            raise OcrEngineError(f"unknown command: {a.cmd}")
     except OcrConfigError as exc:
         _eprint(f"FATAL config: {exc}")
         print(json.dumps({"ok": False, "error": f"config: {exc}"}, ensure_ascii=False))
