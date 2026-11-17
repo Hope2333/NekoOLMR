@@ -116,8 +116,8 @@ function bpNodeSvg(n) {
   const hasOut = n.type !== "hedge" && n.type !== "budget" && n.type !== "limits";
   const cx = n.x + d.w / 2;
   const lines = String(bpNodeSummary(n)).split(" · ");
-  return `<g class="bp-node${sel ? " is-sel" : ""}" data-node="${esc(n.id)}" transform="translate(${n.x},${n.y})">
-    <rect class="bp-node-box" width="${d.w}" height="${d.h}" rx="10" style="--node-accent:${d.color}"></rect>
+  return `<g class="bp-node${sel ? " is-sel" : ""}" data-node="${esc(n.id)}" transform="translate(${n.x},${n.y})" style="--node-accent:${d.color}">
+    <rect class="bp-node-box" width="${d.w}" height="${d.h}" rx="10"></rect>
     <text class="bp-node-type" x="12" y="20">${esc(d.label)}</text>
     <text class="bp-node-id" x="${d.w - 12}" y="20" text-anchor="end">${esc(n.id)}</text>
     ${lines.slice(0, 2).map((t, i) => `<text class="bp-node-sub" x="12" y="${40 + i * 16}">${esc(t.slice(0, 26))}</text>`).join("")}

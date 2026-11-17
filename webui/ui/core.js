@@ -304,12 +304,12 @@ function applyPage(name) {
   });
   const tabs = $("#models-tabs");
   if (tabs) tabs.hidden = !(name === "models" || name === "providers");
-  if (tabs) tabs.classList.toggle("is-stuck", window.scrollY > 8);
   $$(".mtab[data-mtab]").forEach((tab) => {
     const on = tab.dataset.mtab === (name === "providers" ? "providers" : "models");
     tab.classList.toggle("is-on", on && (name === "models" || name === "providers"));
     tab.setAttribute("aria-selected", on && (name === "models" || name === "providers") ? "true" : "false");
   });
+  syncModelsTabs();
   const [title, sub] = TITLES[name] || TITLES.overview;
   $("#page-title").textContent = title;
   $("#page-sub").textContent = sub;
@@ -337,6 +337,28 @@ function applyPage(name) {
     if (bootHash.endsWith("&new")) setTimeout(() => openRegModal("add", "", false), 350);
   }
 }
+
+/* ------------------------------------------- 模型 / 提供者切换器滚动联动 */
+
+const MTAB_STICKY_AT = 12;
+const mtabsCompact = window.matchMedia("(max-width: 600px)");
+
+function syncModelsTabs() {
+  const tabs = $("#models-tabs");
+  const top = $("#models-tabs-top");
+  if (!tabs || !top) return;
+  const onTabPage = !tabs.hidden;
+  const stuck = onTabPage && !mtabsCompact.matches && window.scrollY > MTAB_STICKY_AT;
+  tabs.classList.toggle("is-stuck", stuck);
+  tabs.inert = stuck;
+  top.hidden = !onTabPage;
+  top.inert = !stuck;
+  top.classList.toggle("is-visible", stuck);
+  top.setAttribute("aria-hidden", stuck ? "false" : "true");
+}
+
+window.addEventListener("scroll", syncModelsTabs, { passive: true });
+window.addEventListener("resize", syncModelsTabs);
 
 /* --------------------------------------------------------------- data loop */
 

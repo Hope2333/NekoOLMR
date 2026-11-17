@@ -252,6 +252,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 .topbar-inner {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--sp-4);
@@ -2311,7 +2312,7 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
   fill: var(--surface-highest);
 }
 .bp-node-type {
-  fill: var(--node-accent);
+  fill: var(--node-accent, var(--on-surface));
   font: 600 11px/1 var(--font-mono, "JetBrains Mono", monospace);
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -2405,17 +2406,51 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
   width: fit-content;
   gap: 2px;
   padding: 3px;
-  margin: 0 auto var(--sp-3);
+  margin: var(--sp-5) auto 0;
   border-radius: var(--r-full);
   background: color-mix(in srgb, var(--surface-container-low) 92%, transparent);
   backdrop-filter: blur(10px) saturate(1.08);
   border: 1px solid var(--outline-variant);
-  transition: padding 180ms var(--ease-standard), background 180ms var(--ease-standard), border-color 180ms var(--ease-standard);
+  transition: opacity var(--dur-fast) var(--ease-standard) 70ms, transform var(--dur-fast) var(--ease-standard) 70ms;
 }
 .mtabs[hidden] { display: none; }
 .mtabs.is-stuck {
-  padding: 2px;
-  border-color: color-mix(in srgb, var(--outline) 55%, transparent);
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition-delay: 0ms;
+}
+/* 滚动后标题栏内的镜像切换器：绝对居中，不占顶栏布局 */
+.mtabs-top {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 7;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--surface-container) 92%, transparent);
+  border: 1px solid var(--outline-variant);
+  opacity: 0;
+  transform: translate(-50%, calc(-50% - 8px));
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-standard);
+}
+.mtabs-top[hidden] { display: none; }
+.mtabs-top.is-visible {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  transition-delay: 70ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mtabs,
+  .mtabs-top { transition: none !important; }
+}
+@media (max-width: 600px) {
+  /* 窄屏顶栏放不下镜像切换器：保留下方原有的切换器 */
+  .mtabs-top { display: none; }
 }
 .mtab {
   border: 0;
