@@ -255,6 +255,25 @@
           </div>
         </div>
 
+        <div class="section-title">
+          <h2>弹性事件通知</h2>
+          <span class="hint" id="ntf-hint">重试 / 冷却 / 预算 / 对冲事件</span>
+        </div>
+        <div class="card flush">
+          <div class="ntf-filters" id="ntf-filters" role="group" aria-label="通知筛选">
+            <button type="button" class="chip is-on" data-ntf="all">全部</button>
+            <button type="button" class="chip" data-ntf="error">错误</button>
+            <button type="button" class="chip" data-ntf="retry">重试</button>
+            <button type="button" class="chip" data-ntf="limit">限流</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th scope="col">级别</th><th scope="col">事件</th><th scope="col">提供者 / 模型</th><th scope="col">详情</th><th scope="col">时间</th></tr></thead>
+              <tbody id="ntf-body"></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="toolbar" style="margin-top:18px">
           <button class="btn" data-action="clear-sessions">清空会话亲和</button>
           <button class="btn" data-action="clear-blacklist">清空黑名单</button>

@@ -5,6 +5,7 @@ import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/met
 import { applyModelsBulk, clearModelFilters, openModelEditor, renderModels, renderModelsBulk, restoreInherit, stateModels, unhideModels, wireModelEditor } from "./pages/models.js";
 import { netAct } from "./pages/net.js";
 import { renderStats } from "./pages/overview.js";
+import { wireNotifications } from "./pages/sessions.js";
 import { delReg, openRegModal, refreshRegistry, regMeta, renderApis, renderBulkBar, stateApis } from "./pages/providers.js";
 import { wireRules } from "./pages/rules.js";
 /* --------------------------------------------------------------- wiring */
@@ -375,6 +376,7 @@ function wire() {
 
   window.addEventListener("resize", positionRail);
   wireTeams();
+  wireNotifications();
   wireModelEditor();
   wireRules();
   $("#model-unhide")?.addEventListener("click", unhideModels);

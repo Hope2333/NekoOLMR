@@ -654,6 +654,16 @@ def _bump_retry(kind: str, cls: str | None = None, n: int = 1) -> None:
         pass
 
 
+def _emit_elastic(event: str, severity: str, provider: str, model: str | None, detail: dict) -> None:
+    """Task 8：弹性事件入库。把 attempts/waves/class 等结构化字段写进通知 message，
+    复用 notify 的 jsonl ring（不另建存储）。绝对 best-effort，不进请求失败路径。"""
+    try:
+        bits = " ".join(f"{k}={v}" for k, v in detail.items() if v is not None)
+        _notify_store().emit(event, severity, str(provider), str(model or ""), bits)
+    except Exception:
+        pass
+
+
 def _note_session(sid: str | None, ctx_hint: int = 0) -> None:
     """会话上下文统计：调用次数、最近活跃、最大 ctx 需求（写侧 best-effort）。"""
     if not sid:
@@ -1243,6 +1253,8 @@ def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
         cooldown = min(cooldown, float(cap))
     backend.rps_cooldown_until = time.monotonic() + cooldown
     backend.rps_last = time.monotonic()
+    _emit_elastic("cooldown", "warn", backend.name, None,
+                  {"cooldown_s": round(cooldown, 1), "attempt": attempt})
     print(f"[route] {backend.name} 429/RPS cooldown {cooldown:.1f}s (attempt={attempt})")
 
 
@@ -1858,6 +1870,8 @@ async def _post_json_with_retry(
                 print(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503")
                 _bump_retry("exhausted", cls)
                 _note_model_fail(raw_model or name, cls)
+                _emit_elastic("retry_exhausted", "warn", name, upstream,
+                              {"class": cls, "attempts": attempt + 1, "reason": "chain_cap"})
                 return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0)
             print(f"[policy] {name} {cls} -> route (chain={chain})")
             continue
@@ -1866,6 +1880,8 @@ async def _post_json_with_retry(
             if exhausted:
                 _bump_retry("budget_exhausted", cls)
                 _note_model_fail(raw_model or name, cls)
+                _emit_elastic("budget_exhausted", "error", name, upstream,
+                              {"class": cls, "attempts": attempt + 1, "waves": waves, "wall_s": round(wall_s, 1)})
                 print(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波，网关自撰 503")
                 return _record_call(
                     name, upstream,
@@ -1882,6 +1898,8 @@ async def _post_json_with_retry(
                 _bump_retry("hedge_waves", None, hlaunched)
                 if hres is not None and hres.status_code < 400:
                     _bump_retry("hedge_wins")
+                    _emit_elastic("hedge_win", "info", name, upstream,
+                                  {"waves": waves, "launched": hlaunched})
                     return _record_call(name, upstream, hres, t0)
             _bump_retry("retries", cls)
             continue
@@ -2282,6 +2300,8 @@ async def _open_stream_with_retry(
             if chain > int(cfg.get("max_chain", 2) or 2):
                 _bump_retry("exhausted", cls)
                 _note_model_fail(raw_model or name, cls)
+                _emit_elastic("retry_exhausted", "warn", name, upstream,
+                              {"class": cls, "attempts": attempt + 1, "reason": "chain_cap"})
                 syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
                 _record_call(name, upstream, syn, t0)
                 print(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503（流首字节前）")
@@ -2293,6 +2313,8 @@ async def _open_stream_with_retry(
             if exhausted:
                 _bump_retry("budget_exhausted", cls)
                 _note_model_fail(raw_model or name, cls)
+                _emit_elastic("budget_exhausted", "error", name, upstream,
+                              {"class": cls, "attempts": attempt + 1, "waves": waves, "wall_s": round(wall_s, 1)})
                 syn = _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves)
                 _record_call(name, upstream, syn, t0)
                 print(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波（流）")
@@ -2307,6 +2329,8 @@ async def _open_stream_with_retry(
                 _bump_retry("hedge_waves", None, hlaunched)
                 if hcl is not None and hresp is not None:
                     _bump_retry("hedge_wins")
+                    _emit_elastic("hedge_win", "info", name, upstream,
+                                  {"waves": waves, "launched": hlaunched})
                     _note_model_ok(raw_model or name)
                     _record_call(name, upstream, hresp, t0)
                     print(f"[policy] {name} {cls} -> hedge wave n={hn} won (stream)")
@@ -2316,6 +2340,8 @@ async def _open_stream_with_retry(
         if cls in ("rate_limit", "server", "timeout"):
             _bump_retry("exhausted", cls)
             _note_model_fail(raw_model or name, cls)
+            _emit_elastic("retry_exhausted", "warn", name, upstream,
+                          {"class": cls, "attempts": attempt + 1, "reason": "terminal"})
             syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
             _record_call(name, upstream, syn, t0)
             return client, syn, upstream
@@ -2918,6 +2944,8 @@ async def _modal_policy_call(
             budget, waves, wall_s, exhausted, _hn, _hdelay = _plan_retry(cfg, waves, t0, hedge=False)
             if exhausted:
                 _bump_retry("budget_exhausted", cls)
+                _emit_elastic("budget_exhausted", "error", backend.name, upstream_model,
+                              {"class": cls, "attempts": attempt + 1, "waves": waves, "wall_s": round(wall_s, 1)})
                 return _authored_budget_exhausted(
                     cls, backend.name, upstream_model, attempt + 1, wall_s,
                     budget["max_wall_s"], waves,

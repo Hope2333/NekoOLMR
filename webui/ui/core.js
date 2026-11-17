@@ -6,7 +6,7 @@ import { refreshProviders, renderModels } from "./pages/models.js";
 import { refreshNet } from "./pages/net.js";
 import { renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, renderStats, renderTierHistory } from "./pages/overview.js";
 import { openRegModal, refreshRegistry } from "./pages/providers.js";
-import { renderSessions } from "./pages/sessions.js";
+import { renderSessions, refreshNotifications } from "./pages/sessions.js";
 import { refreshTeams } from "./pages/teams.js";
 
 const TILE_DEFAULTS = ["gpu", "tier", "calls", "cache", "sess", "p95", "probes", "trend"];
@@ -326,6 +326,7 @@ function applyPage(name) {
   }
   if (name === "net") refreshNet();
   if (name === "teams") refreshTeams();
+  if (name === "sessions") refreshNotifications();
   if (name === "providers") {
     refreshRegistry();
     // 深链 #providers&new = 打开「添加提供者模型」模态（取证/直达）
