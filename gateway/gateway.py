@@ -260,6 +260,64 @@ T1_DOWNGRADE = {
 T1_HISTORY: deque[dict[str, Any]] = deque(maxlen=120)
 _T1_STATE: dict[str, Any] = {"tier": None}
 
+# ---- 稳定选档层（t1 防抖，不改 _tier_decision 的纯快照语义）--------------------
+# 背景：resolve() 每个请求都调 _pick_tier；一旦某档加载占了几 GB 显存，raw free 下降，
+# 下一请求就选更低档 → 逐级螺旋下降到 2b 且无回升路径。稳定层做三件事：
+#   1) 加回「当前加载档」的显存（ensure 会先 terminate 旧档再加载新档，raw free 被重复计入）；
+#   2) 连续 2 票 + 冷却窗口才换档，避免抖动；
+#   3) 有在飞本地请求时锁定当前档，不在请求中途换档。
+T1_STABLE: dict[str, Any] = {"tier": None, "candidate": None, "votes": 0, "last_change": 0.0}
+T1_DEBOUNCE_VOTES = 2
+T1_CHANGE_COOLDOWN_S = 20.0
+# 全局本地启动锁：所有本地档共一把，杜绝并发 ensure 交错启动/互相 terminate 多个 llama 进程。
+_LOCAL_LAUNCH_LOCK = asyncio.Lock()
+T1_LADDER_ORDER = ["bonsai-2b", "bonsai-4b", "bonsai-9b", "bonsai-27b", "bonsai-27b-long"]
+
+
+def _loaded_local_tier() -> str | None:
+    """当前实际存活的 T1 档本地后端名（T1_ESTIMATES 的键之一），无则 None。"""
+    for name in T1_ESTIMATES:
+        b = BACKENDS.get(name)
+        if b is not None and b.proc is not None and b.proc.poll() is None:
+            return name
+    return None
+
+
+def _record_stable_tier(new_tier: str, decision: dict[str, Any], reason: str, previous: str | None = None) -> None:
+    """把稳定档的实际切换记入 T1_HISTORY（供 overview 历史表展示真实换档）。"""
+    if previous is None:
+        previous = T1_STABLE.get("tier")
+    T1_HISTORY.append({
+        "ts": round(time.time(), 1),
+        "tier": new_tier,
+        "from": previous,
+        "free_mib": int(decision.get("free_mib", 0) or 0),
+        "running": int(decision.get("running", 0) or 0),
+        "ctx_hint": int(decision.get("ctx_hint", 0) or 0),
+        "reasons": list(decision.get("reasons") or []) + [reason],
+    })
+    print(f"[t1-stable] {previous} -> {new_tier} ({reason})", flush=True)
+
+
+def _tier_for_free(free_mib: int, ctx_hint: int = 0, running: int = 0) -> str:
+    """纯函数：给定可用显存/上下文/在跑数 → 档位。与 _tier_decision 阈值一致，
+    供稳定层用「加回已加载档显存」后的 free 重算无偏档位；无 I/O、无副作用。"""
+    if free_mib >= 7600:
+        tier = "bonsai-27b"
+    elif free_mib >= 6200:
+        tier = "bonsai-9b"
+    elif free_mib >= 4200:
+        tier = "bonsai-4b"
+    else:
+        tier = "bonsai-2b"
+    if tier == "bonsai-27b" and ctx_hint > 8192:
+        tier = "bonsai-27b-long"
+    if running >= 2:
+        tier = T1_DOWNGRADE[tier]
+    if free_mib < T1_ESTIMATES[tier] + 512:
+        tier = T1_DOWNGRADE[tier]
+    return tier
+
 
 def _tier_decision(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
     try:
@@ -297,6 +355,9 @@ def _tier_decision(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
     previous = _T1_STATE["tier"]
     if previous != tier:
         _T1_STATE["tier"] = tier
+        if quiet:
+            # 稳定层调用：raw 变化不代表实际换档，历史由 _pick_tier 的稳定档变化统一记录。
+            return {"tier": tier, "free_mib": free, "running": running, "ctx_hint": ctx_hint, "reasons": reasons}
         T1_HISTORY.append({
             "ts": round(time.time(), 1),
             "tier": tier,
@@ -310,7 +371,59 @@ def _tier_decision(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
 
 
 def _pick_tier(ctx_hint: int = 0) -> str:
-    return _tier_decision(ctx_hint)["tier"]
+    """稳定选档：在 _tier_decision 原始快照之上加防抖/加回已加载显存/在飞锁定。
+
+    - 有在飞本地请求（任一本地后端 active>0）时锁定当前档，避免请求中途换档导致
+      ensure() terminate 正在服务的进程。
+    - 计算无偏 free = raw free + 当前已加载档的显存估算（ensure 加载新档前会释放旧档），
+      用 _tier_for_free 重算候选档，消除「加载→free 降→再降档」的螺旋。
+    - 换档需连续 T1_DEBOUNCE_VOTES 票且距上次换档 ≥ T1_CHANGE_COOLDOWN_S；冷启动直接采纳。
+    """
+    # quiet：raw 快照每请求都打印会误导（raw 报 2b 但实际路由用稳定档），
+    # 只在实际换稳定档时打印 [t1-stable] 行 + 记历史。
+    decision = _tier_decision(ctx_hint, quiet=True)
+    raw_tier = decision["tier"]
+    # 在飞本地请求 → 锁定，不换档
+    in_flight = any(
+        not b.static and not b.online and b.active > 0 for b in BACKENDS.values()
+    )
+    if in_flight and T1_STABLE["tier"]:
+        return T1_STABLE["tier"]
+    loaded = _loaded_local_tier()
+    candidate = raw_tier
+    if loaded and loaded in T1_ESTIMATES:
+        # 加回已加载档显存：raw free 已扣除该档占用，但 ensure 会先释放它。
+        unbiased_free = int(decision.get("free_mib", 0) or 0) + T1_ESTIMATES[loaded]
+        running = int(decision.get("running", 0) or 0)
+        # 已加载档自身不应计入 running 降档条件
+        if running > 0:
+            running -= 1
+        candidate = _tier_for_free(unbiased_free, ctx_hint, running)
+
+    stable = T1_STABLE["tier"]
+    now = time.monotonic()
+    if stable is None:
+        T1_STABLE.update(tier=candidate, candidate=None, votes=0, last_change=now)
+        _record_stable_tier(candidate, decision, "cold-start", previous=None)
+        return candidate
+    if candidate == stable:
+        T1_STABLE.update(candidate=None, votes=0)
+        return stable
+    # 换档需连续同向票 + 冷却窗口（冷却只对「降档」生效，升档允许更快以缓解持续降级）
+    going_down = T1_LADDER_ORDER.index(candidate) < T1_LADDER_ORDER.index(stable) if (
+        candidate in T1_LADDER_ORDER and stable in T1_LADDER_ORDER) else False
+    if going_down and (now - T1_STABLE["last_change"]) < T1_CHANGE_COOLDOWN_S:
+        T1_STABLE.update(candidate=None, votes=0)
+        return stable
+    if candidate == T1_STABLE["candidate"]:
+        T1_STABLE["votes"] += 1
+    else:
+        T1_STABLE.update(candidate=candidate, votes=1)
+    if T1_STABLE["votes"] < T1_DEBOUNCE_VOTES:
+        return stable
+    _record_stable_tier(candidate, decision, f"stable votes={T1_DEBOUNCE_VOTES} (cd={T1_CHANGE_COOLDOWN_S:.0f}s)", previous=stable)
+    T1_STABLE.update(tier=candidate, candidate=None, votes=0, last_change=now)
+    return candidate
 
 
 def _pick_router_tier(name: str, cfg: dict[str, Any], ctx_hint: int = 0) -> str | None:
@@ -778,86 +891,90 @@ async def ensure(name: str) -> Backend:
     backend.last_used = time.monotonic()
     if backend.static or backend.online:
         return backend
-    async with backend.lock:
-        if backend.proc is not None and backend.proc.poll() is None:
-            return backend
-        if not (os.path.isfile(LLAMA_BIN) and os.access(LLAMA_BIN, os.X_OK)):
-            raise RuntimeError(
-                f"llama-server 不可执行：{LLAMA_BIN!r}。请在 gateway.env 设置 "
-                f"GATEWAY_LLAMA_BIN=<llama-server 绝对路径>（模型 {name} 需要本地后端）。"
-            )
-        backend.port = _pick_port()
-        cfg = backend.cfg
-        for other in BACKENDS.values():
-            if other is backend or other.static or other.proc is None:
-                continue
-            if other.proc.poll() is None:
-                other.proc.terminate()
-                try:
-                    other.proc.wait(timeout=15)
-                except Exception:
-                    other.proc.kill()
-                other.proc = None
-        args = [
-            LLAMA_BIN,
-            "--model", expand(cfg["path"]),
-            "--ctx-size", str(cfg.get("ctx", 32768)),
-            "--flash-attn", "on",
-            "--jinja",
-            "--reasoning", str(cfg.get("reasoning", "off")),
-            "--host", HOST,
-            "--port", str(backend.port),
-            "--alias", name,
-            "--threads", str(cfg.get("threads", 12)),
-            "--temp", str(cfg.get("temp", 0.7)),
-            "--top-p", str(cfg.get("top_p", 0.80)),
-            "--min-p", str(cfg.get("min_p", 0)),
-            "--presence-penalty", str(cfg.get("presence_penalty", 1.0)),
-            "--repeat-penalty", "1.0", "--repeat-last-n", "64",
-            "--n-gpu-layers", str(cfg.get("n_gpu_layers", 0)),
-            "--device", str(cfg.get("device", "none")),
-        ]
-        if cfg.get("extra_args"):
-            args += [str(x) for x in cfg["extra_args"]]
-        if cfg.get("top_k"):
-            args += ["--top-k", str(cfg["top_k"])]
-        if cfg.get("override"):
-            # 显存放不下长上下文时，把 FFN 张量下沉到 CPU、注意力与 SSM 状态留在 GPU，
-            # 这样 KV 不必每个 token 都过 PCIe（比 -nkvo 快 2~3 倍）
-            ov = cfg["override"]
-            args += ["-ot", ov if isinstance(ov, str) else ",".join(ov)]
-        if cfg.get("mmproj"):
-            args += ["--mmproj", expand(cfg["mmproj"])]
-        if cfg.get("cache_type"):
-            args += ["--cache-type-k", str(cfg["cache_type"]), "--cache-type-v", str(cfg["cache_type"])]
-        if cfg.get("mtp"):
-            args += [
-                "--model-draft", expand(cfg["mtp"]),
-                "--spec-type", cfg.get("spec_type", "draft-mtp"),
-                "--spec-draft-n-max", str(cfg.get("spec_n_max", 4)),
-                "--spec-draft-n-min", str(cfg.get("spec_n_min", 0)),
-                "--spec-draft-p-min", str(cfg.get("spec_p_min", 0)),
+    # 全局本地启动锁：所有本地档共一把。ensure 会 terminate 其它本地档，并发启动
+    # 不同档会互相踩踏（A 启动→B 启动 terminate A→A 的请求打到死进程）。串行化启动，
+    # 后到的请求排队等待，天然形成本地模型排队语义。
+    async with _LOCAL_LAUNCH_LOCK:
+        async with backend.lock:
+            if backend.proc is not None and backend.proc.poll() is None:
+                return backend
+            if not (os.path.isfile(LLAMA_BIN) and os.access(LLAMA_BIN, os.X_OK)):
+                raise RuntimeError(
+                    f"llama-server 不可执行：{LLAMA_BIN!r}。请在 gateway.env 设置 "
+                    f"GATEWAY_LLAMA_BIN=<llama-server 绝对路径>（模型 {name} 需要本地后端）。"
+                )
+            backend.port = _pick_port()
+            cfg = backend.cfg
+            for other in BACKENDS.values():
+                if other is backend or other.static or other.proc is None:
+                    continue
+                if other.proc.poll() is None:
+                    other.proc.terminate()
+                    try:
+                        other.proc.wait(timeout=15)
+                    except Exception:
+                        other.proc.kill()
+                    other.proc = None
+            args = [
+                LLAMA_BIN,
+                "--model", expand(cfg["path"]),
+                "--ctx-size", str(cfg.get("ctx", 32768)),
+                "--flash-attn", "on",
+                "--jinja",
+                "--reasoning", str(cfg.get("reasoning", "off")),
+                "--host", HOST,
+                "--port", str(backend.port),
+                "--alias", name,
+                "--threads", str(cfg.get("threads", 12)),
+                "--temp", str(cfg.get("temp", 0.7)),
+                "--top-p", str(cfg.get("top_p", 0.80)),
+                "--min-p", str(cfg.get("min_p", 0)),
+                "--presence-penalty", str(cfg.get("presence_penalty", 1.0)),
+                "--repeat-penalty", "1.0", "--repeat-last-n", "64",
+                "--n-gpu-layers", str(cfg.get("n_gpu_layers", 0)),
+                "--device", str(cfg.get("device", "none")),
             ]
-        elif cfg.get("spec_type"):
-            args += ["--spec-type", str(cfg["spec_type"])]
-        log_path = f"/tmp/llama-backend-{name}.log"
-        backend.proc = subprocess.Popen(
-            args, stdout=open(log_path, "ab"), stderr=subprocess.STDOUT,
-            start_new_session=True, preexec_fn=_die_with_parent,
-        )
-        for _ in range(360):
-            await asyncio.sleep(0.5)
-            if backend.proc.poll() is not None:
-                backend.proc = None
-                raise RuntimeError(f"{name}: llama-server exited during startup")
-            try:
-                async with httpx.AsyncClient(timeout=2.0) as client:
-                    resp = await client.get(f"http://127.0.0.1:{backend.port}/health")
-                if resp.status_code == 200:
-                    return backend
-            except Exception:
-                pass
-        raise RuntimeError(f"{name}: startup timeout")
+            if cfg.get("extra_args"):
+                args += [str(x) for x in cfg["extra_args"]]
+            if cfg.get("top_k"):
+                args += ["--top-k", str(cfg["top_k"])]
+            if cfg.get("override"):
+                # 显存放不下长上下文时，把 FFN 张量下沉到 CPU、注意力与 SSM 状态留在 GPU，
+                # 这样 KV 不必每个 token 都过 PCIe（比 -nkvo 快 2~3 倍）
+                ov = cfg["override"]
+                args += ["-ot", ov if isinstance(ov, str) else ",".join(ov)]
+            if cfg.get("mmproj"):
+                args += ["--mmproj", expand(cfg["mmproj"])]
+            if cfg.get("cache_type"):
+                args += ["--cache-type-k", str(cfg["cache_type"]), "--cache-type-v", str(cfg["cache_type"])]
+            if cfg.get("mtp"):
+                args += [
+                    "--model-draft", expand(cfg["mtp"]),
+                    "--spec-type", cfg.get("spec_type", "draft-mtp"),
+                    "--spec-draft-n-max", str(cfg.get("spec_n_max", 4)),
+                    "--spec-draft-n-min", str(cfg.get("spec_n_min", 0)),
+                    "--spec-draft-p-min", str(cfg.get("spec_p_min", 0)),
+                ]
+            elif cfg.get("spec_type"):
+                args += ["--spec-type", str(cfg["spec_type"])]
+            log_path = f"/tmp/llama-backend-{name}.log"
+            backend.proc = subprocess.Popen(
+                args, stdout=open(log_path, "ab"), stderr=subprocess.STDOUT,
+                start_new_session=True, preexec_fn=_die_with_parent,
+            )
+            for _ in range(360):
+                await asyncio.sleep(0.5)
+                if backend.proc.poll() is not None:
+                    backend.proc = None
+                    raise RuntimeError(f"{name}: llama-server exited during startup")
+                try:
+                    async with httpx.AsyncClient(timeout=2.0) as client:
+                        resp = await client.get(f"http://127.0.0.1:{backend.port}/health")
+                    if resp.status_code == 200:
+                        return backend
+                except Exception:
+                    pass
+            raise RuntimeError(f"{name}: startup timeout")
 
 
 async def _reaper() -> None:
