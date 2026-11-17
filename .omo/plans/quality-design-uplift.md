@@ -71,7 +71,7 @@
 
 ## Todos
 
-- [ ] 1. 网关正确性加固：错误双重编码 / 空 choices / 同步阻塞 / registry 写竞态
+- [x] 1. 网关正确性加固：错误双重编码 / 空 choices / 同步阻塞 / registry 写竞态
   - What to do: 四处修复，全部在 `gateway/gateway.py`，用 grep 定位（行号会随改动漂移，以字符串为准）：(a) `grep -n 'json.dumps({"error": raw.decode' gateway/gateway.py` 找到 ollama 流式错误体双重编码（勘探 :3459）：上游错误 bytes 先 decode 成 str 再整体 json.dumps → 客户端收到字符串而非对象；改为 `json.loads(raw)` 成功后重包为标准错误形状，失败则 `yield raw + b"\n"`，与非流式路径形状一致。(b) `grep -n '\["choices"\]\[0\]' gateway/gateway.py` 的 9 处直接下标（勘探 :2364/2590/2635/3442/3462/3497/3513/3563/3630）：改为判空 `if not (result.get("choices") or [])` → 走 `error_payload(style, …)` 返回结构化的 no-choices 错误，不再 IndexError→500。(c) `grep -n 'subprocess.run' gateway/gateway.py` 的 `_gpu_snapshot()`（:3673）：改 `await asyncio.get_running_loop().run_in_executor(None, functools.partial(subprocess.run, ...))`，签名变 async，调用点（overview :3899→3905）加 await；保持 1.5s timeout 与返回结构不变。(d) `grep -n '_registry_save' gateway/gateway.py` 与 `registry.py:352 Registry.save()`：在 gateway.py 模块级加 `_REGISTRY_LOCK = asyncio.Lock()`，`_registry_save` 内 `async with _REGISTRY_LOCK`，并把 `REG.save()`（全量同步 I/O）改 `await asyncio.to_thread(REG.save)`；`REG.path` 的动态改写在锁内完成。禁止改 error.type 三个不变量。
   - Acceptance: 8 类错误形状 golden 不变；构造空 choices 的上游响应返回结构化错误而非 500；`_gpu_snapshot` 调用期间事件循环可并发响应 `/health`（实测并发请求延迟不随 1.5s nvidia-smi 阻塞）；并发 20 个写端点后 registry.json 仍是合法 JSON 且指纹正确、无 `.bak` 泛滥。
   - QA: 新增 `tests/test_correctness_hardening.py`，agent 执行 happy+failure：mock 上游空 choices 断言 200→结构化错误（非 500）；mock `_gpu_snapshot` 用 `time.sleep(0.3)` 断言并发 /health 延迟 <0.15s；`asyncio.gather` 20 个写端点断言 registry 可 json.load 且无异常；全量 pytest 零回归。证据写 task-1 md。

@@ -10,6 +10,7 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from collections import deque
@@ -34,6 +35,7 @@ REG_PATH = resolve_file(
     "registry.json", "GATEWAY_REGISTRY", default=os.path.join(_HERE, "registry.json")
 )
 _ORIG_REG_PATH = REG_PATH  # 测试 seam 判定基准（REG_PATH 被改写=测试重定向）
+_REGISTRY_WRITE_LOCK = threading.RLock()  # 串行化并发写盘（多个 UI 端点可同时改 registry）
 LLAMA_BIN = resolve_bin("llama-server", "GATEWAY_LLAMA_BIN")
 if not os.path.exists(LLAMA_BIN):
     print(
@@ -1916,6 +1918,39 @@ def error_payload(style: str, message: str, status: int = 400) -> dict[str, Any]
     return {"error": {"message": message, "type": "invalid_request_error", "code": status}}
 
 
+def _safe_choice(result: Any) -> dict[str, Any]:
+    """取响应首个 choice；上游返回空 choices/畸形体时不抛 IndexError。
+
+    上游（尤其限流/内容过滤）偶发 200 + 空 choices，直接 ``result["choices"][0]``
+    会让方言转换整条链路 500，掩盖真实原因。空时返回 {}，由调用方 .get 兜底。
+    """
+    try:
+        choices = (result or {}).get("choices") or []
+        return choices[0] if choices and isinstance(choices[0], dict) else {}
+    except (AttributeError, TypeError, IndexError):
+        return {}
+
+
+def _upstream_error_message(raw_body: bytes | str, fallback: str = "upstream error") -> str:
+    """从上游错误体提取可读 message，避免把整段 JSON 二次塞进 ``{"error": "..."}``。
+
+    兼容 OpenAI ``{"error":{"message":...}}`` / anthropic / gemini / 纯文本。
+    """
+    text = raw_body.decode("utf-8", "replace") if isinstance(raw_body, bytes) else str(raw_body)
+    try:
+        obj = json.loads(text)
+        err = obj.get("error") if isinstance(obj, dict) else None
+        if isinstance(err, dict):
+            return str(err.get("message") or err.get("type") or fallback)
+        if isinstance(err, str):
+            return err
+        if isinstance(obj, dict) and obj.get("message"):
+            return str(obj["message"])
+    except (ValueError, AttributeError):
+        pass
+    return text.strip() or fallback
+
+
 def model_card(name: str) -> dict[str, Any]:
     cfg = MODELS[name]
     is_online = cfg.get("backend") == "online"
@@ -2361,7 +2396,7 @@ async def openai_responses(request: Request):
     if response.status_code >= 400:
         return JSONResponse(response.json(), status_code=response.status_code)
     result = response.json()
-    text = result["choices"][0]["message"].get("content") or ""
+    text = (_safe_choice(result).get("message") or {}).get("content") or ""
     usage = result.get("usage", {})
     return {
         "id": f"resp_{uuid.uuid4().hex[:24]}",
@@ -2587,7 +2622,7 @@ async def anthropic_messages(request: Request):
     if response.status_code >= 400:
         return JSONResponse(error_payload("anthropic", str(response.text), response.status_code), status_code=response.status_code)
     result = response.json()
-    choice = result["choices"][0]
+    choice = _safe_choice(result)
     usage = result.get("usage", {})
     blocks = _openai_message_to_anthropic_blocks(choice.get("message") or {})
     finish = choice.get("finish_reason")
@@ -2632,7 +2667,7 @@ async def _anthropic_stream(response: httpx.Response, client: httpx.AsyncClient,
             },
         })
         async for chunk in iter_openai_chunks(response):
-            choice = chunk["choices"][0]
+            choice = _safe_choice(chunk)
             delta = choice.get("delta") or {}
             if choice.get("finish_reason"):
                 finish_reason = choice["finish_reason"]
@@ -3439,11 +3474,11 @@ async def ollama_chat(request: Request):
     if response.status_code >= 400:
         return JSONResponse(error_payload("ollama", response.text), status_code=response.status_code)
     result = response.json()
-    choice = result["choices"][0]
+    choice = _safe_choice(result)
     usage = result.get("usage", {})
     return {
         "model": name, "created_at": iso_now(), "done": True, "done_reason": "stop",
-        "message": {"role": "assistant", "content": choice["message"].get("content") or ""},
+        "message": {"role": "assistant", "content": (choice.get("message") or {}).get("content") or ""},
         "prompt_eval_count": usage.get("prompt_tokens", 0),
         "eval_count": usage.get("completion_tokens", 0),
     }
@@ -3456,10 +3491,11 @@ async def _ollama_chat_stream_with_retry(payload: dict[str, Any], sid: str | Non
     try:
         if response.status_code >= 400:
             raw = await response.aread()
-            yield (json.dumps({"error": raw.decode("utf-8", "replace")}, ensure_ascii=False) + "\n").encode()
+            msg = _upstream_error_message(raw)
+            yield (json.dumps(error_payload("ollama", msg, response.status_code), ensure_ascii=False) + "\n").encode()
             return
         async for chunk in iter_openai_chunks(response):
-            delta = chunk["choices"][0].get("delta", {})
+            delta = _safe_choice(chunk).get("delta", {})
             if delta.get("content"):
                 yield (json.dumps({
                     "model": name, "created_at": iso_now(), "done": False,
@@ -3494,7 +3530,7 @@ async def ollama_generate(request: Request):
             client, response, _u = await _open_stream_with_retry("/chat/completions", up, sid, body.get("model"), ctx_hint)
             try:
                 async for chunk in iter_openai_chunks(response):
-                    delta = chunk["choices"][0].get("delta", {})
+                    delta = _safe_choice(chunk).get("delta", {})
                     if delta.get("content"):
                         yield (json.dumps({
                             "model": name, "created_at": iso_now(), "done": False,
@@ -3510,11 +3546,11 @@ async def ollama_generate(request: Request):
         return StreamingResponse(stream(), media_type="application/x-ndjson")
     response = await _post_json_with_retry("/chat/completions", payload, sid, body.get("model"), ctx_hint)
     result = response.json()
-    choice = result["choices"][0]
+    choice = _safe_choice(result)
     usage = result.get("usage", {})
     return {
         "model": name, "created_at": iso_now(), "done": True, "done_reason": "stop",
-        "response": choice["message"].get("content") or "",
+        "response": (choice.get("message") or {}).get("content") or "",
         "prompt_eval_count": usage.get("prompt_tokens", 0),
         "eval_count": usage.get("completion_tokens", 0),
     }
@@ -3560,11 +3596,11 @@ def gemini_to_openai(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def openai_to_gemini(result: dict[str, Any], name: str) -> dict[str, Any]:
-    choice = result["choices"][0]
+    choice = _safe_choice(result)
     usage = result.get("usage", {})
     return {
         "candidates": [{
-            "content": {"parts": [{"text": choice["message"].get("content") or ""}], "role": "model"},
+            "content": {"parts": [{"text": (choice.get("message") or {}).get("content") or ""}], "role": "model"},
             "finishReason": GEMINI_FINISH.get(choice.get("finish_reason"), "STOP"),
             "index": 0,
         }],
@@ -3626,10 +3662,10 @@ async def gemini_generate(model_path: str, request: Request):
                 if response.status_code >= 400:
                     yield f"data: {json.dumps(error_payload('gemini', response.text))}\n\n".encode()
                     return
-                async for chunk in iter_openai_chunks(response):
-                    delta = chunk["choices"][0].get("delta", {})
-                    if not delta.get("content"):
-                        continue
+                    async for chunk in iter_openai_chunks(response):
+                        delta = _safe_choice(chunk).get("delta", {})
+                        if not delta.get("content"):
+                            continue
                     payload_chunk = {
                         "candidates": [{
                             "content": {"parts": [{"text": delta["content"]}], "role": "model"},
@@ -3902,7 +3938,7 @@ async def ui_overview():
         "service": GATEWAY_NAME,
         "uptime_seconds": round(time.time() - STARTED_AT, 1),
         "default": REG["default"],
-        "gpu": _gpu_snapshot(),
+        "gpu": await asyncio.to_thread(_gpu_snapshot),
         "t1": {
             "decision": decision,
             "ladder": [
@@ -4401,9 +4437,11 @@ def _registry_save() -> str:
     #  - REG_PATH 被显式改过（monkeypatch）→ 以它为准（历史 seam）；
     #  - REG_PATH 未动 → 用 Registry 自身 path（tmp registry 只写 tmp）。
     target = str(REG_PATH) if str(REG_PATH) != str(_ORIG_REG_PATH) else str(getattr(REG, "path", None) or REG_PATH)
-    if str(getattr(REG, "path", "")) != target:
-        REG.path = Path(target)
-    REG.save()
+    # 临界区：path 改写 + save 必须作为一个整体串行化，否则并发 UI 写会交叉改 REG.path。
+    with _REGISTRY_WRITE_LOCK:
+        if str(getattr(REG, "path", "")) != target:
+            REG.path = Path(target)
+        REG.save()
     _invalidate_cfg_cache()
     return str(REG.last_backup) if REG.last_backup else ""
 
