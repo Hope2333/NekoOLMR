@@ -247,6 +247,10 @@ function applyTheme(id) {
   const root = document.documentElement;
   const theme = THEMES.find((t) => t.id === id) || THEMES[0];
   root.dataset.theme = theme.id === "amoled" ? "dark" : theme.id;
+  // 原生控件配色与主题同步：亮色主题必须让 color-scheme 首选项为 light，
+  // 否则 checkbox/input/select 仍按 dark 渲染发黑。
+  const csm = document.querySelector('meta[name="color-scheme"]');
+  if (csm) csm.setAttribute("content", theme.id === "light" ? "light dark" : "dark light");
   if (theme.id === "amoled") root.dataset.amoled = "1"; else delete root.dataset.amoled;
   $("#theme-label").textContent = theme.label;
   $("#theme-toggle").setAttribute("aria-label", `切换主题（当前：${theme.label}）`);

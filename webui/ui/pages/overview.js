@@ -47,26 +47,35 @@ function tileDefs(overview) {
       unit: "ms",
       foot: metrics ? `p50 ${fmtInt(metrics.p50_ms)}ms · avg ${fmtInt(metrics.avg_ms)}ms` : "—",
     },
-    cache: {
-      label: "缓存命中",
-      value: state.metrics?.cache ? `${((state.metrics.cache.hit_ratio || 0) * 100).toFixed(0)}` : "—",
-      unit: "%",
-      foot: state.metrics?.cache
-        ? `${fmtInt(state.metrics.cache.cached_tokens)} / ${fmtInt(state.metrics.cache.prompt_tokens)} prompt tokens` +
-          (state.metrics.cache.saved_tokens > 0
-            ? ` · 已省 ≈ ${fmtInt(state.metrics.cache.saved_tokens)} token` +
-              (state.metrics.cache.saved_usd_est > 0 ? ` / ≈ $${state.metrics.cache.saved_usd_est.toFixed(4)}（估算）` : "")
-            : "")
-        : "窗口内无数据",
-    },
-    sess: {
-      label: "活跃会话",
-      value: state.metrics?.sessions ? String(state.metrics.sessions.active ?? 0) : "—",
-      unit: "",
-      foot: state.metrics?.sessions
-        ? `追踪 ${state.metrics.sessions.tracked} · 最大 ctx ${fmtCtx(state.metrics.sessions.max_ctx || 0)}`
-        : "窗口内无数据",
-    },
+    cache: (() => {
+      // 总览页的 24h 指标由 refreshOverview() 异步拉到 state.metrics24h（core.js），
+      // state.metrics 只在指标页 refreshMetrics() 填充 —— 旧版读 state.metrics 导致
+      // 总览缓存卡永远显示「—」。此处对两个来源都兼容，优先 24h。
+      const cc = state.metrics24h?.cache || state.metrics?.cache;
+      return {
+        label: "缓存命中",
+        value: cc ? `${((cc.hit_ratio || 0) * 100).toFixed(0)}` : "—",
+        unit: "%",
+        foot: cc
+          ? `${fmtInt(cc.cached_tokens)} / ${fmtInt(cc.prompt_tokens)} prompt tokens` +
+            (cc.saved_tokens > 0
+              ? ` · 已省 ≈ ${fmtInt(cc.saved_tokens)} token` +
+                (cc.saved_usd_est > 0 ? ` / ≈ $${cc.saved_usd_est.toFixed(4)}（估算）` : "")
+              : "")
+          : "窗口内无数据",
+      };
+    })(),
+    sess: (() => {
+      const ss = m24?.sessions || state.metrics?.sessions;
+      return {
+        label: "活跃会话",
+        value: ss ? String(ss.active ?? 0) : "—",
+        unit: "",
+        foot: ss
+          ? `追踪 ${ss.tracked} · 最大 ctx ${fmtCtx(ss.max_ctx || 0)}`
+          : "窗口内无数据",
+      };
+    })(),
     probes: {
       label: "服务探活",
       value: `${healthy}/${probes.length}`,
