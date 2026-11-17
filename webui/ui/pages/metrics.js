@@ -1,0 +1,281 @@
+/* NekoOLMR WebUI · pages/metrics.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
+import { $, $$, esc, fmtCtx, fmtInt, jsonFetch, metricsWindow, reduceMotion, statTile, toast } from "../core.js";
+/* --------------------------------------------------------------- metrics */
+
+function bucketize(calls, seconds, size) {
+  const now = Math.floor(Date.now() / 1000);
+  const start = now - seconds;
+  const count = Math.ceil(seconds / size);
+  const buckets = Array.from({ length: count }, (_, i) => ({
+    t: start + i * size,
+    lat: [],
+    err: 0,
+    n: 0,
+  }));
+  for (const call of calls) {
+    const index = Math.floor((call.ts - start) / size);
+    if (index < 0 || index >= count) continue;
+    buckets[index].lat.push(call.ms);
+    buckets[index].n += 1;
+    if (call.status >= 400) buckets[index].err += 1;
+  }
+  return buckets.map((bucket) => {
+    const sorted = bucket.lat.sort((a, b) => a - b);
+    const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.round((sorted.length - 1) * 0.95))] : 0;
+    return { ...bucket, p95 };
+  });
+}
+
+function smoothPath(points) {
+  if (points.length < 2) return "";
+  let d = `M ${points[0][0].toFixed(2)} ${points[0][1].toFixed(2)}`;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${p2[0].toFixed(2)} ${p2[1].toFixed(2)}`;
+  }
+  return d;
+}
+
+function chartSeries() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("olmr.chartSeries") || "null");
+    if (Array.isArray(raw) && raw.length) return new Set(raw);
+  } catch (err) {
+    /* ignore */
+  }
+  return new Set(["latency", "errors"]);
+}
+
+function saveChartSeries(set) {
+  localStorage.setItem("olmr.chartSeries", JSON.stringify([...set]));
+  $$("#chart-series .series-chip").forEach((chip) => {
+    const on = set.has(chip.dataset.series);
+    chip.classList.toggle("is-on", on);
+    chip.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+function windowLabel(seconds) {
+  if (seconds >= 86400) return `-${Math.round(seconds / 86400)}d`;
+  if (seconds >= 3600) return `-${Math.round(seconds / 3600)}h`;
+  return `-${Math.max(1, Math.round(seconds / 60))}m`;
+}
+
+function renderChart(metrics) {
+  const svg = $("#chart");
+  const width = Math.max(320, Math.round(svg.clientWidth || 720));
+  const height = Math.round(svg.getBoundingClientRect().height || 190);
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  const padTop = 26;
+  const padBottom = 18;
+  const series = chartSeries();
+  const winSec = metrics?.window_seconds || metricsWindow();
+  const buckets = bucketize(metrics?.calls || [], winSec, 15);
+  const values = buckets.map((b) => b.p95);
+  const peak = Math.max(60, ...values) * 1.18;
+  const peakCalls = Math.max(1, ...buckets.map((b) => b.n));
+  const stepX = width / Math.max(1, buckets.length - 1);
+  const y = (value) => padTop + (1 - value / peak) * (height - padTop - padBottom);
+  const yCalls = (value) => padTop + (1 - value / peakCalls) * (height - padTop - padBottom);
+  const points = buckets.map((bucket, i) => [i * stepX, y(bucket.p95)]);
+  const line = series.has("latency") ? smoothPath(points) : "";
+  const area = line ? `${line} L ${width} ${height - padBottom} L 0 ${height - padBottom} Z` : "";
+  const callsLine = series.has("calls")
+    ? buckets.map((bucket, i) => `${i === 0 ? "M" : "L"} ${i * stepX.toFixed(1)} ${yCalls(bucket.n).toFixed(1)}`).join(" ")
+    : "";
+  const errors = series.has("errors")
+    ? buckets.map((bucket, i) => [i * stepX, bucket.err]).filter(([, n]) => n > 0)
+    : [];
+
+  if (!series.size) {
+    svg.innerHTML = `<text x="${width / 2}" y="${height / 2}" fill="var(--on-surface-variant)" font-size="12" text-anchor="middle" font-family="var(--font-mono)">选择至少一个系列</text>`;
+    return;
+  }
+  if (!line && !callsLine) {
+    svg.innerHTML = `<text x="${width / 2}" y="${height / 2}" fill="var(--on-surface-variant)" font-size="12" text-anchor="middle" font-family="var(--font-mono)">窗口内无调用</text>`;
+    $("#p95-value").textContent = "—";
+    return;
+  }
+
+  const grid = [0.25, 0.5, 0.75].map((f) => {
+    const gy = padTop + f * (height - padTop - padBottom);
+    return `<line x1="0" x2="${width}" y1="${gy}" y2="${gy}" stroke="var(--outline-variant)" stroke-width="0.5" opacity="0.5"/>`;
+  }).join("");
+
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.22"/>
+        <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.02"/>
+      </linearGradient>
+    </defs>
+    ${grid}
+    ${line ? `<path d="${area}" fill="url(#fill)"/>` : ""}
+    ${line ? `<path d="${line}" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` : ""}
+    ${callsLine ? `<path d="${callsLine}" fill="none" stroke="var(--prism-violet)" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.85"/>` : ""}
+    ${errors.map(([x, n]) => `<circle cx="${x}" cy="${padTop + 2}" r="${Math.min(4, 2 + Math.log2(n + 1))}" fill="var(--error)"/>`).join("")}
+    <line x1="0" x2="${width}" y1="${height - padBottom}" y2="${height - padBottom}" stroke="var(--outline)" stroke-width="1"/>
+    <text x="0" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${windowLabel(winSec)}</text>
+    <text x="${width - 4}" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" text-anchor="end" font-family="var(--font-mono)">now</text>
+    <text x="0" y="11" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${series.has("latency") ? `${Math.round(peak)} ms` : `峰值 ${peakCalls} 次/桶`}</text>
+  `;
+  $("#p95-value").textContent = fmtInt(metrics.summary.p95_ms);
+
+  if (!svg.dataset.drawn) {
+    const lineEl = svg.querySelector("path[stroke]");
+    if (lineEl && !reduceMotion() && typeof lineEl.getTotalLength === "function") {
+      const len = Math.ceil(lineEl.getTotalLength());
+      lineEl.style.setProperty("--len", len);
+      lineEl.classList.add("draw");
+    }
+    svg.dataset.drawn = "1";
+  }
+}
+
+function renderBars(metrics) {
+  const entries = Object.entries(metrics?.summary?.by_backend || {}).sort((a, b) => b[1] - a[1]);
+  if (!entries.length) {
+    $("#bars").innerHTML = '<div class="empty">窗口内无调用</div>';
+    return;
+  }
+  const max = Math.max(...entries.map(([, n]) => n));
+  $("#bars").innerHTML = entries.map(([name, count]) => `
+    <div class="bar-row">
+      <span class="k">${esc(name)}</span>
+      <span class="track"><i style="width:${((count / max) * 100).toFixed(1)}%"></i></span>
+      <span class="v">${fmtInt(count)}</span>
+    </div>`).join("");
+}
+
+const LOG_TARGETS = [
+  ["notifications", "通知流", "条"],
+  ["metrics", "遥测快照", "条"],
+  ["outputs", "生成产物", "个"],
+  ["backups", "配置备份", "个"],
+];
+
+function fmtBytes(n) {
+  const v = Number(n) || 0;
+  if (v >= 1073741824) return `${(v / 1073741824).toFixed(2)} GiB`;
+  if (v >= 1048576) return `${(v / 1048576).toFixed(1)} MiB`;
+  if (v >= 1024) return `${(v / 1024).toFixed(1)} KiB`;
+  return `${v} B`;
+}
+
+function fmtAge(ts) {
+  if (!ts) return "—";
+  const sec = Math.max(0, Date.now() / 1000 - Number(ts));
+  if (sec < 3600) return `${Math.max(1, Math.round(sec / 60))} 分钟前`;
+  if (sec < 86400) return `${Math.round(sec / 3600)} 小时前`;
+  return `${Math.round(sec / 86400)} 天前`;
+}
+
+function renderLogs(data) {
+  const body = $("#logs-body");
+  if (!body) return;
+  const targets = data.targets || {};
+  body.innerHTML = LOG_TARGETS.map(([key, label, unit]) => {
+    const item = targets[key] || {};
+    const count = key === "notifications" ? item.lines : key === "metrics" ? item.entries : item.files;
+    const oldest = key === "notifications" ? (item.oldest ? Date.parse(item.oldest) / 1000 : 0) : item.oldest;
+    return `<tr>
+      <td>${label}</td>
+      <td class="mono">${fmtInt(count || 0)} ${unit}</td>
+      <td class="mono">${fmtBytes(item.bytes)}</td>
+      <td class="mono">${fmtAge(oldest)}</td>
+      <td class="ta-r"><button class="mini" data-log-prune="${key}">清理</button></td>
+    </tr>`;
+  }).join("");
+  const policy = data.policy || {};
+  $("#logs-auto").checked = Boolean(policy.auto);
+  $("#logs-days").value = String(policy.keep_days || 7);
+  $("#logs-status").textContent = policy.auto
+    ? `自动清理已开启（每小时检查，保留 ${policy.keep_days} 天）`
+    : "自动清理未开启";
+}
+
+async function refreshLogs() {
+  try {
+    renderLogs(await jsonFetch("/api/ui/logs"));
+  } catch (err) {
+    const status = $("#logs-status");
+    if (status) status.textContent = "日志状态读取失败";
+  }
+}
+
+async function logPrune(target) {
+  const days = Number($("#logs-days").value) || 7;
+  const label = (LOG_TARGETS.find(([key]) => key === target) || [null, "全部"])[1];
+  try {
+    const res = await jsonFetch("/api/ui/logs", {
+      method: "POST",
+      body: JSON.stringify({ op: "prune", target, keep_days: days }),
+    });
+    const removed = res.removed || {};
+    const total = Object.values(removed).reduce((sum, item) => sum + (item.dropped || 0), 0);
+    toast(`已清理${label}：${total} 项（保留 ${days} 天）`);
+    refreshLogs();
+  } catch (err) {
+    toast(`清理失败：${err.message}`);
+  }
+}
+
+async function saveLogPolicy() {
+  try {
+    await jsonFetch("/api/ui/logs", {
+      method: "POST",
+      body: JSON.stringify({
+        op: "policy",
+        auto: $("#logs-auto").checked,
+        keep_days: Number($("#logs-days").value) || 7,
+      }),
+    });
+    toast("日志策略已保存");
+    refreshLogs();
+  } catch (err) {
+    toast(`保存失败：${err.message}`);
+  }
+}
+
+function wireLogs() {
+  const box = $("#logs-body");
+  if (box) {
+    box.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-log-prune]");
+      if (btn) logPrune(btn.dataset.logPrune);
+    });
+  }
+  $("#logs-apply")?.addEventListener("click", saveLogPolicy);
+  $("#logs-prune-all")?.addEventListener("click", () => logPrune("all"));
+}
+
+function renderMetricStats(metrics) {
+  const summary = metrics?.summary;
+  const cache = metrics?.cache || {};
+  const sess = metrics?.sessions || {};
+  const retry = metrics?.retry || {};
+  const pctFmt = (v) => `${(Number(v || 0) * 100).toFixed(1)}%`;
+  const classBits = Object.entries(retry.by_class || {}).map(([k, v]) => `${k}×${v}`).join(" · ") || "无";
+  const items = [
+    { label: "调用", value: fmtInt(summary?.total ?? 0), unit: "次", foot: `窗口 ${Math.round((metrics?.window_seconds || 0) / 60)} 分钟` },
+    { label: "错误", value: fmtInt(summary?.errors ?? 0), unit: "次", foot: summary?.total ? `${((summary.errors / summary.total) * 100).toFixed(1)}% 失败率 · 429×${summary?.status_buckets?.rate_limited ?? 0}` : "—" },
+    { label: "缓存命中", value: pctFmt(cache.hit_ratio), unit: "", foot: `${fmtInt(cache.cached_tokens ?? 0)} / ${fmtInt(cache.prompt_tokens ?? 0)} prompt tokens` },
+    { label: "会话", value: `${fmtInt(sess.active ?? 0)}/${fmtInt(sess.tracked ?? 0)}`, unit: "活跃/总", foot: `最大 ctx ${fmtCtx(sess.max_ctx || 0)}` },
+    { label: "重试", value: fmtInt(retry.retries ?? 0), unit: "次", foot: `对冲胜 ${retry.hedge_wins ?? 0}/${retry.hedge_waves ?? 0} · 免冷却 ${retry.cooldown_disabled ?? 0}` },
+    { label: "重试分类", value: String(Object.keys(retry.by_class || {}).length), unit: "类", foot: classBits },
+    { label: "吞吐", value: fmtInt(summary?.tokens_per_sec ?? 0), unit: "tok/s", foot: "输出吞吐（窗口均值）" },
+    { label: "P50", value: fmtInt(summary?.p50_ms ?? 0), unit: "ms", foot: "中位延迟" },
+    { label: "P95", value: fmtInt(summary?.p95_ms ?? 0), unit: "ms", foot: "尾部延迟" },
+    { label: "Max", value: fmtInt(summary?.max_ms ?? 0), unit: "ms", foot: "窗口内峰值" },
+  ];
+  $("#metric-stats").innerHTML = items.map(statTile).join("");
+}
+
+export { LOG_TARGETS, bucketize, chartSeries, fmtAge, fmtBytes, logPrune, refreshLogs, renderBars, renderChart, renderLogs, renderMetricStats, saveChartSeries, saveLogPolicy, smoothPath, windowLabel, wireLogs };

@@ -1,0 +1,407 @@
+/* NekoOLMR WebUI · pages/providers.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
+import { $, askConfirm, askText, closeOverlay, emptyRow, esc, fmtCtx, jsonFetch, openOverlay, pill, refreshOverview, state, toast } from "../core.js";
+/* --------------------------------------------------------------- APIs 管理（registry 热编辑） */
+
+const REG_FIELD_DEFS = {
+  online: [
+    ["base_url", "base_url", "text"],
+    ["upstream_model", "upstream 模型名（可选）", "text"],
+    ["key_path", "key 文件路径（~ 可用）", "text"],
+    ["proxy", "proxy（如 http://127.0.0.1:7890）", "text"],
+    ["ctx", "ctx（token）", "number"],
+    ["model_prefix", "model_prefix（逗号分隔）", "text"],
+    ["group", "在线组（可选）", "group"],
+    ["note", "说明", "text"],
+  ],
+  llama: [
+    ["path", "GGUF 路径（~ 可用）", "text"],
+    ["ctx", "ctx（token）", "number"],
+    ["device", "device（Vulkan1）", "text"],
+    ["n_gpu_layers", "n_gpu_layers", "number"],
+    ["threads", "threads", "number"],
+    ["quant", "quant（标注用）", "text"],
+    ["params", "params（标注用）", "text"],
+    ["estimate", "显存估算（标注用）", "text"],
+    ["mmproj", "mmproj（可选）", "text"],
+    ["note", "说明", "text"],
+  ],
+  router: [
+    ["tiers", "tiers（低→高，逗号分隔；必须已注册）", "text"],
+    ["prefer", "prefer（优先级覆盖，逗号分隔，可选）", "text"],
+    ["note", "说明（规则 = prefer 优先 + ctx 门槛门控）", "text"],
+  ],
+  image: [
+    ["provider", "provider（sensenova-flash / agnes-3.0-flash / google-aistudio…）", "text"],
+    ["base_url", "base_url（留空 = 借 provider 在线后端）", "text"],
+    ["key_path", "key 文件路径（留空 = 借 provider）", "text"],
+    ["proxy", "proxy（留空 = 借 provider）", "text"],
+    ["ctx", "ctx（标注用）", "number"],
+    ["note", "说明", "text"],
+  ],
+};
+
+const REG_GROUP_TITLE = { router: "Router · 规则自动选档" };
+const stateApis = { groups: new Set(), sel: new Set(), filter: "" };
+
+function regGroupOf(cfg) {
+  if (cfg.backend === "router" || cfg.backend === "auto") return "router";
+  if (cfg.backend === "online") {
+    if (cfg.group) return "online-group|" + String(cfg.group);
+    let host = "unknown";
+    try { host = new URL(String(cfg.base_url || "")).host || "unknown"; } catch { /* 保持 unknown */ }
+    return "online|" + host;
+  }
+  return "local|" + String(cfg.backend || "static");
+}
+
+async function regMeta(op, name, extra) {
+  const body = Object.assign({ op, name }, extra || {});
+  const res = await jsonFetch("/api/ui/registry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return res;
+}
+
+function renderGroupsChips() {
+  const el = $("#groups-chips");
+  if (!el) return;
+  const reg = state.registry?.registry || {};
+  const groups = reg.online_groups || [];
+  const tpls = Object.keys(reg.templates || {});
+  let html = groups.length
+    ? groups.map((g) => `<span class="chip"><b>${esc(g)}</b><button class="mini warn" data-gdel="${esc(g)}">×</button></span>`).join(" ")
+    : '<span class="hint">（暂无命名组，在线模型按 host 自动分组）</span>';
+  html += '<span class="hint tpl-chip-sep">模板</span>';
+  html += tpls.length
+    ? tpls.map((t) => `<span class="chip"><b>${esc(t)}</b><button class="mini warn" data-tpldel="${esc(t)}">×</button></span>`).join(" ")
+    : '<span class="hint">（无）</span>';
+  el.innerHTML = html;
+}
+
+function regRow(name, cfg, runtime) {
+  const rt = runtime[name] || {};
+  const isRouter = cfg.backend === "router" || cfg.backend === "auto";
+  const isOnline = cfg.backend === "online";
+  const pb = rt.probe;
+  const probeTxt = pb ? (pb.ok ? `探活✓ ${pb.status} · ${pb.ms}ms` : `探活✗ ${pb.status || "—"}${pb.error ? " " + String(pb.error).slice(0, 40) : ""}`) : "";
+  const status = isRouter
+    ? "自动规则"
+    : isOnline ? (probeTxt || "online") : rt.alive ? (rt.port ? `运行中 :${rt.port}` : "已加载") : "未启动";
+  let desc = cfg.note || (cfg.path ? String(cfg.path).replace(/^~\//, "~/") : (cfg.base_url ? String(cfg.base_url).replace(/^https?:\/\//, "") : ""));
+  if (isRouter) desc = `tiers ${Array.isArray(cfg.tiers) ? cfg.tiers.join(",") : "—"}${Array.isArray(cfg.prefer) && cfg.prefer.length ? " · prefer " + cfg.prefer.join(",") : ""}`;
+  return `<tr>
+    <td class="chk"><input type="checkbox" data-sel="${esc(name)}"${stateApis.sel.has(name) ? " checked" : ""}></td>
+    <td class="mono">${esc(name)}${name === regDefault() ? ' <span class="pill accent">default</span>' : ""}</td>
+    <td>${isRouter ? "router" : esc(cfg.backend || "?")}</td>
+    <td>${cfg.ctx ? esc(fmtCtx(cfg.ctx)) : "—"}</td>
+    <td class="hint">${esc(desc || "—")}</td>
+    <td>${esc(status)}</td>
+    <td class="row-acts">
+      ${!isRouter && !isOnline ? `<button class="mini" data-reg="${esc(name)}" data-op="start" aria-label="启动 ${esc(name)}">启动</button><button class="mini" data-reg="${esc(name)}" data-op="stop" aria-label="停止 ${esc(name)}">停止</button>` : ""}
+      ${isOnline ? `<button class="mini" data-reg="${esc(name)}" data-op="test" aria-label="测试 ${esc(name)}">测试</button>` : ""}
+      <button class="mini" data-reg="${esc(name)}" data-op="edit" aria-label="编辑 ${esc(name)}">编辑</button>
+      <button class="mini warn" data-reg="${esc(name)}" data-op="del" aria-label="删除 ${esc(name)}">删除</button>
+    </td></tr>`;
+}
+
+function regDefault() {
+  return state.registry?.registry?.default;
+}
+
+function renderApis() {
+  const reg = state.registry?.registry || {};
+  const runtime = state.registry?.runtime || {};
+  const q = stateApis.filter.trim().toLowerCase();
+  const match = (n, c) => !q || `${n} ${c.backend || ""} ${c.note || ""} ${c.base_url || ""} ${c.group || ""}`.toLowerCase().includes(q);
+  const groups = new Map();
+  for (const [name, cfg] of Object.entries(reg.models || {})) {
+    if (!match(name, cfg)) continue;
+    const g = regGroupOf(cfg);
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push([name, cfg]);
+  }
+  const rank = (g) => (g === "router" ? 0 : g.startsWith("local") ? 1 : g.startsWith("online-group") ? 2 : 3);
+  const order = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  const rows = order.map((g) => {
+    let title = g.startsWith("online-group") ? "在线组 · " + g.slice("online-group|".length)
+      : g.startsWith("online|") ? "在线 · " + g.slice(7) : "本地 · " + g.slice(6);
+    const named = g.startsWith("online-group");
+    let html = `<tr class="grp"><td colspan="7"><button data-grp="${esc(g)}">${stateApis.groups.has(g) ? "▸" : "▾"}</button> ${esc(title)} <span class="hint">(${groups.get(g).length})</span>`;
+    if (named) html += ` <button class="mini warn" data-gdel="${esc(g.slice("online-group|".length))}">删除组</button>`;
+    html += `</td></tr>`;
+    if (!stateApis.groups.has(g)) html += groups.get(g).map(([n, c]) => regRow(n, c, runtime)).join("");
+    return html;
+  });
+  $("#apis-body").innerHTML = rows.join("") || emptyRow(7, "无后端模型");
+  renderGroupsChips();
+  $("#apis-selall").checked = stateApis.sel.size > 0 && stateApis.sel.size === Object.keys(reg.models || {}).length;
+  renderBulkBar();
+  const imgRows = Object.entries(reg.image_models || {}).map(([name, cfg]) => {
+    const provider = cfg.provider || cfg.backend || "—";
+    const keyState = cfg.key_path ? "自带 key" : (cfg.use_provider_key ? "借 provider" : "无 key");
+    return `<tr>
+      <td class="mono">${esc(name)}</td>
+      <td>${esc(String(provider))}</td>
+      <td class="hint">${esc(cfg.note || "—")}</td>
+      <td>${esc(keyState)}</td>
+      <td class="row-acts">
+        <button class="mini" data-reg="${esc(name)}" data-op="edit" data-img="1" aria-label="编辑 ${esc(name)}">编辑</button>
+        <button class="mini warn" data-reg="${esc(name)}" data-op="del" data-img="1" aria-label="删除 ${esc(name)}">删除</button>
+      </td></tr>`;
+  });
+  $("#apis-img-body").innerHTML = imgRows.join("") || '<tr><td colspan="5" class="empty">无图像模型</td></tr>';
+}
+
+function renderBulkBar() {
+  const n = stateApis.sel.size;
+  $("#apis-bulk").hidden = n === 0;
+  $("#apis-bulk-txt").textContent = `已选 ${n}`;
+  const gsel = $("#apis-bulk-group");
+  if (gsel) {
+    const prev = gsel.value;
+    const groups = state.registry?.registry?.online_groups || [];
+    gsel.innerHTML = '<option value="">— 选择在线组 —</option>'
+      + groups.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join("")
+      + '<option value="__none__">移出所有组</option>';
+    if ([...gsel.options].some((o) => o.value === prev)) gsel.value = prev;
+  }
+}
+
+function regSectionOf(img) {
+  return img ? "image_models" : "models";
+}
+
+async function refreshRegistry() {
+  try {
+    state.registry = await jsonFetch("/api/ui/registry");
+    state.registryAt = Date.now();
+    const modeSel = $("#tool-mode");
+    const mode = state.registry?.registry?.tool_mode || "inject";
+    if (modeSel && modeSel.value !== mode) modeSel.value = mode;
+    if (state.nav === "providers" || state.nav === "apis") renderApis();
+  } catch {
+    /* 保留旧数据 */
+  }
+}
+
+const REG_FIELD_HTML5 = {
+  base_url: { pattern: "https?://.+", title: "须以 http:// 或 https:// 开头" },
+  proxy: { pattern: "(https?|socks5)://.+", title: "须以 http(s):// 或 socks5:// 开头" },
+  ctx: { min: "1", title: "须为正整数" },
+};
+
+function regFieldHtml([k, label, kind], preVal) {
+  if (kind === "group") {
+    const opts = (state.registry?.registry?.online_groups || []).map((g) => `<option value="${esc(g)}"></option>`).join("");
+    return `<div class="frow"><label>${esc(label)}</label><input data-k="${k}" list="group-list" value="${esc(preVal)}"/><datalist id="group-list">${opts}</datalist></div>`;
+  }
+  const html5 = REG_FIELD_HTML5[k] || {};
+  const attrs = Object.entries(html5).map(([a, v]) => `${a}="${esc(v)}"`).join(" ");
+  const type = kind === "number" ? "number" : "text";
+  const keyHintSpan = k === "key_path" ? '<span class="key-hint"></span>' : "";
+  return `<div class="frow"><label>${esc(label)}</label><input data-k="${k}" data-kind="${kind}" type="${type}" value="${esc(preVal)}" ${attrs}/>${keyHintSpan}</div>`;
+}
+
+function openRegModal(kind, name, img) {
+  const section = regSectionOf(img);
+  const cfg = (state.registry?.registry?.[section] || {})[name] || {};
+  const rawType = cfg.backend === "router" || cfg.backend === "auto" ? "router" : (cfg.backend || "online");
+  const type = img ? "image" : rawType;
+  const isEdit = kind === "edit";
+  const form = $("#modal-form");
+  const prefill = (k) => (Array.isArray(cfg[k]) ? cfg[k].join(",") : (cfg[k] ?? ""));
+  const typeLabel = { online: "online（在线 HTTP）", llama: "llama（本地 GGUF）", router: "router（规则自动选档）", image: "image" };
+  $("#modal-title").textContent = `${isEdit ? "编辑" : "添加"} ${section === "image_models" ? "图像模型" : "后端模型"}${name ? ` · ${name}` : ""}`;
+  const tpls = Object.keys(state.registry?.registry?.templates || {});
+  const tplPanel = (!img && !isEdit) ? `
+    <div class="tpl-panel">
+      <div class="tpl-row">
+        <label>模板</label>
+        <select id="tpl-select"><option value="">— 选择已存模板 —</option>${tpls.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select>
+        <button type="button" class="mini" id="tpl-apply">采用</button>
+        <button type="button" class="mini" id="tpl-save">存当前为模板</button>
+      </div>
+      <div class="tpl-row">
+        <label>opencode 目录</label>
+        <input id="oc-q" placeholder="搜索真实 ctx（如 gemini-2.5-flash / sensenova / kimi-k3）" size="34"/>
+        <button type="button" class="mini" id="oc-search">检索填入</button>
+      </div>
+      <div id="tpl-preview" class="tpl-preview" hidden></div>
+      <div id="oc-res" class="tpl-res" hidden></div>
+    </div>` : "";
+  form.innerHTML = `
+    ${img ? "" : `
+    <div class="frow"><label>类型</label>
+      <select name="backend" data-fields>
+        ${["online", "llama", "router"].map((t) => `<option value="${t}"${t === type ? " selected" : ""}>${typeLabel[t]}</option>`).join("")}
+      </select>
+    </div>`}
+    ${tplPanel}
+    <div class="frow"><label>名称</label><input name="name" value="${esc(name)}" ${isEdit ? "disabled" : ""} required/></div>
+    ${(REG_FIELD_DEFS[type] || []).map(([k, label, kind]) => regFieldHtml([k, label, kind], prefill(k))).join("")}
+    ${!img ? '<div class="fhint">后端键 <code>backend</code> 自动填为所选类型（router→router+kind:auto）；空值字段不写入。</div>' : ""}
+    <div class="factions">
+      <button type="button" class="btn" data-modal-close>取消</button>
+      <button type="submit" class="btn primary">${isEdit ? "保存" : "添加"}</button>
+    </div>`;
+  const collectFields = () => {
+    const out = {};
+    form.querySelectorAll("input[data-k]").forEach((i) => {
+      const v = i.value.trim();
+      if (v === "") return;
+      const k = i.dataset.k;
+      out[k] = i.dataset.kind === "number" ? Number(v) : v;
+    });
+    return out;
+  };
+  if (!img) {
+    form.querySelector("[data-fields]").addEventListener("change", (ev) => {
+      const t = ev.target.value;
+      form.querySelectorAll(".frow:has(> input[data-k]), .frow:has(> input[list]").forEach((r) => r.remove());
+      form.insertAdjacentHTML("beforebegin", (REG_FIELD_DEFS[t] || []).map(([k, label, kind]) => regFieldHtml([k, label, kind], prefill(k))).join(""));
+    });
+  }
+  if (tplPanel) {
+    const applyTemplate = (fields, backendType) => {
+      if (backendType) { const sel = form.querySelector("select[name=backend]"); if (sel && ["online", "llama", "router"].includes(backendType)) sel.value = backendType; }
+      form.querySelectorAll("input[data-k]").forEach((i) => { if (fields[i.dataset.k] !== undefined) i.value = Array.isArray(fields[i.dataset.k]) ? fields[i.dataset.k].join(",") : String(fields[i.dataset.k]); });
+      toast("已填入");
+    };
+    $("#tpl-apply").addEventListener("click", () => {
+      const sel = $("#tpl-select");
+      const t = sel.value;
+      if (!t) { toast("先选一个模板", "error"); return; }
+      const tpl = (state.registry?.registry?.templates || {})[t];
+      if (!tpl) return;
+      applyTemplate(tpl.fields || {}, tpl.type);
+    });
+    const renderTplPreview = () => {
+      const sel = $("#tpl-select");
+      const t = sel.value;
+      const box = $("#tpl-preview");
+      if (!box) return;
+      if (!t) { box.hidden = true; box.innerHTML = ""; return; }
+      const tpl = (state.registry?.registry?.templates || {})[t];
+      if (!tpl) { box.hidden = true; return; }
+      const f = tpl.fields || {};
+      const rows = [
+        ["base_url", f.base_url], ["upstream_model", f.upstream_model],
+        ["key_path", f.key_path], ["proxy", f.proxy], ["ctx", f.ctx],
+        ["model_prefix", f.model_prefix], ["在线组", f.group], ["note", f.note],
+      ].filter(([, v]) => v !== undefined && v !== "");
+      box.innerHTML = `<div class="tpl-preview-title">模板「${esc(t)}」将填 ${rows.length} 项${tpl.note ? ` · ${esc(tpl.note)}` : ""}</div>`
+        + rows.map(([k, v]) => `<div class="tpl-preview-row"><span class="k">${esc(k)}</span><span class="v">${esc(String(v))}</span></div>`).join("");
+      box.hidden = rows.length === 0;
+    };
+    $("#tpl-select").addEventListener("change", renderTplPreview);
+    renderTplPreview();
+    $("#tpl-save").addEventListener("click", async () => {
+      const n = await askText("模板名称", "", "如 google-gemini-flash");
+      if (!n) return;
+      const fields = collectFields();
+      fields.name = form.querySelector("input[name=name]")?.value.trim() || "";
+      const backend = form.querySelector("select[name=backend]")?.value || "online";
+      try {
+        await regMeta("save-template", n.trim(), { type: img ? "image" : backend, fields, note: form.querySelector("input[data-k=note]")?.value || "" });
+        toast(`模板 ${n.trim()} 已保存`);
+        refreshRegistry();
+      } catch (err) { toast(`保存模板失败：${err.message}`, "error"); }
+    });
+    const searchCatalog = async () => {
+      const q = $("#oc-q").value.trim();
+      if (!q) { toast("输入要检索的模型/provider", "error"); return; }
+      $("#oc-res").hidden = false;
+      $("#oc-res").innerHTML = '<span class="hint">检索中…</span>';
+      try {
+        const d = await jsonFetch(`/api/ui/opencode-catalog?q=${encodeURIComponent(q)}&limit=8`);
+        if (!d.items.length) { $("#oc-res").innerHTML = '<span class="hint">无匹配</span>'; return; }
+        $("#oc-res").innerHTML = d.items.map((i) =>
+          `<button type="button" class="mini tpl-item" data-model="${esc(i.model)}" data-ctx="${i.ctx ?? ""}" data-note="${esc(i.provider)}·${esc(i.model_name)} ${esc(i.note)}" data-keyenv="${esc((i.key_env || []).join("/"))}" data-keyhint="${esc(i.key_hint || "")}">${esc(i.provider)}/${esc(i.model)} <span class="hint">ctx=${i.ctx ? fmtCtx(i.ctx) : "?"} out=${i.output ? fmtCtx(i.output) : "?"}${i.key_hint ? " · key已备" : ""}</span></button>`
+        ).join(" ");
+        $("#oc-res").querySelectorAll(".tpl-item").forEach((b) => b.addEventListener("click", () => {
+          const typeSel = form.querySelector("select[name=backend]");
+          if (typeSel && typeSel.value !== "online") typeSel.value = "online";
+          applyTemplate({
+            upstream_model: b.dataset.model,
+            ctx: b.dataset.ctx || undefined,
+            key_path: b.dataset.keyhint || undefined,
+            note: `${b.dataset.note}（key env: ${b.dataset.keyenv || "?"}）`.trim(),
+          }, "online");
+        }));
+      } catch (err) { $("#oc-res").innerHTML = `<span class="hint">检索失败：${esc(err.message)}</span>`; }
+    };
+    $("#oc-search").addEventListener("click", searchCatalog);
+    $("#oc-q")?.addEventListener("keydown", (ev) => { if (ev.key === "Enter") searchCatalog(); });
+  }
+  const keyInput = form.querySelector('input[data-k="key_path"]');
+  const keyHint = keyInput?.parentElement.querySelector(".key-hint");
+  const checkKeyPath = async () => {
+    if (!keyInput || !keyHint) return true;
+    const v = keyInput.value.trim();
+    if (!v) { keyHint.textContent = ""; keyHint.className = "key-hint"; return true; }
+    try {
+      const r = await jsonFetch(`/api/ui/check-key?path=${encodeURIComponent(v)}`);
+      if (r.exists) { keyHint.textContent = `✓ key 文件存在（${r.bytes ?? "?"}B ${r.mode || ""}）`; keyHint.className = "key-hint ok"; return true; }
+      keyHint.textContent = "⚠ key 文件不存在（保存前请确认路径，否则鉴权会静默失败）";
+      keyHint.className = "key-hint warn";
+      return false;
+    } catch { keyHint.textContent = ""; keyHint.className = "key-hint"; return true; }
+  };
+  keyInput?.addEventListener("change", checkKeyPath);
+  keyInput?.addEventListener("blur", checkKeyPath);
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const nameVal = (form.querySelector("input[name=name]")?.value || "").trim();
+    const backendType = img ? null : (form.querySelector("select[name=backend]")?.value || "online");
+    const out = collectFields();
+    if (backendType === "router") {
+      out.backend = "router";
+      out.kind = "auto";
+      out.tiers = String(out.tiers || "").split(",").map((s) => s.trim()).filter(Boolean);
+      if (out.prefer) out.prefer = String(out.prefer).split(",").map((s) => s.trim()).filter(Boolean);
+      else delete out.prefer;
+    } else if (backendType === "llama") {
+      out.backend = "llama";
+    } else {
+      out.backend = "online";
+    }
+    if (img) delete out.backend;
+    if (out.key_path && keyHint && keyHint.classList.contains("warn")) {
+      const goOn = await askConfirm(`key 文件「${out.key_path}」当前不存在，保存后鉴权会静默失败。仍要保存吗？`, { okText: "仍要保存" });
+      if (!goOn) return;
+    }
+    const op = `${isEdit ? "update" : "add"}-${img ? "image-" : ""}model`;
+    try {
+      const res = await jsonFetch("/api/ui/registry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op, name: nameVal, cfg: out }),
+      });
+      toast(`${res.op} ${res.name} ok${res.backup ? "（已备份）" : ""}`);
+      closeOverlay($("#modal"));
+      await refreshRegistry();
+      refreshOverview();
+    } catch (err) {
+      toast(`保存失败：${err.message}`, "error");
+    }
+  };
+  openOverlay($("#modal"), "input[name=name]");
+}
+
+async function delReg(name, img) {
+  const okDel = await askConfirm(`删除 ${name}？registry 会先自动备份。`, { okText: "删除", danger: true });
+  if (!okDel) return;
+  const op = img ? "remove-image-model" : "remove-model";
+  try {
+    const res = await jsonFetch("/api/ui/registry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op, name }),
+    });
+    toast(`${op} ${name} ok（备份 ${res.backup.split("/").pop()}）`);
+    await refreshRegistry();
+    refreshOverview();
+  } catch (err) {
+    toast(`删除失败：${err.message}`, "error");
+  }
+}
+
+export { REG_FIELD_DEFS, REG_FIELD_HTML5, REG_GROUP_TITLE, delReg, openRegModal, refreshRegistry, regDefault, regFieldHtml, regGroupOf, regMeta, regRow, regSectionOf, renderApis, renderBulkBar, renderGroupsChips, stateApis };

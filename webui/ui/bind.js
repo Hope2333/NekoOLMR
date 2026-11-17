@@ -1,0 +1,411 @@
+/* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
+import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyTheme, askConfirm, closeOverlay, cycleTheme, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys } from "./core.js";
+import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
+import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/metrics.js";
+import { applyModelsBulk, clearModelFilters, openModelEditor, renderModels, renderModelsBulk, restoreInherit, stateModels, unhideModels, wireModelEditor } from "./pages/models.js";
+import { netAct } from "./pages/net.js";
+import { renderStats } from "./pages/overview.js";
+import { delReg, openRegModal, refreshRegistry, regMeta, renderApis, renderBulkBar, stateApis } from "./pages/providers.js";
+import { wireRules } from "./pages/rules.js";
+/* --------------------------------------------------------------- wiring */
+
+function wire() {
+  $$(".rail-btn[data-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => showPage(btn.dataset.nav));
+  });
+  $$(".mtab[data-mtab]").forEach((tab) => {
+    tab.addEventListener("click", () => showPage(tab.dataset.mtab));
+  });
+  $("#theme-toggle").addEventListener("click", cycleTheme);
+  wireLogs();
+  const seriesBox = $("#chart-series");
+  if (seriesBox) {
+    const set = chartSeries();
+    saveChartSeries(set);
+    seriesBox.addEventListener("click", (event) => {
+      const chip = event.target.closest(".series-chip");
+      if (!chip) return;
+      const next = chartSeries();
+      if (next.has(chip.dataset.series)) next.delete(chip.dataset.series);
+      else next.add(chip.dataset.series);
+      saveChartSeries(next);
+      if (state.metrics) renderChart(state.metrics);
+    });
+  }
+  const winSel = $("#metrics-window");
+  if (winSel) {
+    winSel.value = String(metricsWindow());
+    winSel.addEventListener("change", () => {
+      localStorage.setItem("olmr.metricsWindow", winSel.value);
+      refreshMetrics();
+    });
+  }
+
+  $("#stats").addEventListener("click", (ev) => {
+    const restore = ev.target.closest("[data-restore]");
+    if (restore) {
+      state.tiles.hidden.delete(restore.dataset.restore);
+      saveTiles();
+      if (state.overview) renderStats(state.overview);
+      return;
+    }
+    if (ev.target.closest("[data-tile-reset]")) {
+      state.tiles.order = [...TILE_DEFAULTS];
+      state.tiles.hidden.clear();
+      state.tiles.open.clear();
+      state.tiles.closed.clear();
+      saveTiles();
+      if (state.overview) renderStats(state.overview);
+      return;
+    }
+    const chev = ev.target.closest(".stat-chevron");
+    if (chev) {
+      const el = chev.closest(".stat");
+      const k = el.dataset.key;
+      const wasCollapsed = el.classList.contains("collapsed");
+      if (wasCollapsed) { state.tiles.open.add(k); state.tiles.closed.delete(k); }
+      else { state.tiles.closed.add(k); state.tiles.open.delete(k); }
+      saveTiles();
+      el.classList.toggle("collapsed", !wasCollapsed);
+      const toggle = el.querySelector('[data-cmd="toggle"]');
+      if (toggle) toggle.textContent = wasCollapsed ? "折叠" : "展开";
+      return;
+    }
+    const menuBtn = ev.target.closest(".tool-btn");
+    if (menuBtn) {
+      const tools = menuBtn.closest(".stat-tools");
+      const wasOpen = tools.classList.contains("open");
+      $$(".stat-tools.open").forEach((n) => n.classList.remove("open"));
+      if (!wasOpen) tools.classList.add("open");
+      ev.stopPropagation();
+      return;
+    }
+    const cmd = ev.target.closest(".stat-menu [data-cmd]");
+    if (cmd) {
+      const el = cmd.closest(".stat");
+      const k = el.dataset.key;
+      const c = cmd.dataset.cmd;
+      const order = state.tiles.order;
+      if (c === "up" || c === "down") {
+        const visible = order.filter((x) => !state.tiles.hidden.has(x));
+        const vi = visible.indexOf(k);
+        const target = visible[vi + (c === "up" ? -1 : 1)];
+        if (target) {
+          const i = order.indexOf(k);
+          const j = order.indexOf(target);
+          [order[i], order[j]] = [order[j], order[i]];
+        }
+      } else if (c === "toggle") {
+        const el = $(`#stats .stat[data-key="${k}"]`);
+        if (el) {
+          const wasCollapsed = el.classList.contains("collapsed");
+          if (wasCollapsed) { state.tiles.open.add(k); state.tiles.closed.delete(k); }
+          else { state.tiles.closed.add(k); state.tiles.open.delete(k); }
+          el.classList.toggle("collapsed", !wasCollapsed);
+        }
+      } else if (c === "hide") {
+        state.tiles.hidden.add(k);
+      }
+      saveTiles();
+      if (state.overview) renderStats(state.overview);
+    }
+  });
+  document.addEventListener("click", () => {
+    $$(".stat-tools.open").forEach((n) => n.classList.remove("open"));
+  });
+
+  $("#apis-add").addEventListener("click", () => openRegModal("add", "", false));
+  $("#net-refresh").addEventListener("click", () => netAct("refresh"));
+  $("#net-ip").addEventListener("click", () => netAct("ip"));
+  $("#net-switch-btn").addEventListener("click", () => netAct("switch"));
+  $("#net-node-body").addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-act='net-switch']");
+    if (!btn || btn.disabled) return;
+    netAct("switch", btn.dataset.node);
+  });
+  $("#group-add").addEventListener("click", async () => {
+    const inp = $("#group-new");
+    const g = inp.value.trim();
+    if (!g) { toast("输入组名", "error"); return; }
+    if (!/^[\w\u4e00-\u9fa5-]{1,40}$/.test(g)) { toast("组名只允许 字/数/下划线/连字符", "error"); return; }
+    try {
+      await regMeta("add-online-group", g);
+      toast(`在线组 ${g} 已创建`);
+      inp.value = "";
+      await refreshRegistry();
+    } catch (err) { toast(`创建失败：${err.message}`, "error"); }
+  });
+  $("#page-providers").addEventListener("click", async (ev) => {
+    const gd = ev.target.closest("button[data-gdel]");
+    if (gd) {
+      const g = gd.dataset.gdel;
+      if (!(await askConfirm(`删除在线组「${g}」？引用它的在线模型将自动移出组（模型本身保留）。`, { okText: "删除组", danger: true }))) return;
+      regMeta("remove-online-group", g).then(() => { toast(`在线组 ${g} 已删除`); return refreshRegistry(); })
+        .catch((err) => toast(`删除失败：${err.message}`, "error"));
+      return;
+    }
+    const td = ev.target.closest("button[data-tpldel]");
+    if (td) {
+      regMeta("remove-template", td.dataset.tpldel).then(() => { toast(`模板 ${td.dataset.tpldel} 已删除`); return refreshRegistry(); })
+        .catch((err) => toast(`删除失败：${err.message}`, "error"));
+      return;
+    }
+    const grp = ev.target.closest("button[data-grp]");
+    if (grp) {
+      const g = grp.dataset.grp;
+      stateApis.groups.has(g) ? stateApis.groups.delete(g) : stateApis.groups.add(g);
+      renderApis();
+      return;
+    }
+    const btn = ev.target.closest("button[data-reg]");
+    if (!btn) return;
+    const name = btn.dataset.reg;
+    const img = btn.dataset.img === "1";
+    if (btn.dataset.op === "edit") openRegModal("edit", name, img);
+    else if (btn.dataset.op === "del") delReg(name, img);
+    else if (btn.dataset.op === "test") testOnline(name);
+    else act(btn.dataset.op, name);
+  });
+  $("#page-providers").addEventListener("change", (ev) => {
+    const cb = ev.target.closest("input[data-sel]");
+    if (cb) {
+      cb.checked ? stateApis.sel.add(cb.dataset.sel) : stateApis.sel.delete(cb.dataset.sel);
+      renderBulkBar();
+      return;
+    }
+    if (ev.target.id === "apis-selall") {
+      stateApis.sel.clear();
+      if (ev.target.checked) Object.keys(state.registry?.registry?.models || {}).forEach((n) => stateApis.sel.add(n));
+      renderApis();
+    }
+  });
+  $("#apis-bulk-clear").addEventListener("click", () => {
+    stateApis.sel.clear();
+    renderApis();
+  });
+  $("#apis-filter").addEventListener("input", (ev) => {
+    stateApis.filter = ev.target.value;
+    renderApis();
+  });
+  $("#tool-mode").addEventListener("change", async (ev) => {
+    const mode = ev.target.value;
+    const res = await regMeta("set-tool-mode", "", { mode });
+    if (res?.error) {
+      toast(res.error, "error");
+      return;
+    }
+    toast(mode === "inject" ? "已开启非文本工具注入" : mode === "passthrough" ? "已切为仅透传（模型不感知模态工具）" : "已关闭非文本工具", "ok");
+    refreshRegistry();
+  });
+  $("#apis-bulk-probe").addEventListener("click", async () => {
+    const names = [...stateApis.sel];
+    let ok = 0;
+    const txt = $("#apis-bulk-txt");
+    for (let i = 0; i < names.length; i++) {
+      const n = names[i];
+      txt.textContent = `探活 ${i + 1}/${names.length} · ${n}`;
+      try {
+        const r = await jsonFetch("/api/ui/action", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "probe-online", name: n }),
+        });
+        const p = r?.probe || {};
+        if (p.ok) { ok += 1; toast(`✓ ${n} · ${p.status} · ${p.ms}ms`); }
+        else toast(`✗ ${n} · ${p.status || "—"} ${p.error || ""}`.trim(), "error");
+      } catch { /* 单项失败不中断 */ }
+    }
+    const r2 = probeToast({ ok, total: names.length });
+    toast(r2.message, r2.level);
+    stateApis.sel.clear();
+    await refreshRegistry();
+    refreshOverview();
+  });
+  $("#apis-bulk-del").addEventListener("click", async () => {
+    const names = [...stateApis.sel];
+    if (!names.length) return;
+    if (!(await askConfirm(`批量删除 ${names.length} 个模型？registry 会先自动备份。`, { okText: "批量删除", danger: true }))) return;
+    let ok = 0, fail = 0;
+    for (const n of names) {
+      try {
+        await jsonFetch("/api/ui/registry", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ op: "remove-model", name: n }),
+        });
+        ok += 1;
+      } catch { fail += 1; }
+    }
+    toast(`批量删除 ${ok} 成功${fail ? ` · ${fail} 失败` : ""}`);
+    stateApis.sel.clear();
+    await refreshRegistry();
+    refreshOverview();
+  });
+  $("#apis-bulk-group-btn").addEventListener("click", async () => {
+    const names = [...stateApis.sel];
+    const g = $("#apis-bulk-group").value;
+    if (!names.length) return;
+    if (!g) { toast("先在下拉里选一个在线组", "error"); return; }
+    const reg = state.registry?.registry?.models || {};
+    const online = names.filter((n) => (reg[n]?.backend === "online"));
+    const skipped = names.length - online.length;
+    if (!online.length) { toast("选中的没有在线模型（仅在线模型可归组）", "error"); return; }
+    let ok = 0, fail = 0;
+    for (const n of online) {
+      const cfg = { ...(reg[n] || {}) };
+      if (g === "__none__") delete cfg.group; else cfg.group = g;
+      try {
+        await jsonFetch("/api/ui/registry", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ op: "update-model", name: n, cfg }),
+        });
+        ok += 1;
+      } catch { fail += 1; }
+    }
+    const gtxt = g === "__none__" ? "移出所有组" : `组「${g}」`;
+    toast(`批量归组 ${ok}/${online.length} → ${gtxt}${skipped ? `（跳过 ${skipped} 非在线）` : ""}`);
+    stateApis.sel.clear();
+    await refreshRegistry();
+    refreshOverview();
+  });
+  $("#modal").addEventListener("click", (ev) => {
+    if (ev.target === ev.currentTarget || ev.target.closest("[data-modal-close]")) closeOverlay($("#modal"));
+  });
+
+  $("#dialog-ok").addEventListener("click", () => finishDialog(true));
+  $("#dialog-cancel").addEventListener("click", () => finishDialog(false));
+  $("#dialog").addEventListener("click", (ev) => {
+    if (ev.target === ev.currentTarget) finishDialog(false);
+  });
+
+  $("#model-search").addEventListener("input", (event) => {
+    state.query = event.target.value.trim().toLowerCase();
+    renderModels();
+  });
+  $("#model-provider").addEventListener("change", (event) => {
+    state.providerFilter = event.target.value;
+    renderModels();
+  });
+  $("#model-modality").addEventListener("change", (event) => {
+    state.modalityFilter = event.target.value;
+    renderModels();
+  });
+  $("#model-overrides-only").addEventListener("change", (event) => {
+    state.overridesOnly = event.target.checked;
+    renderModels();
+  });
+  $("#models-body").addEventListener("change", (event) => {
+    const cb = event.target.closest("input[data-models-sel]");
+    if (!cb) return;
+    const id = cb.dataset.modelsSel;
+    if (cb.checked) stateModels.sel.add(id);
+    else stateModels.sel.delete(id);
+    const visible = $$("#models-body input[data-models-sel]");
+    const selall = $("#models-selall");
+    if (selall) selall.checked = visible.length > 0 && visible.every((el) => el.checked);
+    renderModelsBulk();
+  });
+  $("#models-selall").addEventListener("change", (event) => {
+    const ids = $$("#models-body tr[data-model]").map((tr) => tr.dataset.model);
+    if (event.target.checked) ids.forEach((id) => stateModels.sel.add(id));
+    else ids.forEach((id) => stateModels.sel.delete(id));
+    renderModels();
+  });
+  $("#edit-scope").addEventListener("change", renderModelsBulk);
+  ["#bulk-ctx", "#bulk-max-output"].forEach((sel) => {
+    $(sel).addEventListener("input", renderModelsBulk);
+  });
+  $("#bulk-reasoning").addEventListener("change", renderModelsBulk);
+  $$("input[data-bulk-mod]").forEach((el) => el.addEventListener("change", renderModelsBulk));
+  $("#models-bulk-apply").addEventListener("click", applyModelsBulk);
+  $("#models-bulk-clear").addEventListener("click", () => {
+    stateModels.sel.clear();
+    renderModels();
+  });
+  $("#models-head-row").addEventListener("click", (event) => {
+    const btn = event.target.closest("button.th-sort");
+    if (!btn) return;
+    const key = btn.dataset.sort;
+    if (state.sort === key) state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+    else { state.sort = key; state.sortDir = "asc"; }
+    renderModels();
+  });
+
+  $("#models-body").addEventListener("click", (event) => {
+    if (event.target.closest("[data-clear-models]")) { clearModelFilters(); return; }
+    const restore = event.target.closest("button[data-restore]");
+    if (restore) { restoreInherit(restore.dataset.restore); return; }
+    const btn = event.target.closest("button[data-act]");
+    if (!btn) return;
+    if (btn.dataset.act === "edit") {
+      openModelEditor(btn.dataset.name);
+      return;
+    }
+    const map = { start: "start", stop: "stop", pin: "pin-default" };
+    act(map[btn.dataset.act], btn.dataset.name);
+  });
+
+  $("#online-grid").addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-act]");
+    if (!btn) return;
+    act("probe-online", btn.dataset.name);
+  });
+
+  $$("[data-action]").forEach((btn) => {
+    btn.addEventListener("click", () => act(btn.dataset.action));
+  });
+
+  window.addEventListener("hashchange", () => {
+    const name = location.hash.replace("#", "");
+    if (TITLES[name]) showPage(name);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (overlayStack.length) { trapKeys(event); return; }
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName || "");
+    if (event.key === "r" && (event.metaKey || event.ctrlKey)) return;
+    if (event.key === "Escape") return;
+    if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === "1") showPage("overview");
+    if (event.key === "2") showPage("models");
+    if (event.key === "3") showPage("teams");
+    if (event.key === "4") showPage("blueprints");
+    if (event.key === "5") showPage("net");
+    if (event.key === "6") showPage("sessions");
+    if (event.key === "7") showPage("metrics");
+  });
+
+  window.addEventListener("resize", positionRail);
+  wireTeams();
+  wireModelEditor();
+  wireRules();
+  $("#model-unhide")?.addEventListener("click", unhideModels);
+  wireBlueprints();
+}
+
+function boot() {
+  const requested = new URLSearchParams(location.search).get("theme");
+  applyTheme(THEMES.some((t) => t.id === requested) ? requested : (localStorage.getItem("neko-theme") || "dark"));
+  wire();
+  const initial = location.hash.replace("#", "").split("&")[0];
+  const initialKey = initial === "apis" ? "providers" : initial;
+  showPage(TITLES[initialKey] ? initialKey : "overview");
+  const statsHost = $("#stats");
+  if (!state.overview && statsHost) {
+    statsHost.dataset.skel = "1";
+    statsHost.innerHTML = Array.from({ length: 6 }, () => '<div class="skeleton tile"></div>').join("");
+  }
+  requestAnimationFrame(positionRail);
+  refreshOverview();
+  refreshMetrics();
+  // 轮询门控：页面隐藏时跳过轮询，回到前台立即补刷一次
+  setInterval(() => { if (!document.hidden) refreshOverview(); }, 4000);
+  setInterval(() => { if (!document.hidden && state.nav !== "sessions") refreshMetrics(); }, 6000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    refreshOverview();
+    if (state.nav !== "sessions") refreshMetrics();
+  });
+}
+
+boot();
+
+export { boot, wire };

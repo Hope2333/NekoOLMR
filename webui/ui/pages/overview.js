@@ -1,0 +1,357 @@
+/* NekoOLMR WebUI · pages/overview.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
+import { $, $$, act, clockLabel, emptyRow, esc, fmtCtx, fmtInt, pill, reduceMotion, rel, state } from "../core.js";
+/* --------------------------------------------------------------- overview */
+
+function renderGpu(gpu) {
+  const bar = $("#gpu-bar");
+  const txt = $("#gpu-txt");
+  if (!gpu || !gpu.available) {
+    bar.style.width = "0%";
+    txt.textContent = "GPU 不可用";
+    return;
+  }
+  const usedPct = gpu.total_mib ? (gpu.used_mib / gpu.total_mib) * 100 : 0;
+  bar.style.width = `${Math.min(100, usedPct).toFixed(1)}%`;
+  bar.style.background = usedPct > 88 ? "var(--error)" : usedPct > 70 ? "var(--warning)" : "var(--primary)";
+  txt.textContent = `${fmtInt(gpu.free_mib)} MiB 空闲 · ${Math.round(usedPct)}%`;
+}
+
+function tileDefs(overview) {
+  const metrics = state.metrics?.summary;
+  const decision = overview.t1.decision;
+  const probes = Object.values(overview.probes || {});
+  const healthy = probes.filter((p) => p.ok).length;
+  const m24 = state.metrics24h;
+  return {
+    gpu: {
+      label: "GPU 空闲显存",
+      value: overview.gpu?.available ? fmtInt(overview.gpu.free_mib) : "—",
+      unit: "MiB",
+      foot: overview.gpu?.available ? `${overview.gpu.name} · ${overview.gpu.util_pct}% util` : "nvidia-smi 不可用",
+    },
+    tier: {
+      label: "当前 T1 档位",
+      value: (decision.tier || "—").replace("bonsai-", ""),
+      unit: "",
+      foot: `${rel(overview.uptime_seconds)} uptime · 默认 ${overview.default}`,
+    },
+    calls: {
+      label: "调用（窗口内）",
+      value: metrics ? fmtInt(metrics.total) : "—",
+      unit: "次",
+      foot: metrics ? `错误 ${metrics.errors} · ${Object.keys(metrics.by_backend || {}).length} 个后端` : "采集静默中",
+    },
+    p95: {
+      label: "P95 延迟",
+      value: metrics ? fmtInt(metrics.p95_ms) : "—",
+      unit: "ms",
+      foot: metrics ? `p50 ${fmtInt(metrics.p50_ms)}ms · avg ${fmtInt(metrics.avg_ms)}ms` : "—",
+    },
+    cache: {
+      label: "缓存命中",
+      value: state.metrics?.cache ? `${((state.metrics.cache.hit_ratio || 0) * 100).toFixed(0)}` : "—",
+      unit: "%",
+      foot: state.metrics?.cache
+        ? `${fmtInt(state.metrics.cache.cached_tokens)} / ${fmtInt(state.metrics.cache.prompt_tokens)} prompt tokens`
+        : "窗口内无数据",
+    },
+    sess: {
+      label: "活跃会话",
+      value: state.metrics?.sessions ? String(state.metrics.sessions.active ?? 0) : "—",
+      unit: "",
+      foot: state.metrics?.sessions
+        ? `追踪 ${state.metrics.sessions.tracked} · 最大 ctx ${fmtCtx(state.metrics.sessions.max_ctx || 0)}`
+        : "窗口内无数据",
+    },
+    probes: {
+      label: "服务探活",
+      value: `${healthy}/${probes.length}`,
+      unit: "在线",
+      foot: probes.length ? probes.map((p) => (p.ok ? "ok" : "down")).join(" · ") : "—",
+    },
+    trend: {
+      label: "调用趋势 · 24h",
+      value: m24 ? fmtInt(m24.summary?.total ?? 0) : "—",
+      unit: "次",
+      foot: m24 ? `错误 ${fmtInt(m24.summary?.errors ?? 0)} · p95 ${fmtInt(m24.summary?.p95_ms ?? 0)}ms` : "24h 数据载入中",
+      chart: true,
+      wide: true,
+    },
+  };
+}
+
+function trendSpark() {
+  const m24 = state.metrics24h;
+  if (!m24 || !(m24.calls || []).length) return '<span class="hint spark-empty">暂无 24h 调用</span>';
+  const W = 240, H = 48, BUCKETS = 48;
+  const now = Date.now() / 1000;
+  const counts = new Array(BUCKETS).fill(0);
+  const errs = new Array(BUCKETS).fill(0);
+  const ms = Array.from({ length: BUCKETS }, () => []);
+  const span = BUCKETS * 30 * 60;
+  for (const c of m24.calls) {
+    const idx = Math.floor((c.ts - (now - span)) / (span / BUCKETS));
+    if (idx < 0 || idx >= BUCKETS) continue;
+    counts[idx] += 1;
+    if (c.status >= 400) errs[idx] += 1;
+    if (typeof c.ms === "number") ms[idx].push(c.ms);
+  }
+  const p95 = ms.map((arr) => {
+    if (!arr.length) return null;
+    arr.sort((a, b) => a - b);
+    return arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.95))];
+  });
+  const maxC = Math.max(1, ...counts);
+  const maxP = Math.max(1, ...p95.filter((v) => v != null));
+  const x = (i) => (i / (BUCKETS - 1)) * W;
+  const areaPts = counts.map((c, i) => [x(i), H - 6 - (c / maxC) * (H - 14)]);
+  const p95Pts = p95.map((v, i) => (v == null ? null : [x(i), H - 6 - (v / maxP) * (H - 14)]));
+  const area = "M0," + H + " " + areaPts.map(([px, py]) => `L${px.toFixed(1)},${py.toFixed(1)}`).join(" ") + ` L${W},${H} Z`;
+  const p95Path = p95Pts.filter(Boolean).map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
+  const dots = p95Pts.map((p, i) => (p ? (errs[i] ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2" fill="var(--error)"/>` : "") : "")).join("");
+  return `
+    <svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      <path d="${area}" fill="var(--primary)" opacity="0.18"/>
+      <path d="M${areaPts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" L")}" fill="none" stroke="var(--primary)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+      ${p95Path ? `<path d="M${p95Path.split(" ").map((pt, i) => (i ? `L${pt}` : pt)).join(" ")}" fill="none" stroke="var(--warning)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : ""}
+      ${dots}
+    </svg>`;
+}
+
+function tileCollapsed(key, defs) {
+  return state.tiles.closed.has(key);
+}
+
+function buildTileEl(k, d, defs) {
+  const el = document.createElement("div");
+  el.className = "stat" + (d.wide ? " wide" : "");
+  el.dataset.key = k;
+  el.innerHTML = `
+    <div class="stat-body">
+      <div class="label"><span class="l-txt">${esc(d.label)}</span><span class="l-spark">${d.chart ? trendSpark() : ""}</span></div>
+      <div class="value"><span class="v-main">${esc(d.value)}</span>${d.unit ? `<small>${esc(d.unit)}</small>` : ""}</div>
+      ${d.chart ? "" : `<div class="foot">${esc(d.foot)}</div>`}
+    </div>
+    ${d.chart ? "" : '<button class="stat-chevron" title="折叠 / 展开">▾</button>'}
+    <div class="stat-tools">
+      <button class="tool-btn" title="磁贴管理">⋯</button>
+      <div class="stat-menu">
+        <button data-cmd="up">↑ 上移</button>
+        <button data-cmd="down">↓ 下移</button>
+        <button data-cmd="toggle">折叠</button>
+        <button data-cmd="hide">隐藏磁贴</button>
+      </div>
+    </div>`;
+  syncTileEl(el, k, d, defs);
+  return el;
+}
+
+function syncTileEl(el, k, d, defs) {
+  el.classList.toggle("collapsed", tileCollapsed(k, defs));
+  const toggle = el.querySelector('[data-cmd="toggle"]');
+  if (toggle) toggle.textContent = tileCollapsed(k, defs) ? "展开" : "折叠";
+}
+
+function animateNumber(el, next) {
+  const prev = el.dataset.raw ?? "";
+  el.dataset.raw = next;
+  const clean = /^[\d,]+$/.test(String(next));
+  const a = Number(String(prev).replace(/,/g, ""));
+  const b = Number(String(next).replace(/,/g, ""));
+  if (!clean || reduceMotion() || prev === next || !Number.isFinite(a) || !Number.isFinite(b) || a === b) {
+    el.textContent = next;
+    return;
+  }
+  const t0 = performance.now();
+  const dur = 300;
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    el.textContent = Math.round(a + (b - a) * e).toLocaleString("en-US");
+    if (k < 1) requestAnimationFrame(step);
+    else el.textContent = next;
+  };
+  requestAnimationFrame(step);
+}
+
+function updateTileEl(el, k, d, defs) {
+  el.querySelector(".l-txt").textContent = d.label;
+  if (d.chart) el.querySelector(".l-spark").innerHTML = trendSpark();
+  animateNumber(el.querySelector(".v-main"), d.value);
+  const small = el.querySelector(".value small");
+  if (small) small.textContent = d.unit || "";
+  const foot = el.querySelector(".stat-body .foot");
+  if (foot) foot.textContent = d.foot || "";
+  syncTileEl(el, k, d, defs);
+}
+
+/* keyed diff：只更新文案与类名，不重建 DOM —— 4s 轮询重渲染不会毁掉 hover 的 ⋯ 菜单 */
+function renderStats(overview) {
+  const defs = tileDefs(overview);
+  const t = state.tiles;
+  const host = $("#stats");
+  if (host.dataset.skel) { host.innerHTML = ""; delete host.dataset.skel; }
+  const visible = t.order.filter((k) => defs[k] && !t.hidden.has(k));
+  const existing = new Map($$("#stats .stat").map((el) => [el.dataset.key, el]));
+  visible.forEach((k) => {
+    const d = defs[k];
+    const el = existing.get(k);
+    if (el) updateTileEl(el, k, d, defs);
+    else host.appendChild(buildTileEl(k, d, defs));
+  });
+  for (const [k, el] of existing) if (!visible.includes(k)) el.remove();
+  const hiddenKeys = t.order.filter((k) => defs[k] && t.hidden.has(k));
+  let chips = host.querySelector(".tile-chips");
+  if (hiddenKeys.length) {
+    if (!chips) {
+      chips = document.createElement("div");
+      chips.className = "tile-chips";
+      host.appendChild(chips);
+    }
+    chips.innerHTML = hiddenKeys.map((k) => `<button class="tile-chip" data-restore="${k}">＋ ${esc(defs[k].label)}</button>`).join("") + '<button class="tile-chip" data-tile-reset>重置布局</button>';
+  } else if (chips) chips.remove();
+}
+
+function renderLadder(overview) {
+  const { ladder, decision } = overview.t1;
+  const free = decision.free_mib;
+  const margin = 512;
+  $("#tier-current").textContent = decision.tier;
+  const pressure = decision.running >= 2 ? ` · 并行 ${decision.running} 已降档` : "";
+  $("#tier-hint").textContent = `可用 ${fmtInt(free)} MiB${pressure} · 需留 ${margin} MiB 余量`;
+  $("#ladder").innerHTML = ladder.map((tier) => {
+    const fit = free >= tier.estimate_mib + margin;
+    const active = tier.active ? "data-active" : "";
+    return `
+      <div class="tier" ${active} data-fit="${fit ? 1 : 0}">
+        <span class="name">
+          ${active ? '<svg class="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m3 8.5 3.2 3.2L13 4.8"/></svg>' : '<span style="width:14px"></span>'}
+          ${esc(tier.name)}
+        </span>
+        <span class="meta">ctx ${fmtCtx(tier.ctx)}</span>
+        <span class="need">需 ${fmtInt(tier.estimate_mib + margin)} MiB</span>
+        <span class="meta">${fit ? "可容纳" : "余量不足"}</span>
+      </div>`;
+  }).join("");
+}
+
+function renderTierHistory(overview) {
+  const body = $("#tier-history-body");
+  if (!body) return;
+  const rows = (overview.t1 && overview.t1.history) || [];
+  const hint = $("#tier-history-hint");
+  const last = rows.length ? rows[rows.length - 1] : null;
+  if (hint) hint.textContent = last ? `${rows.length} 次切换 · 最近 ${rel(Date.now() / 1000 - last.ts)} 前` : "仅记录档位变化 · 最多 120 条";
+  if (!rows.length) {
+    body.innerHTML = emptyRow(5, "暂无档位切换");
+    return;
+  }
+  body.innerHTML = rows.slice().reverse().map((row) => {
+    const moved = row.from ? `${String(row.from).replace("bonsai-", "")} → ${String(row.tier).replace("bonsai-", "")}` : String(row.tier).replace("bonsai-", "");
+    return `<tr>
+      <td class="mono">${esc(clockLabel(row.ts))}</td>
+      <td><span class="pill accent">${esc(moved)}</span></td>
+      <td class="mono">${fmtInt(row.free_mib)} MiB</td>
+      <td class="mono">${esc(String(row.running ?? "—"))}</td>
+      <td class="reason">${esc((row.reasons || []).slice(-1)[0] || "—")}</td>
+    </tr>`;
+  }).join("");
+}
+
+function renderProbes(overview) {
+  const probes = overview.probes || {};
+  const entries = Object.entries(probes);
+  if (!entries.length) {
+    $("#probes").innerHTML = '<div class="empty">未配置探活目标</div>';
+    return;
+  }
+  $("#probes").innerHTML = entries.map(([name, probe]) => {
+    const status = Number(probe.status ?? 0);
+    const reachable = Boolean(probe.ok);
+    const gated = status === 401 || status === 403;
+    const wrongPath = status === 404;
+    const tone = reachable ? (gated || wrongPath ? "warn" : "ok") : "err";
+    const label = reachable ? (gated ? "需鉴权" : wrongPath ? "端点不符" : "正常") : "不可达";
+    const detail = reachable
+      ? `${fmtInt(probe.ms)} ms · ${status || "—"}`
+      : `${esc(probe.error || `HTTP ${probe.status ?? "?"}`)}`;
+    return `
+      <div class="probe">
+        <span class="status-dot ${tone}"></span>
+        <div>
+          <div class="name">${esc(name)}</div>
+          <div class="ms">${detail}</div>
+        </div>
+        <div class="spacer"></div>
+        <span class="pill ${tone}"><span class="dot"></span>${label}</span>
+      </div>`;
+  }).join("");
+}
+
+function renderOnline(overview) {
+  const grid = $("#online-grid");
+  if (!grid) return;
+  const list = overview.online || [];
+  if (!list.length) {
+    grid.innerHTML = '<div class="empty">registry 中没有在线后端</div>';
+    return;
+  }
+  grid.innerHTML = list.map((o) => {
+    const tone = o.state === "ok" ? "ok" : o.state === "degraded" ? "err" : o.state === "cooling" ? "warn" : "idle";
+    const label = o.state === "ok" ? "正常"
+      : o.state === "degraded" ? "降级"
+      : o.state === "cooling" ? `冷却 ${Math.ceil(o.cooldown_seconds)}s`
+      : "未使用";
+    const p = o.probe;
+    const probeTxt = !p ? "未探活" : p.ok ? `可达 ${fmtInt(p.ms)}ms` : `${p.status ? "HTTP " + p.status : "失败"}`;
+    const probeTone = !p ? "mute" : p.ok ? (p.status === 401 || p.status === 403 ? "warn" : "") : "err";
+    const needsKey = Boolean(p) && (p.status === 401 || p.status === 403);
+    const keyTxt = o.has_key ? "key ✓" : needsKey ? "缺 key" : "免鉴权";
+    return `
+      <div class="online">
+        <div class="head">
+          <span class="status-dot ${tone}"></span>
+          <div style="min-width:0;flex:1">
+            <div class="title" title="${esc(o.name)}">${esc(o.name)}</div>
+            <div class="host" title="${esc(o.host || "")}">${esc(o.host || "—")}</div>
+          </div>
+          <span class="pill ${tone === "idle" ? "mute" : tone}"><span class="dot"></span>${esc(label)}</span>
+        </div>
+        <div class="nums">
+          <div><span class="k">1h 调用</span><span class="v">${fmtInt(o.calls)}</span></div>
+          <div><span class="k">错误 / 429</span><span class="v">${fmtInt(o.errors)} / ${fmtInt(o.rate_limits)}</span></div>
+          <div><span class="k">p95</span><span class="v">${o.p95_ms ? fmtInt(o.p95_ms) + " ms" : "—"}</span></div>
+        </div>
+        <div class="foot">
+          <span class="pill plain">${keyTxt}</span>
+          <span class="hint">${esc(probeTxt)}</span>
+          <div class="spacer"></div>
+          <button class="btn" data-act="probe-online" data-name="${esc(o.name)}">探活</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function renderRecent(metrics) {
+  const body = $("#recent-body");
+  const rows = (metrics?.calls || []).slice(-14).reverse();
+  if (!rows.length) {
+    body.innerHTML = emptyRow(5, "暂无调用");
+    $("#recent-hint").textContent = "窗口内无记录";
+    return;
+  }
+  $("#recent-hint").textContent = `${rows.length} / ${metrics.summary.total} 条`;
+  body.innerHTML = rows.map((row) => {
+    const bad = row.status >= 400;
+    return `
+      <tr class="${bad ? "row-err" : ""}">
+        <td class="mono">${clockLabel(row.ts)}</td>
+        <td class="mono">${esc(row.model || "—")}</td>
+        <td class="mono">${esc(row.backend)}</td>
+        <td><span class="pill ${bad ? "err" : "ok"}"><span class="dot"></span>${esc(row.status)}</span></td>
+        <td class="mono">${fmtInt(row.ms)} ms</td>
+      </tr>`;
+  }).join("");
+}
+
+export { animateNumber, buildTileEl, renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, renderStats, renderTierHistory, syncTileEl, tileCollapsed, tileDefs, trendSpark, updateTileEl };

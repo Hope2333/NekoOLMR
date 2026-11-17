@@ -1,0 +1,637 @@
+/* NekoOLMR WebUI · pages/models.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
+import { $, $$, act, askConfirm, closeOverlay, esc, fmtCtx, fmtInt, jsonFetch, openOverlay, pill, refreshOverview, skeleton, state, toast } from "../core.js";
+import { refreshRegistry, renderApis } from "./providers.js";
+/* --------------------------------------------------------------- models */
+
+const MODALITY_LABEL = { text: "文本", image: "图像", video: "视频", audio: "音频", pdf: "PDF" };
+
+/* 模型页多选（批量编辑）。保存在 state 外，避免 render 时被重置。 */
+const stateModels = { sel: new Set() };
+
+function providerIndex() {
+  const map = new Map();
+  const providers = state.providers?.providers || {};
+  for (const [pid, provider] of Object.entries(providers)) {
+    for (const [name, cfg] of Object.entries(provider.models || {})) {
+      map.set(name, {
+        provider: pid,
+        cfg,
+        overrides: Array.isArray(cfg.overrides) ? cfg.overrides : [],
+      });
+    }
+  }
+  return map;
+}
+
+function modelModalities(model, meta) {
+  const cfg = meta?.cfg || state.registry?.registry?.models?.[model.id] || model.cfg || {};
+  const input = cfg.modalities?.input;
+  if (Array.isArray(input) && input.length) return input;
+  if (cfg.kind === "vision") return ["text", "image"];
+  if (cfg.kind === "image") return ["image"];
+  if (cfg.kind === "text") return ["text"];
+  if (model.cfg?.vision) return ["text", "image"];
+  return [];
+}
+
+function modelMatches(model, meta) {
+  if (state.providerFilter === "__local__"
+    && model.cfg.backend !== "llama" && model.cfg.backend !== "static") return false;
+  if (state.providerFilter === "router" && model.cfg.backend !== "router") return false;
+  if (state.providerFilter && state.providerFilter !== "__local__" && state.providerFilter !== "router") {
+    const pid = meta?.provider || model.cfg.provider;
+    if (pid !== state.providerFilter) return false;
+  }
+  if (state.modalityFilter) {
+    const mods = modelModalities(model, meta);
+    if (state.modalityFilter === "multimodal") {
+      if (mods.length < 2) return false;
+    } else if (!mods.includes(state.modalityFilter)) return false;
+  }
+  if (state.overridesOnly && !(meta?.overrides?.length)) return false;
+  if (!state.query) return true;
+  const regCfg = state.registry?.registry?.models?.[model.id] || {};
+  const haystack = [model.id, model.cfg.file, model.cfg.provider, model.cfg.backend,
+    model.cfg.quant, regCfg.provider, meta?.provider]
+    .filter(Boolean).join(" ").toLowerCase();
+  return haystack.includes(state.query);
+}
+
+function statusRank(model) {
+  if (model.runtime.online) return 0;
+  if (model.cfg.backend === "router") return 1;
+  if (model.runtime.running) return 2;
+  if (model.runtime.static) return 3;
+  return 4;
+}
+
+function modelSortCmp(a, b) {
+  const dir = state.sortDir === "asc" ? 1 : -1;
+  let cmp = 0;
+  if (state.sort === "ctx") {
+    cmp = (Number(a.context_length || a.cfg.ctx) || 0) - (Number(b.context_length || b.cfg.ctx) || 0);
+  } else if (state.sort === "status") {
+    cmp = statusRank(a) - statusRank(b);
+  } else {
+    cmp = a.id.localeCompare(b.id);
+  }
+  return cmp * dir || a.id.localeCompare(b.id);
+}
+
+function tableStatus(model, onlineRow) {
+  if (model.runtime.online) {
+    if (model.runtime.cooldown_seconds > 0) {
+      return { tone: "warn", text: `冷却 ${Math.ceil(model.runtime.cooldown_seconds)}s`, ms: null };
+    }
+    const ms = onlineRow?.probe?.ok ? onlineRow.probe.ms : null;
+    return { tone: "ok", text: "在线", ms };
+  }
+  if (model.runtime.static) return { tone: "ok", text: "本地 · 常驻", ms: null };
+  if (model.cfg.backend === "router") return { tone: "mute", text: "自动", ms: null };
+  if (model.runtime.running) return { tone: "ok", text: "本地 · 运行", ms: null };
+  return { tone: "idle", text: "本地", ms: null };
+}
+
+function modelRow(model, meta, onlineRow) {
+  const st = tableStatus(model, onlineRow);
+  const mods = modelModalities(model, meta);
+  const ov = meta?.overrides || [];
+  const provider = model.cfg.backend === "online"
+    ? (meta?.provider || model.cfg.provider || "—")
+    : model.cfg.backend === "router" ? "router" : "—";
+  const reasoning = meta?.cfg?.reasoning === true;
+  const canStart = !model.runtime.online && !model.runtime.static && !model.runtime.running;
+  const canStop = !model.runtime.online && !model.runtime.static && model.runtime.running;
+  const acts = [
+    canStart ? `<button class="mini" data-act="start" data-name="${esc(model.id)}" title="加载 ${esc(model.id)}">加载</button>` : "",
+    canStop ? `<button class="mini danger" data-act="stop" data-name="${esc(model.id)}" title="卸载 ${esc(model.id)}">卸载</button>` : "",
+    `<button class="mini" data-act="pin" data-name="${esc(model.id)}" title="将 ${esc(model.id)} 设为默认模型">默认</button>`,
+    meta ? `<button class="mini" data-act="edit" data-name="${esc(model.id)}" title="查看并编辑该模型的覆盖字段">属性</button>` : "",
+    ov.length ? `<button class="mini warn" data-restore="${esc(model.id)}" title="恢复继承：移除全部 ${ov.length} 项覆盖">恢复继承</button>` : "",
+  ].filter(Boolean).join("");
+  return `
+      <tr data-model="${esc(model.id)}">
+        <td class="chk"><input type="checkbox" data-models-sel="${esc(model.id)}"${stateModels.sel.has(model.id) ? " checked" : ""} aria-label="选择 ${esc(model.id)}"></td>
+        <td class="mono model-name" title="${esc(model.id)}">${esc(model.id)}</td>
+        <td class="mono provider-cell">${esc(provider)}</td>
+        <td class="mono ctx-cell">${esc(fmtCtx(model.cfg.ctx || model.context_length))}</td>
+        <td class="mods-cell">${mods.length ? esc(mods.map((m) => MODALITY_LABEL[m] || m).join(" / ")) : "—"}</td>
+        <td>${reasoning ? '<span class="pill accent">推理</span>' : '<span class="muted">—</span>'}</td>
+        <td class="ov-cell">${meta
+          ? `<button type="button" class="pill accent ov-btn" data-act="edit" data-name="${esc(model.id)}" title="${esc(ov.length ? "覆盖：" + ov.join(", ") : "查看继承来源与逐字段编辑")}">${ov.length ? `覆盖 ${ov.length}` : "继承"}</button>`
+          : '<span class="muted">—</span>'}</td>
+        <td><span class="pill ${st.tone === "ok" ? "ok" : st.tone === "warn" ? "warn" : "mute"}"><span class="dot"></span>${esc(st.text)}${st.ms ? ` · ${fmtInt(st.ms)}ms` : ""}</span></td>
+        <td class="row-acts">${acts}</td>
+      </tr>`;
+}
+
+/* ---------------------------------------------------------------- 模型属性编辑器
+   覆盖项不再只是一个数字：打开抽屉即可看清每一项的值、来源（继承/覆盖），
+   逐字段编辑或恢复继承。写盘走 /api/ui/providers（update-model / restore-inherit）。 */
+const ME_MODS = ["text", "image", "audio", "video", "pdf"];
+
+function modelEntry(modelId) {
+  const provs = state.providers?.providers || {};
+  for (const [pid, p] of Object.entries(provs)) {
+    const ent = (p.models || {})[modelId];
+    if (ent) return { pid, ent, provider: p };
+  }
+  return null;
+}
+
+function openModelEditor(modelId) {
+  const found = modelEntry(modelId);
+  if (!found) {
+    toast("本地/路由模型没有提供者继承信息，可直接在表格编辑");
+    return;
+  }
+  const ent = found.ent || {};
+  state.modelEdit = {
+    model: modelId,
+    pid: found.pid,
+    base: ent,
+    cfg: { ...(ent || {}) },
+    ov: new Set(ent.overrides || []),
+    draft: {
+      ctx: ent.ctx,
+      max_output: ent.max_output,
+      reasoning: ent.reasoning === true,
+      tool_call: ent.tool_call === true,
+      attachment: ent.attachment === true,
+      modalities: {
+        input: [...(((ent.modalities || {}).input) || ["text"])],
+        output: [...(((ent.modalities || {}).output) || ["text"])],
+      },
+      cost: { ...(ent.cost || {}) },
+    },
+  };
+  renderModelEditor();
+  openOverlay($("#model-editor"), "#model-editor-save");
+}
+
+function meField(key, label, control, hint) {
+  const st = state.modelEdit;
+  const ov = st.ov.has(key);
+  return `<label class="me-row${ov ? " is-ov" : ""}">
+    <span class="me-label">${esc(label)}${ov ? '<i class="pill accent me-badge">覆盖</i>' : ""}</span>
+    <span class="me-ctl">${control}</span>
+    <span class="me-actions">${ov ? `<button type="button" class="mini" data-me-restore="${esc(key)}" title="移除该字段覆盖，回退到 provider 基座">恢复继承</button>` : '<span class="hint">继承</span>'}</span>
+    ${hint ? `<span class="me-hint hint">${esc(hint)}</span>` : ""}
+  </label>`;
+}
+
+function renderModelEditor() {
+  const st = state.modelEdit;
+  const body = $("#model-editor-body");
+  if (!st || !body) return;
+  const d = st.draft;
+  const b = st.base || {};
+  $("#model-editor-title").textContent = st.model;
+  $("#model-editor-sub").textContent = `${st.pid} · ${b.backend || "online"}${b.upstream_model && b.upstream_model !== st.model ? ` · 上游 ${b.upstream_model}` : ""}`;
+  const modsRow = (side, label) => `
+    <div class="me-mods" data-me-mods="${side}">
+      ${ME_MODS.map(
+        (m) => `<label class="chk"><input type="checkbox" data-me-mod="${side}" value="${m}"${(d.modalities[side] || []).includes(m) ? " checked" : ""}> ${MODALITY_LABEL[m] || m}</label>`,
+      ).join("")}
+    </div>`;
+  const numCtl = (key, step = 1024) =>
+    `<input type="number" min="0" step="${step}" data-me="${key}" value="${d[key] ?? ""}" placeholder="继承 ${b[key] ?? "—"}">`;
+  const swCtl = (key, label) =>
+    `<label class="chk"><input type="checkbox" data-me="${key}"${d[key] ? " checked" : ""}> ${label}</label>`;
+  const costCtl = (key, label) =>
+    `<label class="ctrl mini-ctl"><span>${label}</span><input type="number" min="0" step="0.01" data-me-cost="${key}" value="${d.cost?.[key] ?? ""}" placeholder="继承 ${b.cost?.[key] ?? "—"}"></label>`;
+  body.innerHTML = `
+    <section class="drawer-sec">
+      <h4>路由（只读）</h4>
+      <div class="me-static mono hint">backend=${esc(b.backend || "—")} · base=${esc(b.base_url || "—")} · ctx_source=${esc(b.ctx_source || "provider")}</div>
+    </section>
+    <section class="drawer-sec">
+      <h4>窗口与输出</h4>
+      ${meField("ctx", "上下文长度", numCtl("ctx"), d.ctx ? `当前 ${fmtCtx(d.ctx)}` : "")}
+      ${meField("max_output", "最大输出", numCtl("max_output", 512), d.max_output ? `当前 ${fmtCtx(d.max_output)}` : "")}
+    </section>
+    <section class="drawer-sec">
+      <h4>能力</h4>
+      ${meField("modalities", "模态", `<div class="me-mods-wrap"><span class="hint">输入</span>${modsRow("input")}<span class="hint">输出</span>${modsRow("output")}</div>`)}
+      ${meField("reasoning", "推理标记", swCtl("reasoning", "开启"), "影响客户端是否展示思考过程")}
+      ${meField("tool_call", "工具调用", swCtl("tool_call", "允许"), "关闭后该模型不接收 tools")}
+      ${meField("attachment", "附件", swCtl("attachment", "允许"), "允许图片/文件输入")}
+    </section>
+    <section class="drawer-sec">
+      <h4>成本（每百万 token）</h4>
+      <div class="me-row"><span class="me-label">价格</span><span class="me-ctl me-cost">${costCtl("input", "输入")}${costCtl("output", "输出")}</span><span class="me-actions"></span></div>
+    </section>
+    <section class="drawer-sec">
+      <h4>覆盖了什么</h4>
+      <div class="hint" id="me-ov-list">${st.ov.size ? [...st.ov].map((k) => `<span class="pill mono">${esc(k)}</span>`).join(" ") : "无覆盖，全部继承 provider 基座"}</div>
+    </section>`;
+  body.querySelectorAll("[data-me]").forEach((el) => {
+    el.addEventListener("change", () => {
+      const key = el.dataset.me;
+      if (el.type === "checkbox") state.modelEdit.draft[key] = el.checked;
+      else state.modelEdit.draft[key] = el.value === "" ? undefined : Number(el.value);
+    });
+  });
+  body.querySelectorAll("[data-me-mod]").forEach((el) => {
+    el.addEventListener("change", () => {
+      const side = el.dataset.meMod;
+      const set = new Set(state.modelEdit.draft.modalities[side] || []);
+      el.checked ? set.add(el.value) : set.delete(el.value);
+      state.modelEdit.draft.modalities[side] = [...set];
+    });
+  });
+  body.querySelectorAll("[data-me-cost]").forEach((el) => {
+    el.addEventListener("change", () => {
+      const key = el.dataset.meCost;
+      const v = el.value === "" ? undefined : Number(el.value);
+      if (v === undefined) delete state.modelEdit.draft.cost[key];
+      else state.modelEdit.draft.cost[key] = v;
+    });
+  });
+  body.querySelectorAll("[data-me-restore]").forEach((el) => {
+    el.addEventListener("click", () => restoreModelField(el.dataset.meRestore));
+  });
+}
+
+async function restoreModelField(field) {
+  const st = state.modelEdit;
+  if (!st) return;
+  $("#model-editor-status").textContent = "恢复中…";
+  try {
+    await jsonFetch("/api/ui/providers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "restore-inherit", model: st.model, fields: [field] }),
+    });
+    toast(`${field} 已恢复继承`);
+    await refreshProvidersData();
+    const again = modelEntry(st.model);
+    if (again) {
+      openModelEditor(st.model);
+    } else {
+      closeOverlay($("#model-editor"));
+    }
+  } catch (err) {
+    $("#model-editor-status").textContent = `失败：${err.message || err}`;
+  }
+}
+
+async function saveModelEditor() {
+  const st = state.modelEdit;
+  if (!st) return;
+  const d = st.draft;
+  const cfg = { ...(st.base || {}) };
+  delete cfg.overrides;
+  if (d.ctx !== undefined) cfg.ctx = d.ctx;
+  if (d.max_output !== undefined) cfg.max_output = d.max_output;
+  cfg.reasoning = !!d.reasoning;
+  cfg.tool_call = !!d.tool_call;
+  cfg.attachment = !!d.attachment;
+  cfg.modalities = { input: d.modalities.input, output: d.modalities.output };
+  const cost = {};
+  for (const [k, v] of Object.entries(d.cost || {})) if (v !== undefined && v !== null) cost[k] = v;
+  cfg.cost = cost;
+  $("#model-editor-status").textContent = "保存中…";
+  try {
+    await jsonFetch("/api/ui/providers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "update-model", model: st.model, cfg }),
+    });
+    toast(`${st.model} 覆盖已保存`);
+    closeOverlay($("#model-editor"));
+    await refreshProvidersData();
+  } catch (err) {
+    $("#model-editor-status").textContent = `失败：${err.message || err}`;
+  }
+}
+
+async function refreshProvidersData() {
+  try {
+    state.providers = await jsonFetch("/api/ui/providers");
+  } catch {
+    /* 保留旧数据 */
+  }
+  renderModels();
+  if (state.nav === "providers") renderApis();
+}
+
+function wireModelEditor() {
+  $$("[data-model-close]").forEach((el) => el.addEventListener("click", () => closeOverlay($("#model-editor"))));
+  $("#model-editor-save")?.addEventListener("click", saveModelEditor);
+}
+
+function syncProviderOptions() {
+  const sel = $("#model-provider");
+  if (!sel) return;
+  const current = sel.value;
+  const known = new Set([...sel.options].map((o) => o.value));
+  const pids = Object.keys(state.providers?.providers || {}).sort();
+  for (const pid of pids) {
+    if (known.has(pid)) continue;
+    const opt = document.createElement("option");
+    opt.value = pid;
+    opt.textContent = pid;
+    sel.appendChild(opt);
+  }
+  sel.value = current;
+}
+
+function syncSortIndicators() {
+  $$("#models-head-row .th-sort").forEach((btn) => {
+    const active = btn.dataset.sort === state.sort;
+    btn.dataset.active = active ? "1" : "0";
+    btn.setAttribute("aria-sort", active ? (state.sortDir === "asc" ? "ascending" : "descending") : "none");
+    const ind = btn.querySelector(".sort-ind");
+    if (ind) ind.textContent = active ? (state.sortDir === "asc" ? "▲" : "▼") : "";
+  });
+}
+
+async function refreshModelHealth() {
+  const el = $("#model-health");
+  const btn = $("#model-unhide");
+  if (!el) return;
+  try {
+    const h = await (await fetch("/api/ui/model-health")).json();
+    const hidden = h.hidden || [];
+    el.textContent = hidden.length ? `已隐藏 ${hidden.length} 个失败模型` : "";
+    el.title = hidden.length
+      ? `连续失败 ≥${h.hide_after} 次（${Math.round((h.ttl_seconds || 0) / 60)} 分钟内）自动隐藏：${hidden.join("、")}`
+      : "";
+    if (btn) btn.hidden = !hidden.length;
+  } catch {
+    el.textContent = "";
+    if (btn) btn.hidden = true;
+  }
+}
+
+async function unhideModels() {
+  try {
+    const r = await fetch("/api/ui/model-health", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "reset" }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    toast("已恢复全部隐藏模型");
+    await refreshOverview();
+  } catch (err) {
+    toast(`恢复失败：${err.message}`, "error");
+  }
+}
+
+
+/* 模型表骨架行：仅首次加载（overview 未到、表体为空）时占位。 */
+function modelsSkeletonRows() {
+  return Array.from({ length: 6 }, () => `<tr><td colspan="9">${skeleton(1)}</td></tr>`).join("");
+}
+
+function renderModels() {
+  const overview = state.overview;
+  const host = $("#models-body");
+  if (!host) return;
+  if (!overview) return;
+  const pidx = providerIndex();
+  const onlineIdx = new Map((overview.online || []).map((o) => [o.name, o]));
+  const all = overview.models;
+  for (const id of [...stateModels.sel]) {
+    if (!all.some((m) => m.id === id)) stateModels.sel.delete(id);
+  }
+  const models = all.filter((m) => modelMatches(m, pidx.get(m.id))).sort(modelSortCmp);
+  syncProviderOptions();
+  syncSortIndicators();
+  const count = $("#model-count");
+  if (count) count.textContent = `${models.length} / ${all.length}`;
+  if (!models.length) {
+    host.innerHTML = `<tr><td colspan="9" class="empty models-empty">无匹配模型
+      <button type="button" class="mini" data-clear-models>清除筛选</button></td></tr>`;
+    renderModelsBulk();
+    return;
+  }
+  host.innerHTML = models.map((m) => modelRow(m, pidx.get(m.id), onlineIdx.get(m.id))).join("");
+  const selall = $("#models-selall");
+  if (selall) selall.checked = models.length > 0 && models.every((m) => stateModels.sel.has(m.id));
+  renderModelsBulk();
+}
+
+/* -------------------------------------------------- 模型批量编辑（t11） */
+
+function bulkScope() {
+  return $("#edit-scope input:checked")?.value || "child";
+}
+
+function bulkFields() {
+  const out = {};
+  const ctx = ($("#bulk-ctx")?.value || "").trim();
+  const maxOutput = ($("#bulk-max-output")?.value || "").trim();
+  if (ctx) out.ctx = Number(ctx);
+  if (maxOutput) out.max_output = Number(maxOutput);
+  const reasoning = $("#bulk-reasoning")?.value || "";
+  if (reasoning) out.reasoning = reasoning === "true";
+  const mods = $$("input[data-bulk-mod]").filter((el) => el.checked).map((el) => el.dataset.bulkMod);
+  if (mods.length) out.modalities = { input: mods, output: mods };
+  return out;
+}
+
+/* 父模式只允许「同一 provider 的在线子模型」：跨 provider / 含本地模型 → null。 */
+function bulkParentPid() {
+  const ids = [...stateModels.sel];
+  if (!ids.length) return null;
+  const idx = providerIndex();
+  const metas = ids.map((id) => idx.get(id));
+  if (metas.some((m) => !m)) return null;
+  const pids = new Set(metas.map((m) => m.provider));
+  return pids.size === 1 ? [...pids][0] : null;
+}
+
+function bulkCoveredCount(fields, metas) {
+  return metas.filter((meta) => fields.some((f) => (meta?.overrides || []).includes(f))).length;
+}
+
+function renderModelsBulk() {
+  const bar = $("#models-bulk");
+  if (!bar) return;
+  const n = stateModels.sel.size;
+  bar.hidden = n === 0;
+  if (!n) return;
+  $("#models-bulk-txt").textContent = `已选 ${n}`;
+  const pid = bulkParentPid();
+  const parentRadio = $('#edit-scope input[value="parent"]');
+  if (parentRadio) parentRadio.disabled = !pid;
+  if (!pid && bulkScope() === "parent") {
+    const childRadio = $('#edit-scope input[value="child"]');
+    if (childRadio) childRadio.checked = true;
+  }
+  const hint = $("#models-bulk-hint");
+  if (hint) hint.textContent = pid ? "" : "父模式需同一 provider 的模型（本地模型不可用）";
+  const preview = $("#models-bulk-preview");
+  if (!preview) return;
+  const fields = Object.keys(bulkFields());
+  if (!fields.length) {
+    preview.textContent = "选择字段后显示影响范围";
+    return;
+  }
+  const idx = providerIndex();
+  let total = 0;
+  let covered = 0;
+  if (bulkScope() === "parent") {
+    const provider = state.providers?.providers?.[pid];
+    if (!provider) {
+      preview.textContent = "父模式需同一 provider 的模型";
+      return;
+    }
+    const children = Object.values(provider.models || {});
+    total = children.length;
+    covered = bulkCoveredCount(fields, children);
+  } else {
+    const metas = [...stateModels.sel].map((id) => idx.get(id));
+    total = n;
+    covered = bulkCoveredCount(fields, metas);
+  }
+  preview.textContent = `将影响 ${total} 个模型（其中 ${covered} 个已覆盖）`;
+}
+
+async function applyModelsBulk() {
+  if (!stateModels.sel.size) return;
+  const fields = bulkFields();
+  const keys = Object.keys(fields);
+  if (!keys.length) {
+    toast("至少选择一个字段再应用", "error");
+    return;
+  }
+  for (const name of ["ctx", "max_output"]) {
+    if (name in fields && (!Number.isInteger(fields[name]) || fields[name] <= 0)) {
+      toast(`${name} 须为正整数`, "error");
+      return;
+    }
+  }
+  const idx = providerIndex();
+  if (bulkScope() === "parent") {
+    const pid = bulkParentPid();
+    const provider = state.providers?.providers?.[pid];
+    if (!pid || !provider) {
+      toast("父模式需同一 provider 的模型", "error");
+      return;
+    }
+    const cfg = { ...provider };
+    delete cfg.id;
+    delete cfg.models;
+    delete cfg.health;
+    const children = Object.values(provider.models || {});
+    const covered = bulkCoveredCount(keys, children);
+    const ok = await askConfirm(
+      `将写入提供者「${pid}」默认字段（${keys.join(", ")}）：影响 ${children.length} 个模型，`
+      + `其中 ${covered} 个已覆盖该字段（保留原覆盖值）。`,
+      { okText: "应用到父级" },
+    );
+    if (!ok) return;
+    try {
+      await jsonFetch("/api/ui/providers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: "update", name: pid, cfg: Object.assign(cfg, fields) }),
+      });
+      toast(`已更新父级 ${pid} · 影响 ${children.length} 个模型`);
+      stateModels.sel.clear();
+    } catch (err) {
+      toast(`批量编辑失败：${err.message}`, "error");
+      return;
+    }
+  } else {
+    const items = [...stateModels.sel].map((id) => ({ id, meta: idx.get(id) })).filter((x) => x.meta);
+    if (!items.length) {
+      toast("选中行没有 provider 子模型，无法写覆盖", "error");
+      return;
+    }
+    const ok = await askConfirm(
+      `将为 ${items.length} 个模型写入覆盖（${keys.join(", ")}）？`,
+      { okText: "应用覆盖" },
+    );
+    if (!ok) return;
+    let done = 0;
+    const errs = [];
+    const failed = new Set();
+    for (const { id, meta } of items) {
+      const cfg = { ...meta.cfg };
+      delete cfg.overrides;
+      Object.assign(cfg, fields);
+      try {
+        await jsonFetch("/api/ui/providers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ op: "update-model", name: id, cfg }),
+        });
+        done += 1;
+      } catch (err) {
+        failed.add(id);
+        errs.push(`${id}: ${err.message}`);
+      }
+    }
+    toast(`批量覆盖 ${done}/${items.length} 成功${failed.size ? ` · ${failed.size} 失败` : ""}`,
+      failed.size ? "error" : "ok");
+    if (errs.length) toast(errs.slice(0, 3).join("；"), "error");
+    stateModels.sel.clear();
+    failed.forEach((id) => stateModels.sel.add(id));
+  }
+  await Promise.all([refreshProviders(true), refreshOverview(), refreshRegistry()]);
+  renderModels();
+}
+
+async function refreshProviders(force = false) {
+  if (!force && state.providers && Date.now() - state.providersAt < 30000) return;
+  const host = $("#models-body");
+  if (host && !host.children.length) host.innerHTML = modelsSkeletonRows();
+  try {
+    state.providers = await jsonFetch("/api/ui/providers");
+    state.providersAt = Date.now();
+  } catch (err) {
+    state.providersError = err.message;
+  }
+  if (state.nav === "models") renderModels();
+}
+
+function clearModelFilters() {
+  state.query = "";
+  state.providerFilter = "";
+  state.modalityFilter = "";
+  state.overridesOnly = false;
+  const search = $("#model-search");
+  if (search) search.value = "";
+  const prov = $("#model-provider");
+  if (prov) prov.value = "";
+  const mod = $("#model-modality");
+  if (mod) mod.value = "";
+  const ov = $("#model-overrides-only");
+  if (ov) ov.checked = false;
+  renderModels();
+}
+
+async function restoreInherit(name) {
+  if (state.busy.has(name)) return;
+  const meta = providerIndex().get(name);
+  const n = meta?.overrides?.length || 0;
+  if (!n) return;
+  const ok = await askConfirm(
+    `恢复继承将移除 ${name} 的全部 ${n} 项覆盖（${meta.overrides.join(", ")}），并回退到 provider 基座。`,
+    { okText: "恢复继承", danger: true },
+  );
+  if (!ok) return;
+  state.busy.add(name);
+  renderModels();
+  try {
+    await jsonFetch("/api/ui/providers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "restore-inherit", model: name }),
+    });
+    toast(`已恢复继承 · ${name}`);
+    await Promise.all([refreshProviders(true), refreshOverview(), refreshRegistry()]);
+  } catch (err) {
+    toast(`恢复继承失败：${err.message}`, "error");
+  } finally {
+    state.busy.delete(name);
+    renderModels();
+  }
+}
+
+export { ME_MODS, MODALITY_LABEL, applyModelsBulk, bulkCoveredCount, bulkFields, bulkParentPid, bulkScope, clearModelFilters, meField, modelEntry, modelMatches, modelModalities, modelRow, modelSortCmp, modelsSkeletonRows, openModelEditor, providerIndex, refreshModelHealth, refreshProviders, refreshProvidersData, renderModelEditor, renderModels, renderModelsBulk, restoreInherit, restoreModelField, saveModelEditor, stateModels, statusRank, syncProviderOptions, syncSortIndicators, tableStatus, unhideModels, wireModelEditor };

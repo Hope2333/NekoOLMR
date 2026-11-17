@@ -1,0 +1,441 @@
+/* NekoOLMR WebUI · core.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
+import { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast } from "../ui.js";
+import { refreshBlueprints } from "./pages/blueprints.js";
+import { refreshLogs, renderBars, renderChart, renderMetricStats } from "./pages/metrics.js";
+import { refreshProviders, renderModels } from "./pages/models.js";
+import { refreshNet } from "./pages/net.js";
+import { renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, renderStats, renderTierHistory } from "./pages/overview.js";
+import { openRegModal, refreshRegistry } from "./pages/providers.js";
+import { renderSessions } from "./pages/sessions.js";
+import { refreshTeams } from "./pages/teams.js";
+
+const TILE_DEFAULTS = ["gpu", "tier", "calls", "cache", "sess", "p95", "probes", "trend"];
+
+const state = {
+  overview: null,
+  metrics: null,
+  metrics24h: null,
+  nav: "overview",
+  query: "",
+  providerFilter: "",
+  modalityFilter: "",
+  overridesOnly: false,
+  busy: new Set(),
+  sort: "name",
+  sortDir: "asc",
+  providers: null,
+  providersAt: 0,
+  registry: null,
+  registryAt: 0,
+  tiles: loadTiles(),
+};
+
+const TITLES = {
+  overview: ["总览", "NekoOLMR · 本地 + 在线统一路由"],
+  models: ["模型", "全部注册档位与运行状态"],
+  sessions: ["会话", "亲和与失败学习"],
+  metrics: ["指标", "调用延迟与分布"],
+  providers: ["提供者", "在线提供者 · 后端模型 · 模板与探活"],
+  net: ["网络", "节点 / 出口 IP / 切换与刷新"],
+  teams: ["团组", "组级策略 · GP 编组与透传 · 立即重试"],
+  blueprints: ["蓝图", "可复用规则包 · 加量提速 / 预算 / 限流 / ctx 区间"],
+};
+
+/* 总览磁贴布局：顺序 / 隐藏 / 展开态，持久化到 localStorage */
+
+function loadTiles() {
+  const empty = { order: [...TILE_DEFAULTS], hidden: new Set(), open: new Set(), closed: new Set() };
+  try {
+    const raw = JSON.parse(localStorage.getItem("nekoTiles") || "{}");
+    const order = Array.isArray(raw.order) && raw.order.length ? raw.order : [...TILE_DEFAULTS];
+    for (const k of TILE_DEFAULTS) if (!order.includes(k)) order.push(k);
+    return {
+      order,
+      hidden: new Set(raw.hidden || []),
+      open: new Set(raw.open || []),
+      closed: new Set(raw.closed || []),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function saveTiles() {
+  const t = state.tiles;
+  localStorage.setItem("nekoTiles", JSON.stringify({
+    order: t.order, hidden: [...t.hidden], open: [...t.open], closed: [...t.closed],
+  }));
+}
+
+const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function toast(message, kind = "ok") {
+  const host = $("#toast");
+  if (!host) return;
+  const node = document.createElement("div");
+  node.className = "toast";
+  node.dataset.kind = kind;
+  node.innerHTML = '<span class="t-dot" aria-hidden="true"></span><span class="t-msg"></span><span class="t-progress" aria-hidden="true"></span>';
+  node.querySelector(".t-msg").textContent = message;
+  host.appendChild(node);
+  while (host.children.length > 4) host.firstElementChild.remove();
+  requestAnimationFrame(() => { node.dataset.show = "1"; });
+  setTimeout(() => {
+    delete node.dataset.show;
+    node.dataset.leaving = "1";
+    setTimeout(() => node.remove(), 240);
+  }, 3600);
+}
+
+/* ---------- overlays: focus trap + restore + promise dialogs ---------- */
+
+const overlayStack = [];
+let dialogDone = null;
+
+function focusables(root) {
+  return [...root.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')]
+    .filter((el) => el.offsetParent !== null);
+}
+
+function openOverlay(el, focusSel) {
+  if (overlayStack.some((m) => m.el === el)) return;
+  overlayStack.push({ el, prev: document.activeElement });
+  el.hidden = false;
+  document.body.style.overflow = "hidden";
+  requestAnimationFrame(() => {
+    const target = focusSel ? el.querySelector(focusSel) : null;
+    (target || focusables(el)[0] || el).focus?.();
+  });
+}
+
+function closeOverlay(el) {
+  if (!el || el.hidden || el.dataset.closing) return;
+  const idx = overlayStack.findIndex((m) => m.el === el);
+  const prev = idx >= 0 ? overlayStack[idx].prev : null;
+  if (idx >= 0) overlayStack.splice(idx, 1);
+  const finish = () => {
+    el.hidden = true;
+    delete el.dataset.closing;
+    if (!overlayStack.length) document.body.style.overflow = "";
+    prev?.focus?.();
+  };
+  if (reduceMotion()) { finish(); return; }
+  el.dataset.closing = "1";
+  setTimeout(finish, 140);
+}
+
+function finishDialog(value) {
+  const done = dialogDone;
+  dialogDone = null;
+  closeOverlay($("#dialog"));
+  done?.(value);
+}
+
+function prepareDialog(title, message) {
+  const dlg = $("#dialog");
+  $("#dialog-title").textContent = title;
+  const text = $("#dialog-text");
+  text.hidden = false;
+  text.textContent = message;
+  const row = dlg.querySelector(".dialog-input-row");
+  if (row) row.hidden = true;
+  $("#dialog-cancel").hidden = false;
+  return dlg;
+}
+
+function askConfirm(message, opts = {}) {
+  return new Promise((resolve) => {
+    const dlg = prepareDialog(opts.title || "确认", message);
+    const ok = $("#dialog-ok");
+    ok.textContent = opts.okText || "确定";
+    ok.className = `btn ${opts.danger ? "danger" : "primary"}`;
+    dialogDone = resolve;
+    openOverlay(dlg, "#dialog-cancel");
+  });
+}
+
+function askText(title, value = "", placeholder = "") {
+  return new Promise((resolve) => {
+    const dlg = prepareDialog(title, "");
+    $("#dialog-text").hidden = true;
+    let row = dlg.querySelector(".dialog-input-row");
+    if (!row) {
+      row = document.createElement("div");
+      row.className = "dialog-input-row";
+      row.innerHTML = '<input id="dialog-input" type="text" autocomplete="off"/>';
+      $("#dialog-text").insertAdjacentElement("afterend", row);
+    }
+    row.hidden = false;
+    const input = row.querySelector("input");
+    input.value = value;
+    input.placeholder = placeholder;
+    $("#dialog-ok").textContent = "确定";
+    $("#dialog-ok").className = "btn primary";
+    dialogDone = (okay) => {
+      row.hidden = true;
+      $("#dialog-text").hidden = false;
+      resolve(okay ? input.value.trim() : null);
+    };
+    openOverlay(dlg, "#dialog-input");
+    input.select?.();
+  });
+}
+
+function trapKeys(ev) {
+  const top = overlayStack[overlayStack.length - 1];
+  if (!top) return;
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    if (top.el.id === "dialog") finishDialog(false);
+    else closeOverlay(top.el);
+    return;
+  }
+  if (ev.key !== "Tab") return;
+  const list = focusables(top.el);
+  if (!list.length) return;
+  const first = list[0];
+  const last = list[list.length - 1];
+  if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+  else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+}
+
+function rel(seconds) {
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
+  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+}
+
+function fmtInt(value) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
+  return Number(value).toLocaleString("en-US");
+}
+
+function fmtCtx(value) {
+  const n = Number(value);
+  if (!n) return "—";
+  // 优先级（用户规则）：2 的幂相关（能整除 Mi/Ki 且为整数）→ Mi/Ki 无小数；
+  // 其次 10 的整数倍 → 十进制 K/M 无小数；一般数 → 十进制 K/M 取整无小数。
+  if (n >= 1048576 && n % 1048576 === 0) return `${n / 1048576}Mi`;
+  if (n >= 1024 && n % 1024 === 0) return `${n / 1024}Ki`;
+  if (n % 1000 === 0) return n >= 1000000 ? `${n / 1000000}M` : `${n / 1000}K`;
+  if (n >= 10000000) return `${Math.round(n / 1000000)}M`;
+  if (n >= 1000) return `${Math.round(n / 1000)}K`;
+  return `${n}`;
+}
+
+function clockLabel(ts) {
+  const d = new Date(ts * 1000);
+  return d.toTimeString().slice(0, 8);
+}
+
+async function jsonFetch(url, options) {
+  const resp = await fetch(url, options);
+  if (!resp.ok) throw new Error(`${resp.status} ${resp.statusText}`);
+  return resp.json();
+}
+
+/* --------------------------------------------------------------- theme */
+
+const THEMES = [
+  { id: "dark", label: "暗色" },
+  { id: "light", label: "亮色" },
+  { id: "amoled", label: "纯黑" },
+];
+
+function applyTheme(id) {
+  const root = document.documentElement;
+  const theme = THEMES.find((t) => t.id === id) || THEMES[0];
+  root.dataset.theme = theme.id === "amoled" ? "dark" : theme.id;
+  if (theme.id === "amoled") root.dataset.amoled = "1"; else delete root.dataset.amoled;
+  $("#theme-label").textContent = theme.label;
+  $("#theme-toggle").setAttribute("aria-label", `切换主题（当前：${theme.label}）`);
+  localStorage.setItem("neko-theme", theme.id);
+}
+
+function cycleTheme() {
+  const current = localStorage.getItem("neko-theme") || "dark";
+  const index = THEMES.findIndex((t) => t.id === current);
+  applyTheme(THEMES[(index + 1) % THEMES.length].id);
+}
+
+/* --------------------------------------------------------------- nav */
+
+function positionRail() {
+  const nav = $(".rail nav");
+  const active = $('.rail-btn[aria-current="page"]');
+  const ind = $(".rail-active");
+  if (!nav || !ind) return;
+  if (!active) { ind.style.opacity = "0"; return; }
+  ind.style.opacity = "1";
+  const nr = nav.getBoundingClientRect();
+  const ar = active.getBoundingClientRect();
+  if (window.matchMedia("(max-width: 600px)").matches) {
+    ind.style.setProperty("--rail-x", `${ar.left - nr.left}px`);
+    ind.style.width = `${ar.width}px`;
+  } else {
+    ind.style.setProperty("--rail-y", `${ar.top - nr.top}px`);
+    ind.style.width = "";
+  }
+}
+
+function showPage(name) {
+  const apply = () => applyPage(name);
+  if (document.startViewTransition && !reduceMotion()) document.startViewTransition(apply);
+  else apply();
+}
+
+function applyPage(name) {
+  const bootHash = location.hash; // replaceState 前捕获，深链 #providers&new 才生效
+  if (name === "apis") name = "providers"; // 旧深链兼容
+  state.nav = name;
+  $$(".page").forEach((page) => {
+    if (page.id === `page-${name}`) page.dataset.active = "1";
+    else delete page.dataset.active;
+  });
+  const railKey = name === "providers" ? "models" : name;
+  $$(".rail-btn[data-nav]").forEach((btn) => {
+    if (btn.dataset.nav === railKey) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
+  });
+  const tabs = $("#models-tabs");
+  if (tabs) tabs.hidden = !(name === "models" || name === "providers");
+  if (tabs) tabs.classList.toggle("is-stuck", window.scrollY > 8);
+  $$(".mtab[data-mtab]").forEach((tab) => {
+    const on = tab.dataset.mtab === (name === "providers" ? "providers" : "models");
+    tab.classList.toggle("is-on", on && (name === "models" || name === "providers"));
+    tab.setAttribute("aria-selected", on && (name === "models" || name === "providers") ? "true" : "false");
+  });
+  const [title, sub] = TITLES[name] || TITLES.overview;
+  $("#page-title").textContent = title;
+  $("#page-sub").textContent = sub;
+  if (location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
+  positionRail();
+  if (name === "blueprints") {
+    refreshBlueprints();
+  }
+  if (name === "metrics") {
+    const chart = $("#chart");
+    if (chart) delete chart.dataset.drawn;
+    refreshMetrics();
+    refreshLogs();
+  }
+  if (name === "models") {
+    renderModels();
+    refreshProviders();
+  }
+  if (name === "net") refreshNet();
+  if (name === "teams") refreshTeams();
+  if (name === "providers") {
+    refreshRegistry();
+    // 深链 #providers&new = 打开「添加提供者模型」模态（取证/直达）
+    if (bootHash.endsWith("&new")) setTimeout(() => openRegModal("add", "", false), 350);
+  }
+}
+
+/* --------------------------------------------------------------- data loop */
+
+function setLink(ok) {
+  const pill = $("#link-pill");
+  pill.className = `pill ${ok ? "ok" : "err"}`;
+  $("#link-txt").textContent = ok ? "已连接" : "离线";
+}
+
+async function refreshOverview() {
+  try {
+    const data = await jsonFetch("/api/ui/overview");
+    state.overview = data;
+    setLink(true);
+    renderGpu(data.gpu);
+    renderStats(data);
+    renderLadder(data);
+    renderProbes(data);
+    renderOnline(data);
+    renderTierHistory(data);
+    renderSessions(data);
+    if (state.nav === "models") renderModels();
+    if (!state.metrics) renderRecent(null);
+    if (!state.metrics24h || Date.now() - state.metrics24h.ts > 60000) {
+      jsonFetch("/api/ui/metrics?window=86400")
+        .then((d) => {
+          state.metrics24h = { ...d, ts: Date.now() };
+          if (state.nav === "overview" && state.overview) renderStats(state.overview);
+        })
+        .catch(() => {});
+    }
+    if ((state.nav === "providers" || state.nav === "apis") && Date.now() - state.registryAt > 30000) refreshRegistry();
+  } catch (err) {
+    setLink(false);
+  }
+}
+
+function metricsWindow() {
+  const n = Number(localStorage.getItem("olmr.metricsWindow") || 900);
+  return Number.isFinite(n) && n >= 30 ? n : 900;
+}
+
+async function refreshMetrics() {
+  try {
+    const win = metricsWindow();
+    const data = await jsonFetch(`/api/ui/metrics?window=${win}`);
+    state.metrics = data;
+    renderRecent(data);
+    if (state.nav === "metrics") {
+      renderChart(data);
+      renderBars(data);
+      renderMetricStats(data);
+    }
+    if (state.nav === "overview") {
+      renderStats(state.overview || { t1: { decision: {} }, probes: {} });
+      renderOnline(state.overview || {});
+    }
+  } catch (err) {
+    /* keep last known values */
+  }
+}
+
+/* --------------------------------------------------------------- actions */
+
+async function testOnline(name) {
+  toast(`测试 ${name} …`);
+  try {
+    const r = await jsonFetch("/api/ui/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "probe-online", name }),
+    });
+    const s = r?.probe || r?.result || r || {};
+    if (s.ok) toast(`✓ ${name} · ${s.status} · ${s.ms}ms`);
+    else toast(`✗ ${name} · ${s.status || "—"} ${s.error || ""}`.trim(), "error");
+    await refreshRegistry();
+  } catch (err) {
+    toast(`测试失败：${err.message}`, "error");
+  }
+}
+
+async function act(action, name) {
+  const key = name || action;
+  if (state.busy.has(key)) return;
+  state.busy.add(key);
+  renderModels();
+  try {
+    const result = await jsonFetch("/api/ui/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, name }),
+    });
+    if (result.ok === false) toast(result.warning || "操作未完全生效", "error");
+    else if (action === "clear-metrics") toast("指标已清空");
+    else toast(`${action} · ${name || ""}`.trim());
+    await refreshOverview();
+    if (action === "clear-metrics") await refreshMetrics();
+  } catch (err) {
+    toast(`操作失败：${err.message}`, "error");
+  } finally {
+    state.busy.delete(key);
+    renderModels();
+  }
+}
+
+export { THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, saveTiles, setLink, showPage, state, testOnline, toast, trapKeys };
+export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast };
