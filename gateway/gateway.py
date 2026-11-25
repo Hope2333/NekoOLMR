@@ -1061,6 +1061,7 @@ def _release_lease(bucket: Any, lease: Any, actual_tokens: int) -> None:
         return
     try:
         bucket.record(lease, actual_tokens)
+        bucket.persist()  # 节流落盘（5s 内至多一次），避免长运行崩溃丢状态
     except Exception:
         pass
 
@@ -1259,6 +1260,10 @@ async def _subscription_refresher() -> None:
 async def lifespan(_: FastAPI):
     if _metrics_restore():
         print(f"[gateway] 遥测已恢复：{len(METRICS)} 条调用，{len(SESSION_SEEN)} 个会话", flush=True)
+    try:
+        _limits_mgr().load()  # 重启恢复限流状态（rpm 有效、tpm 降级、在途不恢复）
+    except Exception as _lim_exc:  # noqa: BLE001
+        print(f"[gateway] 限流状态恢复失败（干净启动）：{_lim_exc}", flush=True)
     task = asyncio.create_task(_reaper())
     refresh_task = asyncio.create_task(_subscription_refresher())
     if not netlayer.disabled:
@@ -1270,6 +1275,10 @@ async def lifespan(_: FastAPI):
         yield
     finally:
         _metrics_flush(force=True)
+        try:
+            _limits_mgr().close()  # 退出前强制落盘限流状态（否则 rpm/tpm 恢复永远是死功能）
+        except Exception as _lim_exc:  # noqa: BLE001
+            print(f"[gateway] 限流状态落盘失败：{_lim_exc}", flush=True)
         await _close_pool()
         task.cancel()
         refresh_task.cancel()
@@ -3012,12 +3021,20 @@ def _modal_cfg(ent: dict[str, Any]) -> dict[str, Any]:
     cfg: dict[str, Any] = dict(ent or {})
     pid = str(cfg.get("provider_id") or cfg.get("provider") or "")
     provider: dict[str, Any] = {}
-    if pid:
-        try:
-            data = getattr(REG, "data", None) or REG
-            provider = (data.get("providers") or {}).get(pid) or {}
-        except Exception:
-            provider = {}
+    try:
+        data = getattr(REG, "data", None) or REG
+        providers = data.get("providers") or {}
+        # IMAGE/VIDEO_MODELS 的 provider 是展示标签（"sensenova"/"agnes"），不是真 provider key。
+        # 精确键未命中时按关键字匹配 provider id（含 host slug 的 id，如 token-sensenova-cn）。
+        if pid and pid not in providers:
+            for cand in providers:
+                if pid.lower() in str(cand).lower() or str(cand).lower().startswith(pid.lower()):
+                    pid = cand
+                    break
+        if pid:
+            provider = providers.get(pid) or {}
+    except Exception:
+        provider = {}
     for key in ("retry", "limits", "account"):
         if cfg.get(key) is None and provider.get(key) is not None:
             cfg[key] = provider[key]
@@ -3642,6 +3659,9 @@ def ollama_options(body: dict[str, Any]) -> dict[str, Any]:
 async def ollama_chat(request: Request):
     body = await request.json()
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    _kind = _media_only_kind(body.get("model"))
+    if _kind:
+        return JSONResponse(error_payload("anthropic", _media_only_message(str(body.get("model")), _kind)), status_code=400)
     ctx_hint = (body.get("options") or {}).get("num_predict") or 0
     name, upstream, _ = await route(body.get("model"), ctx_hint, sid)
     payload: dict[str, Any] = {"model": upstream, "messages": ollama_messages(body)}
@@ -3696,6 +3716,9 @@ async def _ollama_chat_stream_with_retry(payload: dict[str, Any], sid: str | Non
 async def ollama_generate(request: Request):
     body = await request.json()
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    _kind = _media_only_kind(body.get("model"))
+    if _kind:
+        return JSONResponse(error_payload("ollama", _media_only_message(str(body.get("model")), _kind)), status_code=400)
     ctx_hint = (body.get("options") or {}).get("num_predict") or 0
     name, upstream, _ = await route(body.get("model"), ctx_hint, sid)
     payload: dict[str, Any] = {
@@ -4467,7 +4490,8 @@ async def ui_logs_op(request: Request):
 
 @app.get("/api/ui/metrics")
 async def ui_metrics(window: int = 900):
-    cutoff = time.time() - max(30, min(window, 86400))
+    eff_window = max(30, min(window, 86400))
+    cutoff = time.time() - eff_window
     rows = [m for m in METRICS if m["ts"] >= cutoff]
     latencies = sorted(m["ms"] for m in rows)
 
@@ -4528,7 +4552,7 @@ async def ui_metrics(window: int = 900):
         else:
             status_buckets["server_error"] += 1
     return {
-        "window_seconds": window,
+        "window_seconds": eff_window,
         "calls": rows,
         "summary": {
             "total": len(rows),
@@ -5445,8 +5469,18 @@ def _validate_blueprint_spec(raw: Any) -> tuple[dict[str, Any] | None, str]:
             return None, f"graph: {cerr or '编译失败'}"
         out["graph"] = clean_graph
         out["retry"] = compiled["retry"]
-        out["limits"] = compiled["limits"]
-        if compiled.get("notify"):
+        # 文本模式可显式给出 limits/notify（手改生效）；缺省时才用 graph 编译产物。
+        # 蓝图/积木模式不传这两项 → 仍以 graph 编译为单一真源。
+        if "limits" in raw and isinstance(raw["limits"], dict):
+            lim, lerr = _validate_limits_payload(raw["limits"])
+            if lerr:
+                return None, f"limits: {lerr}"
+            out["limits"] = lim or {}
+        else:
+            out["limits"] = compiled["limits"]
+        if "notify" in raw and isinstance(raw["notify"], dict):
+            out["notify"] = raw["notify"]
+        elif compiled.get("notify"):
             out["notify"] = compiled["notify"]
         rng = raw.get("ctx_range")
         if rng is not None:
