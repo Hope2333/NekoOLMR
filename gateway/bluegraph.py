@@ -118,12 +118,17 @@ def validate_graph(raw: Any) -> tuple[dict[str, Any] | None, str]:
         for key in _BOOL_PROPS.get(ntype, ()):  # type: ignore[arg-type]
             if key in props_raw:
                 props[key] = bool(props_raw[key])
+        try:
+            nx = float(node.get("x") or 0)
+            ny = float(node.get("y") or 0)
+        except (TypeError, ValueError):
+            return _err(f"节点 {nid} 的坐标 x/y 必须是数字")
         clean_nodes.append(
             {
                 "id": nid,
                 "type": ntype,
-                "x": float(node.get("x") or 0),
-                "y": float(node.get("y") or 0),
+                "x": nx,
+                "y": ny,
                 "props": props,
             }
         )

@@ -1371,9 +1371,13 @@ def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
         print(f"[route] {backend.name} 429/RPS cooldown disabled by rule (attempt={attempt})")
         return
     cooldown = _cooldown_seconds(headers, attempt)
-    cap = _policy_global().get("retry", {}).get("cooldown_cap_s")
+    # 用三级合并后的 retry（provider/model 级覆盖优先），而非只看全局层
+    cap = merged.get("cooldown_cap_s")
     if cap:
-        cooldown = min(cooldown, float(cap))
+        try:
+            cooldown = min(cooldown, float(cap))
+        except (TypeError, ValueError):
+            pass
     backend.rps_cooldown_until = time.monotonic() + cooldown
     backend.rps_last = time.monotonic()
     _emit_elastic("cooldown", "warn", backend.name, None,

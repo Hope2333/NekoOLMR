@@ -99,6 +99,11 @@ function focusables(root) {
 
 function openOverlay(el, focusSel) {
   if (overlayStack.some((m) => m.el === el)) return;
+  // 取消尚未完成的关闭动画（避免 140ms 内重开被 finish 自我隐藏、栈卡死）
+  if (el.dataset.closing) {
+    el.dataset.closeGen = String(Number(el.dataset.closeGen || 0) + 1);
+    delete el.dataset.closing;
+  }
   overlayStack.push({ el, prev: document.activeElement });
   el.hidden = false;
   document.body.style.overflow = "hidden";
@@ -113,7 +118,10 @@ function closeOverlay(el) {
   const idx = overlayStack.findIndex((m) => m.el === el);
   const prev = idx >= 0 ? overlayStack[idx].prev : null;
   if (idx >= 0) overlayStack.splice(idx, 1);
+  const gen = String(Number(el.dataset.closeGen || 0) + 1);
+  el.dataset.closeGen = gen;
   const finish = () => {
+    if (el.dataset.closeGen !== gen) return;  // 已被 openOverlay 取消（重开）
     el.hidden = true;
     delete el.dataset.closing;
     if (!overlayStack.length) document.body.style.overflow = "";

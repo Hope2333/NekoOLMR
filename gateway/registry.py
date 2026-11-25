@@ -63,7 +63,9 @@ def _diff(cfg: dict[str, Any], base: dict[str, Any]) -> dict[str, Any]:
     """cfg 相对 base 的差异集（镜像条目 → 模型子条目）。缺失视为 None 比较。"""
     out: dict[str, Any] = {}
     for k, v in cfg.items():
-        if k in _META_KEYS:
+        if k in _META_KEYS or k in FROZEN_FIELDS:
+            # FROZEN 字段只能在 provider/全局层设置；镜像里被直改的值不写回子条目，
+            # 否则 save→load 会因子条目覆盖不可继承字段而崩溃（直改镜像的防御）。
             continue
         if base.get(k, None) != v:
             out[k] = v

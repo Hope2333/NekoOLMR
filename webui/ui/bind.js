@@ -178,7 +178,13 @@ function wire() {
     }
     if (ev.target.id === "apis-selall") {
       stateApis.sel.clear();
-      if (ev.target.checked) Object.keys(state.registry?.registry?.models || {}).forEach((n) => stateApis.sel.add(n));
+      if (ev.target.checked) {
+        // 只选当前筛选可见的模型，避免隐藏模型被批量删除
+        const reg = state.registry?.registry || {};
+        const q = stateApis.filter.trim().toLowerCase();
+        const match = (n, c) => !q || `${n} ${c.backend || ""} ${c.note || ""} ${c.base_url || ""} ${c.group || ""}`.toLowerCase().includes(q);
+        Object.entries(reg.models || {}).forEach(([n, c]) => { if (match(n, c)) stateApis.sel.add(n); });
+      }
       renderApis();
     }
   });
