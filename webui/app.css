@@ -2550,3 +2550,92 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 .logs-foot .ctrl-wrap { display: inline-flex; align-items: center; gap: 6px; }
 .logs-foot input[type="number"] { width: 64px; }
 .logs-foot .spacer { flex: 1 1 auto; }
+
+/* ===== 配置编辑器：三模式（蓝图 / 积木 / 文本）共享 spec ===== */
+.cfg-modes { margin: 4px 0 12px; }
+.cfg-modes .hint { margin-left: auto; }
+.cfg-pane[hidden] { display: none; }
+
+/* 积木模式 */
+.cfg-blocks-bar { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: 10px; }
+.cfg-blocks-bar .hint { margin-left: auto; }
+.cfg-blocks { display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
+.cfg-block {
+  position: relative; display: grid; grid-template-columns: 26px 1fr auto;
+  align-items: center; gap: 10px; padding: 10px 12px;
+  background: var(--surface-container-low); border: 1px solid var(--outline-variant);
+  border-radius: var(--r-md); cursor: pointer;
+  transition: background var(--dur-1) var(--ease-std), border-color var(--dur-1) var(--ease-std);
+}
+.cfg-block:hover { background: var(--surface-container-high); }
+.cfg-block.is-sel { border-color: var(--primary); background: var(--primary-container); }
+.cfg-block .cfg-blk-ico { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--primary); text-align: center; }
+.cfg-block .cfg-blk-main { min-width: 0; }
+.cfg-block .cfg-blk-title { font-size: 13px; font-weight: 600; color: var(--on-surface); }
+.cfg-block .cfg-blk-sub { font-family: var(--font-mono); font-size: 11px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cfg-block .cfg-blk-ops { display: flex; gap: 4px; }
+.cfg-block-props {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px;
+  padding-top: 8px; border-top: 1px solid var(--outline-variant);
+}
+.cfg-block-props label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--on-surface-variant); }
+.cfg-block-props input, .cfg-block-props select { font-family: var(--font-mono); font-size: 12px; padding: 3px 6px; }
+
+/* 文本模式：编辑器 */
+.cfg-text-bar { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: 10px; }
+.cfg-text-bar .hint { margin-left: auto; }
+.cfg-editor {
+  display: grid; grid-template-columns: 46px 1fr;
+  min-height: 360px; max-height: 540px;
+  background: var(--surface-container-low);
+  border: 1px solid var(--outline-variant); border-radius: var(--r-md);
+  overflow: hidden; font-family: var(--font-mono); font-size: 12.5px;
+}
+.cfg-gutter {
+  padding: 10px 8px 10px 0; text-align: right;
+  color: var(--on-surface-variant); opacity: 0.6;
+  background: var(--surface-container); border-right: 1px solid var(--outline-variant);
+  line-height: 1.6; white-space: pre; overflow: hidden; user-select: none;
+}
+.cfg-gutter .ln-err { color: var(--error); opacity: 1; font-weight: 700; }
+.cfg-code-wrap { position: relative; overflow: hidden; }
+.cfg-highlight, .cfg-textarea {
+  margin: 0; padding: 10px 12px; border: 0;
+  font-family: inherit; font-size: inherit; line-height: 1.6;
+  white-space: pre; tab-size: 2; overflow: auto;
+  position: absolute; inset: 0; width: 100%; height: 100%;
+}
+.cfg-highlight { pointer-events: none; color: var(--on-surface); background: transparent; overflow: hidden; }
+.cfg-textarea { resize: none; background: transparent; color: transparent; caret-color: var(--primary); z-index: 1; }
+.cfg-textarea::selection { background: color-mix(in srgb, var(--primary) 28%, transparent); }
+.tok-key { color: var(--primary); }
+.tok-str { color: var(--prism-violet); }
+.tok-num { color: var(--tertiary, #7dd3a0); }
+.tok-bool { color: var(--error); }
+.cfg-complete, .cfg-hover {
+  position: absolute; z-index: 5; max-height: 220px; overflow: auto;
+  background: var(--surface-container-high); border: 1px solid var(--outline-variant);
+  border-radius: var(--r-sm); padding: 4px;
+}
+.cfg-complete { min-width: 220px; }
+.cfg-complete .cmp-item {
+  display: flex; align-items: baseline; gap: 8px; width: 100%;
+  padding: 5px 8px; border-radius: var(--r-sm); background: transparent;
+  color: var(--on-surface); cursor: pointer; text-align: left; font-family: var(--font-mono); font-size: 12px;
+}
+.cfg-complete .cmp-item:hover, .cfg-complete .cmp-item.is-on { background: var(--surface-container-highest); }
+.cfg-complete .cmp-kind { color: var(--prism-violet); font-size: 10px; min-width: 42px; }
+.cfg-complete .cmp-doc { color: var(--on-surface-variant); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cfg-hover { max-width: 320px; padding: 8px 10px; font-size: 12px; line-height: 1.5; pointer-events: none; }
+.cfg-hover .hv-title { font-family: var(--font-mono); font-weight: 700; color: var(--primary); }
+.cfg-hover .hv-type { color: var(--prism-violet); font-size: 11px; }
+.cfg-hover .hv-doc { color: var(--on-surface); margin-top: 4px; }
+.cfg-diag { margin-top: 8px; min-height: 18px; font-size: 12px; color: var(--on-surface-variant); }
+.cfg-diag .dg-err { color: var(--error); }
+.cfg-diag .dg-warn { color: var(--prism-violet); }
+.cfg-diag .dg-ok { color: var(--primary); }
+
+@media (max-width: 600px) {
+  .cfg-editor { grid-template-columns: 34px 1fr; }
+  .cfg-block { grid-template-columns: 22px 1fr auto; }
+}

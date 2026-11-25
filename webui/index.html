@@ -497,6 +497,14 @@
             </div>
             <label class="ctrl"><span>说明</span><input id="bp-desc" placeholder="这套规则解决什么问题"></label>
 
+            <div class="cfg-modes mtabs" id="cfg-modes" role="tablist" aria-label="配置编辑模式">
+              <button class="mtab is-on" type="button" data-cmode="graph" role="tab" aria-selected="true">蓝图</button>
+              <button class="mtab" type="button" data-cmode="blocks" role="tab" aria-selected="false">积木</button>
+              <button class="mtab" type="button" data-cmode="text" role="tab" aria-selected="false">文本</button>
+              <span class="hint" id="cfg-mode-hint">同一份配置，三种编辑方式；切换自动同步</span>
+            </div>
+
+            <div class="cfg-pane" id="cfg-pane-graph" data-cpane="graph">
             <div class="bp-canvas-bar">
               <select id="bp-add-node" class="sel" aria-label="添加节点类型">
                 <option value="trigger">触发器 Trigger</option>
@@ -535,6 +543,42 @@
             </div>
 
             <div class="bp-inspector" id="bp-inspector">未选中节点</div>
+            </div><!-- /cfg-pane-graph -->
+
+            <div class="cfg-pane" id="cfg-pane-blocks" data-cpane="blocks" hidden>
+              <div class="cfg-blocks-bar">
+                <select id="cfg-block-type" class="sel" aria-label="积木类型">
+                  <option value="trigger">触发器</option>
+                  <option value="condition">条件</option>
+                  <option value="action">动作</option>
+                  <option value="hedge">对冲</option>
+                  <option value="budget">预算</option>
+                  <option value="limits">限流</option>
+                </select>
+                <button class="btn" type="button" id="cfg-block-add">添加积木</button>
+                <span class="hint">积木按顺序连接成动作链；点积木改参数，↑↓ 调序</span>
+              </div>
+              <div class="cfg-blocks" id="cfg-blocks" aria-live="polite"></div>
+            </div>
+
+            <div class="cfg-pane" id="cfg-pane-text" data-cpane="text" hidden>
+              <div class="cfg-text-bar">
+                <button class="btn" type="button" id="cfg-text-format">格式化</button>
+                <button class="btn" type="button" id="cfg-text-lint">校验</button>
+                <button class="btn primary" type="button" id="cfg-text-apply">应用到配置</button>
+                <span class="hint">Ctrl+Space 补全 · 悬停字段看手册 · 直接编辑 JSON，Agent 亦可接管</span>
+              </div>
+              <div class="cfg-editor" id="cfg-editor">
+                <div class="cfg-gutter" id="cfg-gutter" aria-hidden="true"></div>
+                <div class="cfg-code-wrap">
+                  <pre class="cfg-highlight" id="cfg-highlight" aria-hidden="true"></pre>
+                  <textarea class="cfg-textarea" id="cfg-textarea" spellcheck="false" wrap="off" aria-label="配置文本编辑器"></textarea>
+                  <div class="cfg-complete" id="cfg-complete" hidden></div>
+                  <div class="cfg-hover" id="cfg-hover" hidden></div>
+                </div>
+              </div>
+              <div class="cfg-diag" id="cfg-diag" role="status"></div>
+            </div>
 
             <div class="bp-sec"><h3>应用</h3><span class="hint">应用到提供者/团组后热生效</span></div>
             <div class="bp-row">

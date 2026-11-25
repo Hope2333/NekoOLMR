@@ -150,9 +150,17 @@ def _key_path_before(text: str, pos: int) -> tuple[list[str], str]:
     if raw and "." in raw and not re.search(r'"\w+"\s*:', prefix[-len(raw) - 2 :]):
         parts = raw.split(".")
         return parts[:-1], parts[-1]
-    # JSON 写法：收集所有 "key": { 建立的对象上下文
-    parents = [m.group(1) for m in re.finditer(r'"(\w+)"\s*:\s*\{', prefix)]
-    # 词干 = 最后一个 '{' 之后的未闭合标识符
+    # JSON 写法：用花括号栈找当前仍打开的对象；每个 { 前最近的 "key": 即该层名字。
+    # 只取未闭合的对象，避免把已闭合的 "graph": {...} 也算进路径。
+    stack: list[str] = []
+    for m in re.finditer(r'"(\w+)"\s*:\s*\{|\{|\}', prefix):
+        if m.group(1) is not None:
+            stack.append(m.group(1))
+        elif m.group(0) == "{":
+            stack.append("")
+        elif m.group(0) == "}" and stack:
+            stack.pop()
+    parents = [p for p in stack if p]
     tail = prefix[prefix.rfind("{") + 1 :] if "{" in prefix else prefix
     sm = re.search(r'"?([\w.]*)$', tail)
     stem = sm.group(1) if sm else ""

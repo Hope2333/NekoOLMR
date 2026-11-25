@@ -1,6 +1,7 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyTheme, askConfirm, closeOverlay, cycleTheme, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
+import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/metrics.js";
 import { applyModelsBulk, clearModelFilters, openModelEditor, renderModels, renderModelsBulk, restoreInherit, stateModels, unhideModels, wireModelEditor } from "./pages/models.js";
 import { netAct } from "./pages/net.js";
@@ -19,6 +20,7 @@ function wire() {
   });
   $("#theme-toggle").addEventListener("click", cycleTheme);
   wireLogs();
+  wireConfigModes();
   const seriesBox = $("#chart-series");
   if (seriesBox) {
     const set = chartSeries();

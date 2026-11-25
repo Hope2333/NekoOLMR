@@ -573,6 +573,12 @@ function bpFillForm(bp) {
   $("#bp-ctx-hi").value = rng[1] || "";
   $("#bp-delete").hidden = !bp || bp.builtin;
   $("#bp-status").textContent = bp && bp.builtin ? "内置蓝图：另存为新 id 才能修改" : "";
+  // 派生字段（retry/limits/notify）随配置保留，供文本模式完整展示；写入仍以 graph 编译为准。
+  state.cfgExtra = bp ? {
+    retry: bp.retry || {},
+    limits: bp.limits || {},
+    notify: bp.notify || {},
+  } : null;
   const graph = (bp && bp.graph) || (bp && state.bpPresetGraphs && state.bpPresetGraphs[bp.preset]) || { nodes: [], edges: [] };
   state.bpGraph = JSON.parse(JSON.stringify(graph));
   state.bpSel = null;
