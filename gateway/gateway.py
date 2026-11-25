@@ -1214,11 +1214,11 @@ async def _run_policy_actions(
                 pass  # 全局规则排除该事件：不入收件箱也不发 webhook
             else:
                 try:
-                    _notify_store().emit(event, "warn", name, upstream, f"{cls} terminal after {attempt} attempts")
+                    item = _notify_store().emit(event, "warn", name, upstream, f"{cls} terminal after {attempt} attempts")
                     hook = str(((cfg.get("notify") or {}).get("webhook") or "").strip()
                               or (gnotify.get("webhook") or "").strip())
                     if hook and _url_allowed(hook):
-                        _spawn_webhook(hook)
+                        _spawn_webhook(hook, item)
                 except Exception:
                     pass
         elif kind == "stop":
@@ -1348,9 +1348,9 @@ def _url_allowed(url: str) -> bool:
     return bool(host) and host not in _CLOUD_METADATA_HOSTS
 
 
-def _spawn_webhook(url: str) -> None:
-    """创建 webhook task 并持有引用 + done 回调清理，防高频错误下任务堆积/静默丢失。"""
-    t = asyncio.create_task(_notify_store().webhook(url))
+def _spawn_webhook(url: str, event: dict | None = None) -> None:
+    """创建 webhook task 并持有引用 + done 回调清理；显式 event 避免并发取 items[-1] 吞事件。"""
+    t = asyncio.create_task(_notify_store().webhook(url, event))
     _WEBHOOK_TASKS.add(t)
     t.add_done_callback(_WEBHOOK_TASKS.discard)
 
@@ -2119,7 +2119,10 @@ async def _post_json_with_retry(
             _bump_retry("retries", cls)
             continue
         if cls in ("rate_limit", "server", "timeout"):
+            _bump_retry("exhausted", cls)
             _note_model_fail(raw_model or name, cls)
+            _emit_elastic("retry_exhausted", "warn", name, upstream,
+                          {"class": cls, "attempts": attempt + 1, "reason": "terminal"})
             return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0)
         return _record_call(name, upstream, response, t0)
 

@@ -165,12 +165,16 @@ class NotifyStore:
     # webhook（todo 9 接线：provider.notify.webhook 非空时 emit 后 create_task）
     # ------------------------------------------------------------------ #
 
-    async def webhook(self, url: str) -> bool:
-        """POST 最新一条通知的 6 字段到 url；永不向调用方抛异常（失败打一行 stderr 返回 False）。"""
-        items = self._ensure_loaded()
-        if not items:
-            return False
-        body = {k: items[-1].get(k) for k in _WEBHOOK_FIELDS}
+    async def webhook(self, url: str, event: dict | None = None) -> bool:
+        """POST 指定通知（或最新一条）的 6 字段到 url；永不向调用方抛异常。
+        event 显式传入时避免并发下 items[-1] 把触发它的那条吞掉。"""
+        item = event
+        if not isinstance(item, dict):
+            items = self._ensure_loaded()
+            if not items:
+                return False
+            item = items[-1]
+        body = {k: item.get(k) for k in _WEBHOOK_FIELDS}
         try:
             await asyncio.to_thread(self._post, url, body)
             return True

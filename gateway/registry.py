@@ -487,6 +487,8 @@ class Registry:
             self.data.setdefault("models", {})[name] = cfg
             self._derived = None
             return
+        # 本地/static/router → online：顶层镜像源必须删除旧条目，否则 _rebuild_mirror 原样放回，类型变更失效。
+        (self.data.get("models") or {}).pop(name, None)
         self._place_model(name, cfg)
 
     def remove_model(self, name: str) -> None:
@@ -497,6 +499,11 @@ class Registry:
             del self.data.setdefault("models", {})[name]
             self._derived = None
             return
+        # v2 镜像由两类来源重建：provider 子条目（online）+ data["models"] 的非 online 条目。
+        # 本地/static/router 模型不在任何 provider 里，必须直接从镜像源删除，否则 _rebuild_mirror 会原样放回。
+        cfg = (self.data.get("models") or {}).get(name) or {}
+        if str(cfg.get("backend") or "").lower() != "online":
+            (self.data.get("models") or {}).pop(name, None)
         for provider in (self.data.get("providers") or {}).values():
             (provider.get("models") or {}).pop(name, None)
         self._prune_providers()

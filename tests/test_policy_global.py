@@ -227,7 +227,7 @@ def test_notify_webhook_global_fallback(tmp_path, monkeypatch):
             emitted.append(event)
             return {"event": event}
 
-        def webhook(self, url):
+        def webhook(self, url, event=None):
             async def _run():
                 webhooks.append(url)
 

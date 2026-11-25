@@ -91,7 +91,7 @@ def test_spawn_webhook_holds_ref():
         await asyncio.sleep(0.01)
     monkey = G._notify_store
     class NS:
-        def webhook(self, url):
+        def webhook(self, url, event=None):
             return fake_hook(url)
     G._notify_store = NS
     try:
