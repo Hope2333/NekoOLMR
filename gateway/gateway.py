@@ -2060,8 +2060,23 @@ def error_payload(style: str, message: str, status: int = 400) -> dict[str, Any]
     if style == "ollama":
         return {"error": message}
     if style == "gemini":
-        return {"error": {"code": status, "message": message, "status": "INVALID_ARGUMENT"}}
+        gstatus = {400: "INVALID_ARGUMENT", 401: "UNAUTHENTICATED", 403: "PERMISSION_DENIED",
+                   404: "NOT_FOUND", 408: "DEADLINE_EXCEEDED", 429: "RESOURCE_EXHAUSTED"}.get(status)
+        if gstatus is None:
+            gstatus = "UNAVAILABLE" if status >= 500 else "INTERNAL"
+        return {"error": {"code": status, "message": message, "status": gstatus}}
     return {"error": {"message": message, "type": "invalid_request_error", "code": status}}
+
+
+def _json_error_response(raw: bytes, status: int, style: str = "openai") -> JSONResponse:
+    """把上游错误体解析为 JSON；非 JSON（纯文本/HTML）时用方言形状包装，避免 JSONDecodeError 500。"""
+    try:
+        data = json.loads(raw or b"{}")
+        if isinstance(data, dict):
+            return JSONResponse(data, status_code=status)
+        raise ValueError("not an object")
+    except (ValueError, UnicodeDecodeError):
+        return JSONResponse(error_payload(style, _upstream_error_message(raw), status), status_code=status)
 
 
 def _safe_choice(result: Any) -> dict[str, Any]:
@@ -2196,7 +2211,7 @@ async def openai_chat(request: Request):
             raw = await response.aread()
             await response.aclose()
             await client.aclose()
-            return JSONResponse(json.loads(raw or b"{}"), status_code=response.status_code)
+            return _json_error_response(raw, response.status_code, "openai")
         return StreamingResponse(_relay_sse(response, client), media_type="text/event-stream")
     body, injected = _with_modality_tools(body)
     ctx_hint = _est_tokens(body) + (body.get("max_tokens") or 0)
@@ -2274,14 +2289,17 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
                         except json.JSONDecodeError:
                             pass
                 yield (line + "\n\n").encode()
-    except Exception as exc:
-        if started:
-            print(f"[route] mid-stream SSE broken upstream ({type(exc).__name__}: {exc}) -> emitting error chunk")
-            err = {"error": {"message": f"upstream stream interrupted: {exc}", "type": "upstream_error"}}
+        if not started:
+            # 上游接受连接但零字节关闭：补发错误帧，避免客户端拿到 200 空 body 静默截断
+            print("[route] SSE zero-byte stream (no data lines) -> emitting error chunk")
+            err = {"error": {"message": "upstream stream closed without data", "type": "upstream_error"}}
             yield f"data: {json.dumps(err)}\n\n".encode()
             yield b"data: [DONE]\n\n"
-        else:
-            raise
+    except Exception as exc:
+        print(f"[route] SSE upstream broken ({type(exc).__name__}: {exc}, started={started}) -> emitting error chunk")
+        err = {"error": {"message": f"upstream stream interrupted: {exc}", "type": "upstream_error"}}
+        yield f"data: {json.dumps(err)}\n\n".encode()
+        yield b"data: [DONE]\n\n"
     finally:
         meta = getattr(response, "_neko", None)
         if isinstance(meta, dict):
@@ -2486,7 +2504,7 @@ async def openai_completions(request: Request):
             raw = await response.aread()
             await response.aclose()
             await client.aclose()
-            return JSONResponse(json.loads(raw or b"{}"), status_code=response.status_code)
+            return _json_error_response(raw, response.status_code, "openai")
         return StreamingResponse(_relay_sse(response, client), media_type="text/event-stream")
     response = await _post_json_with_retry("/completions", body, sid, body.get("model"), ctx_hint)
     return JSONResponse(response.json(), status_code=response.status_code)
@@ -2770,11 +2788,11 @@ async def anthropic_messages(request: Request):
             raw = await response.aread()
             await response.aclose()
             await client.aclose()
-            return JSONResponse(error_payload("anthropic", raw.decode("utf-8", "replace")), status_code=response.status_code)
+            return JSONResponse(error_payload("anthropic", _upstream_error_message(raw)), status_code=response.status_code)
         return StreamingResponse(_anthropic_stream(response, client, backend_name), media_type="text/event-stream")
     response = await _post_json_with_retry("/chat/completions", payload, sid, body.get("model"), ctx_hint)
     if response.status_code >= 400:
-        return JSONResponse(error_payload("anthropic", str(response.text), response.status_code), status_code=response.status_code)
+        return JSONResponse(error_payload("anthropic", _upstream_error_message(response.text)), status_code=response.status_code)
     result = response.json()
     choice = _safe_choice(result)
     usage = result.get("usage", {})
@@ -2878,6 +2896,10 @@ async def _anthropic_stream(response: httpx.Response, client: httpx.AsyncClient,
             "delta": {"stop_reason": stop_reason, "stop_sequence": None},
             "usage": {"output_tokens": output_tokens},
         })
+        yield event("message_stop", {"type": "message_stop"})
+    except Exception as exc:
+        print(f"[route] anthropic SSE broken ({type(exc).__name__}: {exc}) -> emitting error + message_stop")
+        yield event("error", {"type": "error", "error": {"type": "api_error", "message": f"upstream stream interrupted: {exc}"}})
         yield event("message_stop", {"type": "message_stop"})
     finally:
         await response.aclose()
@@ -3628,7 +3650,7 @@ async def ollama_chat(request: Request):
         )
     response = await _post_json_with_retry("/chat/completions", payload, sid, body.get("model"), ctx_hint)
     if response.status_code >= 400:
-        return JSONResponse(error_payload("ollama", response.text), status_code=response.status_code)
+        return JSONResponse(error_payload("ollama", _upstream_error_message(response.text)), status_code=response.status_code)
     result = response.json()
     choice = _safe_choice(result)
     usage = result.get("usage", {})
@@ -3816,12 +3838,12 @@ async def gemini_generate(model_path: str, request: Request):
             client, response, _u = await _open_stream_with_retry("/chat/completions", up, sid, raw_name, ctx_hint)
             try:
                 if response.status_code >= 400:
-                    yield f"data: {json.dumps(error_payload('gemini', response.text))}\n\n".encode()
+                    yield f"data: {json.dumps(error_payload('gemini', _upstream_error_message(response.text)))}\n\n".encode()
                     return
-                    async for chunk in iter_openai_chunks(response):
-                        delta = _safe_choice(chunk).get("delta", {})
-                        if not delta.get("content"):
-                            continue
+                async for chunk in iter_openai_chunks(response):
+                    delta = _safe_choice(chunk).get("delta", {})
+                    if not delta.get("content"):
+                        continue
                     payload_chunk = {
                         "candidates": [{
                             "content": {"parts": [{"text": delta["content"]}], "role": "model"},
@@ -3836,7 +3858,7 @@ async def gemini_generate(model_path: str, request: Request):
         return StreamingResponse(stream(), media_type="text/event-stream")
     response = await _post_json_with_retry("/chat/completions", payload, sid, raw_name, ctx_hint)
     if response.status_code >= 400:
-        return JSONResponse(error_payload("gemini", response.text, response.status_code), status_code=response.status_code)
+        return JSONResponse(error_payload("gemini", _upstream_error_message(response.text), response.status_code), status_code=response.status_code)
     return openai_to_gemini(response.json(), name)
 
 
@@ -4630,8 +4652,9 @@ def _registry_save() -> str:
         if str(getattr(REG, "path", "")) != target:
             REG.path = Path(target)
         REG.save()
+        backup = str(REG.last_backup) if REG.last_backup else ""
     _invalidate_cfg_cache()
-    return str(REG.last_backup) if REG.last_backup else ""
+    return backup
 
 
 def _registry_backup() -> str:

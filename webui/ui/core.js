@@ -368,9 +368,12 @@ function setLink(ok) {
   $("#link-txt").textContent = ok ? "已连接" : "离线";
 }
 
+let _overviewSeq = 0;  // 在途保护：旧响应后到时丢弃，避免慢响应回写旧数据
 async function refreshOverview() {
+  const seq = ++_overviewSeq;
   try {
     const data = await jsonFetch("/api/ui/overview");
+    if (seq !== _overviewSeq) return;  // 已有更新的请求发出，丢弃本次陈旧响应
     state.overview = data;
     setLink(true);
     renderGpu(data.gpu);

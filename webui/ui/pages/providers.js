@@ -426,6 +426,7 @@ async function delReg(name, img) {
       body: JSON.stringify({ op, name }),
     });
     toast(`${op} ${name} ok（备份 ${res.backup.split("/").pop()}）`);
+    stateApis.sel.delete(name);  // 清理幽灵选择项，避免批量操作命中已删模型
     await refreshRegistry();
     refreshOverview();
   } catch (err) {

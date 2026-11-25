@@ -361,10 +361,16 @@ function wireText() {
   });
   ta.addEventListener("keydown", ev => {
     const pop = $("#cfg-complete");
-    if (ev.key === "Tab") { ev.preventDefault(); if (!pop.hidden) applyCompletion(cfgCompIndex); else {
-      const s = ta.selectionStart; ta.value = ta.value.slice(0, s) + "  " + ta.value.slice(ta.selectionEnd); ta.setSelectionRange(s + 2, s + 2);
-      state.cfgTextDirty = true; refreshHighlight();
-    } return; }
+    if (ev.key === "Tab") {
+      if (!pop.hidden) { ev.preventDefault(); applyCompletion(cfgCompIndex); return; }
+      // 有选区时缩进；无选区时放行 Tab，让键盘用户可移出 textarea（避免焦点陷阱）
+      if (ta.selectionStart !== ta.selectionEnd) {
+        ev.preventDefault();
+        const s = ta.selectionStart; ta.value = ta.value.slice(0, s) + "  " + ta.value.slice(ta.selectionEnd); ta.setSelectionRange(s + 2, s + 2);
+        state.cfgTextDirty = true; refreshHighlight();
+      }
+      return;
+    }
     if (!pop.hidden) {
       if (ev.key === "ArrowDown") { ev.preventDefault(); cfgCompIndex = (cfgCompIndex + 1) % cfgCompItems.length; renderCompletion(); return; }
       if (ev.key === "ArrowUp") { ev.preventDefault(); cfgCompIndex = (cfgCompIndex - 1 + cfgCompItems.length) % cfgCompItems.length; renderCompletion(); return; }
