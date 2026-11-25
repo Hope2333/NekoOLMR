@@ -2639,3 +2639,38 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
   .cfg-editor { grid-template-columns: 34px 1fr; }
   .cfg-block { grid-template-columns: 22px 1fr auto; }
 }
+
+/* ---------------------------------------------------------------- OpenDesign craft pass（Prism 契约内） */
+/* 设计原则：层次靠色调阶梯与留白，不靠阴影/彩条；动效只服务状态变化；数值 tabular-nums。 */
+
+/* 配置编辑器：元信息 3 列（原 5 列过窄），标签与输入间距呼吸 */
+.bp-editor .bp-meta { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-3); }
+.bp-editor > .ctrl { margin-bottom: var(--sp-2); }
+
+/* 模式切换：tab 与说明分行，segmented control 语义更清晰；hint 独占一行不挤压 */
+.cfg-modes { flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-2); }
+.cfg-modes .mtab { min-width: 64px; justify-content: center; }
+.cfg-modes .hint { flex: 1 1 100%; margin-left: 0; margin-top: 2px; font-size: 11px; }
+
+/* 分区眉标：h3 用 primary ink 而非普通粗体，给长编辑器建立视觉锚点 */
+.bp-sec h3 { color: var(--primary); }
+
+/* 画布工具条：控件分组更明确，hint 独占行 */
+.bp-canvas-bar { row-gap: var(--sp-2); }
+.bp-canvas-bar .bp-zoom { margin-left: auto; }
+.bp-canvas-hint { flex: 1 1 100%; }
+
+/* 批量条：未选时弱化（disabled 原生已灰），选中后强调；去掉 hidden 依赖 */
+.bulk-bar { transition: background-color var(--dur-fast, 120ms) ease; }
+.bulk-bar:has(input[data-sel]:checked) { background: var(--primary-container); }
+
+/* modal 动态字段容器：保证切换类型后字段在表单流内、间距一致 */
+.modal-form .frows { display: grid; gap: 10px; }
+
+/* 草稿态控件：disabled 用色调弱化而非灰度，保持主题一致 */
+button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-allowed; }
+
+@media (max-width: 600px) {
+  .bp-editor .bp-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cfg-modes .mtab { flex: 1 1 auto; }
+}

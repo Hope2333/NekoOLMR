@@ -365,13 +365,13 @@
           <button class="mini" id="group-add">＋ 添加在线组</button>
           <span id="groups-chips" class="hint"></span>
         </div>
-        <div class="bulk-bar" id="apis-bulk" hidden>
-          <span id="apis-bulk-txt">已选 0</span>
-          <button class="mini" id="apis-bulk-probe">批量探活</button>
-          <select class="ctrl" id="apis-bulk-group" aria-label="批量归组"></select>
-          <button class="mini" id="apis-bulk-group-btn">归入组</button>
-          <button class="mini warn" id="apis-bulk-del">批量删除</button>
-          <button class="mini" id="apis-bulk-clear">清除选择</button>
+        <div class="bulk-bar" id="apis-bulk">
+          <span id="apis-bulk-txt">勾选行后可批量操作</span>
+          <button class="mini" id="apis-bulk-probe" disabled>批量探活</button>
+          <select class="ctrl" id="apis-bulk-group" aria-label="批量归组" disabled><option value="">— 选择在线组 —</option></select>
+          <button class="mini" id="apis-bulk-group-btn" title="把勾选的在线模型归入所选在线组" disabled>归入组</button>
+          <button class="mini warn" id="apis-bulk-del" disabled>批量删除</button>
+          <button class="mini" id="apis-bulk-clear" disabled>清除选择</button>
         </div>
         <div class="card flush">
           <div class="table-wrap">

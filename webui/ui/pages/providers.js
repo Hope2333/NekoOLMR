@@ -152,8 +152,10 @@ function renderApis() {
 
 function renderBulkBar() {
   const n = stateApis.sel.size;
-  $("#apis-bulk").hidden = n === 0;
-  $("#apis-bulk-txt").textContent = `已选 ${n}`;
+  $("#apis-bulk-txt").textContent = n ? `已选 ${n} · 可批量归组 / 探活 / 删除` : "勾选行后可批量操作";
+  ["#apis-bulk-probe", "#apis-bulk-group-btn", "#apis-bulk-del", "#apis-bulk-clear", "#apis-bulk-group"].forEach((s) => {
+    const el = $(s); if (el) el.disabled = n === 0;
+  });
   const gsel = $("#apis-bulk-group");
   if (gsel) {
     const prev = gsel.value;
@@ -236,7 +238,7 @@ function openRegModal(kind, name, img) {
     </div>`}
     ${tplPanel}
     <div class="frow"><label>名称</label><input name="name" value="${esc(name)}" ${isEdit ? "disabled" : ""} required/></div>
-    ${(REG_FIELD_DEFS[type] || []).map(([k, label, kind]) => regFieldHtml([k, label, kind], prefill(k))).join("")}
+    <div class="frows" data-frows>${(REG_FIELD_DEFS[type] || []).map(([k, label, kind]) => regFieldHtml([k, label, kind], prefill(k))).join("")}</div>
     ${!img ? '<div class="fhint">后端键 <code>backend</code> 自动填为所选类型（router→router+kind:auto）；空值字段不写入。</div>' : ""}
     <div class="factions">
       <button type="button" class="btn" data-modal-close>取消</button>
@@ -255,8 +257,12 @@ function openRegModal(kind, name, img) {
   if (!img) {
     form.querySelector("[data-fields]").addEventListener("change", (ev) => {
       const t = ev.target.value;
-      form.querySelectorAll(".frow:has(> input[data-k]), .frow:has(> input[list]").forEach((r) => r.remove());
-      form.insertAdjacentHTML("beforebegin", (REG_FIELD_DEFS[t] || []).map(([k, label, kind]) => regFieldHtml([k, label, kind], prefill(k))).join(""));
+      const box = form.querySelector("[data-frows]");
+      if (!box) return;
+      // 先快照用户在当前字段里已输入的值，切类型后把同名键回填（减少误解：切换不丢失同名项）
+      const keep = {};
+      box.querySelectorAll("input[data-k]").forEach((i) => { if (i.value.trim()) keep[i.dataset.k] = i.value; });
+      box.innerHTML = (REG_FIELD_DEFS[t] || []).map(([k, label, kind]) => regFieldHtml([k, label, kind], keep[k] ?? prefill(k))).join("");
     });
   }
   if (tplPanel) {
