@@ -113,7 +113,27 @@ body {
   font-kerning: normal;
 }
 
-button, input, select, textarea { font: inherit; color: inherit; }
+button { font: inherit; color: inherit; }
+
+/* 表单控件显式绑定主题 token：原生控件背景随 color-scheme 渲染，若只继承 color
+   而不设 background，亮色主题会出现深底+深字、暗色主题白底+白字（近不可见）。
+   已有专属规则的控件（.modal-form/.matrix-row/.tpl-row 等）选择器优先级更高，不受影响。 */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea {
+  font: inherit;
+  background: var(--surface-container-high);
+  color: var(--on-surface);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--r-sm);
+  padding: 6px 9px;
+}
+:root[data-theme="light"] input,
+:root[data-theme="light"] select,
+:root[data-theme="light"] textarea { color-scheme: light; }
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea { color-scheme: dark; }
 
 ::selection { background: color-mix(in srgb, var(--primary) 30%, transparent); }
 
