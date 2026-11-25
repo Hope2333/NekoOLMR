@@ -581,6 +581,8 @@ function bpFillForm(bp) {
   } : null;
   const graph = (bp && bp.graph) || (bp && state.bpPresetGraphs && state.bpPresetGraphs[bp.preset]) || { nodes: [], edges: [] };
   state.bpGraph = JSON.parse(JSON.stringify(graph));
+  // 切换蓝图：丢弃上一份配置的文本脏编辑态，切回文本时由 syncTextFromGraph 重填新 spec。
+  state.cfgTextDirty = false;
   state.bpSel = null;
   state.bpView = { x: 40, y: 30, z: 1 };
   if (!state.bpGraph.nodes.length) {

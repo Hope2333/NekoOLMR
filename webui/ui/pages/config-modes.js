@@ -17,6 +17,8 @@ function cfgMode() {
 
 function setCfgMode(m) {
   if (!CMODES.includes(m)) return;
+  // 离开文本模式时把脏编辑写回 spec，避免"改了没应用→切走→保存丢失"的假象。
+  if (state.cfgMode === "text" && m !== "text" && state.cfgTextDirty) applyTextIfDirty();
   localStorage.setItem("neko.cfgMode", m);
   state.cfgMode = m;
   for (const btn of $$("#cfg-modes .mtab")) {
@@ -29,6 +31,22 @@ function setCfgMode(m) {
   if (hint) hint.textContent = MODE_HINTS[m];
   if (m === "blocks") renderBlocks();
   if (m === "text") syncTextFromGraph();
+}
+
+// 解析 textarea JSON 并应用；返回是否成功（不弹 toast，供切换时静默调用）。
+function applyTextIfDirty() {
+  const ta = $("#cfg-textarea");
+  if (!ta) return false;
+  try {
+    const spec = JSON.parse(ta.value);
+    applySpec(spec);
+    state.cfgTextDirty = false;
+    if (state.cfgMode !== "text") setCfgMode(state.cfgMode);
+    return true;
+  } catch (e) {
+    toast(`文本应用失败：${e.message}`, "error");
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------- 共享 spec <-> 文本
@@ -399,13 +417,7 @@ function wireText() {
   });
   $("#cfg-text-lint")?.addEventListener("click", cfgLint);
   $("#cfg-text-apply")?.addEventListener("click", () => {
-    try {
-      const spec = JSON.parse(ta.value);
-      applySpec(spec);
-      state.cfgTextDirty = false;
-      toast("文本已应用到当前配置，可继续用蓝图/积木编辑");
-      if (state.cfgMode !== "text") setCfgMode(state.cfgMode);
-    } catch (e) { toast(`应用失败：${e.message}`, "error"); }
+    if (applyTextIfDirty()) toast("文本已应用到当前配置，可继续用蓝图/积木编辑");
   });
 }
 

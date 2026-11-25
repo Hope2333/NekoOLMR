@@ -370,12 +370,30 @@ class Registry:
             bak.write_text(self.path.read_text(), encoding="utf-8")
             self.last_backup = bak
         # 契约版本：缺省 0 → 1；每次写盘 +1。备份已先落旧内容（含旧 version）。
+        # 原子写失败时回滚内存 version/data，避免内存升版而磁盘仍旧 → 进程半更新态。
+        old_version = self.version
+        old_data_version_present = "version" in self.data
+        old_data_version = self.data.get("version")
         self.version = self.version + 1
         self.data["version"] = self.version
-        text = json.dumps(self.data, ensure_ascii=False, indent=2) + "\n"
         tmp = self.path.with_name(f".{self.path.name}.tmp")
-        tmp.write_text(text, encoding="utf-8")
-        tmp.replace(self.path)
+        try:
+            text = json.dumps(self.data, ensure_ascii=False, indent=2) + "\n"
+            tmp.write_text(text, encoding="utf-8")
+            tmp.replace(self.path)
+        except Exception:
+            # 回滚：json.dumps 之后的内存变更全部撤销（含 v2 re-split 造成的 derived 失效）。
+            self.version = old_version
+            if old_data_version_present:
+                self.data["version"] = old_data_version
+            else:
+                self.data.pop("version", None)
+            self._derived = None
+            try:
+                tmp.unlink(missing_ok=True)
+            except Exception:  # noqa: BLE001
+                pass
+            raise
         self._prune_backups(keep=10)
         return self.path
 

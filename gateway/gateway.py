@@ -1290,8 +1290,12 @@ async def lifespan(_: FastAPI):
         except Exception as _lim_exc:  # noqa: BLE001
             print(f"[gateway] 限流状态落盘失败：{_lim_exc}", flush=True)
         await _close_pool()
-        task.cancel()
-        refresh_task.cancel()
+        # cancel 只投递：必须 await 任务真正结束，否则 "Task was destroyed but pending"，
+        # 且 reaper 的 to_thread(proc.wait,10) 会再跑 10s、与 netlayer.shutdown 竞态。
+        _webhooks = list(_WEBHOOK_TASKS)
+        for _t in (task, refresh_task, *_webhooks):
+            _t.cancel()
+        await asyncio.gather(task, refresh_task, *_webhooks, return_exceptions=True)
         if not netlayer.disabled:
             try:
                 await netlayer.shutdown()
@@ -1677,6 +1681,19 @@ async def _upstream_open_stream(backend: "Backend", path: str, p: dict[str, Any]
     return client, response
 
 
+async def _cancel_inflight(inflight: set) -> None:
+    """取消并 await 所有在途对冲任务，确保落败 attempt 的 finally 真正关闭 client。
+
+    cancel() 只投递取消；不 await 则 CancelledError 传播/aclose 尚未完成，连接泄漏。
+    """
+    tasks = [t for t in inflight if not t.done()]
+    for t in tasks:
+        t.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
+    inflight.clear()
+
+
 def _hedge_cfg(cfg: dict[str, Any]) -> tuple[int, float]:
     """对冲重试配置：retry.hedge={n,delay_ms}；n<2 视为关闭。返回 (n, delay 秒)。"""
     hedge = ((cfg or {}).get("retry") or {}).get("hedge") or {}
@@ -1833,6 +1850,13 @@ async def _hedge_open_stream(
                 return None
             return client, response
         except asyncio.CancelledError:
+            # CancelledError 不是 Exception（py3.11+），落败分支必须自己关 client 再重抛，
+            # 否则 cancel 传播时 _upstream_open_stream 的 except Exception 捕不到 → 连接泄漏。
+            if client is not None:
+                try:
+                    await client.aclose()
+                except Exception:  # noqa: BLE001
+                    pass
             raise
         except Exception:  # noqa: BLE001
             if client is not None:
@@ -1873,15 +1897,12 @@ async def _hedge_open_stream(
                 if not got:
                     continue
                 client, response = got
-                for other in inflight:
-                    other.cancel()
-                inflight.clear()
+                await _cancel_inflight(inflight)
                 return client, response, launches
             if max_wall_s and time.monotonic() - t0 >= max_wall_s:
                 break
     finally:
-        for other in inflight:
-            other.cancel()
+        await _cancel_inflight(inflight)
     return None, None, launches
 
 
@@ -1942,15 +1963,12 @@ async def _hedge_post_json(
                     continue
                 last = resp
                 if resp.status_code < 400:
-                    for other in inflight:
-                        other.cancel()
-                    inflight.clear()
+                    await _cancel_inflight(inflight)
                     return resp, launches
             if max_wall_s and time.monotonic() - t0 >= max_wall_s:
                 break
     finally:
-        for other in inflight:
-            other.cancel()
+        await _cancel_inflight(inflight)
     return last, launches
 
 
