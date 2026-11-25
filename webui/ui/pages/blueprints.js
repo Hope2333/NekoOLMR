@@ -473,7 +473,16 @@ function bpCollect() {
   const g = bpState();
   const lo = Number($("#bp-ctx-lo")?.value || 0);
   const hi = Number($("#bp-ctx-hi")?.value || 0);
-  return { graph: JSON.parse(JSON.stringify(g)), ctx_range: [lo, hi] };
+  const spec = { graph: JSON.parse(JSON.stringify(g)), ctx_range: [lo, hi] };
+  // 文本模式显式编辑的派生字段（retry/limits/notify）必须随保存回写，
+  // 否则「应用到配置」后点保存仍按 graph 编译，用户改动静默丢失。
+  const extra = state.cfgExtra;
+  if (extra) {
+    if (extra.retry && Object.keys(extra.retry).length) spec.retry = JSON.parse(JSON.stringify(extra.retry));
+    if (extra.limits && Object.keys(extra.limits).length) spec.limits = JSON.parse(JSON.stringify(extra.limits));
+    if (extra.notify && Object.keys(extra.notify).length) spec.notify = JSON.parse(JSON.stringify(extra.notify));
+  }
+  return spec;
 }
 
 function bpListHtml(items, current) {

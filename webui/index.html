@@ -10,7 +10,10 @@
   // 与 app.js applyTheme 同源：key "neko-theme"，三主题 dark/light/amoled；amoled 底层走 dark。
   (function () {
     try {
-      var t = localStorage.getItem("neko-theme");
+      // URL ?theme= 优先（与 boot 同源），避免带参数访问时首屏闪旧主题（FOUC）。
+      var req = new URLSearchParams(location.search).get("theme");
+      var t = (req === "dark" || req === "light" || req === "amoled")
+        ? req : localStorage.getItem("neko-theme");
       if (t !== "dark" && t !== "light" && t !== "amoled") t = "dark";
       var root = document.documentElement;
       root.dataset.theme = t === "amoled" ? "dark" : t;
