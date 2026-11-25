@@ -125,7 +125,10 @@ function closeOverlay(el) {
     el.hidden = true;
     delete el.dataset.closing;
     if (!overlayStack.length) document.body.style.overflow = "";
-    prev?.focus?.();
+    // 仅当焦点仍在被关闭元素内（或已无处可去）时才归还 prev；
+    // 若期间打开了另一个 overlay 并已把焦点移入其中，不要抢走它。
+    const active = document.activeElement;
+    if (!active || active === document.body || el.contains(active)) prev?.focus?.();
   };
   if (reduceMotion()) { finish(); return; }
   el.dataset.closing = "1";

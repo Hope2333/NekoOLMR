@@ -118,16 +118,18 @@ class Bucket:
     def record(self, lease: Lease, actual_tokens: int, *, now: float | None = None) -> None:
         """完成回写：est→actual 修正 + 释放一个 in-flight（幂等）。"""
         t = self._resolve_now(now)
-        self._purge(t)
         if lease._recorded:
             return
         lease._recorded = True
+        # 先回写 actual，再 purge：耗时 >WINDOW_S 的请求 lease 可能已滑出窗口，
+        # purge 在前会导致 actual 永不入账（TPM 漏计慢请求）。
         for e in self._entries:
             if e[1] is lease:
                 e[2] = int(actual_tokens)
                 e[3] = True
                 break
         self._in_flight = max(self._in_flight - 1, 0)
+        self._purge(t)
 
     def in_flight(self) -> int:
         return self._in_flight

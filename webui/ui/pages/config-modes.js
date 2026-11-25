@@ -117,7 +117,7 @@ function renderBlocks() {
     return;
   }
   host.innerHTML = nodes.map((n, i) => {
-    const meta = BLOCK_META[n.type] || { ico: "?", title: n.type, props: [] };
+    const meta = BLOCK_META[n.type] || { ico: "?", title: String(n.type ?? "?"), props: [] };
     const sel = state.cfgBlockSel === n.id;
     const props = sel ? `<div class="cfg-block-props">${meta.props.map(([k, label, typ]) => {
       const val = (n.props || {})[k] ?? "";
@@ -131,8 +131,8 @@ function renderBlocks() {
       return `<label>${esc(label)} ${input}</label>`;
     }).join("")}</div>` : "";
     return `<div class="cfg-block${sel ? " is-sel" : ""}" data-bid="${esc(n.id)}">
-      <span class="cfg-blk-ico">${meta.ico}</span>
-      <div class="cfg-blk-main"><div class="cfg-blk-title">${meta.title} #${i + 1}</div><div class="cfg-blk-sub">${esc(nodeSub(n))}</div></div>
+      <span class="cfg-blk-ico">${esc(meta.ico)}</span>
+      <div class="cfg-blk-main"><div class="cfg-blk-title">${esc(meta.title)} #${i + 1}</div><div class="cfg-blk-sub">${esc(nodeSub(n))}</div></div>
       <div class="cfg-blk-ops">
         <button class="mini" type="button" data-bop="up" title="上移"${i === 0 ? " disabled" : ""}>↑</button>
         <button class="mini" type="button" data-bop="down" title="下移"${i === nodes.length - 1 ? " disabled" : ""}>↓</button>

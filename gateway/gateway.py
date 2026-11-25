@@ -6128,11 +6128,21 @@ async def ui_policy_edit(request: Request):
                         for bk in ("wait_ms", "backoff_ms"):
                             if bk in act:
                                 vv = act[bk]
-                                if isinstance(vv, int) and not isinstance(vv, bool) and vv >= 0:
+                                if bk == "backoff_ms":
+                                    # 标准退避阶梯是 list[int]（policy.DEFAULT_POLICY）；单 int 也接受，归一为单元素。
+                                    if isinstance(vv, (int, float)) and not isinstance(vv, bool) and 0 <= vv <= 600000:
+                                        clean[bk] = [int(vv)]
+                                    elif isinstance(vv, (list, tuple)) and 1 <= len(vv) <= 32 and all(
+                                        isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 600000 for x in vv
+                                    ):
+                                        clean[bk] = list(vv)
+                                elif isinstance(vv, int) and not isinstance(vv, bool) and 0 <= vv <= 600000:
                                     clean[bk] = vv
-                        # 全局层「等待毫秒」单值 → 退避阶梯单元素
+                        # 全局层「等待毫秒」单值 → 退避阶梯单元素（不覆盖显式 backoff_ms）
                         if "wait_ms" in clean:
-                            clean["backoff_ms"] = [clean.pop("wait_ms")]
+                            single = clean.pop("wait_ms")
+                            if "backoff_ms" not in clean:
+                                clean["backoff_ms"] = [single]
                     elif kind == "notify" and isinstance(act.get("event"), str):
                         clean["event"] = act["event"]
                     clean_seq.append(clean)
