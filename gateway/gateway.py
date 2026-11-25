@@ -577,12 +577,17 @@ TEAM_HEALTH: dict[str, float] = _state.team_health
 TEAM_PROBE_COOLDOWN: float = 300.0
 
 
-def session_affinity_get(sid: str) -> str | None:
+def session_affinity_get(sid: str, model: str | None = None) -> str | None:
     entry = SESSION_AFFINITY.get(sid)
     if not entry:
         return None
-    name, ts = entry
+    name, ts = entry[0], entry[1]
+    pinned_model = entry[2] if len(entry) > 2 else None
     if time.monotonic() - ts > SESSION_AFFINITY_TTL:
+        SESSION_AFFINITY.pop(sid, None)
+        return None
+    # 换模型：旧亲和只对同一模型有效
+    if model is not None and pinned_model is not None and pinned_model != model:
         SESSION_AFFINITY.pop(sid, None)
         return None
     backend = BACKENDS.get(name)
@@ -591,11 +596,17 @@ def session_affinity_get(sid: str) -> str | None:
     return name
 
 
-def session_affinity_set(sid: str, backend_name: str) -> None:
-    SESSION_AFFINITY[sid] = (backend_name, time.monotonic())
+def session_affinity_set(sid: str, backend_name: str, model: str | None = None) -> None:
+    #  affinity 记录 (backend, ts, model)；换模型时旧亲和失效（避免 m2 被钉到 m1 后端）
+    SESSION_AFFINITY[sid] = (backend_name, time.monotonic(), model)
+    now = time.monotonic()
+    expired = [k for k, v in SESSION_AFFINITY.items() if now - v[1] > SESSION_AFFINITY_TTL]
+    for k in expired:
+        SESSION_AFFINITY.pop(k, None)
+    # 硬上限：即便全部 fresh 也不能无界增长（与 SESSION_SEEN 同纪律）
     if len(SESSION_AFFINITY) > 4096:
-        now = time.monotonic()
-        for k in [k for k, v in SESSION_AFFINITY.items() if now - v[1] > SESSION_AFFINITY_TTL]:
+        excess = len(SESSION_AFFINITY) - 4096
+        for k, _v in sorted(SESSION_AFFINITY.items(), key=lambda kv: kv[1][1])[:excess]:
             SESSION_AFFINITY.pop(k, None)
 
 
@@ -607,7 +618,7 @@ async def route(
 ) -> tuple[str, str, str | None]:
     _note_session(sid, ctx_hint)
     if sid:
-        pinned = session_affinity_get(sid)
+        pinned = session_affinity_get(sid, raw_model)
         if pinned:
             print(f"[route] sid={sid} pinned={pinned} (reuse)")
             return pinned, raw_model, sid
@@ -615,7 +626,7 @@ async def route(
     if local is not None and not BACKENDS[local].online:
         upstream = local if (raw_model and raw_model.lower() in ("bonsai2-t1", "t1")) else raw_model
         if sid:
-            session_affinity_set(sid, local)
+            session_affinity_set(sid, local, raw_model)
             print(f"[route] sid={sid} -> {local} (local, new)")
         else:
             print(f"[route] model={raw_model} -> {local} (local)")
@@ -625,14 +636,14 @@ async def route(
         # registry 键是网关侧的别名时，用 upstream_model 映射到真实上游模型名
         upstream = (MODELS.get(str(raw_model)) or {}).get("upstream_model") or raw_model
         if sid:
-            session_affinity_set(sid, provider_name)
+            session_affinity_set(sid, provider_name, raw_model)
             print(f"[route] sid={sid} -> {provider_name} (online registry, new)")
         else:
             print(f"[route] model={raw_model} -> {provider_name} (online registry)")
         return provider_name, upstream, sid
     prefer: set[str] = set()
     if sid:
-        pinned = session_affinity_get(sid)
+        pinned = session_affinity_get(sid, raw_model)
         if pinned and BACKENDS[pinned].online:
             prefer.add(pinned)
     provider_name = pick_online_backend(exclude=exclude, prefer=prefer or None, model=raw_model)
@@ -640,7 +651,7 @@ async def route(
         provider_name = _online_fallback_name()
     upstream = raw_model
     if sid:
-        session_affinity_set(sid, provider_name)
+        session_affinity_set(sid, provider_name, raw_model)
         print(f"[route] sid={sid} -> {provider_name} (online fallback, new)")
     else:
         print(f"[route] model={raw_model} -> {provider_name} (online fallback)")
@@ -2647,8 +2658,11 @@ async def openai_responses(request: Request):
         payload["top_p"] = body["top_p"]
     response = await _post_json_with_retry("/chat/completions", payload, sid, body.get("model"), ctx_hint)
     if response.status_code >= 400:
-        return JSONResponse(response.json(), status_code=response.status_code)
-    result = response.json()
+        return _json_error_response(await response.aread(), response.status_code, "responses")
+    try:
+        result = response.json()
+    except ValueError:
+        return JSONResponse({"error": {"message": "upstream returned non-JSON", "type": "upstream_error"}}, status_code=502)
     text = (_safe_choice(result).get("message") or {}).get("content") or ""
     usage = result.get("usage", {})
     return {
@@ -3842,6 +3856,7 @@ def gemini_to_openai(body: dict[str, Any]) -> dict[str, Any]:
     for entry in body.get("contents", []):
         role = "assistant" if entry.get("role") == "model" else "user"
         parts: list[dict[str, Any]] = []
+        tool_calls: list[dict[str, Any]] = []
         for part in entry.get("parts", []):
             if "text" in part:
                 parts.append({"type": "text", "text": part["text"]})
@@ -3851,11 +3866,47 @@ def gemini_to_openai(body: dict[str, Any]) -> dict[str, Any]:
                     "type": "image_url",
                     "image_url": {"url": data_url(inline.get("mimeType") or inline.get("mime_type"), inline.get("data", ""))},
                 })
-        if len(parts) == 1 and parts[0]["type"] == "text":
+            # functionCall（模型发起）→ OpenAI tool_calls
+            fc = part.get("functionCall") or part.get("function_call")
+            if isinstance(fc, dict) and fc.get("name"):
+                tool_calls.append({
+                    "id": fc.get("id") or f"call_{uuid.uuid4().hex[:12]}",
+                    "type": "function",
+                    "function": {"name": fc["name"], "arguments": json.dumps(fc.get("args") or {})},
+                })
+            # functionResponse（工具结果）→ OpenAI tool role 消息
+            fr = part.get("functionResponse") or part.get("function_response")
+            if isinstance(fr, dict):
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": fr.get("id") or fr.get("name") or "",
+                    "content": json.dumps(fr.get("response") or {}, ensure_ascii=False),
+                })
+        if tool_calls:
+            msg: dict[str, Any] = {"role": "assistant", "content": "".join(
+                p.get("text", "") for p in parts if p.get("type") == "text") or None, "tool_calls": tool_calls}
+            messages.append(msg)
+        elif len(parts) == 1 and parts[0]["type"] == "text":
             messages.append({"role": role, "content": parts[0]["text"]})
         elif parts:
             messages.append({"role": role, "content": parts})
     payload: dict[str, Any] = {"messages": messages}
+    # tools.functionDeclarations → OpenAI tools
+    decls = (body.get("tools") or [])
+    fn_decls: list[dict[str, Any]] = []
+    for tool in decls:
+        if not isinstance(tool, dict):
+            continue
+        fn_decls.extend(tool.get("functionDeclarations") or [])
+    if fn_decls:
+        payload["tools"] = [{
+            "type": "function",
+            "function": {
+                "name": d.get("name"),
+                "description": d.get("description") or "",
+                "parameters": d.get("parameters") or {"type": "object", "properties": {}},
+            },
+        } for d in fn_decls if isinstance(d, dict) and d.get("name")]
     config = body.get("generationConfig") or body.get("generation_config") or {}
     if config.get("maxOutputTokens"):
         payload["max_tokens"] = config["maxOutputTokens"]
@@ -3871,10 +3922,26 @@ def gemini_to_openai(body: dict[str, Any]) -> dict[str, Any]:
 def openai_to_gemini(result: dict[str, Any], name: str) -> dict[str, Any]:
     choice = _safe_choice(result)
     usage = result.get("usage", {})
+    msg = choice.get("message") or {}
+    parts: list[dict[str, Any]] = []
+    if msg.get("content"):
+        parts.append({"text": msg["content"]})
+    for tc in msg.get("tool_calls") or []:
+        if not isinstance(tc, dict) or tc.get("type") != "function":
+            continue
+        fn = tc.get("function") or {}
+        try:
+            args = json.loads(fn.get("arguments") or "{}")
+        except (ValueError, TypeError):
+            args = {}
+        parts.append({"functionCall": {"name": fn.get("name") or "unknown", "args": args, "id": tc.get("id") or ""}})
+    if not parts:
+        parts.append({"text": ""})
+    finish = "tool_calls" if msg.get("tool_calls") else choice.get("finish_reason")
     return {
         "candidates": [{
-            "content": {"parts": [{"text": (choice.get("message") or {}).get("content") or ""}], "role": "model"},
-            "finishReason": GEMINI_FINISH.get(choice.get("finish_reason"), "STOP"),
+            "content": {"parts": parts, "role": "model"},
+            "finishReason": GEMINI_FINISH.get(finish, "STOP"),
             "index": 0,
         }],
         "usageMetadata": {
@@ -3937,13 +4004,22 @@ async def gemini_generate(model_path: str, request: Request):
                     return
                 async for chunk in iter_openai_chunks(response):
                     delta = _safe_choice(chunk).get("delta", {})
-                    if not delta.get("content"):
+                    parts: list[dict[str, Any]] = []
+                    if delta.get("content"):
+                        parts.append({"text": delta["content"]})
+                    for tc in delta.get("tool_calls") or []:
+                        if not isinstance(tc, dict):
+                            continue
+                        fn = tc.get("function") or {}
+                        args_frag = fn.get("arguments")
+                        if args_frag:
+                            parts.append({"functionCall": {
+                                "name": fn.get("name") or "unknown", "args": args_frag, "id": tc.get("id") or "",
+                            }})
+                    if not parts:
                         continue
                     payload_chunk = {
-                        "candidates": [{
-                            "content": {"parts": [{"text": delta["content"]}], "role": "model"},
-                            "index": 0,
-                        }]
+                        "candidates": [{"content": {"parts": parts, "role": "model"}, "index": 0}]
                     }
                     yield f"data: {json.dumps(payload_chunk, ensure_ascii=False)}\n\n".encode()
                 yield f"data: {json.dumps({'candidates': [{'content': {'parts': [{'text': ''}], 'role': 'model'}, 'finishReason': 'STOP', 'index': 0}]})}\n\n".encode()
@@ -5030,6 +5106,16 @@ def _validate_model_op(core: str, name: str, cfg: dict, *, is_image: bool):
         err = _validate_reserved_fields(cfg, name)
         if err is not None:
             return JSONResponse({"error": err}, status_code=400)
+        # 数字字段范围：负数/NaN/Inf 不得入 registry（前端 min 可绕过，后端必须兜底）
+        import math as _math
+        for key in ("ctx", "max_output", "rpm", "tpm", "concurrency"):
+            if key in cfg and cfg[key] not in (None, ""):
+                try:
+                    val = float(cfg[key])
+                except (TypeError, ValueError):
+                    return JSONResponse({"error": f"{key} 须为数字"}, status_code=400)
+                if not _math.isfinite(val) or val < 0:
+                    return JSONResponse({"error": f"{key} 须为非负有限数"}, status_code=400)
     return None
 
 

@@ -374,8 +374,13 @@ class Registry:
         old_version = self.version
         old_data_version_present = "version" in self.data
         old_data_version = self.data.get("version")
-        self.version = self.version + 1
-        self.data["version"] = self.version
+        # 高版本文件（来自更新网关）：保持版本号不递增，避免伪装成更高版本破坏前向兼容。
+        if self.version > CURRENT_SCHEMA_VERSION:
+            _log.warning("save(): registry version=%d > CURRENT=%d，保持版本不递增（避免伪装更高版本）",
+                         self.version, CURRENT_SCHEMA_VERSION)
+        else:
+            self.version = self.version + 1
+            self.data["version"] = self.version
         tmp = self.path.with_name(f".{self.path.name}.tmp")
         try:
             text = json.dumps(self.data, ensure_ascii=False, indent=2) + "\n"
