@@ -266,9 +266,14 @@ function openRegModal(kind, name, img) {
     });
   }
   if (tplPanel) {
-    const applyTemplate = (fields, backendType) => {
+    const applyTemplate = (fields, backendType, nameHint) => {
       if (backendType) { const sel = form.querySelector("select[name=backend]"); if (sel && ["online", "llama", "router"].includes(backendType)) sel.value = backendType; }
       form.querySelectorAll("input[data-k]").forEach((i) => { if (fields[i.dataset.k] !== undefined) i.value = Array.isArray(fields[i.dataset.k]) ? fields[i.dataset.k].join(",") : String(fields[i.dataset.k]); });
+      // 新增时补名称（编辑时名称字段 disabled，不覆盖）：模板名或上游模型名
+      const nameInput = form.querySelector('input[name="name"]');
+      if (nameHint && nameInput && !nameInput.disabled && !nameInput.value.trim()) nameInput.value = nameHint;
+      // key_path 填入后刷新提示（运行时调用，checkKeyPath 已初始化）
+      if (fields.key_path !== undefined && typeof checkKeyPath === "function") checkKeyPath();
       toast("已填入");
     };
     $("#tpl-apply").addEventListener("click", () => {
@@ -277,7 +282,7 @@ function openRegModal(kind, name, img) {
       if (!t) { toast("先选一个模板", "error"); return; }
       const tpl = (state.registry?.registry?.templates || {})[t];
       if (!tpl) return;
-      applyTemplate(tpl.fields || {}, tpl.type);
+      applyTemplate(tpl.fields || {}, tpl.type, t);
     });
     const renderTplPreview = () => {
       const sel = $("#tpl-select");
@@ -320,17 +325,35 @@ function openRegModal(kind, name, img) {
         const d = await jsonFetch(`/api/ui/opencode-catalog?q=${encodeURIComponent(q)}&limit=8`);
         if (!d.items.length) { $("#oc-res").innerHTML = '<span class="hint">无匹配</span>'; return; }
         $("#oc-res").innerHTML = d.items.map((i) =>
-          `<button type="button" class="mini tpl-item" data-model="${esc(i.model)}" data-ctx="${i.ctx ?? ""}" data-note="${esc(i.provider)}·${esc(i.model_name)} ${esc(i.note)}" data-keyenv="${esc((i.key_env || []).join("/"))}" data-keyhint="${esc(i.key_hint || "")}">${esc(i.provider)}/${esc(i.model)} <span class="hint">ctx=${i.ctx ? fmtCtx(i.ctx) : "?"} out=${i.output ? fmtCtx(i.output) : "?"}${i.key_hint ? " · key已备" : ""}</span></button>`
+          `<button type="button" class="mini tpl-item" data-provider="${esc(i.provider)}" data-model="${esc(i.model)}" data-ctx="${i.ctx ?? ""}" data-note="${esc(i.provider)}·${esc(i.model_name)} ${esc(i.note)}" data-keyenv="${esc((i.key_env || []).join("/"))}" data-keyhint="${esc(i.key_hint || "")}">${esc(i.provider)}/${esc(i.model)} <span class="hint">ctx=${i.ctx ? fmtCtx(i.ctx) : "?"} out=${i.output ? fmtCtx(i.output) : "?"}${i.key_hint ? " · key已备" : ""}</span></button>`
         ).join(" ");
+        // 按 catalog provider 名推断已有端点/密钥（基于当前 registry providers 的 base_url）
+        const inferProviderCfg = (prov, model) => {
+          const p = prov.toLowerCase(), m = model.toLowerCase();
+          const regs = state.registry?.registry?.providers || {};
+          const hint = [
+            ["sensenova", "sensenova"], ["agnes", "agnes"],
+            ["google", "generativelanguage"], ["gemini", "generativelanguage"], ["gemma", "generativelanguage"],
+          ];
+          let pid = hint.find(([k]) => p.includes(k) || m.includes(k))?.[1];
+          if (!pid) pid = Object.keys(regs).find((id) => id.toLowerCase().includes(p) || p.includes(id.split("-")[0]));
+          const found = pid ? Object.values(regs).find((x) => String(x?.id || "").toLowerCase() === pid || JSON.stringify(x).toLowerCase().includes(pid)) : null;
+          if (found) return { base_url: found.base_url || "", key_path: found.key_path || "" };
+          return {};
+        };
         $("#oc-res").querySelectorAll(".tpl-item").forEach((b) => b.addEventListener("click", () => {
           const typeSel = form.querySelector("select[name=backend]");
           if (typeSel && typeSel.value !== "online") typeSel.value = "online";
-          applyTemplate({
+          const inferred = inferProviderCfg(b.dataset.provider || "", b.dataset.model);
+          const merged = {
+            base_url: inferred.base_url || undefined,
             upstream_model: b.dataset.model,
             ctx: b.dataset.ctx || undefined,
-            key_path: b.dataset.keyhint || undefined,
+            key_path: inferred.key_path || b.dataset.keyhint || undefined,
             note: `${b.dataset.note}（key env: ${b.dataset.keyenv || "?"}）`.trim(),
-          }, "online");
+          };
+          if (!inferred.base_url) merged.note += " · ⚠ 需手填 base_url（此 provider 尚无已知端点）";
+          applyTemplate(merged, "online", b.dataset.model);
         }));
       } catch (err) { $("#oc-res").innerHTML = `<span class="hint">检索失败：${esc(err.message)}</span>`; }
     };
