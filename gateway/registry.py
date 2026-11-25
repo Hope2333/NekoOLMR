@@ -509,12 +509,21 @@ class Registry:
         self._prune_providers()
         self._rebuild_mirror()
 
+    def _assert_children_unique(self, children: dict[str, Any], exclude_pid: str | None = None) -> None:
+        """子模型名在所有 provider 中必须唯一，否则 _find_child（取首个）与
+        _rebuild_mirror（后者覆盖）解析分歧。"""
+        for child in (children or {}):
+            hit = self._find_child(child)
+            if hit and hit[0].get("id") != exclude_pid:
+                raise RegistryConflict(f"子模型 {child} 已属提供者 {hit[0].get('id')}")
+
     def add_provider(self, pid: str, cfg: dict[str, Any] | None = None) -> None:
         providers = self._ensure_providers()
         if pid in providers:
             raise RegistryConflict(pid)
         cfg = deepcopy(cfg or {})
         models = cfg.pop("models", {}) if isinstance(cfg, dict) else {}
+        self._assert_children_unique(models)
         for child, override in (models or {}).items():
             self._check_override(child, override or {})
         base: dict[str, Any] = {"id": pid}
@@ -533,7 +542,9 @@ class Registry:
         base: dict[str, Any] = {"id": pid}
         base.update({k: v for k, v in cfg.items() if k != "id"})
         base.setdefault("backend", old.get("backend", "online"))
-        providers[pid] = {**base, "models": old.get("models") if models is None else models}
+        new_models = old.get("models") if models is None else models
+        self._assert_children_unique(new_models, exclude_pid=pid)
+        providers[pid] = {**base, "models": new_models}
         for child, override in (providers[pid]["models"] or {}).items():
             self._check_override(child, override or {})
         self._rebuild_mirror()

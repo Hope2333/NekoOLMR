@@ -1101,8 +1101,11 @@ def _retry_after_s(headers: Any) -> float | None:
     ra = headers.get("retry-after") or headers.get("Retry-After")
     if ra:
         try:
-            return max(0.0, float(ra))
-        except ValueError:
+            v = float(ra)
+            if not math.isfinite(v):
+                return None  # Infinity/NaN → 忽略该头，避免 int(inf*1000) OverflowError
+            return max(0.0, v)
+        except (ValueError, TypeError):
             return None
     return None
 
@@ -2128,6 +2131,8 @@ async def _post_json_with_retry(
 
 
 async def iter_openai_chunks(response: httpx.Response):
+    # 每行一条完整 JSON（OpenAI/兼容上游的既定格式）；跨行 data 的换行会成为
+    # JSON 内的非法裸 \\n，上游不会这样拆，故不做累积（避免无谓复杂度）。
     async for line in response.aiter_lines():
         line = line.strip()
         if not line or not line.startswith("data:"):
@@ -3835,7 +3840,12 @@ async def ollama_generate(request: Request):
                 await client.aclose()
         return StreamingResponse(stream(), media_type="application/x-ndjson")
     response = await _post_json_with_retry("/chat/completions", payload, sid, body.get("model"), ctx_hint)
-    result = response.json()
+    if response.status_code >= 400:
+        return JSONResponse(error_payload("ollama", _upstream_error_message(response.text)), status_code=response.status_code)
+    try:
+        result = response.json()
+    except ValueError:
+        return JSONResponse(error_payload("ollama", "upstream returned non-JSON"), status_code=502)
     choice = _safe_choice(result)
     usage = result.get("usage", {})
     return {
