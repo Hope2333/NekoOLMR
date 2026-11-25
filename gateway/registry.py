@@ -376,7 +376,21 @@ class Registry:
         tmp = self.path.with_name(f".{self.path.name}.tmp")
         tmp.write_text(text, encoding="utf-8")
         tmp.replace(self.path)
+        self._prune_backups(keep=10)
         return self.path
+
+    def _prune_backups(self, keep: int = 10) -> None:
+        """备份轮转：仅保留最近 keep 份 .bak-*，防止长期运行磁盘无限增长。"""
+        try:
+            baks = sorted(
+                self.path.parent.glob(f"{self.path.name}.bak-*"),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+            for old in baks[keep:]:
+                old.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     # ---- 变更 API（t5）：v1/v2 双模 -----------------------------------------
     def _ensure_providers(self) -> dict[str, dict]:

@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import ctypes
 import json
+import math
 import os
 import socket
 import subprocess
@@ -796,8 +797,15 @@ def _note_session(sid: str | None, ctx_hint: int = 0) -> None:
         rec["calls"] = int(rec.get("calls", 0)) + 1
         rec["last"] = now
         rec["max_ctx"] = max(int(rec.get("max_ctx", 0)), int(ctx_hint or 0))
+        # 硬上限剪枝：先按空闲 TTL 淘汰陈旧项；若仍超限（如大量新鲜 sid），
+        # 按 last 升序淘汰最旧项，防止请求方控制 X-Session-ID 造成无界增长/OOM。
         if len(SESSION_SEEN) > 500:
-            for k in [k for k, v in SESSION_SEEN.items() if now - float(v.get("last", 0)) > SESSION_SEEN_TTL * 4][:100]:
+            stale = [k for k, v in SESSION_SEEN.items() if now - float(v.get("last", 0)) > SESSION_SEEN_TTL * 4]
+            for k in stale[:100]:
+                SESSION_SEEN.pop(k, None)
+        if len(SESSION_SEEN) > 1000:
+            oldest = sorted(SESSION_SEEN.items(), key=lambda kv: float(kv[1].get("last", 0)))
+            for k, _v in oldest[:len(SESSION_SEEN) - 800]:
                 SESSION_SEEN.pop(k, None)
     except Exception:
         pass
@@ -1196,8 +1204,8 @@ async def _run_policy_actions(
                     _notify_store().emit(event, "warn", name, upstream, f"{cls} terminal after {attempt} attempts")
                     hook = str(((cfg.get("notify") or {}).get("webhook") or "").strip()
                               or (gnotify.get("webhook") or "").strip())
-                    if hook:
-                        asyncio.create_task(_notify_store().webhook(hook))
+                    if hook and _url_allowed(hook):
+                        _spawn_webhook(hook)
                 except Exception:
                     pass
         elif kind == "stop":
@@ -1290,6 +1298,46 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+
+@app.exception_handler(json.JSONDecodeError)
+async def _bad_json_handler(request: Request, exc: json.JSONDecodeError) -> JSONResponse:
+    """所有 /api/ui/* 与业务端点的畸形 JSON body 统一返回结构化 400，不漏 500/traceback。"""
+    is_ui = str(request.url.path).startswith("/api/ui/")
+    detail = f"JSON 解析失败：{exc.msg}（第 {exc.lineno} 行第 {exc.colno} 列）"
+    if is_ui:
+        return JSONResponse({"ok": False, "error": detail}, status_code=400)
+    return JSONResponse(
+        {"error": {"message": detail, "type": "invalid_request_error"}}, status_code=400
+    )
+
+
+# 云元数据地址黑名单：webhook / 显式探活禁止打这些 SSRF 高危目标。
+# 本地代理(127.0.0.1:7890)与用户自建内网中转不在黑名单内，合法用法不受影响。
+_CLOUD_METADATA_HOSTS = frozenset({
+    "169.254.169.254", "metadata.google.internal", "metadata.goog",
+    "100.100.100.200", "190.0.0.1", "169.254.170.2",
+})
+_WEBHOOK_TASKS: set = set()
+
+
+def _url_allowed(url: str) -> bool:
+    """拦云元数据 SSRF 目标；其余（含本地代理/内网中转）放行。"""
+    try:
+        from urllib.parse import urlparse
+        host = (urlparse(url).hostname or "").lower()
+    except Exception:
+        return False
+    return bool(host) and host not in _CLOUD_METADATA_HOSTS
+
+
+def _spawn_webhook(url: str) -> None:
+    """创建 webhook task 并持有引用 + done 回调清理，防高频错误下任务堆积/静默丢失。"""
+    t = asyncio.create_task(_notify_store().webhook(url))
+    _WEBHOOK_TASKS.add(t)
+    t.add_done_callback(_WEBHOOK_TASKS.discard)
+
+
 # /GP/ 镜像作用域（t14）：裸 ASGI 前缀改写包装层。必须在**全部 @app./mount 注册完成
 # 后**才执行 `app = _gp_scope.install(app)`（模块尾，见下方 __main__ 前），否则 43 个
 # 端点装饰器会打到裸 ASGI 函数上（无 .get/.post）。t14 修复：starlette
@@ -4042,6 +4090,11 @@ async def _probe_online(name: str) -> dict[str, Any]:
     if backend is None or not backend.online:
         return {"ok": False, "error": "not an online backend"}
     url = str(backend.cfg.get("base_url") or backend.cfg.get("url") or "").rstrip("/")
+    if not _url_allowed(url):
+        result = {"ok": False, "status": 0, "ms": 0.0, "ts": round(time.time(), 1),
+                  "error": "base_url 命中云元数据地址黑名单（SSRF 防护）"}
+        ONLINE_PROBE[name] = result
+        return result
     headers: dict[str, str] = {}
     key = backend.api_key() if backend.cfg.get("key_path") else None
     if key:
@@ -4807,11 +4860,23 @@ def _catalog_rank(pid: str, mid: str, mv: dict, qn: str) -> tuple:
 
 @app.get("/api/ui/check-key")
 async def ui_check_key(path: str = "") -> dict:
-    """校验 key 文件是否存在（防静默鉴权失败）。~ 可用；不返回 key 内容。"""
+    """校验 key 文件是否存在（防静默鉴权失败）。~ 可用；不返回 key 内容。
+
+    安全：仅允许 ~/.secrets/ 目录内的路径（resolve 后校验，防 ../ 穿越），
+    避免此未鉴权端点成为任意本地文件的存在性/大小/权限探针。
+    """
     p = str(path or "").strip()
     if not p:
         return {"ok": False, "exists": False, "error": "path 为空"}
     fp = os.path.expanduser(p)
+    try:
+        secrets_root = Path(os.path.expanduser("~/.secrets")).resolve()
+        resolved = Path(fp).resolve()
+        allowed = secrets_root == resolved or secrets_root in resolved.parents
+    except (OSError, ValueError):
+        allowed = False
+    if not allowed:
+        return {"ok": False, "exists": False, "path": p, "error": "仅允许 ~/.secrets/ 内的密钥文件"}
     exists = os.path.isfile(fp)
     out = {"ok": True, "path": p, "exists": exists}
     if exists:
@@ -5146,6 +5211,8 @@ def _validate_team_cfg(raw: Any) -> dict[str, Any]:
             raise ValueError(f"字段 {key} 不可编辑（白名单：{', '.join(sorted(_TEAM_EDIT_FIELDS))}）")
         expected = _TEAM_EDIT_FIELDS[key]
         if key in ("ctx_min", "ctx_pref"):
+            if isinstance(value, float) and not math.isfinite(value):
+                raise ValueError(f"{key} 须为有限数值")
             n = int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
             if n is None or n < 0:
                 raise ValueError(f"{key} 须为非负整数")
@@ -5155,6 +5222,8 @@ def _validate_team_cfg(raw: Any) -> dict[str, Any]:
                 raise ValueError("ctx_range 须为 [lo, hi] 两元素数组（hi=0 表示无上界）")
             pair = []
             for v in value:
+                if isinstance(v, float) and not math.isfinite(v):
+                    raise ValueError("ctx_range 元素须为有限数值")
                 n = int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
                 if n is None or n < 0:
                     raise ValueError("ctx_range 元素须为非负整数")
@@ -5168,8 +5237,10 @@ def _validate_team_cfg(raw: Any) -> dict[str, Any]:
                 raise ValueError("passthrough 须为布尔")
             out[key] = value
         elif key == "weight":
+            if isinstance(value, float) and not math.isfinite(value):
+                raise ValueError("weight 须为有限数值")
             f = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
-            if f is None or f <= 0:
+            if f is None or not math.isfinite(f) or f <= 0:
                 raise ValueError("weight 须为正数")
             out[key] = f
         elif key in ("retry", "limits"):
