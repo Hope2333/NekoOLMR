@@ -206,13 +206,16 @@ function renderStats(overview) {
   if (host.dataset.skel) { host.innerHTML = ""; delete host.dataset.skel; }
   const visible = t.order.filter((k) => defs[k] && !t.hidden.has(k));
   const existing = new Map($$("#stats .stat").map((el) => [el.dataset.key, el]));
+  // 按 order 逐位 appendChild：appendChild 对已存在的节点是「移动到末尾」，
+  // 依序 append 即得到 order 顺序（旧实现只更新内容不重排 DOM，导致上移/下移失效）。
   visible.forEach((k) => {
     const d = defs[k];
-    const el = existing.get(k);
+    let el = existing.get(k);
     if (el) updateTileEl(el, k, d, defs);
-    else host.appendChild(buildTileEl(k, d, defs));
+    else el = buildTileEl(k, d, defs);
+    host.appendChild(el);
   });
-  for (const [k, el] of existing) if (!visible.includes(k)) el.remove();
+  for (const [k, el] of existing) if (!visible.includes(k) && el.parentNode === host) el.remove();
   const hiddenKeys = t.order.filter((k) => defs[k] && t.hidden.has(k));
   let chips = host.querySelector(".tile-chips");
   if (hiddenKeys.length) {
@@ -222,6 +225,7 @@ function renderStats(overview) {
       host.appendChild(chips);
     }
     chips.innerHTML = hiddenKeys.map((k) => `<button class="tile-chip" data-restore="${k}">＋ ${esc(defs[k].label)}</button>`).join("") + '<button class="tile-chip" data-tile-reset>重置布局</button>';
+    host.appendChild(chips); // 磁贴被 appendChild 重排后 chips 会落到前面，重新置底
   } else if (chips) chips.remove();
 }
 
