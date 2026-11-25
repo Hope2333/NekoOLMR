@@ -110,6 +110,12 @@ try:
 except ImportError:
     import bluegraph as _bluegraph  # type: ignore[no-redef]  # noqa: E402
 
+# 配置编辑器辅助层（schema/handbook/completion/lint）；纯逻辑不 import gateway。
+try:
+    from gateway import config_api as _config_api  # noqa: E402
+except ImportError:
+    import config_api as _config_api  # type: ignore[no-redef]  # noqa: E402
+
 # 团组解析器（t12）：kind 分派（t16 起 T1 走 vram-tier 专属选档）。
 try:
     from gateway import teams as _teams  # noqa: E402
@@ -5526,6 +5532,38 @@ async def ui_blueprints_view() -> dict[str, Any]:
         "presets": {k: {"label": v["label"], "hint": v["hint"]} for k, v in RULE_PRESETS.items()},
         "preset_graphs": {k: _bluegraph.preset_graph(k) for k in RULE_PRESETS},
     }
+
+
+# ---------------------------------------------------------------- 配置编辑器辅助（三模式共享契约）
+@app.get("/api/ui/config/schema")
+async def ui_config_schema() -> dict[str, Any]:
+    """编辑器 schema：字段元数据 + 错误类/动作/节点枚举 + 预设名。"""
+    return _config_api.schema_view()
+
+
+@app.get("/api/ui/config/handbook")
+async def ui_config_handbook(key: str = "") -> dict[str, Any]:
+    """字段手册（hover 提示）：点分路径如 retry.hedge.n。"""
+    return _config_api.handbook(key)
+
+
+@app.post("/api/ui/config/complete")
+async def ui_config_complete(request: Request) -> dict[str, Any]:
+    """LSP 式补全：body {text, pos} → {items:[{label,kind,insert,doc}], prefix}。"""
+    body = await request.json()
+    text = str(body.get("text") or "")
+    try:
+        pos = int(body.get("pos") or 0)
+    except (TypeError, ValueError):
+        pos = 0
+    return _config_api.complete(text, pos)
+
+
+@app.post("/api/ui/config/lint")
+async def ui_config_lint(request: Request) -> dict[str, Any]:
+    """文本校验：body {text} → {ok, diagnostics:[{line,col,severity,message}]}。"""
+    body = await request.json()
+    return _config_api.lint(str(body.get("text") or ""))
 
 
 @app.post("/api/ui/blueprints")
