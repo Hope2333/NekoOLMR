@@ -412,10 +412,13 @@ function metricsWindow() {
   return Number.isFinite(n) && n >= 30 ? n : 900;
 }
 
+let _metricsSeq = 0;
 async function refreshMetrics() {
+  const seq = ++_metricsSeq;
   try {
     const win = metricsWindow();
     const data = await jsonFetch(`/api/ui/metrics?window=${win}`);
+    if (seq !== _metricsSeq) return; // 慢响应后到，丢弃避免覆盖新窗口数据
     state.metrics = data;
     renderRecent(data);
     if (state.nav === "metrics") {

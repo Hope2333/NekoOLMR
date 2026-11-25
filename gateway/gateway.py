@@ -1001,8 +1001,10 @@ async def _reaper() -> None:
             if backend.active == 0 and now - backend.last_used > IDLE:
                 backend.proc.terminate()
                 try:
-                    backend.proc.wait(10)
-                except subprocess.TimeoutExpired:
+                    # 同步 wait 会占住事件循环最多 10s（全站请求停摆）；放到线程，
+                    # cancel 时也能及时退出。
+                    await asyncio.wait_for(asyncio.to_thread(backend.proc.wait, 10), timeout=11)
+                except (subprocess.TimeoutExpired, asyncio.TimeoutError):
                     backend.proc.kill()
                 backend.proc = None
                 backend.port = None
@@ -4425,6 +4427,8 @@ def _prune_logs(target: str, keep_days: int) -> dict[str, Any]:
                 with open(tmp, "w", encoding="utf-8") as fh:
                     json.dump(data, fh, ensure_ascii=False)
                 os.replace(tmp, METRICS_STATE)
+                # 同步清内存：否则 30s 后 _metrics_flush 用旧 METRICS 整包写回，剪枝"复活"
+                METRICS[:] = [r for r in METRICS if float(r.get("ts") or 0) >= cutoff]
         except (OSError, json.JSONDecodeError, TypeError, ValueError):
             pass
         removed["metrics"] = {"kept": kept, "dropped": dropped}
@@ -4735,6 +4739,8 @@ def _registry_save() -> str:
         REG.save()
         backup = str(REG.last_backup) if REG.last_backup else ""
     _invalidate_cfg_cache()
+    # base_url/key_path/proxy 可能被改 → 旧探活结论失效，清缓存让下次重探
+    ONLINE_PROBE.clear()
     return backup
 
 
@@ -5695,7 +5701,15 @@ async def ui_config_complete(request: Request) -> dict[str, Any]:
 async def ui_config_lint(request: Request) -> dict[str, Any]:
     """文本校验：body {text} → {ok, diagnostics:[{line,col,severity,message}]}。"""
     body = await request.json()
-    return _config_api.lint(str(body.get("text") or ""))
+    try:
+        return _config_api.lint(str(body.get("text") or ""))
+    except RecursionError:
+        # 深层嵌套图触发 bluegraph 递归 DFS；不应被全局 handler 误判为 503 backend_unavailable
+        return JSONResponse(
+            {"ok": False, "diagnostics": [{"line": 1, "col": 1, "severity": "error",
+                                            "message": "配置嵌套过深（超过递归上限），请减少图的层级或节点数"}]},
+            status_code=400,
+        )
 
 
 @app.post("/api/ui/blueprints")
