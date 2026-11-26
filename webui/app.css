@@ -909,6 +909,19 @@ table.data tr.grp button {
 
 table.data tr.grp button:hover { color: var(--on-surface); background: color-mix(in srgb, var(--on-surface) 8%, transparent); }
 
+/* 组头整条左侧可点击展开/收起：三角到文字/计数全命中 */
+table.data tr.grp .grp-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  cursor: pointer; padding: 3px 8px; margin: -3px -8px;
+  border-radius: var(--r-xs);
+  transition: background var(--dur-fast), color var(--dur-fast);
+  user-select: none;
+}
+table.data tr.grp .grp-toggle:hover { background: color-mix(in srgb, var(--on-surface) 8%, transparent); color: var(--on-surface); }
+table.data tr.grp .grp-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+table.data tr.grp .grp-tri { display: inline-block; width: 12px; text-align: center; font-size: 11px; }
+table.data tr.grp .grp-acts { float: right; display: inline-flex; gap: 4px; }
+
 /* ----------------------------------------------------------------- toolbar */
 
 .toolbar {

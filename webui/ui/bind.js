@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyTheme, askConfirm, closeOverlay, cycleTheme, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys } from "./core.js";
+import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyTheme, askConfirm, askText, closeOverlay, cycleTheme, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/metrics.js";
@@ -153,7 +153,35 @@ function wire() {
         .catch((err) => toast(`删除失败：${err.message}`, "error"));
       return;
     }
-    const grp = ev.target.closest("button[data-grp]");
+    const ged = ev.target.closest("button[data-gedit]");
+    if (ged) {
+      const old = ged.dataset.gedit;
+      askText("编辑在线组 · 重命名", old, "新组名（字/数/_/-）").then(async (to) => {
+        if (!to || to === old) return;
+        try {
+          await regMeta("rename-group", old, { to });
+          toast(`组 ${old} 已改名为 ${to}`);
+          await refreshRegistry();
+        } catch (err) { toast(`改名失败：${err.message}`, "error"); }
+      });
+      return;
+    }
+    const gcl = ev.target.closest("button[data-gclone]");
+    if (gcl) {
+      const src = gcl.dataset.gclone;
+      askText(`克隆在线组「${src}」→ 新组名`, `${src}-copy`, "新组名（字/数/_/-）").then(async (to) => {
+        if (!to) return;
+        const copy = await askConfirm(`同时把「${src}」内的模型也归入新组「${to}」？\n（取消 = 只克隆组定义，不含模型）`, { okText: "含模型", cancelText: "仅组定义" });
+        try {
+          await regMeta("clone-group", src, { to, copy_members: copy });
+          toast(`已克隆组 ${src} → ${to}${copy ? "（含模型）" : ""}`);
+          await refreshRegistry();
+        } catch (err) { toast(`克隆失败：${err.message}`, "error"); }
+      });
+      return;
+    }
+    // 整条左侧（span.grp-toggle）可点击展开/收起
+    const grp = ev.target.closest(".grp-toggle[data-grp]");
     if (grp) {
       const g = grp.dataset.grp;
       stateApis.groups.has(g) ? stateApis.groups.delete(g) : stateApis.groups.add(g);
@@ -370,6 +398,14 @@ function wire() {
   document.addEventListener("keydown", (event) => {
     if (overlayStack.length) { trapKeys(event); return; }
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName || "");
+    const grpEl = event.target?.closest?.(".grp-toggle[data-grp]");
+    if (grpEl && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      const g = grpEl.dataset.grp;
+      stateApis.groups.has(g) ? stateApis.groups.delete(g) : stateApis.groups.add(g);
+      renderApis();
+      return;
+    }
     if (event.key === "r" && (event.metaKey || event.ctrlKey)) return;
     if (event.key === "Escape") return;
     if (typing || event.metaKey || event.ctrlKey || event.altKey) return;

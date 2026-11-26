@@ -8,6 +8,7 @@ import ctypes
 import json
 import math
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -62,15 +63,35 @@ FAILOVER_ENABLED = os.environ.get("GATEWAY_FAILOVER", "1") not in ("0", "false",
 SESSION_AFFINITY_TTL = float(os.environ.get("GATEWAY_SESSION_TTL", "300"))
 
 
-def _load_api_key(path: Any) -> str | None:
-    """从 key_path 读取 API key 内容（仅启动/惰性调用，绝不打印 key 本体）。"""
+def _load_api_keys(path: Any) -> list[str]:
+    """从 key_path 读取 1..N 个 API key（分号分隔路径，惰性调用，绝不打印 key 本体）。
+
+    ``key_path`` 可为单路径，或 ``~/.secrets/a;~/.secrets/b;~/.secrets/c``。
+    空/缺失文件被跳过；全部失败返回空列表。轮转由 Backend.rotate_key 负责。
+    """
     if not path:
-        return None
-    try:
-        with open(expand(path)) as fh:
-            return fh.read().strip()
-    except OSError:
-        return None
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for part in re.split(r"[;,]", str(path)):
+        part = part.strip()
+        if not part or part in seen:
+            continue
+        seen.add(part)
+        try:
+            with open(expand(part)) as fh:
+                key = fh.read().strip()
+            if key:
+                out.append(key)
+        except OSError:
+            continue
+    return out
+
+
+def _load_api_key(path: Any) -> str | None:
+    """兼容旧单-key 调用：返回第一个 key（多 key 用 _load_api_keys）。"""
+    keys = _load_api_keys(path)
+    return keys[0] if keys else None
 
 # registry v2 加载器（t2/t5）：双模式导入仿 netctl——包模式（uvicorn/tests）走
 # gateway.registry；脚本模式（python gateway/gateway.py，gateway.py 遮蔽 gateway
@@ -154,6 +175,9 @@ def _validate_reserved_fields(cfg: dict, name: str = "") -> str | None:
     canonical = cfg.get("canonical_model_id")
     if canonical is not None and not isinstance(canonical, str):
         return f"canonical_model_id 须为 str（预留字段，当前忽略）{tag}"
+    alias = cfg.get("alias")
+    if alias is not None and not (isinstance(alias, str) or (isinstance(alias, list) and all(isinstance(a, str) for a in alias))):
+        return f"alias 须为字符串或字符串数组（模型别名）{tag}"
     return None
 
 
@@ -197,6 +221,9 @@ class Backend:
         self.rps_cooldown_until = 0.0
         self.rps_last = 0.0
         self._api_key: str | None = None
+        # 多 API key（key_path 分号分隔）：_api_keys 惰性加载，_key_idx 轮转游标
+        self._api_keys: list[str] | None = None
+        self._key_idx = 0
 
     @property
     def static(self) -> bool:
@@ -210,10 +237,27 @@ class Backend:
         # 在线后端没有本地进程；静态后端同理视为常驻
         return self.static or self.online or (self.proc is not None and self.proc.poll() is None)
 
+    def _keys(self) -> list[str]:
+        if self._api_keys is None:
+            self._api_keys = _load_api_keys(self.cfg.get("key_path"))
+        return self._api_keys
+
     def api_key(self) -> str | None:
-        if self._api_key is None:
-            self._api_key = _load_api_key(self.cfg.get("key_path"))
-        return self._api_key
+        keys = self._keys()
+        if not keys:
+            return None
+        return keys[self._key_idx % len(keys)]
+
+    def rotate_key(self) -> bool:
+        """切到下一个 API key（限流/鉴权失败时调用）。有 >1 key 才生效，返回是否切换。"""
+        keys = self._keys()
+        if len(keys) <= 1:
+            return False
+        self._key_idx = (self._key_idx + 1) % len(keys)
+        return True
+
+    def key_count(self) -> int:
+        return len(self._keys())
 
     def headers(self) -> dict[str, str]:
         if self.online:
@@ -474,28 +518,37 @@ def resolve(name: str | None, ctx_hint: int = 0) -> str | None:
         resolved = raw
     elif low in ALIASES:
         resolved = ALIASES[low]
-    elif low in ALIASES:
-        resolved = ALIASES[low]
     else:
-        resolved = None
-        local_keys = [k for k in MODELS if MODELS[k].get("backend") != "online"]
-        for key in local_keys:
-            if low == key or low.endswith(key) or key.endswith(low):
-                resolved = key
+        # 用户可配置别名：cfg.alias（字符串或列表），精确匹配优先于模糊路径匹配
+        alias_hit = None
+        for key, cfg in MODELS.items():
+            als = cfg.get("alias") or []
+            als = [als] if isinstance(als, str) else (als if isinstance(als, list) else [])
+            if any(str(a).lower() == low for a in als):
+                alias_hit = key
                 break
-        if resolved is None:
+        if alias_hit is not None:
+            resolved = alias_hit
+        else:
+            resolved = None
+            local_keys = [k for k in MODELS if MODELS[k].get("backend") != "online"]
             for key in local_keys:
-                if low in key:
+                if low == key or low.endswith(key) or key.endswith(low):
                     resolved = key
                     break
-        if resolved is None:
-            for key, cfg in MODELS.items():
-                if cfg.get("backend") != "online":
-                    continue
-                prefixes = cfg.get("model_prefix") or []
-                if any(low.startswith(str(pfx).lower()) for pfx in prefixes):
-                    return key
-            return None
+            if resolved is None:
+                for key in local_keys:
+                    if low in key:
+                        resolved = key
+                        break
+            if resolved is None:
+                for key, cfg in MODELS.items():
+                    if cfg.get("backend") != "online":
+                        continue
+                    prefixes = cfg.get("model_prefix") or []
+                    if any(low.startswith(str(pfx).lower()) for pfx in prefixes):
+                        return key
+                return None
     team = _team_for(resolved)
     if team is not None and team.get("kind") == _teams.VRAM_TIER:
         member, _reason = _teams.select_for_kind(
@@ -1440,7 +1493,19 @@ def _cooldown_seconds(headers: dict, attempt: int) -> float:
     return min(_retry_delay(attempt) * 2, 60.0)
 
 
+def _rotate_on_auth_fail(backend_name: str) -> None:
+    """鉴权失败（401/403）时轮转到下一个 API key（多 key 场景）。"""
+    be = BACKENDS.get(backend_name)
+    if be is not None and getattr(be, "rotate_key", lambda: False)():
+        _bump_retry("key_rotated")
+        print(f"[route] {backend_name} auth fail -> rotated to API key #{be._key_idx}")
+
+
 def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
+    # 多 key：429 时先轮转到下一个 key（下个请求用新配额），再决定冷却
+    if getattr(backend, "rotate_key", lambda: False)():
+        _bump_retry("key_rotated")
+        print(f"[route] {backend.name} 429 -> rotated to API key #{backend._key_idx}")
     merged = _global_retry_cfg((backend.cfg or {}).get("retry"))
     if merged.get("no_cooldown"):
         _bump_retry("cooldown_disabled")
@@ -2052,6 +2117,7 @@ async def _post_json_with_retry(
             return _record_call(name, upstream, response, t0)
         if response.status_code in (401, 403):
             _release_lease(bucket, lease, ctx_hint or 0)
+            _rotate_on_auth_fail(name)
             try:
                 NOTIFY_STORE.emit("auth_fail", "warn", name, upstream, f"HTTP {response.status_code}")
             except Exception:
@@ -2491,6 +2557,7 @@ async def _open_stream_with_retry(
             return _tap_stream(client, response, upstream, name, t0)
         if response.status_code in (401, 403):
             _release_lease(bucket, lease, ctx_hint or 0)
+            _rotate_on_auth_fail(name)
             try:
                 NOTIFY_STORE.emit("auth_fail", "warn", name, upstream, f"HTTP {response.status_code}")
             except Exception:
@@ -3179,6 +3246,9 @@ async def _modal_policy_call(
             return resp
         if resp.status_code in (401, 403):
             _release_lease(bucket, lease, 0)
+            if getattr(backend, "rotate_key", lambda: False)():
+                _bump_retry("key_rotated")
+                print(f"[route] {backend.name} auth fail -> rotated to API key #{backend._key_idx}")
             try:
                 NOTIFY_STORE.emit("auth_fail", "warn", backend.name, upstream_model, f"HTTP {resp.status_code}")
             except Exception:
@@ -4899,6 +4969,47 @@ async def _registry_meta_op(op: str, name: str, body: dict) -> Any:
         for c in REG.get("models", {}).values():
             if c.get("group") == name:
                 c.pop("group", None)
+    elif op == "rename-group":
+        # 在线组改名：更新 team key + 组内模型的 group 引用
+        teams = REG.get("teams", {})
+        entry = teams.get(name) if isinstance(teams, dict) else None
+        if not (isinstance(entry, dict) and entry.get("kind") == "tag"):
+            return JSONResponse({"error": f"在线组 {name} 不存在"}, status_code=404)
+        to = str(body.get("to") or "").strip()
+        if not to or to == name:
+            return JSONResponse({"error": "新组名须非空且不同于原名"}, status_code=400)
+        if not re.fullmatch(r"[\w\u4e00-\u9fa5-]{1,40}", to):
+            return JSONResponse({"error": "组名只允许 字/数/下划线/连字符（1-40）"}, status_code=400)
+        if isinstance(teams.get(to), dict):
+            return JSONResponse({"error": f"组 {to} 已存在"}, status_code=409)
+        new_entry = dict(entry)
+        new_entry["name"] = to
+        del teams[name]
+        teams[to] = new_entry
+        for c in REG.get("models", {}).values():
+            if c.get("group") == name:
+                c["group"] = to
+    elif op == "clone-group":
+        # 克隆在线组：复制 team（新 key）+ 复制组内模型的 group 归属到新组
+        teams = REG.get("teams", {})
+        entry = teams.get(name) if isinstance(teams, dict) else None
+        if not (isinstance(entry, dict) and entry.get("kind") == "tag"):
+            return JSONResponse({"error": f"在线组 {name} 不存在"}, status_code=404)
+        to = str(body.get("to") or "").strip()
+        if not to or to == name:
+            return JSONResponse({"error": "新组名须非空且不同于原名"}, status_code=400)
+        if not re.fullmatch(r"[\w\u4e00-\u9fa5-]{1,40}", to):
+            return JSONResponse({"error": "组名只允许 字/数/下划线/连字符（1-40）"}, status_code=400)
+        if isinstance(teams.get(to), dict):
+            return JSONResponse({"error": f"组 {to} 已存在"}, status_code=409)
+        new_entry = json.loads(json.dumps(entry))
+        new_entry["name"] = to
+        teams[to] = new_entry
+        # 克隆默认不复制模型归属（只克隆组定义/配置），如需复制加 copy_members=true
+        if bool(body.get("copy_members")):
+            for c in REG.get("models", {}).values():
+                if c.get("group") == name:
+                    c["group"] = to
     elif op == "save-template":
         fields = body.get("fields") or body.get("cfg") or {}
         if not isinstance(fields, dict) or not fields:
@@ -5227,7 +5338,7 @@ async def ui_registry_edit(request: Request):
         except OSError as exc:
             return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
         return {"ok": True, "op": op, "tool_mode": mode, "backup": backup}
-    if op in ("add-online-group", "remove-online-group", "save-template", "remove-template"):
+    if op in ("add-online-group", "remove-online-group", "rename-group", "clone-group", "save-template", "remove-template"):
         return await _registry_meta_op(op, name, body)
     is_image = op.endswith("-image-model")
     core = op[: -len("-image-model")] if is_image else (op[: -len("-model")] if op.endswith("-model") else op)

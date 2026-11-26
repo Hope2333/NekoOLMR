@@ -6,10 +6,11 @@ const REG_FIELD_DEFS = {
   online: [
     ["base_url", "base_url", "text"],
     ["upstream_model", "upstream 模型名（可选）", "text"],
-    ["key_path", "key 文件路径（~ 可用）", "text"],
+    ["key_path", "key 路径（~ 可用；多个用 ; 分隔自动轮转）", "text"],
     ["proxy", "proxy（如 http://127.0.0.1:7890）", "text"],
     ["ctx", "ctx（token）", "number"],
     ["model_prefix", "model_prefix（逗号分隔）", "text"],
+    ["alias", "别名（逗号分隔；调用时可用别名路由到此模型）", "text"],
     ["group", "在线组（可选）", "group"],
     ["note", "说明", "text"],
   ],
@@ -124,8 +125,10 @@ function renderApis() {
     let title = g.startsWith("online-group") ? "在线组 · " + g.slice("online-group|".length)
       : g.startsWith("online|") ? "在线 · " + g.slice(7) : "本地 · " + g.slice(6);
     const named = g.startsWith("online-group");
-    let html = `<tr class="grp"><td colspan="7"><button data-grp="${esc(g)}">${stateApis.groups.has(g) ? "▸" : "▾"}</button> ${esc(title)} <span class="hint">(${groups.get(g).length})</span>`;
-    if (named) html += ` <button class="mini warn" data-gdel="${esc(g.slice("online-group|".length))}">删除组</button>`;
+    const gname = g.slice("online-group|".length);
+    // 整条左侧（三角 + 文字 + 计数）可点击展开/收起
+    let html = `<tr class="grp"><td colspan="7"><span class="grp-toggle" data-grp="${esc(g)}" role="button" tabindex="0" aria-expanded="${!stateApis.groups.has(g)}"><span class="grp-tri">${stateApis.groups.has(g) ? "▸" : "▾"}</span> ${esc(title)} <span class="hint">(${groups.get(g).length})</span></span>`;
+    if (named) html += ` <span class="grp-acts"><button class="mini" data-gedit="${esc(gname)}" title="改名">编辑</button><button class="mini" data-gclone="${esc(gname)}" title="克隆此组">克隆</button><button class="mini warn" data-gdel="${esc(gname)}">删除组</button></span>`;
     html += `</td></tr>`;
     if (!stateApis.groups.has(g)) html += groups.get(g).map(([n, c]) => regRow(n, c, runtime)).join("");
     return html;
@@ -366,12 +369,20 @@ function openRegModal(kind, name, img) {
     if (!keyInput || !keyHint) return true;
     const v = keyInput.value.trim();
     if (!v) { keyHint.textContent = ""; keyHint.className = "key-hint"; return true; }
+    // 分号/逗号分隔多 key 路径：逐个检查，显示 N/M 可用 + 轮转说明
+    const paths = [...new Set(v.split(/[;,]/).map((p) => p.trim()).filter(Boolean))];
     try {
-      const r = await jsonFetch(`/api/ui/check-key?path=${encodeURIComponent(v)}`);
-      if (r.exists) { keyHint.textContent = `✓ key 文件存在（${r.bytes ?? "?"}B ${r.mode || ""}）`; keyHint.className = "key-hint ok"; return true; }
-      keyHint.textContent = "⚠ key 文件不存在（保存前请确认路径，否则鉴权会静默失败）";
-      keyHint.className = "key-hint warn";
-      return false;
+      const results = await Promise.all(paths.map((p) => jsonFetch(`/api/ui/check-key?path=${encodeURIComponent(p)}`).catch(() => ({ exists: false }))));
+      const ok = results.filter((r) => r.exists).length;
+      if (paths.length === 1) {
+        if (ok) { keyHint.textContent = `✓ key 文件存在（${results[0].bytes ?? "?"}B ${results[0].mode || ""}）`; keyHint.className = "key-hint ok"; return true; }
+        keyHint.textContent = "⚠ key 文件不存在（保存前请确认路径，否则鉴权会静默失败）";
+        keyHint.className = "key-hint warn";
+        return false;
+      }
+      keyHint.textContent = ok ? `✓ ${ok}/${paths.length} key 可用 · 429/401 自动轮转` : `⚠ ${paths.length} 个 key 路径全部不可用`;
+      keyHint.className = ok === paths.length ? "key-hint ok" : "key-hint warn";
+      return ok > 0;
     } catch { keyHint.textContent = ""; keyHint.className = "key-hint"; return true; }
   };
   keyInput?.addEventListener("change", checkKeyPath);
@@ -381,6 +392,9 @@ function openRegModal(kind, name, img) {
     const nameVal = (form.querySelector("input[name=name]")?.value || "").trim();
     const backendType = img ? null : (form.querySelector("select[name=backend]")?.value || "online");
     const out = collectFields();
+    if (out.alias && typeof out.alias === "string") {
+      out.alias = out.alias.split(",").map((s) => s.trim()).filter(Boolean);
+    }
     if (backendType === "router") {
       out.backend = "router";
       out.kind = "auto";
