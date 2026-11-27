@@ -385,7 +385,15 @@ class NodeGuard:
                     extra={"node": binding_name, "status": "fail", "event": "refresh_skip"},
                 )
                 continue
-            await asyncio.to_thread(self._client.put_proxy, binding_name, node)
+            try:
+                await asyncio.to_thread(self._client.put_proxy, binding_name, node)
+            except Exception as exc:  # 单个 binding PUT 失败不应中断其余 binding 切换
+                _log.warning(
+                    "refresh binding=%s put failed (%s: %s), continue",
+                    binding_name, type(exc).__name__, exc,
+                    extra={"node": binding_name, "status": "fail", "event": "refresh_put_fail"},
+                )
+                continue
             _log.info(
                 "refresh binding=%s node=%s",
                 binding_name,

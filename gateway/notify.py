@@ -73,9 +73,10 @@ class NotifyStore:
             try:
                 obj: Any = json.loads(line)
             except json.JSONDecodeError:
-                return []  # 损坏 → 干净重启（绝不抛异常）
+                # 单行截断（非原子写/进程被杀）不应清空全部历史：跳过坏行继续。
+                continue
             if not isinstance(obj, dict):
-                return []
+                continue
             items.append(obj)
         return items[-RING_SIZE:]
 

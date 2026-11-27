@@ -83,9 +83,11 @@ def gateway_owned(sentinel: Path | None = None) -> bool:
 
 def _record_action(event: str, **fields: Any) -> None:
     """记一次自愈动作：WARNING 日志 + METRICS 台账 + 计数键累加。"""
-    COUNTERS["net_restarts" if event == "restart" else "net_force_refresh"] = (
-        COUNTERS.get("net_restarts" if event == "restart" else "net_force_refresh", 0) + 1
-    )
+    # 只有明确的 restart / force_refresh 事件计入对应指标；
+    # restart_failed / gave_up 等是结果事件，不应污染 force_refresh 计数。
+    counter_key = {"restart": "net_restarts", "force_refresh": "net_force_refresh"}.get(event)
+    if counter_key:
+        COUNTERS[counter_key] = COUNTERS.get(counter_key, 0) + 1
     entry: dict[str, Any] = {"ts": round(time.time(), 3), "event": event}
     entry.update(fields)
     METRICS.append(entry)

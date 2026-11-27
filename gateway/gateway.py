@@ -2943,6 +2943,7 @@ async def anthropic_messages(request: Request):
         return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": _media_only_message(str(body.get("model")), _kind)}}, status_code=400)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = body.get("max_tokens") or 0
+    requested_model = str(body.get("model") or "")
     member, gp_err = _gp_translate(body.get("model"), ctx_hint)
     if gp_err:
         return JSONResponse({"type": "error", "error": {"type": "not_found_error", "message": gp_err}}, status_code=404)
@@ -2959,7 +2960,7 @@ async def anthropic_messages(request: Request):
             await response.aclose()
             await client.aclose()
             return JSONResponse(error_payload("anthropic", _upstream_error_message(raw)), status_code=response.status_code)
-        return StreamingResponse(_anthropic_stream(response, client, backend_name), media_type="text/event-stream")
+        return StreamingResponse(_anthropic_stream(response, client, backend_name, requested_model), media_type="text/event-stream")
     response = await _post_json_with_retry("/chat/completions", payload, sid, body.get("model"), ctx_hint)
     if response.status_code >= 400:
         return JSONResponse(error_payload("anthropic", _upstream_error_message(response.text)), status_code=response.status_code)
@@ -2972,7 +2973,7 @@ async def anthropic_messages(request: Request):
         "id": f"msg_{uuid.uuid4().hex[:24]}",
         "type": "message",
         "role": "assistant",
-        "model": backend_name,
+        "model": requested_model or backend_name,
         "content": blocks or [{"type": "text", "text": ""}],
         "stop_reason": "tool_use" if any(b["type"] == "tool_use" for b in blocks) else ANTHROPIC_STOP.get(finish, "end_turn"),
         "stop_sequence": None,
@@ -2983,7 +2984,7 @@ async def anthropic_messages(request: Request):
     }
 
 
-async def _anthropic_stream(response: httpx.Response, client: httpx.AsyncClient, name: str):
+async def _anthropic_stream(response: httpx.Response, client: httpx.AsyncClient, name: str, model_alias: str = ""):
     def event(kind: str, data: dict[str, Any]) -> bytes:
         return f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode()
 
@@ -3004,7 +3005,7 @@ async def _anthropic_stream(response: httpx.Response, client: httpx.AsyncClient,
             "type": "message_start",
             "message": {
                 "id": f"msg_{uuid.uuid4().hex[:24]}", "type": "message", "role": "assistant",
-                "model": name, "content": [], "stop_reason": None, "stop_sequence": None,
+                "model": model_alias or name, "content": [], "stop_reason": None, "stop_sequence": None,
                 "usage": {"input_tokens": 0, "output_tokens": 0},
             },
         })
@@ -3072,6 +3073,14 @@ async def _anthropic_stream(response: httpx.Response, client: httpx.AsyncClient,
         yield event("error", {"type": "error", "error": {"type": "api_error", "message": f"upstream stream interrupted: {exc}"}})
         yield event("message_stop", {"type": "message_stop"})
     finally:
+        # 流式调用同样计入指标（与 _relay_sse 一致）：读 response._neko 拿 backend/upstream/t0。
+        meta = getattr(response, "_neko", None)
+        if isinstance(meta, dict):
+            try:
+                usage = {"prompt_tokens": 0, "completion_tokens": output_tokens, "total_tokens": output_tokens}
+                _record_call(meta.get("backend") or name, meta.get("upstream"), _StreamResult(usage), float(meta.get("t0") or time.monotonic()))
+            except Exception:
+                pass
         await response.aclose()
         await client.aclose()
 
@@ -3287,6 +3296,8 @@ async def images_generations(request: Request):
     """文生图/图生图直通。sensenova 用 size 常量(2K/4K|WxH)；agnes 用 size 层级(1K-4K)+ratio，
     img2img 走 extra_body.image，response_format 必须在 extra_body 内。"""
     body = await request.json()
+    if not isinstance(body, dict):
+        return JSONResponse({"error": {"message": "请求体必须是 JSON 对象", "type": "invalid_request_error"}}, status_code=400)
     backend, payload, ent = _modal_target(body, IMAGE_MODELS)
     if backend is None:
         if ent is None:
@@ -3304,6 +3315,8 @@ async def images_generations(request: Request):
 async def images_edits(request: Request):
     """图生图直通（sensenova /v1/images/edits；至多 5 张参考图 images[{image_url}]）。"""
     body = await request.json()
+    if not isinstance(body, dict):
+        return JSONResponse({"error": {"message": "请求体必须是 JSON 对象", "type": "invalid_request_error"}}, status_code=400)
     backend, payload, ent = _modal_target(body, IMAGE_MODELS)
     if backend is None:
         if ent is None:
@@ -3321,6 +3334,8 @@ async def images_edits(request: Request):
 async def videos_create(request: Request):
     """创建视频任务（Agnes 异步）。转发上游 POST /v1/videos，返回含 video_id 的任务对象。"""
     body = await request.json()
+    if not isinstance(body, dict):
+        return JSONResponse({"error": {"message": "请求体必须是 JSON 对象", "type": "invalid_request_error"}}, status_code=400)
     backend, payload, ent = _modal_target(body, VIDEO_MODELS)
     if backend is None:
         if ent is None:
@@ -3573,10 +3588,8 @@ async def _exec_modality_tool(name: str, args: dict[str, Any]) -> dict[str, Any]
                 payload["extra_body"] = {"image": args.get("image_url")}
             path = "/images/edits" if name == "edit_image" else "/images/generations"
             t0 = time.monotonic()
-            async with httpx.AsyncClient(timeout=360.0, proxy=backend.proxy) as client:
-                resp = await client.post(
-                    backend.base() + path, json=payload, headers=backend.headers()
-                )
+            # 与直通端点同策略链（限流准入/令牌返还/有限重试/429 自撰 503），不裸连。
+            resp = await _modal_policy_call(backend, ent, backend.base() + path, payload, timeout=360.0)
             _record_call(backend.name, payload["model"], resp, t0)
             try:
                 data = resp.json()
@@ -3621,10 +3634,7 @@ async def _exec_modality_tool(name: str, args: dict[str, Any]) -> dict[str, Any]
             if args.get("ratio"):
                 payload["ratio"] = args["ratio"]
             t0 = time.monotonic()
-            async with httpx.AsyncClient(timeout=120.0, proxy=backend.proxy) as client:
-                resp = await client.post(
-                    backend.base() + "/videos", json=payload, headers=backend.headers()
-                )
+            resp = await _modal_policy_call(backend, ent, backend.base() + "/videos", payload, timeout=120.0)
             _record_call(backend.name, payload["model"], resp, t0)
             try:
                 data = resp.json()
@@ -3651,12 +3661,11 @@ async def _exec_modality_tool(name: str, args: dict[str, Any]) -> dict[str, Any]
                 return _exec_error("video_id 必填")
             root = backend.base()[:-3] if backend.base().endswith("/v1") else backend.base()
             t0 = time.monotonic()
-            async with httpx.AsyncClient(timeout=60.0, proxy=backend.proxy) as client:
-                resp = await client.get(
-                    root + "/agnesapi",
-                    params={"video_id": video_id, "model_name": ent["upstream_model"]},
-                    headers=backend.headers(),
-                )
+            resp = await _modal_policy_call(
+                backend, ent, root + "/agnesapi", {},
+                timeout=60.0, get=True,
+                params={"video_id": video_id, "model_name": ent["upstream_model"]},
+            )
             _record_call(backend.name, f"{ent['upstream_model']}:poll", resp, t0)
             try:
                 data = resp.json()
@@ -4081,11 +4090,15 @@ async def gemini_generate(model_path: str, request: Request):
             up = dict(payload)
             up["stream"] = True
             client, response, _u = await _open_stream_with_retry("/chat/completions", up, sid, raw_name, ctx_hint)
+            usage_meta: dict[str, Any] = {}
             try:
                 if response.status_code >= 400:
                     yield f"data: {json.dumps(error_payload('gemini', _upstream_error_message(response.text)))}\n\n".encode()
                     return
                 async for chunk in iter_openai_chunks(response):
+                    got = chunk.get("usage") if isinstance(chunk, dict) else None
+                    if isinstance(got, dict) and got:
+                        usage_meta = got
                     delta = _safe_choice(chunk).get("delta", {})
                     parts: list[dict[str, Any]] = []
                     if delta.get("content"):
@@ -4105,8 +4118,20 @@ async def gemini_generate(model_path: str, request: Request):
                         "candidates": [{"content": {"parts": parts, "role": "model"}, "index": 0}]
                     }
                     yield f"data: {json.dumps(payload_chunk, ensure_ascii=False)}\n\n".encode()
-                yield f"data: {json.dumps({'candidates': [{'content': {'parts': [{'text': ''}], 'role': 'model'}, 'finishReason': 'STOP', 'index': 0}]})}\n\n".encode()
+                final_cand = {'content': {'parts': [{'text': ''}], 'role': 'model'}, 'finishReason': 'STOP', 'index': 0}
+                final_obj: dict[str, Any] = {'candidates': [final_cand]}
+                if usage_meta:
+                    pt = int(usage_meta.get("prompt_tokens") or 0)
+                    ct = int(usage_meta.get("completion_tokens") or 0)
+                    final_obj["usageMetadata"] = {"promptTokenCount": pt, "candidatesTokenCount": ct, "totalTokenCount": pt + ct}
+                yield f"data: {json.dumps(final_obj, ensure_ascii=False)}\n\n".encode()
             finally:
+                meta = getattr(response, "_neko", None)
+                if isinstance(meta, dict):
+                    try:
+                        _record_call(meta.get("backend") or name, meta.get("upstream"), _StreamResult(usage_meta or {}), float(meta.get("t0") or time.monotonic()))
+                    except Exception:
+                        pass
                 await response.aclose()
                 await client.aclose()
         return StreamingResponse(stream(), media_type="text/event-stream")

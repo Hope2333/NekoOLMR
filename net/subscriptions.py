@@ -225,6 +225,14 @@ def _entry_coarse(entry: Mapping[str, Any]) -> str | None:
     return node_key(mihomo)
 
 
+def _priority_key(s: Mapping[str, Any]) -> float:
+    """配置里的 priority 可能是 2 / "1" / None，统一成数值，避免 str<int TypeError。"""
+    try:
+        return float(s.get("priority", 1e9))
+    except (TypeError, ValueError):
+        return 1e9
+
+
 def merge_nodes(
     existing: Iterable[Mapping[str, Any]],
     updates: Mapping[str, Iterable[Mapping[str, Any]]],
@@ -271,17 +279,19 @@ def merge_nodes(
         if source != MANUAL and source not in replaced:
             result.extend(_node_entry(p, str(source)) for p in proxies)
 
-    # 3) 全局粗键去重（先到先得；manual 已排在最前）
-    seen: set[str] = set()
-    deduped: list[dict[str, Any]] = []
+    # 3) 全局粗键去重：manual 受保护——同 server:port 时 manual 覆盖订阅条目，
+    #    无论它在列表中的顺序（旧实现假设 manual 已排最前，实际不总成立）。
+    by_key: dict[str, dict[str, Any]] = {}
+    no_key: list[dict[str, Any]] = []
     for entry in result:
         key = _entry_coarse(entry)
         if key is None:
-            deduped.append(entry)
-        elif key not in seen:
-            seen.add(key)
-            deduped.append(entry)
-    return deduped
+            no_key.append(entry)
+            continue
+        cur = by_key.get(key)
+        if cur is None or (entry.get("source") == MANUAL and cur.get("source") != MANUAL):
+            by_key[key] = entry
+    return no_key + list(by_key.values())
 
 
 # --- 热刷编排（todo 12 迁入新增） --------------------------------------------
@@ -362,7 +372,7 @@ def _select_source(
     """按 ``priority`` 升序取第一个能取到节点的源；返回 ``(source_id, proxies)`` 或 ``(None, [])``。"""
     sources = sorted(
         (s for s in (net_config.get("subscription_sources") or []) if isinstance(s, Mapping)),
-        key=lambda s: s.get("priority", 10**9),
+        key=_priority_key,
     )
     for src in sources:
         kind = str(src.get("kind", "")).lower()
