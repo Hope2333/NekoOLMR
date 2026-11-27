@@ -106,7 +106,7 @@ def test_budget_exhausted_returns_authored_503(monkeypatch):
         calls["n"] += 1
         return _resp(429)
 
-    async def fake_route(raw, ctx_hint=0, sid=None, exclude=None):
+    async def fake_route(raw, ctx_hint=0, sid=None, exclude=None, **kw):
         return "accel-test", raw or "m", sid
 
     class _Asyncio:

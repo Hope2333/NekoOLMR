@@ -64,6 +64,7 @@ EXTRA_SEAMS: frozenset[str] = frozenset({
     "_upstream_open_stream",
     "T1_STABLE",
     "_LOCAL_LAUNCH_LOCK",
+    "_tier_plan",
 })
 
 # 全集：必须覆盖测试里全部被 patch 的 gw 属性名。

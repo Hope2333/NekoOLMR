@@ -45,7 +45,7 @@ def _fake_post(path, payload, sid, model, ctx_hint, *a, **k):
     return _run()
 
 
-def _fake_route(raw, ctx_hint=0, sid=None, exclude=None):
+def _fake_route(raw, ctx_hint=0, sid=None, exclude=None, **kw):
     async def _run():
         return M1, str(raw or ""), sid
 

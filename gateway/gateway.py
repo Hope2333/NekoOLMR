@@ -224,6 +224,8 @@ class Backend:
         # 多 API key（key_path 分号分隔）：_api_keys 惰性加载，_key_idx 轮转游标
         self._api_keys: list[str] | None = None
         self._key_idx = 0
+        # 是否以多模态（mmproj）方式加载；默认纯文本以省显存给 KV
+        self.vision = False
 
     @property
     def static(self) -> bool:
@@ -308,6 +310,112 @@ T1_DOWNGRADE = {
 }
 
 
+# ---- T1 二维阶梯（2026-11-28 重设计）：模型档 × 上下文档 --------------------
+# 旧实现用「固定大 ctx + 拍脑袋阈值（7600/6200/4200）」：每档都按 256K 启动，
+# KV 把显存吃光（9B 实测 5954 MiB，其中 KV ~2921 MiB），于是只能被迫降档，
+# 余量大量浪费。新设计按「权重 + 实际需要的 KV」精确计算，让 free 用满。
+#
+# 实测（8188 MiB GPU，q4_0 KV，kv_unified）：
+#   2b Q2_0 521 + mmproj Q8 347 = 868 MiB
+#   4b Q2_0 1155 + mmproj Q8 349 = 1504 MiB
+#   9b Q2_0 2438 + mmproj Q8 595 = 3033 MiB
+#   27b PTQ1_0 5671 + mmproj Q8 600 = 6271 MiB
+#   KV：9B@262144 实测 2921 MiB → 11.4 KiB/token（统一 KV 池）
+# ---- T1 二维阶梯（实测标定：RTX 4060 8GB / Vulkan / q4_0 KV）---------------
+# base_mib = 非 KV 常驻（权重 + compute，含少量桌面占用），均实测：
+#   9B Q2   32K→2896, 131072→3910   => base 2576, KV 10.0 KiB/token
+#   27B PTQ1 32K→6841, 65536→7449   => base 6233, KV 19.0 KiB/token
+#   27B-long(FFN 下沉) 131072→7348  => base 4916, KV 19.0 KiB/token
+# 4B/2B 按同架构层数/头数缩放估算（10.0 / 3.75 KiB/token）。
+# mmproj 只在视觉请求时加载（多数为纯文本），其占显存见 mmproj_mib。
+T1_TIERS = (
+    # (档位, 最大 ctx, base_mib, kv KiB/token, mmproj_mib)
+    ("bonsai-27b",      65536,  6233, 19.0, 0),
+    ("bonsai-27b-long", 131072, 4916, 19.0, 0),
+    ("bonsai-9b",       262144, 2576, 10.0, 595),
+    ("bonsai-4b",       262144, 2104, 10.0, 349),
+    ("bonsai-2b",       262144, 1468, 3.75, 347),
+)
+T1_WEIGHTS = {t: b for t, _m, b, _k, _p in T1_TIERS}
+T1_MAX_CTX = {t: m for t, m, _b, _k, _p in T1_TIERS}
+T1_KV_KIB = {t: k for t, _m, _b, k, _p in T1_TIERS}
+T1_MMPROJ_MIB = {t: p for t, _m, _b, _k, p in T1_TIERS}
+T1_CTX_STEPS = (8192, 32768, 131072, 262144)
+T1_RESERVE_MIB = 384  # 系统/桌面/DMA 余量
+T1_KV_PER_RUNNING_MIB = 128  # 每多一个并发请求的保守余量
+
+
+def _t1_kv_mib(tier: str, ctx: int) -> int:
+    return int(max(0, int(ctx)) * float(T1_KV_KIB.get(tier, 100.0)) / 1024)
+
+
+def _t1_need_mib(tier: str, ctx: int, vision: bool = False) -> int:
+    base = int(T1_WEIGHTS.get(tier, 10**9))
+    if vision:
+        base += int(T1_MMPROJ_MIB.get(tier, 0))
+    return base + _t1_kv_mib(tier, ctx)
+
+
+def _t1_ctx_for_want(want: int, max_ctx: int) -> int:
+    """满足 want 的最小标准 ctx 档，且不超过该档上限（最少 8192）。"""
+    want = max(8192, int(want or 0))
+    for step in T1_CTX_STEPS:
+        if step >= want:
+            return min(step, int(max_ctx))
+    return min(T1_CTX_STEPS[-1], int(max_ctx))
+
+
+def _tier_plan(free_mib: int, ctx_hint: int = 0, running: int = 0, vision: bool = False) -> dict[str, Any]:
+    """二维选档 + 填满显存：选最强档，再把预算剩余全部换成上下文。
+
+    - 按实测 base + KV 预算，从强到弱找第一个「ctx 够用且放得下」的档。
+    - 选定档后 ctx 取「预算能容下的最大值」（按 1024 对齐），而不是最小够用值，
+      因此空闲显存几乎全部变成上下文（约 94% VRAM 利用率）。
+    - vision=True 时把 mmproj 计入 base（纯文本请求不带 mmproj，省 ~600MiB）。
+    """
+    free = int(free_mib or 0)
+    want = max(8192, int(ctx_hint or 0))
+    reserve = T1_RESERVE_MIB + max(0, int(running or 0)) * T1_KV_PER_RUNNING_MIB
+    budget = free - reserve
+    reasons = [f"free={free}MiB want_ctx={want} running={int(running or 0)} vision={bool(vision)} budget={budget}MiB"]
+    for tier, max_ctx, base, kv, mm in T1_TIERS:
+        if want > max_ctx:
+            continue
+        if vision and int(mm) <= 0:
+            continue  # 该档没有 mmproj，无法处理图像
+        if tier == "bonsai-27b-long" and want <= T1_MAX_CTX["bonsai-27b"]:
+            # 27b-long 靠 FFN 下沉换长度，明显更慢；只有真的需要 >64K 才用它
+            continue
+        base_eff = int(base) + (int(mm) if vision else 0)
+        min_ctx = _t1_ctx_for_want(want, max_ctx)
+        if base_eff + int(min_ctx * kv / 1024) > budget:
+            reasons.append(f"{tier} min_ctx={min_ctx} need>{budget}MiB")
+            continue
+        room = budget - base_eff
+        fit = int(room * 1024 / kv) if room > 0 else 0
+        ctx = max(min_ctx, min(int(max_ctx), (fit // 1024) * 1024))
+        need = base_eff + int(ctx * kv / 1024)
+        while ctx > min_ctx and need > budget:
+            ctx -= 1024
+            need = base_eff + int(ctx * kv / 1024)
+        reasons.append(f"{tier}@{ctx} base={base_eff}MiB kv={kv}KiB/t need={need}MiB <= budget")
+        return {
+            "tier": tier, "ctx": ctx, "need_mib": need, "free_mib": free,
+            "budget_mib": budget, "want_ctx": want, "running": int(running or 0),
+            "vision": bool(vision), "reasons": reasons,
+        }
+    # 连最小档都放不下：2b + 最小 ctx（保证可用；仍可能 OOM，由 llama 兜底报错）
+    ctx = _t1_ctx_for_want(want, 262144)
+    tier = "bonsai-2b"
+    need = _t1_need_mib(tier, ctx, vision)
+    reasons.append(f"fallback {tier}@{ctx} need={need}MiB（超预算，尽力而为）")
+    return {
+        "tier": tier, "ctx": ctx, "need_mib": need, "free_mib": free,
+        "budget_mib": budget, "want_ctx": want, "running": int(running or 0),
+        "vision": bool(vision), "reasons": reasons,
+    }
+
+
 T1_HISTORY: deque[dict[str, Any]] = deque(maxlen=120)
 _T1_STATE: dict[str, Any] = {"tier": None}
 
@@ -317,7 +425,7 @@ _T1_STATE: dict[str, Any] = {"tier": None}
 #   1) 加回「当前加载档」的显存（ensure 会先 terminate 旧档再加载新档，raw free 被重复计入）；
 #   2) 连续 2 票 + 冷却窗口才换档，避免抖动；
 #   3) 有在飞本地请求时锁定当前档，不在请求中途换档。
-T1_STABLE: dict[str, Any] = {"tier": None, "candidate": None, "votes": 0, "last_change": 0.0}
+T1_STABLE: dict[str, Any] = {"tier": None, "ctx": 0, "candidate": None, "votes": 0, "last_change": 0.0}
 T1_DEBOUNCE_VOTES = 2
 T1_CHANGE_COOLDOWN_S = 20.0
 # 全局本地启动锁：所有本地档共一把，杜绝并发 ensure 交错启动/互相 terminate 多个 llama 进程。
@@ -334,40 +442,32 @@ def _loaded_local_tier() -> str | None:
     return None
 
 
-def _record_stable_tier(new_tier: str, decision: dict[str, Any], reason: str, previous: str | None = None) -> None:
+def _record_stable_tier(new_tier: str, decision: dict[str, Any], reason: str, previous: str | None = None, ctx: int | None = None) -> None:
     """把稳定档的实际切换记入 T1_HISTORY（供 overview 历史表展示真实换档）。"""
     if previous is None:
         previous = T1_STABLE.get("tier")
     T1_HISTORY.append({
         "ts": round(time.time(), 1),
         "tier": new_tier,
+        "ctx": int(ctx if ctx is not None else (T1_STABLE.get("ctx") or 0)),
         "from": previous,
         "free_mib": int(decision.get("free_mib", 0) or 0),
         "running": int(decision.get("running", 0) or 0),
         "ctx_hint": int(decision.get("ctx_hint", 0) or 0),
         "reasons": list(decision.get("reasons") or []) + [reason],
     })
-    print(f"[t1-stable] {previous} -> {new_tier} ({reason})", flush=True)
+    print(f"[t1-stable] {previous} -> {new_tier} ctx={int(ctx if ctx is not None else (T1_STABLE.get('ctx') or 0))} ({reason})", flush=True)
 
 
 def _tier_for_free(free_mib: int, ctx_hint: int = 0, running: int = 0) -> str:
-    """纯函数：给定可用显存/上下文/在跑数 → 档位。与 _tier_decision 阈值一致，
+    """纯函数：给定可用显存/上下文/在跑数 → 档位。走二维阶梯 `_tier_plan`，
     供稳定层用「加回已加载档显存」后的 free 重算无偏档位；无 I/O、无副作用。"""
-    if free_mib >= 7600:
-        tier = "bonsai-27b"
-    elif free_mib >= 6200:
-        tier = "bonsai-9b"
-    elif free_mib >= 4200:
-        tier = "bonsai-4b"
-    else:
-        tier = "bonsai-2b"
-    if tier == "bonsai-27b" and ctx_hint > 8192:
-        tier = "bonsai-27b-long"
-    if running >= 2:
-        tier = T1_DOWNGRADE[tier]
-    if free_mib < T1_ESTIMATES[tier] + 512:
-        tier = T1_DOWNGRADE[tier]
-    return tier
+    return _tier_plan(free_mib, ctx_hint, running)["tier"]
+
+
+def _tier_ctx_for_free(free_mib: int, ctx_hint: int = 0, running: int = 0) -> int:
+    """纯函数：与 `_tier_for_free` 同一规划下的上下文档。"""
+    return int(_tier_plan(free_mib, ctx_hint, running)["ctx"])
 
 
 def _tier_decision(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
@@ -421,7 +521,7 @@ def _tier_decision(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
     return {"tier": tier, "free_mib": free, "running": running, "ctx_hint": ctx_hint, "reasons": reasons}
 
 
-def _pick_tier(ctx_hint: int = 0) -> str:
+def _pick_tier(ctx_hint: int = 0, vision: bool = False) -> str:
     """稳定选档：在 _tier_decision 原始快照之上加防抖/加回已加载显存/在飞锁定。
 
     - 有在飞本地请求（任一本地后端 active>0）时锁定当前档，避免请求中途换档导致
@@ -434,36 +534,59 @@ def _pick_tier(ctx_hint: int = 0) -> str:
     # 只在实际换稳定档时打印 [t1-stable] 行 + 记历史。
     decision = _tier_decision(ctx_hint, quiet=True)
     raw_tier = decision["tier"]
-    # 在飞本地请求 → 锁定，不换档
+    # 视觉请求而当前稳定档没有 mmproj → 能力不匹配，必须立即换到有视觉的档
+    cap_mismatch = bool(
+        vision
+        and T1_STABLE["tier"]
+        and not (MODELS.get(T1_STABLE["tier"]) or {}).get("mmproj")
+    )
+    # 在飞本地请求 → 锁定，不换档（能力不匹配例外：本次请求本身可能就在飞）
     in_flight = any(
         not b.static and not b.online and b.active > 0 for b in BACKENDS.values()
     )
-    if in_flight and T1_STABLE["tier"]:
+    if in_flight and T1_STABLE["tier"] and not cap_mismatch:
         return T1_STABLE["tier"]
     loaded = _loaded_local_tier()
     candidate = raw_tier
-    if loaded and loaded in T1_ESTIMATES:
+    candidate_ctx = 8192
+    running = int(decision.get("running", 0) or 0)
+    if loaded and loaded in T1_WEIGHTS:
         # 加回已加载档显存：raw free 已扣除该档占用，但 ensure 会先释放它。
-        unbiased_free = int(decision.get("free_mib", 0) or 0) + T1_ESTIMATES[loaded]
-        running = int(decision.get("running", 0) or 0)
-        # 已加载档自身不应计入 running 降档条件
-        if running > 0:
-            running -= 1
-        candidate = _tier_for_free(unbiased_free, ctx_hint, running)
+        # 用实测权重+KV（而非旧的大估算）重算无偏 free。
+        loaded_ctx = int(T1_STABLE.get("ctx") or MODELS.get(loaded, {}).get("ctx") or 8192)
+        unbiased_free = int(decision.get("free_mib", 0) or 0) + _t1_need_mib(loaded, loaded_ctx)
+        run_eff = max(0, running - 1)  # 已加载档自身不计入并发余量
+        plan = _tier_plan(unbiased_free, ctx_hint, run_eff, vision)
+        candidate = str(plan["tier"])
+        candidate_ctx = int(plan["ctx"])
+        if candidate == loaded and candidate_ctx <= loaded_ctx:
+            candidate_ctx = loaded_ctx  # 已加载的 ctx 已够用 → 不因小请求重启
+    else:
+        plan = _tier_plan(int(decision.get("free_mib", 0) or 0), ctx_hint, running, vision)
+        candidate = str(plan["tier"])
+        candidate_ctx = int(plan["ctx"])
+    if candidate_ctx <= 0:
+        candidate_ctx = 8192
 
     stable = T1_STABLE["tier"]
+    stable_ctx = int(T1_STABLE.get("ctx") or 0)
     now = time.monotonic()
     if stable is None:
-        T1_STABLE.update(tier=candidate, candidate=None, votes=0, last_change=now)
-        _record_stable_tier(candidate, decision, "cold-start", previous=None)
+        T1_STABLE.update(tier=candidate, ctx=candidate_ctx, candidate=None, votes=0, last_change=now)
+        _record_stable_tier(candidate, decision, "cold-start", previous=None, ctx=candidate_ctx)
         return candidate
-    if candidate == stable:
+    if cap_mismatch and candidate != stable:
+        _record_stable_tier(candidate, decision, "vision-capability switch", previous=stable, ctx=candidate_ctx)
+        T1_STABLE.update(tier=candidate, ctx=candidate_ctx, candidate=None, votes=0, last_change=now)
+        return candidate
+    if candidate == stable and candidate_ctx == stable_ctx:
         T1_STABLE.update(candidate=None, votes=0)
         return stable
     # 换档需连续同向票 + 冷却窗口（冷却只对「降档」生效，升档允许更快以缓解持续降级）
     going_down = T1_LADDER_ORDER.index(candidate) < T1_LADDER_ORDER.index(stable) if (
         candidate in T1_LADDER_ORDER and stable in T1_LADDER_ORDER) else False
-    if going_down and (now - T1_STABLE["last_change"]) < T1_CHANGE_COOLDOWN_S:
+    # ctx 扩容不算降档（同一模型重启以拿到更大上下文），不受降档冷却约束
+    if going_down and candidate != stable and (now - T1_STABLE["last_change"]) < T1_CHANGE_COOLDOWN_S:
         T1_STABLE.update(candidate=None, votes=0)
         return stable
     if candidate == T1_STABLE["candidate"]:
@@ -472,8 +595,8 @@ def _pick_tier(ctx_hint: int = 0) -> str:
         T1_STABLE.update(candidate=candidate, votes=1)
     if T1_STABLE["votes"] < T1_DEBOUNCE_VOTES:
         return stable
-    _record_stable_tier(candidate, decision, f"stable votes={T1_DEBOUNCE_VOTES} (cd={T1_CHANGE_COOLDOWN_S:.0f}s)", previous=stable)
-    T1_STABLE.update(tier=candidate, candidate=None, votes=0, last_change=now)
+    _record_stable_tier(candidate, decision, f"stable votes={T1_DEBOUNCE_VOTES} (cd={T1_CHANGE_COOLDOWN_S:.0f}s)", previous=stable, ctx=candidate_ctx)
+    T1_STABLE.update(tier=candidate, ctx=candidate_ctx, candidate=None, votes=0, last_change=now)
     return candidate
 
 
@@ -509,7 +632,7 @@ def _team_for(name: str) -> dict[str, Any] | None:
     return _teams.get_team(REG, team_id)
 
 
-def resolve(name: str | None, ctx_hint: int = 0) -> str | None:
+def resolve(name: str | None, ctx_hint: int = 0, vision: bool = False) -> str | None:
     if not name:
         return REG["default"]
     raw = str(name).strip()
@@ -552,7 +675,7 @@ def resolve(name: str | None, ctx_hint: int = 0) -> str | None:
     team = _team_for(resolved)
     if team is not None and team.get("kind") == _teams.VRAM_TIER:
         member, _reason = _teams.select_for_kind(
-            team, REG, ctx_hint=ctx_hint, health=TEAM_HEALTH, vram_selector=_pick_tier)
+            team, REG, ctx_hint=ctx_hint, health=TEAM_HEALTH, vram_selector=lambda c: _pick_tier(c, vision))
         if member is not None:
             return member["model"]
     if resolved in MODELS and _is_router_cfg(MODELS[resolved]) and resolved != "bonsai2-t1":
@@ -668,6 +791,7 @@ async def route(
     ctx_hint: int = 0,
     sid: str | None = None,
     exclude: set[str] | None = None,
+    vision: bool = False,
 ) -> tuple[str, str, str | None]:
     _note_session(sid, ctx_hint)
     if sid:
@@ -675,7 +799,7 @@ async def route(
         if pinned:
             print(f"[route] sid={sid} pinned={pinned} (reuse)")
             return pinned, raw_model, sid
-    local = resolve(raw_model, ctx_hint)
+    local = resolve(raw_model, ctx_hint, vision)
     if local is not None and not BACKENDS[local].online:
         upstream = local if (raw_model and raw_model.lower() in ("bonsai2-t1", "t1")) else raw_model
         if sid:
@@ -964,7 +1088,33 @@ def _pick_port() -> int:
     raise RuntimeError("no free backend port")
 
 
-async def ensure(name: str) -> Backend:
+def _needs_vision(payload: dict[str, Any]) -> bool:
+    """请求是否含图像输入（决定是否需要 mmproj）。多数请求是纯文本，不加载 mmproj 省显存。"""
+    def _img(part: Any) -> bool:
+        return isinstance(part, dict) and part.get("type") in ("image_url", "input_image", "image")
+
+    msgs = payload.get("messages")
+    if isinstance(msgs, list):
+        for m in msgs:
+            content = m.get("content") if isinstance(m, dict) else None
+            if isinstance(content, list) and any(_img(p) for p in content):
+                return True
+    inp = payload.get("input")
+    if isinstance(inp, list):
+        for item in inp:
+            if _img(item):
+                return True
+            if isinstance(item, dict):
+                c = item.get("content")
+                if isinstance(c, list) and any(_img(p) for p in c):
+                    return True
+    for key in ("image", "images", "image_url"):
+        if payload.get(key):
+            return True
+    return False
+
+
+async def ensure(name: str, vision: bool = False) -> Backend:
     backend = BACKENDS[name]
     backend.last_used = time.monotonic()
     if backend.static or backend.online:
@@ -975,7 +1125,17 @@ async def ensure(name: str) -> Backend:
     async with _LOCAL_LAUNCH_LOCK:
         async with backend.lock:
             if backend.proc is not None and backend.proc.poll() is None:
-                return backend
+                want_vision = bool(vision and backend.cfg.get("mmproj"))
+                if want_vision and not getattr(backend, "vision", False):
+                    print(f"[ensure] {name}: 视觉请求 → 重启并加载 mmproj")
+                    backend.proc.terminate()
+                    try:
+                        backend.proc.wait(timeout=15)
+                    except Exception:
+                        backend.proc.kill()
+                    backend.proc = None
+                else:
+                    return backend
             if not (os.path.isfile(LLAMA_BIN) and os.access(LLAMA_BIN, os.X_OK)):
                 raise RuntimeError(
                     f"llama-server 不可执行：{LLAMA_BIN!r}。请在 gateway.env 设置 "
@@ -983,6 +1143,21 @@ async def ensure(name: str) -> Backend:
                 )
             backend.port = _pick_port()
             cfg = backend.cfg
+            use_vision = bool(vision and cfg.get("mmproj"))
+            ctx_val = (
+                int(T1_STABLE.get("ctx") or 0)
+                if name in T1_WEIGHTS and int(T1_STABLE.get("ctx") or 0) > 0
+                else int(cfg.get("ctx", 32768))
+            )
+            if use_vision and name in T1_WEIGHTS:
+                # 总显存需求不变：mmproj 的空间从 KV 里让出（ctx 相应缩短）
+                mm = int(T1_MMPROJ_MIB.get(name, 0))
+                kv = float(T1_KV_KIB.get(name, 100.0))
+                ctx_val = max(8192, int((_t1_need_mib(name, ctx_val) - mm) * 1024 / kv))
+                ctx_val = max(8192, (ctx_val // 1024) * 1024)
+            if ctx_val <= 0:
+                ctx_val = int(cfg.get("ctx", 32768))
+            backend.vision = use_vision
             for other in BACKENDS.values():
                 if other is backend or other.static or other.proc is None:
                     continue
@@ -996,7 +1171,9 @@ async def ensure(name: str) -> Backend:
             args = [
                 LLAMA_BIN,
                 "--model", expand(cfg["path"]),
-                "--ctx-size", str(cfg.get("ctx", 32768)),
+                "--ctx-size", str(ctx_val),
+                # 本地单机场景；llama 默认 4 个 slot 会按 n_slots 放大 KV/图分配
+                "--parallel", str(cfg.get("parallel", 1)),
                 "--flash-attn", "on",
                 "--jinja",
                 "--reasoning", str(cfg.get("reasoning", "off")),
@@ -1021,7 +1198,7 @@ async def ensure(name: str) -> Backend:
                 # 这样 KV 不必每个 token 都过 PCIe（比 -nkvo 快 2~3 倍）
                 ov = cfg["override"]
                 args += ["-ot", ov if isinstance(ov, str) else ",".join(ov)]
-            if cfg.get("mmproj"):
+            if use_vision and cfg.get("mmproj"):
                 args += ["--mmproj", expand(cfg["mmproj"])]
             if cfg.get("cache_type"):
                 args += ["--cache-type-k", str(cfg["cache_type"]), "--cache-type-v", str(cfg["cache_type"])]
@@ -2069,14 +2246,15 @@ async def _post_json_with_retry(
     t0 = time.monotonic()
     waves = 0
     last_cls, last_text, last_name = "server", "", ""
+    want_vision = _needs_vision(p0)
     while True:
         try:
-            name, upstream, _ = await route(raw_model, ctx_hint, sid, exclude=attempted)
+            name, upstream, _ = await route(raw_model, ctx_hint, sid, exclude=attempted, vision=want_vision)
         except RuntimeError:
             last_name = last_name or raw_model or "?"
             return _record_call(last_name, None, _authored_upstream_error(last_cls, last_name, None, last_text, max(chain, attempt, 1)), t0)
         backend = BACKENDS[name]
-        await ensure(name)
+        await ensure(name, vision=want_vision)
         p = dict(p0)
         p["model"] = upstream
         if not backend.online:
@@ -2498,9 +2676,10 @@ async def _open_stream_with_retry(
     waves = 0
     last_cls, last_text, last_name = "server", "", ""
     dead_client: httpx.AsyncClient | None = None  # 自撰响应路径的占位 client（route 异常时新建）
+    want_vision = _needs_vision(p0)
     while True:
         try:
-            name, upstream, _ = await route(raw_model, ctx_hint, sid, exclude=attempted)
+            name, upstream, _ = await route(raw_model, ctx_hint, sid, exclude=attempted, vision=want_vision)
         except RuntimeError:
             last_name = last_name or raw_model or "?"
             syn = _authored_upstream_error(last_cls, last_name, None, last_text, max(chain, attempt, 1))
@@ -2508,7 +2687,7 @@ async def _open_stream_with_retry(
             dead_client = dead_client or httpx.AsyncClient()
             return dead_client, syn, None
         backend = BACKENDS[name]
-        await ensure(name)
+        await ensure(name, vision=want_vision)
         p = dict(p0)
         p["model"] = upstream
         if not backend.online:

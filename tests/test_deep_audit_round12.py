@@ -121,7 +121,7 @@ def test_anthropic_model_alias_nonstream(monkeypatch):
             "usage": {"prompt_tokens": 1, "completion_tokens": 2},
         })
 
-    async def fake_route(model, ctx_hint=0, sid=None, exclude=None):
+    async def fake_route(model, ctx_hint=0, sid=None, exclude=None, **kw):
         return "internal-be", "upstream-model", sid
 
     monkeypatch.setattr(G, "_post_json_with_retry", fake_post)

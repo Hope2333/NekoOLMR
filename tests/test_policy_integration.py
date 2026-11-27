@@ -153,7 +153,7 @@ def route_seq(names: list[str], exhaust_raise: bool = True):
     """按序返回未被 exclude 的 provider；全排除时按参数 raise 或回到第一个。"""
     state = {"i": 0}
 
-    async def fake_route(raw_model, ctx_hint=0, sid=None, exclude=None):
+    async def fake_route(raw_model, ctx_hint=0, sid=None, exclude=None, **kw):
         ex = set(exclude or ())
         i = state["i"]
         for k in range(len(names) * 2):
@@ -200,7 +200,7 @@ class Rig:
                 exhaust_raise: bool = True) -> None:
         monkeypatch.setattr(gw, "BACKENDS", {b.name: b for b in self.backends})
 
-        async def _ensure(name: str):
+        async def _ensure(name: str, vision: bool = False):
             return gw.BACKENDS[name]
 
         monkeypatch.setattr(gw, "ensure", _ensure)

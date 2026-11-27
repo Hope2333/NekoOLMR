@@ -135,7 +135,7 @@ class _FakeResponse:
 
 
 def test_messages_endpoint_returns_tool_use(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def fake_route(model, ctx_hint=0, sid=None):
+    async def fake_route(model, ctx_hint=0, sid=None, **kw):
         return "test-backend", "upstream-model", "sid"
 
     async def fake_post(path, payload, sid, model, ctx_hint=0):

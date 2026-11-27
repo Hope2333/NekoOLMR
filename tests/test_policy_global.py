@@ -54,7 +54,7 @@ def _fake_backend():
 
 
 def _patch_route(monkeypatch, calls=None):
-    async def fake_route(raw, ctx_hint=0, sid=None, exclude=None):
+    async def fake_route(raw, ctx_hint=0, sid=None, exclude=None, **kw):
         return "p1", "p1", sid
 
     monkeypatch.setattr(gw, "route", fake_route)

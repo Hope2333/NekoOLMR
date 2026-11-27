@@ -153,12 +153,12 @@ def test_select_for_kind_policy_unchanged() -> None:
 def test_resolve_t1_alias_via_team(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[int] = []
 
-    def fake_tier(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
+    def fake_plan(free_mib: int = 0, ctx_hint: int = 0, running: int = 0, vision: bool = False) -> dict[str, Any]:
         calls.append(ctx_hint)
-        return {"tier": "bonsai-9b", "free_mib": 0, "running": 0,
-                "ctx_hint": ctx_hint, "reasons": []}
+        return {"tier": "bonsai-9b", "ctx": 8192, "free_mib": free_mib, "running": running,
+                "want_ctx": ctx_hint, "reasons": []}
 
-    monkeypatch.setattr(gw, "_tier_decision", fake_tier)
+    monkeypatch.setattr(gw, "_tier_plan", fake_plan)
     assert gw.ALIASES["t1"] == "bonsai2-t1"
     assert gw.TEAM_ALIASES["bonsai2-t1"] == "T1"
     assert gw.resolve("t1", 1234) == "bonsai-9b"

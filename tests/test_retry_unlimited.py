@@ -88,7 +88,7 @@ def test_immediate_retry_burns_through_429_and_500(monkeypatch):
         calls["n"] += 1
         return script.pop(0)
 
-    async def fake_route(raw, ctx_hint=0, sid=None, exclude=None):
+    async def fake_route(raw, ctx_hint=0, sid=None, exclude=None, **kw):
         return "sensenova-test", raw or "m", sid
 
     class _Asyncio:
