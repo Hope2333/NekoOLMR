@@ -28,3 +28,10 @@
 - 纯文本 `model=t1` → `[t1-stable] bonsai-27b ctx=65536`；进程参数 `--ctx-size 65536`、无 `--mmproj`；显存 7615/8188。
 - 视觉请求（1×1 PNG）→ `[t1-stable] bonsai-9b ctx=262144`（vision-capability switch）；进程带 `--mmproj`；显存 7860/8188（96%）；返回正确识图结果。
 - 全量 pytest：878 passed / 4 skipped。
+
+## 总览面板对齐（2026-11-29）
+- 旧面板读 `T1_ESTIMATES + 512`（7999/6532/5487/3292），与 `_tier_plan` 脱节，且 9b 重复出现。
+- 改为后端 `_tier_ladder(free, running)` 用同一预算模型逐档给出「可容纳的最大 ctx / 需求」，
+  `decision` 直接来自 `_tier_plan`；前端只渲染后端字段，并显示 `当前 ctx` 与 `reserve_mib`。
+- 实测：27b ctx64Ki 需 7449；27b-long 128Ki 需 7348（注「需 >64K 时启用」）；9b 256Ki 需 5136；
+  4b 256Ki 需 4664；2b 256Ki 需 2428。全部与选档一致。

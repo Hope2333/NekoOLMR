@@ -416,6 +416,37 @@ def _tier_plan(free_mib: int, ctx_hint: int = 0, running: int = 0, vision: bool 
     }
 
 
+def _tier_ladder(free_mib: int, running: int = 0, vision: bool = False) -> list[dict[str, Any]]:
+    """总览面板用：按 _tier_plan 同一预算模型，逐档给出可容纳的最大 ctx 与需求。"""
+    free = int(free_mib or 0)
+    reserve = T1_RESERVE_MIB + max(0, int(running or 0)) * T1_KV_PER_RUNNING_MIB
+    budget = free - reserve
+    rows: list[dict[str, Any]] = []
+    for tier, max_ctx, base, kv, mm in T1_TIERS:
+        base_eff = int(base) + (int(mm) if vision else 0)
+        min_ctx = 8192
+        need_min = base_eff + int(min_ctx * kv / 1024)
+        room = budget - base_eff
+        if room <= 0 or need_min > budget:
+            rows.append({"name": tier, "ctx": 0, "max_ctx": int(max_ctx),
+                         "need_mib": need_min, "fit": False,
+                         "mmproj_mib": int(mm), "note": ""})
+            continue
+        fit_tokens = int(room * 1024 / kv)
+        ctx = max(min_ctx, min(int(max_ctx), (fit_tokens // 1024) * 1024))
+        need = base_eff + int(ctx * kv / 1024)
+        while ctx > min_ctx and need > budget:
+            ctx -= 1024
+            need = base_eff + int(ctx * kv / 1024)
+        note = "需 >64K 时启用" if tier == "bonsai-27b-long" else ""
+        rows.append({"name": tier, "ctx": ctx, "max_ctx": int(max_ctx),
+                     "need_mib": need, "fit": need <= budget,
+                     "mmproj_mib": int(mm), "note": note})
+    return rows
+
+
+
+
 T1_HISTORY: deque[dict[str, Any]] = deque(maxlen=120)
 _T1_STATE: dict[str, Any] = {"tier": None}
 
@@ -468,6 +499,14 @@ def _tier_for_free(free_mib: int, ctx_hint: int = 0, running: int = 0) -> str:
 def _tier_ctx_for_free(free_mib: int, ctx_hint: int = 0, running: int = 0) -> int:
     """纯函数：与 `_tier_for_free` 同一规划下的上下文档。"""
     return int(_tier_plan(free_mib, ctx_hint, running)["ctx"])
+
+
+def _running_local_count() -> int:
+    """当前存活的本地（非 static/online）后端数。"""
+    return sum(
+        1 for b in BACKENDS.values()
+        if not b.static and not b.online and b.proc is not None and b.proc.poll() is None
+    )
 
 
 def _tier_decision(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
@@ -4573,7 +4612,11 @@ if os.path.isdir(WEBUI_DIR):
 
 @app.get("/api/ui/overview")
 async def ui_overview():
-    probes, decision = await asyncio.gather(_probe_all(), asyncio.to_thread(_tier_decision, 0, True))
+    probes, _gpu = await asyncio.gather(_probe_all(), asyncio.to_thread(_gpu_snapshot))
+    _free = int((_gpu or {}).get("free_mib") or 0)
+    _run = _running_local_count()
+    decision = _tier_plan(_free, 0, _run, False)
+    decision["reserve_mib"] = T1_RESERVE_MIB
     now = time.monotonic()
     return {
         "service": GATEWAY_NAME,
@@ -4583,10 +4626,8 @@ async def ui_overview():
         "t1": {
             "decision": decision,
             "ladder": [
-                {"name": tier, "estimate_mib": T1_ESTIMATES.get(tier, 0),
-                 "ctx": (MODELS.get(tier) or {}).get("ctx"),
-                 "active": tier == decision["tier"]}
-                for tier in T1_LADDER
+                {**row, "active": row["name"] == decision["tier"]}
+                for row in _tier_ladder(_free, _run, False)
             ],
             "history": list(T1_HISTORY)[-20:],
         },

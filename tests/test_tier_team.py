@@ -196,16 +196,19 @@ def test_overview_t1_fields_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
     async def fake_probes() -> dict[str, Any]:
         return {}
 
-    decision = {"tier": "bonsai-4b", "free_mib": 5000, "running": 1,
-                "ctx_hint": 0, "reasons": ["free=5000MiB -> bonsai-4b"]}
     monkeypatch.setattr(gw, "_probe_all", fake_probes)
-    monkeypatch.setattr(gw, "_tier_decision", lambda ctx_hint=0, quiet=False: decision)
-    monkeypatch.setattr(gw, "_gpu_snapshot", lambda: {"available": False})
+    monkeypatch.setattr(gw, "_gpu_snapshot",
+                        lambda: {"available": True, "free_mib": 5000, "used_mib": 3188,
+                                 "total_mib": 8188, "util_pct": 0})
+    monkeypatch.setattr(gw, "_running_local_count", lambda: 0)
     payload = asyncio.run(gw.ui_overview())
     t1 = payload["t1"]
-    assert t1["decision"] == decision
-    assert [row["name"] for row in t1["ladder"]] == gw.T1_LADDER
+    expected = gw._tier_plan(5000, 0, 0, False)
+    assert t1["decision"]["tier"] == expected["tier"]
+    assert t1["decision"]["ctx"] == expected["ctx"]
+    assert t1["decision"]["reserve_mib"] == gw.T1_RESERVE_MIB
+    assert [row["name"] for row in t1["ladder"]] == [t[0] for t in gw.T1_TIERS]
     assert [row["active"] for row in t1["ladder"]] == [
-        row["name"] == "bonsai-4b" for row in t1["ladder"]]
+        row["name"] == expected["tier"] for row in t1["ladder"]]
     assert isinstance(t1["history"], list)
     assert payload["default"] == gw.REG["default"]

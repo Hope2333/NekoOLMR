@@ -232,22 +232,25 @@ function renderStats(overview) {
 function renderLadder(overview) {
   const { ladder, decision } = overview.t1;
   const free = decision.free_mib;
-  const margin = 512;
+  const reserve = decision.reserve_mib ?? 512;
   $("#tier-current").textContent = decision.tier;
   const pressure = decision.running >= 2 ? ` · 并行 ${decision.running} 已降档` : "";
-  $("#tier-hint").textContent = `可用 ${fmtInt(free)} MiB${pressure} · 需留 ${margin} MiB 余量`;
+  const curCtx = decision.ctx ? ` · 当前 ctx ${fmtCtx(decision.ctx)}` : "";
+  $("#tier-hint").textContent = `可用 ${fmtInt(free)} MiB · 需留 ${reserve} MiB 余量${curCtx}${pressure}`;
   $("#ladder").innerHTML = ladder.map((tier) => {
-    const fit = free >= tier.estimate_mib + margin;
+    const fit = tier.fit !== false;
     const active = tier.active ? "data-active" : "";
+    const ctxTxt = tier.ctx ? fmtCtx(tier.ctx) : "—";
     return `
       <div class="tier" ${active} data-fit="${fit ? 1 : 0}">
         <span class="name">
           ${active ? '<svg class="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m3 8.5 3.2 3.2L13 4.8"/></svg>' : '<span style="width:14px"></span>'}
           ${esc(tier.name)}
         </span>
-        <span class="meta">ctx ${fmtCtx(tier.ctx)}</span>
-        <span class="need">需 ${fmtInt(tier.estimate_mib + margin)} MiB</span>
+        <span class="meta">ctx ${ctxTxt}</span>
+        <span class="need">需 ${fmtInt(tier.need_mib)} MiB</span>
         <span class="meta">${fit ? "可容纳" : "余量不足"}</span>
+        ${tier.note ? `<span class="meta">${esc(tier.note)}</span>` : ""}
       </div>`;
   }).join("");
 }
