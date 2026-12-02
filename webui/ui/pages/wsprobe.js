@@ -31,7 +31,7 @@ async function refreshWsprobe() {
     const lb = $("#ws-local-body");
     if (lb) {
       const models = (reg.registry || reg).models || {};
-      const localNames = [...new Set(Object.values(models).filter((m) => ["llama", "static", "router"].includes(m?.backend)).map((m) => m.name))];
+      const localNames = [...new Set(Object.entries(models).filter(([, m]) => ["llama", "static", "router"].includes(m?.backend)).map(([n]) => n))];
       const probes = ov.probes || {};
       lb.innerHTML = localNames.length
         ? localNames.map((n) => {
