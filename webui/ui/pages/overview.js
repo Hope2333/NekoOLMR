@@ -93,17 +93,30 @@ function tileDefs(overview) {
   };
 }
 
-function trendSpark() {
-  const m24 = state.metrics24h;
-  if (!m24 || !(m24.calls || []).length) return '<span class="hint spark-empty">暂无 24h 调用</span>';
-  const W = 240, H = 48, BUCKETS = 48;
+const SPARK_KEY = "olmr.sparkSeries";
+function sparkSeries() {
+  try {
+    const v = JSON.parse(localStorage.getItem(SPARK_KEY) || "null");
+    if (v && typeof v === "object") {
+      return { calls: v.calls !== false, latency: v.latency !== false, errors: v.errors !== false };
+    }
+  } catch { /* ignore */ }
+  return { calls: true, latency: true, errors: true };
+}
+function saveSparkSeries(s) {
+  try { localStorage.setItem(SPARK_KEY, JSON.stringify(s)); } catch { /* ignore */ }
+}
+
+function sparkBuckets() {
+  const calls = (state.metrics24h && state.metrics24h.calls) || [];
+  const BUCKETS = 48;
   const now = Date.now() / 1000;
+  const span = 86400;
   const counts = new Array(BUCKETS).fill(0);
   const errs = new Array(BUCKETS).fill(0);
   const ms = Array.from({ length: BUCKETS }, () => []);
-  const span = BUCKETS * 30 * 60;
-  for (const c of m24.calls) {
-    const idx = Math.floor((c.ts - (now - span)) / (span / BUCKETS));
+  for (const c of calls) {
+    const idx = Math.floor(((c.ts - (now - span)) / span) * BUCKETS);
     if (idx < 0 || idx >= BUCKETS) continue;
     counts[idx] += 1;
     if (c.status >= 400) errs[idx] += 1;
@@ -111,24 +124,133 @@ function trendSpark() {
   }
   const p95 = ms.map((arr) => {
     if (!arr.length) return null;
-    arr.sort((a, b) => a - b);
-    return arr[Math.min(arr.length - 1, Math.floor(arr.length * 0.95))];
+    const s = arr.slice().sort((a, b) => a - b);
+    return s[Math.min(s.length - 1, Math.floor(s.length * 0.95))];
   });
-  const maxC = Math.max(1, ...counts);
-  const maxP = Math.max(1, ...p95.filter((v) => v != null));
-  const x = (i) => (i / (BUCKETS - 1)) * W;
-  const areaPts = counts.map((c, i) => [x(i), H - 6 - (c / maxC) * (H - 14)]);
-  const p95Pts = p95.map((v, i) => (v == null ? null : [x(i), H - 6 - (v / maxP) * (H - 14)]));
-  const area = "M0," + H + " " + areaPts.map(([px, py]) => `L${px.toFixed(1)},${py.toFixed(1)}`).join(" ") + ` L${W},${H} Z`;
-  const p95Path = p95Pts.filter(Boolean).map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
-  const dots = p95Pts.map((p, i) => (p ? (errs[i] ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2" fill="var(--error)"/>` : "") : "")).join("");
-  return `
-    <svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-      <path d="${area}" fill="var(--primary)" opacity="0.18"/>
-      <path d="M${areaPts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" L")}" fill="none" stroke="var(--primary)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
-      ${p95Path ? `<path d="M${p95Path.split(" ").map((pt, i) => (i ? `L${pt}` : pt)).join(" ")}" fill="none" stroke="var(--warning)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : ""}
-      ${dots}
-    </svg>`;
+  return { BUCKETS, now, span, counts, errs, p95, total: calls.length };
+}
+
+function sparkPath(pts, smooth) {
+  let d = "";
+  let open = false;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (!p) { open = false; continue; }
+    if (!open) { d += "M" + p[0].toFixed(1) + "," + p[1].toFixed(1); open = true; continue; }
+    if (!smooth) { d += "L" + p[0].toFixed(1) + "," + p[1].toFixed(1); continue; }
+    const prev = pts[i - 1];
+    const cx = (prev[0] + p[0]) / 2;
+    d += "C" + cx.toFixed(1) + "," + prev[1].toFixed(1) + " " + cx.toFixed(1) + "," + p[1].toFixed(1) + " " + p[0].toFixed(1) + "," + p[1].toFixed(1);
+  }
+  return d;
+}
+
+function sparkHtml() {
+  return '<div class="spark-wrap" data-spark>'
+    + '<svg class="spark-svg" viewBox="0 0 600 132" preserveAspectRatio="none" role="img" aria-label="24 小时调用量、P95 延迟与错误趋势"></svg>'
+    + '<div class="spark-tip" aria-hidden="true"></div>'
+    + '<div class="spark-axis"><span>-24h</span><span>-12h</span><span>现在</span></div>'
+    + '<div class="spark-legend" role="group" aria-label="趋势图系列"></div>'
+    + "</div>";
+}
+
+function renderSparkInto(wrap) {
+  if (!wrap) return;
+  const b = sparkBuckets();
+  const svg = wrap.querySelector(".spark-svg");
+  const legend = wrap.querySelector(".spark-legend");
+  if (!b.total) {
+    svg.innerHTML = "";
+    legend.innerHTML = '<span class="hint">暂无 24h 调用</span>';
+    return;
+  }
+  const S = sparkSeries();
+  const W = 600, H = 132, PAD = 8;
+  const innerH = H - PAD * 2;
+  const maxC = Math.max(1, ...b.counts);
+  const maxP = Math.max(1, ...b.p95.filter((v) => v != null));
+  const xAt = (i) => (i / (b.BUCKETS - 1)) * W;
+  const yC = (v) => H - PAD - (v / maxC) * innerH;
+  const yP = (v) => H - PAD - (v / maxP) * innerH;
+  const ptsC = b.counts.map((v, i) => [xAt(i), yC(v)]);
+  const ptsP = b.p95.map((v, i) => (v == null ? null : [xAt(i), yP(v)]));
+  const areaD = sparkPath(ptsC, true) + "L" + W + "," + H + " L0," + H + " Z";
+  let grid = "";
+  for (let g = 1; g <= 3; g++) {
+    const y = PAD + (innerH / 4) * g;
+    grid += '<line x1="0" y1="' + y.toFixed(1) + '" x2="' + W + '" y2="' + y.toFixed(1) + '" />';
+  }
+  const dots = S.errors
+    ? b.errs.map((n, i) => (n ? '<circle class="spark-err" cx="' + xAt(i).toFixed(1) + '" cy="' + yC(b.counts[i]).toFixed(1) + '" r="2.4" />' : "")).join("")
+    : "";
+  const maxTxt = b.counts.indexOf(maxC);
+  svg.innerHTML =
+    '<defs><linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0%" stop-color="var(--primary)" stop-opacity="0.28"/>'
+    + '<stop offset="100%" stop-color="var(--primary)" stop-opacity="0.02"/>'
+    + "</linearGradient></defs>"
+    + '<g class="spark-grid">' + grid + "</g>"
+    + (S.calls ? '<path class="spark-area" d="' + areaD + '" fill="url(#sparkFill)"/>'
+        + '<path class="spark-line" d="' + sparkPath(ptsC, true) + '" fill="none"/>' : "")
+    + (S.latency && ptsP.some(Boolean) ? '<path class="spark-p95" d="' + sparkPath(ptsP, true) + '" fill="none"/>' : "")
+    + dots
+    + '<line class="spark-cross" x1="0" y1="' + PAD + '" x2="0" y2="' + (H - PAD) + '" style="display:none"/>';
+  svg.setAttribute("aria-label",
+    "24 小时共 " + b.total + " 次调用，峰值 " + maxC + " 次/半小时（第 " + (maxTxt + 1) + " 段），错误 " +
+    b.errs.reduce((a, c) => a + c, 0) + " 次，P95 峰值 " + Math.round(maxP) + "ms");
+  const errTotal = b.errs.reduce((a, c) => a + c, 0);
+  const chip = (k, label, val, on) =>
+    '<button type="button" class="spark-chip' + (on ? " is-on" : "") + '" data-series="' + k + '" aria-pressed="' + on + '">'
+    + label + " <b>" + val + "</b></button>";
+  legend.innerHTML = chip("calls", "调用", b.total, S.calls)
+    + chip("latency", "P95 峰值", Math.round(maxP) + "ms", S.latency)
+    + chip("errors", "错误", errTotal, S.errors);
+  wrap._spark = { b, W, H, PAD, maxC, maxP };
+}
+
+function wireSpark(el) {
+  const wrap = el.querySelector("[data-spark]");
+  if (!wrap || wrap._wired) return;
+  wrap._wired = true;
+  const svg = wrap.querySelector(".spark-svg");
+  const tip = wrap.querySelector(".spark-tip");
+  const hide = () => {
+    tip.classList.remove("on");
+    const c = svg.querySelector(".spark-cross");
+    if (c) c.style.display = "none";
+  };
+  svg.addEventListener("pointermove", (e) => {
+    const d = wrap._spark;
+    if (!d) return;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const rel = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const i = Math.round(rel * (d.b.BUCKETS - 1));
+    const x = (i / (d.b.BUCKETS - 1)) * d.W;
+    const cross = svg.querySelector(".spark-cross");
+    if (cross) { cross.setAttribute("x1", x.toFixed(1)); cross.setAttribute("x2", x.toFixed(1)); cross.style.display = ""; }
+    const start = d.b.now - d.b.span + (i / d.b.BUCKETS) * d.b.span;
+    const hh = new Date(start * 1000);
+    const label = hh.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+    const p = d.b.p95[i];
+    tip.innerHTML = "<b>" + label + "</b> 调用 " + d.b.counts[i] + " · 错误 " + d.b.errs[i]
+      + " · p95 " + (p == null ? "—" : p + "ms");
+    tip.style.left = (rel * 100).toFixed(2) + "%";
+    tip.classList.add("on");
+  });
+  svg.addEventListener("pointerleave", hide);
+  wrap.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-series]");
+    if (!chip) return;
+    const cur = sparkSeries();
+    cur[chip.dataset.series] = !cur[chip.dataset.series];
+    saveSparkSeries(cur);
+    renderSparkInto(wrap);
+  });
+}
+
+function trendSpark() {
+  return sparkHtml();
 }
 
 function tileCollapsed(key, defs) {
@@ -141,9 +263,9 @@ function buildTileEl(k, d, defs) {
   el.dataset.key = k;
   el.innerHTML = `
     <div class="stat-body">
-      <div class="label"><span class="l-txt">${esc(d.label)}</span><span class="l-spark">${d.chart ? trendSpark() : ""}</span></div>
+      <div class="label"><span class="l-txt">${esc(d.label)}</span></div>
       <div class="value"><span class="v-main">${esc(d.value)}</span>${d.unit ? `<small>${esc(d.unit)}</small>` : ""}</div>
-      ${d.chart ? "" : `<div class="foot">${esc(d.foot)}</div>`}
+      ${d.chart ? `<div class="l-spark">${trendSpark()}</div>` : `<div class="foot">${esc(d.foot)}</div>`}
     </div>
     ${d.chart ? "" : '<button class="stat-chevron" title="折叠 / 展开">▾</button>'}
     <div class="stat-tools">
@@ -156,6 +278,11 @@ function buildTileEl(k, d, defs) {
       </div>
     </div>`;
   syncTileEl(el, k, d, defs);
+  if (d.chart) {
+    const wrap = el.querySelector("[data-spark]");
+    renderSparkInto(wrap);
+    wireSpark(el);
+  }
   return el;
 }
 
@@ -189,7 +316,15 @@ function animateNumber(el, next) {
 
 function updateTileEl(el, k, d, defs) {
   el.querySelector(".l-txt").textContent = d.label;
-  if (d.chart) el.querySelector(".l-spark").innerHTML = trendSpark();
+  if (d.chart) {
+    const wrap = el.querySelector("[data-spark]");
+    const calls = (state.metrics24h && state.metrics24h.calls) || [];
+    const sig = calls.length + ":" + (calls.length ? calls[calls.length - 1].ts : 0);
+    if (wrap && wrap.dataset.sig !== sig) {
+      wrap.dataset.sig = sig;
+      renderSparkInto(wrap);
+    }
+  }
   animateNumber(el.querySelector(".v-main"), d.value);
   const small = el.querySelector(".value small");
   if (small) small.textContent = d.unit || "";
