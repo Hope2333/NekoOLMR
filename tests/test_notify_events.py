@@ -50,3 +50,19 @@ def test_filter_fields_and_persistence(tmp_path):
     # 落盘文件合法 JSONL
     lines = [json.loads(l) for l in (tmp_path / "ntf.jsonl").read_text().splitlines() if l.strip()]
     assert len(lines) == 5
+
+
+def test_legacy_hedge_win_entries_dropped_on_load(tmp_path):
+    """历史 hedge_win（每次对冲胜利一条）在加载时丢弃，避免挤满 ring。"""
+    p = tmp_path / "ntf.jsonl"
+    rows = [
+        {"id": f"h{i}", "kind": "hedge_win", "severity": "info",
+         "provider": "p", "model": "m", "message": "waves=1", "read": False}
+        for i in range(3)
+    ]
+    rows.append({"id": "c1", "kind": "cooldown", "severity": "warn",
+                 "provider": "p", "model": "m", "message": "429", "read": False})
+    p.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+    store = NotifyStore(str(p))
+    items = store.list(limit=10)
+    assert [i["kind"] for i in items] == ["cooldown"]

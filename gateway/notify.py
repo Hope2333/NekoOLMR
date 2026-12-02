@@ -32,6 +32,9 @@ from typing import Any
 
 RING_SIZE = 500
 WEBHOOK_TIMEOUT_S = 5.0
+# 高频 info 事件（历史遗留：hedge_win 曾逐次写入）只保留在指标里，
+# 加载旧文件时丢弃，避免把 ring 挤满、淹没可操作事件。
+LEGACY_DROP_KINDS = frozenset({"hedge_win"})
 _WEBHOOK_FIELDS = ("kind", "severity", "provider", "model", "message", "ts")
 
 
@@ -77,8 +80,10 @@ class NotifyStore:
                 continue
             if not isinstance(obj, dict):
                 continue
+            if obj.get("kind") in LEGACY_DROP_KINDS:
+                continue
             items.append(obj)
-        return items[-RING_SIZE:]
+        return items[-RING_SIZE:][-RING_SIZE:]
 
     def _persist(self) -> None:
         items = self._ensure_loaded()

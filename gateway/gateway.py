@@ -1732,7 +1732,8 @@ def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
     if merged.get("no_cooldown"):
         _bump_retry("cooldown_disabled")
         backend.rps_last = time.monotonic()
-        print(f"[route] {backend.name} 429/RPS cooldown disabled by rule (attempt={attempt})")
+        if attempt == 0:  # 只记首轮，避免每波重试刷屏
+            print(f"[route] {backend.name} 429/RPS cooldown disabled by rule (attempt={attempt})")
         return
     cooldown = _cooldown_seconds(headers, attempt)
     # 用三级合并后的 retry（provider/model 级覆盖优先），而非只看全局层
@@ -2594,8 +2595,7 @@ async def _post_json_with_retry(
                 _bump_retry("hedge_waves", None, hlaunched)
                 if hres is not None and hres.status_code < 400:
                     _bump_retry("hedge_wins")
-                    _emit_elastic("hedge_win", "info", name, upstream,
-                                  {"waves": waves, "launched": hlaunched})
+                    # 高频事件只进指标，不写通知 ring（否则 500 条全被它占满）
                     return _record_call(name, upstream, hres, t0)
             _bump_retry("retries", cls)
             continue
@@ -3150,8 +3150,7 @@ async def _open_stream_with_retry(
                 _bump_retry("hedge_waves", None, hlaunched)
                 if hcl is not None and hresp is not None:
                     _bump_retry("hedge_wins")
-                    _emit_elastic("hedge_win", "info", name, upstream,
-                                  {"waves": waves, "launched": hlaunched})
+                    # 高频事件只进指标，不写通知 ring
                     _note_model_ok(raw_model or name)
                     _record_call(name, upstream, hresp, t0)
                     print(f"[policy] {name} {cls} -> hedge wave n={hn} won (stream)")
