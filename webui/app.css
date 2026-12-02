@@ -1892,6 +1892,17 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 
 /* --------------------------------------------------------------------- net */
 
+.net-log {
+  margin: 0; padding: var(--sp-3) var(--sp-4);
+  max-height: 340px; overflow: auto;
+  font-family: var(--font-mono); font-size: 12px; line-height: 1.6;
+  color: var(--on-surface-variant); white-space: pre-wrap; word-break: break-all;
+  background: var(--surface-container-low);
+}
+.net-log-sum { cursor: pointer; padding: var(--sp-3) var(--sp-4); font-weight: 600; font-size: 13px; }
+.net-log-sum .hint { font-weight: 400; margin-left: var(--sp-2); }
+.mono-sm { font-family: var(--font-mono); font-size: 12px; }
+
 .net-degraded {
   display: flex;
   align-items: flex-start;

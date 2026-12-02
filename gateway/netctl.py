@@ -34,9 +34,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import time
+from urllib.parse import quote
 from pathlib import Path
 from typing import Any
 
@@ -74,6 +76,8 @@ class NetLayer:
         self._available = False
         self._reason: str | None = "not-started" if not self._disabled else "disabled"
         self._restarts = 0
+        self._egress: dict[str, Any] = {}
+        self._egress_ts: float = 0.0
         self._handle: process.ProcessHandle | None = None
         self._lock = asyncio.Lock()
 
@@ -213,11 +217,33 @@ class NetLayer:
                 return {"error": f"{type(exc).__name__}: {exc}", "fallback_error": str(exc2),
                         "proxies": {}, "nodes": []}
 
-    def switch(self, group: str, node: str) -> dict[str, Any]:
-        """切换 selector 组选中项（ctlclient ``PUT /proxies/{group}``）。失败返回错误描述不抛。"""
+    def switch(self, group: str | None, node: str) -> dict[str, Any]:
+        """切换 selector 组选中项（ctlclient ``PUT /proxies/{group}``）。
+
+        ``group`` 为 None/空时自动选：优先「options 含该节点」的 selector 组，
+        其次第一个 selector 组。失败返回错误描述不抛。
+        """
         if self._disabled:
             return {"ok": False, "error": "network layer disabled"}
         try:
+            if not group:
+                proxies = self.nodes().get("proxies") or {}
+                try:
+                    binding_names = set((store.load_config(self._config_path).get("bindings") or {}))
+                except Exception:  # noqa: BLE001
+                    binding_names = set()
+                selectors = [
+                    (name, p) for name, p in proxies.items()
+                    if isinstance(p, dict) and p.get("type") in ("Selector", "Fallback", "URLTest")
+                    and name != "GLOBAL"
+                ]
+                # 优先 binding 同名组，其次 options 含该节点的组，再退回首组
+                preferred = [x for x in selectors if x[0] in binding_names]
+                pool = preferred or selectors
+                hit = next((name for name, p in pool if node in (p.get("all") or [])), None)
+                group = hit or (pool[0][0] if pool else None)
+            if not group:
+                return {"ok": False, "error": "no selector group available", "node": node}
             self._client().put_proxy(group, node)
             return {"ok": True, "group": group, "node": node}
         except Exception as exc:  # noqa: BLE001
@@ -248,6 +274,12 @@ class NetLayer:
 
     # -- 出网检测 -----------------------------------------------------------
 
+    def egress_cached(self, *, max_age: float = 900.0) -> dict[str, Any]:
+        """最近一次出口检测结果（不发起网络 IO；供 /status 快速返回）。"""
+        if self._egress and (time.time() - self._egress_ts) <= max_age:
+            return dict(self._egress)
+        return {}
+
     def egress_ip(self) -> dict[str, Any]:
         """出网 IP 检测（经首 binding listener 端口回显）。失败/无 binding 返回 ``{"error": ...}``。
 
@@ -261,12 +293,191 @@ class NetLayer:
             if not bindings:
                 return {"error": "no bindings configured"}
             first = sorted(bindings)[0]
-            checker = ipcheck.IpChecker(self._client(), bindings)
+            checker = ipcheck.IpChecker(self._client(), bindings, url=ipcheck.IPSB_URL)
             # check_binding 是 async → 在线程里开独立事件循环跑（本方法为同步接口）
             result = asyncio.run(checker.check_binding(first))
-            return {"binding": first, **result}
+            out = {"binding": first, **result}
+            self._egress = out
+            self._egress_ts = time.time()
+            return out
         except Exception as exc:  # noqa: BLE001
             return {"error": f"{type(exc).__name__}: {exc}"}
+
+
+    # -- 深度能力（t14+）：探测 / 分组 / 订阅 / 绑定 / 日志 / 动作 ------------
+
+    def _net_config_path(self) -> Path:
+        """config/net.json（订阅源等编排配置）路径；可经 NEKO_NET_CONFIG 覆盖。"""
+        env = os.environ.get("NEKO_NET_CONFIG")
+        if env:
+            return Path(env).expanduser()
+        return Path(__file__).resolve().parent.parent / "config" / "net.json"
+
+    def _net_config(self) -> dict[str, Any]:
+        try:
+            return json.loads(self._net_config_path().read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def _history_path(self) -> Path:
+        return self._run_dir / "subscription-history.jsonl"
+
+    async def probe(self, names: list[str] | None = None, *, timeout_ms: int = 5000,
+                    concurrency: int = 16) -> dict[str, Any]:
+        """并发探测节点延迟（mihomo /proxies/{name}/delay）。永不抛。"""
+        if self._disabled:
+            return {"ok": False, "error": "network layer disabled", "results": {}}
+        if not self._available:
+            return {"ok": False, "error": "mihomo not running", "results": {}}
+        proxies = (self.nodes().get("proxies") or {})
+        targets = [n for n in (names or list(proxies)) if n in proxies]
+        sem = asyncio.Semaphore(max(1, int(concurrency)))
+        url = quote("https://www.gstatic.com/generate_204", safe="")
+
+        async def one(name: str) -> tuple[str, dict[str, Any]]:
+            async with sem:
+                try:
+                    data = await asyncio.to_thread(
+                        self._client().get,
+                        f"/proxies/{quote(name, safe='')}/delay?timeout={int(timeout_ms)}&url={url}",
+                    )
+                    return name, {"ok": True, "ms": int(data.get("delay") or 0)}
+                except Exception as exc:  # noqa: BLE001
+                    return name, {"ok": False, "ms": 0, "error": f"{type(exc).__name__}: {exc}"[:160]}
+
+        pairs = await asyncio.gather(*(one(n) for n in targets))
+        return {"ok": True, "results": dict(pairs), "count": len(pairs)}
+
+    def groups(self) -> dict[str, Any]:
+        """代理组列表（Selector/URLTest/Fallback/LoadBalance/Relay）与当前选中。"""
+        try:
+            proxies = self.nodes().get("proxies") or {}
+            rows = []
+            for name, p in proxies.items():
+                if not isinstance(p, dict):
+                    continue
+                typ = str(p.get("type", ""))
+                if typ not in ("Selector", "URLTest", "Fallback", "LoadBalance", "Relay"):
+                    continue
+                options = [str(x) for x in (p.get("all") or [])]
+                rows.append({
+                    "name": name, "type": typ,
+                    "now": str(p.get("now") or ""),
+                    "options": options,
+                })
+            rows.sort(key=lambda r: r["name"])
+            return {"groups": rows}
+        except Exception as exc:  # noqa: BLE001
+            return {"groups": [], "error": f"{type(exc).__name__}: {exc}"}
+
+    def subscriptions_view(self, *, tail: int = 20) -> dict[str, Any]:
+        """订阅源 + 最近刷新历史（jsonl 尾部）。"""
+        cfg = self._net_config()
+        sources = cfg.get("subscription_sources") or []
+        history: list[dict[str, Any]] = []
+        try:
+            path = self._history_path()
+            if path.exists():
+                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                for line in lines[-max(1, int(tail)):]:
+                    try:
+                        history.append(json.loads(line))
+                    except json.JSONDecodeError:
+                        continue
+        except Exception:  # noqa: BLE001
+            history = []
+        interval = (cfg.get("refresh") or {}).get("interval_s", 3600)
+        return {"sources": sources, "history": history, "interval_s": interval}
+
+    async def refresh_subscriptions_now(self, source_id: str | None = None) -> dict[str, Any]:
+        """从订阅源热刷节点并热载 mihomo（net.subscriptions.refresh_subscriptions）。"""
+        if self._disabled:
+            return {"ok": False, "error": "network layer disabled"}
+        cfg = self._net_config()
+        if source_id:
+            cfg = dict(cfg)
+            cfg["subscription_sources"] = [
+                s for s in (cfg.get("subscription_sources") or []) if s.get("id") == source_id
+            ]
+            if not cfg["subscription_sources"]:
+                return {"ok": False, "error": f"unknown source: {source_id}"}
+        try:
+            from net import subscriptions as _subs
+            state = store.load_state(self._state_path)
+            result = await _subs.refresh_subscriptions(
+                cfg,
+                state=state,
+                store_config_path=self._config_path,
+                mihomo_yaml=self._mihomo_yaml,
+                history_path=self._history_path(),
+                base_url=constants.EC_URL,
+                secret=state["secret"],
+                mihomo_bin=self._resolve_binary(),
+                process_handle=self._handle,
+                timeout=20.0,
+            )
+            return {"source_id": source_id, **result}
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def bindings(self) -> dict[str, Any]:
+        """binding 列表（名称/节点/监听端口），端口与 genconfig 规则一致。"""
+        try:
+            config = store.load_config(self._config_path)
+            bindings = config.get("bindings") or {}
+            names = sorted(bindings)
+            rows = []
+            for idx, name in enumerate(names):
+                entry = bindings[name] if isinstance(bindings[name], dict) else {}
+                rows.append({
+                    "name": name,
+                    "node": str(entry.get("node") or ""),
+                    "port": genconfig.LISTENER_BASE_PORT + idx,
+                })
+            return {"bindings": rows, "listen": "127.0.0.1"}
+        except Exception as exc:  # noqa: BLE001
+            return {"bindings": [], "error": f"{type(exc).__name__}: {exc}"}
+
+    def set_binding(self, name: str, node: str) -> dict[str, Any]:
+        """设置 binding 的出口节点（DRECT 用空串）；在线时同步切 selector。"""
+        try:
+            config = store.load_config(self._config_path)
+            bindings = config.setdefault("bindings", {})
+            if name not in bindings:
+                return {"ok": False, "error": f"unknown binding: {name}"}
+            bindings[name]["node"] = node or ""
+            store.save_config(config, self._config_path)
+            switched = None
+            if self._available:
+                switched = self.switch(name, node or "DIRECT")
+            return {"ok": True, "binding": name, "node": node or "", "switch": switched}
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def logs(self, *, tail: int = 200) -> dict[str, Any]:
+        """mihomo 日志尾部（state_dir/logs/mihomo.log）。"""
+        path = self._state_dir / "logs" / "mihomo.log"
+        try:
+            if not path.exists():
+                return {"path": str(path), "lines": [], "size": 0}
+            text = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            return {"path": str(path), "lines": text[-max(1, int(tail)):],
+                    "size": path.stat().st_size}
+        except Exception as exc:  # noqa: BLE001
+            return {"path": str(path), "lines": [], "error": f"{type(exc).__name__}: {exc}"}
+
+    async def action(self, op: str) -> dict[str, Any]:
+        """start / stop / restart 网络层。"""
+        if op not in ("start", "stop", "restart"):
+            return {"ok": False, "error": f"unknown action: {op}"}
+        if op in ("start", "restart"):
+            if self._disabled:
+                return {"ok": False, "error": "network layer disabled"}
+            if op == "restart":
+                await self.shutdown()
+            return {"ok": True, **await self.ensure_running()}
+        await self.shutdown()
+        return {"ok": True, **self.status()}
 
 
 # gateway.py 持有的模块级单例（创建零副作用；实际工作在 ensure_running）。

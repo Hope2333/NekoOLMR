@@ -251,10 +251,11 @@ class IpChecker:
                     trust_env=False,
                     timeout=httpx.Timeout(REQUEST_TIMEOUT),
                 ) as proxy_client:
-                    async with proxy_client.get(self._url) as resp:
-                        if resp.status_code != 200:
-                            raise httpx.HTTPError(f"echo status {resp.status_code}")
-                        data = resp.json()
+                    # httpx 的 .get() 返回协程（非 async-CM；async-CM 是 aiohttp 语义）
+                    resp = await proxy_client.get(self._url)
+                    if resp.status_code != 200:
+                        raise httpx.HTTPError(f"echo status {resp.status_code}")
+                    data = resp.json()
             else:
                 # 注入会话（测试 fake）：保留 proxy= 以便审计 listener 端口规则；
                 # httpx 真实 .get() 不接受该 kwarg，注入路径仅由 fake/自管代理会话驱动，
@@ -266,11 +267,11 @@ class IpChecker:
             latency_ms = int((time.monotonic() - start) * 1000)
             result = {
                 "ip": str(data.get("ip", "")),
-                "country": str(data.get("country_name", "")),
+                "country": str(data.get("country_name") or data.get("country") or ""),
                 "country_code": data.get("country_code"),
                 "region": str(data.get("region", "")),
                 "asn": data.get("asn"),
-                "org": data.get("org"),
+                "org": data.get("org") or data.get("isp") or data.get("organization"),
                 "isp": str(data.get("org", "")),
                 "latency_ms": latency_ms,
             }

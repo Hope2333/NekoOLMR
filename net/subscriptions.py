@@ -495,6 +495,11 @@ async def refresh_subscriptions(
                 await reload_fn(tmp_path, base_url, secret, timeout)
                 reload_mode = "hot"
                 os.replace(tmp_path, target)
+                # 持久化合并后的节点（手动池 + 订阅池），供下次刷新与其它读面使用
+                try:
+                    await asyncio.to_thread(store.save_config, config, str(store_config_path))
+                except Exception:  # noqa: BLE001 - 持久化失败不回滚已生效配置
+                    pass
             except Exception as exc:  # noqa: BLE001
                 error = f"热载失败：{type(exc).__name__}: {exc}"
     except Exception as exc:  # noqa: BLE001

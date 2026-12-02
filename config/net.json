@@ -9,7 +9,7 @@
     {
       "id": "flclash",
       "kind": "file",
-      "path": "~/.local/share/com.follow.clash/profiles/342551272508887040.yaml",
+      "path": "/home/miao/.local/share/com.follow.clash/profiles/342551272508887040.yaml",
       "priority": 1
     },
     {
@@ -19,8 +19,17 @@
       "priority": 2
     }
   ],
-  "probe": { "threads": 16, "timeout_ms": 1600 },
-  "health": { "budget_ttl_s": 3600 },
-  "refresh": { "interval_s": 3600 },
-  "privacy": { "full_ip": false }
+  "probe": {
+    "threads": 16,
+    "timeout_ms": 1600
+  },
+  "health": {
+    "budget_ttl_s": 3600
+  },
+  "refresh": {
+    "interval_s": 3600
+  },
+  "privacy": {
+    "full_ip": false
+  }
 }

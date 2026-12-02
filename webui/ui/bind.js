@@ -119,8 +119,29 @@ function wire() {
   });
 
   $("#apis-add").addEventListener("click", () => openRegModal("add", "", false));
-  $("#net-refresh").addEventListener("click", () => netAct("refresh"));
+  $("#net-refresh").addEventListener("click", () => netAct("subscribe"));
   $("#net-ip").addEventListener("click", () => netAct("ip"));
+  $("#net-probe").addEventListener("click", () => netAct("probe"));
+  $("#net-action-btn").addEventListener("click", () => netAct("action", $("#net-action-sel").value));
+  $("#net-log-btn").addEventListener("click", () => netAct("logs"));
+  $("#net-group-body").addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-gswitch]");
+    if (!btn) return;
+    const g = btn.dataset.gswitch;
+    const sel = document.querySelector(`select[data-gsel="${g}"]`);
+    netAct("switch", sel && sel.value, g);
+  });
+  $("#net-sub-body").addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-subrefresh]");
+    if (btn) netAct("subscribe", btn.dataset.subrefresh);
+  });
+  $("#net-bind-body").addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-bindsave]");
+    if (!btn) return;
+    const name = btn.dataset.bindsave;
+    const sel = document.querySelector(`select[data-bsel="${name}"]`);
+    netAct("binding", name, sel && sel.value);
+  });
   $("#net-switch-btn").addEventListener("click", () => netAct("switch"));
   $("#net-node-body").addEventListener("click", (event) => {
     const btn = event.target.closest("button[data-act='net-switch']");

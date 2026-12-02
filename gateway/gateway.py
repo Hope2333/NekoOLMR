@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import ctypes
 import json
 import math
@@ -7374,6 +7375,93 @@ def _node_delay(p: dict[str, Any]) -> int:
     return d if d is not None else 0
 
 
+@app.get("/api/net/groups")
+async def net_groups() -> dict[str, Any]:
+    """代理组（Selector/URLTest/...）与当前选中项。"""
+    try:
+        return netlayer.groups()
+    except Exception as exc:  # noqa: BLE001
+        return {"groups": [], "error": _net_unavailable_error(exc)}
+
+
+@app.post("/api/net/probe")
+async def net_probe(body: dict[str, Any] | None = None) -> dict[str, Any]:
+    """并发探测节点延迟；body={"nodes":[...], "timeout_ms":1600}。"""
+    data = body or {}
+    try:
+        names = data.get("nodes")
+        if names is not None and not isinstance(names, list):
+            return {"ok": False, "error": "nodes 必须是数组"}
+        return await netlayer.probe(names, timeout_ms=int(data.get("timeout_ms") or 1600))
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": _net_unavailable_error(exc), "results": {}}
+
+
+@app.get("/api/net/subscriptions")
+async def net_subscriptions() -> dict[str, Any]:
+    """订阅源 + 最近刷新历史。"""
+    try:
+        return netlayer.subscriptions_view()
+    except Exception as exc:  # noqa: BLE001
+        return {"sources": [], "history": [], "error": _net_unavailable_error(exc)}
+
+
+@app.post("/api/net/subscriptions/refresh")
+async def net_refresh_subscriptions(body: dict[str, Any] | None = None) -> dict[str, Any]:
+    """按订阅源热刷节点并热载（body.source 可选，指定则只刷该源）。"""
+    source = (body or {}).get("source")
+    if source is not None and not isinstance(source, str):
+        return {"ok": False, "error": "source 必须是字符串"}
+    try:
+        return await netlayer.refresh_subscriptions_now(source or None)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": _net_unavailable_error(exc)}
+
+
+@app.get("/api/net/bindings")
+async def net_bindings() -> dict[str, Any]:
+    """binding 列表（名称/出口节点/监听端口）。"""
+    try:
+        return netlayer.bindings()
+    except Exception as exc:  # noqa: BLE001
+        return {"bindings": [], "error": _net_unavailable_error(exc)}
+
+
+@app.post("/api/net/bindings")
+async def net_set_binding(body: dict[str, Any] | None = None) -> dict[str, Any]:
+    """设置 binding 出口节点（node 空串=DIRECT）。"""
+    data = body or {}
+    name = data.get("name")
+    node = data.get("node")
+    if not isinstance(name, str) or not name:
+        return {"ok": False, "error": "name 必填"}
+    if node is not None and not isinstance(node, str):
+        return {"ok": False, "error": "node 必须是字符串"}
+    try:
+        return netlayer.set_binding(name, node or "")
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": _net_unavailable_error(exc)}
+
+
+@app.get("/api/net/logs")
+async def net_logs(tail: int = 200) -> dict[str, Any]:
+    """mihomo 日志尾部。"""
+    try:
+        return netlayer.logs(tail=max(1, min(int(tail), 2000)))
+    except Exception as exc:  # noqa: BLE001
+        return {"lines": [], "error": _net_unavailable_error(exc)}
+
+
+@app.post("/api/net/action")
+async def net_action(body: dict[str, Any] | None = None) -> dict[str, Any]:
+    """start / stop / restart 网络层。"""
+    op = (body or {}).get("op")
+    try:
+        return await netlayer.action(str(op or ""))
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": _net_unavailable_error(exc)}
+
+
 @app.get("/api/net/status")
 async def net_status() -> dict[str, Any]:
     """网络层总览：可用性/进程/端口/EC/节点计数/出口，available=false 时仍 200（可观测）。"""
@@ -7388,10 +7476,19 @@ async def net_status() -> dict[str, Any]:
                 proxies = nd.get("proxies", {}) or {}
                 nodes_info["total"] = len(proxies)
                 nodes_info["alive"] = sum(1 for p in proxies.values() if p.get("alive"))
-                sel = next((n for n, p in proxies.items() if p.get("selected")), "")
+                sel = ""
+                try:
+                    gs = netlayer.groups().get("groups") or []
+                    binds = set((store.load_config(netlayer._config_path).get("bindings") or {})) if hasattr(netlayer, "_config_path") else set()
+                    pref = [g for g in gs if g.get("name") in binds] or gs
+                    if pref:
+                        sel = str(pref[0].get("now") or "")
+                except Exception:  # noqa: BLE001
+                    sel = next((n for n, p in proxies.items() if p.get("selected")), "")
                 nodes_info["selected"] = sel
-            eg = netlayer.egress_ip() or {}
-            if eg.get("error"):
+            _cached = getattr(netlayer, "egress_cached", None)
+            eg = (_cached() if callable(_cached) else netlayer.egress_ip()) or {}
+            if not eg or eg.get("error"):
                 egress: dict[str, Any] = {"ip": "", "country": "", "ms": 0}
             else:
                 egress = {
@@ -7468,7 +7565,9 @@ async def net_switch(request: Request):
     if not node:
         return JSONResponse({"ok": False, "error": "node 必填"}, status_code=400)
     try:
-        result = await netlayer.switch(group, node)
+        result = netlayer.switch(group, node)
+        if inspect.isawaitable(result):
+            result = await result
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"ok": False, "error": _net_unavailable_error(exc)}, status_code=503)
     if not result.get("ok"):
@@ -7484,7 +7583,9 @@ async def net_refresh(request: Request):
     body = await request.json()
     source = str(body.get("source", "")).strip() or None
     try:
-        result = await netlayer.refresh(source)
+        result = netlayer.refresh(source)
+        if inspect.isawaitable(result):
+            result = await result
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"ok": False, "error": _net_unavailable_error(exc)}, status_code=503)
     if not result.get("ok"):
@@ -7504,7 +7605,7 @@ async def net_ip():
     if not netlayer.available:
         return JSONResponse({"ok": False, "error": _net_down_hint()}, status_code=503)
     try:
-        eg = netlayer.egress_ip() or {}
+        eg = await asyncio.to_thread(netlayer.egress_ip) or {}
     except Exception as exc:  # noqa: BLE001
         return JSONResponse({"ok": False, "error": _net_unavailable_error(exc)}, status_code=503)
     if eg.get("error"):

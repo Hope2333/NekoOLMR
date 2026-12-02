@@ -1,6 +1,9 @@
-/* NekoOLMR WebUI · pages/net.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, act, clockLabel, esc, fmtInt, pill, toast } from "../core.js";
+/* NekoOLMR WebUI · pages/net.js — 网络层：状态 / 节点 / 代理组 / 订阅 / 绑定 / 日志。 */
+import { $, clockLabel, esc, fmtInt, toast } from "../core.js";
+
 /* --------------------------------------------------------------- net */
+
+let probeCache = {};
 
 function netFetch(url, options) {
   return fetch(url, options).then(async (resp) => {
@@ -14,10 +17,113 @@ function netNodeName(node) {
   return String((node && (node.name || node.group)) || "").trim();
 }
 
+function netErr(res, fallback) {
+  return (res && res.body && res.body.error) || (res && res.status) || fallback || "未知错误";
+}
+
+function renderNodeTable(list, available) {
+  const tbody = $("#net-node-body");
+  if (!available && !list.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">网络层不可用 · 暂无节点</td></tr>';
+    return;
+  }
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">暂无节点</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map((node) => {
+    const name = netNodeName(node);
+    const probe = probeCache[name];
+    const delay = Number(probe && probe.ms) || Number(node.delay_ms);
+    const isAlive = probe ? Boolean(probe.ok) : Boolean(node.alive);
+    const budget = node.budget_until ? clockLabel(node.budget_until) : "—";
+    const isSelected = Boolean(node.selected);
+    return `<tr>`
+      + `<td>${esc(name)}${isSelected ? ' <span class="pill accent">选中</span>' : ""}</td>`
+      + `<td>${esc(String(node.type || "—"))}</td>`
+      + `<td>${Number.isFinite(delay) && delay > 0 ? Math.round(delay) + "ms" : "—"}</td>`
+      + `<td>${isAlive ? "✔" : "✘"}</td>`
+      + `<td>${esc(budget)}</td>`
+      + `<td class="ta-r"><button class="mini" data-act="net-switch" data-node="${esc(name)}"${isSelected ? " disabled" : ""}>切换</button></td>`
+      + `</tr>`;
+  }).join("");
+}
+
+function renderGroups(body) {
+  const tbody = $("#net-group-body");
+  const groups = (body && Array.isArray(body.groups)) ? body.groups : [];
+  if (!groups.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无代理组</td></tr>';
+    return;
+  }
+  tbody.innerHTML = groups.map((g) => {
+    const options = Array.isArray(g.options) ? g.options : [];
+    const opts = options.map((o) => `<option value="${esc(o)}"${o === g.now ? " selected" : ""}>${esc(o)}</option>`).join("");
+    return `<tr>`
+      + `<td>${esc(g.name)}</td>`
+      + `<td>${esc(g.type || "—")}</td>`
+      + `<td><select class="sel" data-gsel="${esc(g.name)}" aria-label="${esc(g.name)} 出口节点">${opts || '<option value="">—</option>'}</select></td>`
+      + `<td class="ta-r"><button class="mini" data-gswitch="${esc(g.name)}">应用</button></td>`
+      + `</tr>`;
+  }).join("");
+}
+
+function renderSubs(body) {
+  const tbody = $("#net-sub-body");
+  const sources = (body && Array.isArray(body.sources)) ? body.sources : [];
+  const history = (body && Array.isArray(body.history)) ? body.history : [];
+  const hint = $("#net-sub-hint");
+  if (hint) {
+    const last = history[history.length - 1];
+    hint.textContent = last
+      ? `最近刷新 ${clockLabel(Number(last.ts) || 0)} · ${last.source || "—"} · ${fmtInt(last.total || 0)} 节点${last.error ? " · 失败" : ""}`
+      : "尚未刷新";
+  }
+  if (!sources.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty">未配置订阅源</td></tr>';
+    return;
+  }
+  tbody.innerHTML = sources.map((s) => {
+    const where = s.kind === "file" ? (s.path || "—") : (s.url || "—");
+    return `<tr>`
+      + `<td>${esc(s.id || "—")}</td>`
+      + `<td>${esc(s.kind || "—")}</td>`
+      + `<td class="mono-sm">${esc(where)}</td>`
+      + `<td>${esc(String(s.priority ?? "—"))}</td>`
+      + `<td class="ta-r"><button class="mini" data-subrefresh="${esc(s.id || "")}">立即刷新</button></td>`
+      + `</tr>`;
+  }).join("");
+}
+
+function renderBinds(body, nodeNames) {
+  const tbody = $("#net-bind-body");
+  const binds = (body && Array.isArray(body.bindings)) ? body.bindings : [];
+  if (!binds.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无 binding</td></tr>';
+    return;
+  }
+  const opts = ['<option value="">DIRECT</option>']
+    .concat(nodeNames.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`)).join("");
+  tbody.innerHTML = binds.map((b) => {
+    const cur = String(b.node || "");
+    const sel = ['<option value="">DIRECT</option>']
+      .concat(nodeNames.map((n) => `<option value="${esc(n)}"${n === cur ? " selected" : ""}>${esc(n)}</option>`)).join("");
+    return `<tr>`
+      + `<td>${esc(b.name)}</td>`
+      + `<td>${esc(String(b.port || "—"))}</td>`
+      + `<td><select class="sel" data-bsel="${esc(b.name)}" aria-label="${esc(b.name)} 出口">${sel || opts}</select></td>`
+      + `<td class="ta-r"><button class="mini" data-bindsave="${esc(b.name)}">保存</button></td>`
+      + `</tr>`;
+  }).join("");
+}
+
 async function refreshNet() {
-  const [status, nodes] = await Promise.all([
+  const [status, nodes, groups, subs, binds] = await Promise.all([
     netFetch("/api/net/status"),
     netFetch("/api/net/nodes"),
+    netFetch("/api/net/groups"),
+    netFetch("/api/net/subscriptions"),
+    netFetch("/api/net/bindings"),
   ]);
 
   const s = (status.ok && status.body) || {};
@@ -25,7 +131,7 @@ async function refreshNet() {
   $("#net-degraded").hidden = available;
   if (!available) {
     $("#net-degraded-msg").textContent = s.error
-      || "nekorouter-mihomo 未运行或未就绪。可在宿主机执行 systemctl --user status nekorouter-mihomo 排查。";
+      || "mihomo 未运行或未就绪。可点上方「启动」或查看日志排查。";
   }
 
   const total = Number(s.nodes?.total) || 0;
@@ -42,98 +148,112 @@ async function refreshNet() {
     : "—";
 
   $("#net-port-value").textContent = available ? (s.mixed_port || "—") : "—";
-  $("#net-port-foot").textContent = available ? (s.running ? `运行中 · pid ${s.pid || "—"}` : "未运行") : "—";
+  $("#net-port-foot").textContent = available
+    ? (s.running ? `运行中 · pid ${s.pid || "—"}` : "未运行")
+    : "—";
 
   const selected = netNodeName(s.nodes && s.nodes.selected ? s.nodes.selected : s.selected);
   $("#net-selected-value").textContent = available ? (selected || "—") : "—";
   $("#net-selected-foot").textContent = selected ? "当前选中" : "未选择";
 
   $("#net-updated").textContent = available && s.updated_at
-    ? `更新于 ${clockLabel(s.updated_at)}`
+    ? `更新于 ${clockLabel(Date.parse(s.updated_at) / 1000)}`
     : "—";
 
-  const sel = $("#net-switch-node");
-  const prev = sel.value;
-  sel.innerHTML = '<option value="">—</option>';
   let list = [];
   const nb = nodes.body;
   if (nodes.ok) {
     if (Array.isArray(nb)) list = nb;
     else if (nb && Array.isArray(nb.nodes)) list = nb.nodes;
   } else if (nb && Array.isArray(nb.nodes)) {
-    list = nb.nodes; // 降级：503 但仍返回 {available:false,nodes:[]}
+    list = nb.nodes;
   }
-  for (const node of list) {
-    const name = netNodeName(node);
-    if (!name) continue;
+  const nodeNames = list.map(netNodeName).filter(Boolean);
+
+  const sel = $("#net-switch-node");
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">—</option>';
+  for (const name of nodeNames) {
     const opt = document.createElement("option");
     opt.value = name;
-    const delay = Number(node.delay_ms);
-    opt.textContent = name + (Number.isFinite(delay) && delay > 0 ? `（${Math.round(delay)}ms）` : "");
+    opt.textContent = name;
     sel.appendChild(opt);
   }
-  sel.value = list.some((n) => netNodeName(n) === prev) ? prev : "";
+  sel.value = nodeNames.includes(prev) ? prev : "";
 
-  const tbody = $("#net-node-body");
-  if (!available && !list.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty">网络层不可用 · 暂无节点</td></tr>';
-    return;
-  }
-  if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty">暂无节点</td></tr>';
-    return;
-  }
-  tbody.innerHTML = list.map((node) => {
-    const name = netNodeName(node);
-    const delay = Number(node.delay_ms);
-    const isAlive = Boolean(node.alive);
-    const budget = node.budget_until ? clockLabel(node.budget_until) : "—";
-    const isSelected = Boolean(node.selected);
-    const type = esc(String(node.type || "—"));
-    return `<tr>`
-      + `<td>${esc(name)}${isSelected ? ' <span class="pill accent">选中</span>' : ""}</td>`
-      + `<td>${type}</td>`
-      + `<td>${Number.isFinite(delay) && delay > 0 ? Math.round(delay) + "ms" : "—"}</td>`
-      + `<td>${isAlive ? "✔" : "✘"}</td>`
-      + `<td>${esc(budget)}</td>`
-      + `<td class="ta-r"><button class="mini" data-act="net-switch" data-node="${esc(name)}"${isSelected ? " disabled" : ""}>切换</button></td>`
-      + `</tr>`;
-  }).join("");
+  renderNodeTable(list, available);
+  renderGroups(groups.body);
+  renderSubs(subs.body);
+  renderBinds(binds.body, nodeNames);
 }
 
-async function netAct(action, node) {
+async function netAct(action, arg, extra) {
   let url;
-  let body;
+  let body = {};
   if (action === "switch") {
-    const target = node || $("#net-switch-node").value;
-    if (!target) { toast("请选择节点", "error"); return; }
+    const node = arg || $("#net-switch-node").value;
+    if (!node) { toast("请选择节点", "error"); return; }
     url = "/api/net/switch";
-    body = { node: target };
+    body = { node };
+    if (extra) body.group = extra;
   } else if (action === "refresh") {
     url = "/api/net/refresh";
-    body = {};
   } else if (action === "ip") {
     url = "/api/net/ip";
-    body = {};
+  } else if (action === "probe") {
+    url = "/api/net/probe";
+    body = { timeout_ms: 6000 };
+  } else if (action === "subscribe") {
+    url = "/api/net/subscriptions/refresh";
+    body = { source: arg || undefined };
+  } else if (action === "binding") {
+    url = "/api/net/bindings";
+    body = { name: arg, node: extra || "" };
+  } else if (action === "action") {
+    url = "/api/net/action";
+    body = { op: arg };
+  } else if (action === "logs") {
+    const res = await netFetch("/api/net/logs?tail=200");
+    const pre = $("#net-log");
+    const lines = (res.body && Array.isArray(res.body.lines)) ? res.body.lines : [];
+    pre.textContent = lines.length ? lines.join("\n") : ((res.body && res.body.error) || "（空）");
+    return;
   } else {
     return;
   }
   try {
     const res = await netFetch(url, {
-      method: "POST",
+      method: action === "logs" ? "GET" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: action === "logs" ? undefined : JSON.stringify(body),
     });
     if (!res.ok || (res.body && res.body.ok === false)) {
-      toast(`失败：${(res.body && res.body.error) || res.status}`, "error");
+      toast(`失败：${netErr(res)}`, "error");
       return;
     }
-    if (action === "switch") toast(`已切换到 ${netNodeName(res.body && (res.body.node || res.body.selected)) || node}`);
-    else if (action === "refresh") toast(`刷新完成 · ${fmtInt(res.body && res.body.alive)}/${fmtInt(res.body && res.body.total)} 存活`);
-    else toast(`出口 IP ${(res.body && res.body.ip) || "—"}`);
+    if (action === "switch") {
+      toast(`已切换到 ${body.node}`);
+    } else if (action === "refresh") {
+      toast(`刷新完成 · ${fmtInt(res.body && res.body.alive)}/${fmtInt(res.body && res.body.total)} 存活`);
+    } else if (action === "ip") {
+      toast(`出口 IP ${(res.body && res.body.ip) || "—"}`);
+    } else if (action === "probe") {
+      const results = (res.body && res.body.results) || {};
+      probeCache = results;
+      const ok = Object.values(results).filter((r) => r && r.ok).length;
+      toast(`探活完成 · ${fmtInt(ok)}/${fmtInt(Object.keys(results).length)} 可达`);
+    } else if (action === "subscribe") {
+      const b = res.body || {};
+      toast(`订阅刷新${b.ok ? "完成" : "失败"} · ${fmtInt(b.total)} 节点${b.error ? ` · ${b.error}` : ""}`, b.ok ? "ok" : "error");
+    } else if (action === "binding") {
+      toast(`已保存 ${arg} → ${extra || "DIRECT"}`);
+    } else if (action === "action") {
+      toast(`网络层 ${arg} 完成`);
+    }
   } catch (err) {
     toast(`失败：${err.message}`, "error");
   }
+  if (action === "logs") return;
   await refreshNet();
 }
 
