@@ -547,49 +547,7 @@
             <div class="mono-sm" id="nr-endpoint">—</div>
             <div class="hint" id="nr-models-hint"></div>
           </section>
-<section class="page" id="page-wsprobe">
-  <div class="toolbar">
-    <span class="hint">本地 LLM 与 GPU · 由 wsprobe 插件提供（插件停用后本页与 GPU 显示隐藏）</span>
-  </div>
-  <div class="tiles" id="ws-gpu"></div>
-        <div class="section-title">
-          <h2>T1 档位阶梯</h2>
-          <span class="hint" id="tier-hint">按剩余显存与并行压力动态选择</span>
-        </div>
-        <div class="card">
-          <div class="card-head">
-            <span class="prism-rule" aria-hidden="true"></span>
-            <h3>bonsai2-t1</h3>
-            <div class="spacer"></div>
-            <span class="pill accent" id="tier-current">—</span>
-          </div>
-          <div class="ladder" id="ladder"></div>
-        </div>
 
-        <div class="section-title">
-          <h2>选档历史</h2>
-          <span class="hint" id="tier-history-hint">仅记录档位变化 · 最多 120 条</span>
-        </div>
-        <div class="card flush">
-          <div class="table-wrap">
-            <table class="data">
-              <thead><tr><th scope="col">时间</th><th scope="col">档位</th><th scope="col">空闲显存</th><th scope="col">并行</th><th scope="col">原因</th></tr></thead>
-              <tbody id="tier-history-body"><tr><td colspan="5" class="empty">暂无档位切换</td></tr></tbody>
-            </table>
-          </div>
-        </div>
-
-
-  <div class="section-title"><h2>本地后端</h2></div>
-  <div class="card flush">
-    <div class="table-wrap">
-      <table class="data">
-        <thead><tr><th scope="col">名称</th><th scope="col">探活</th><th scope="col">延迟</th></tr></thead>
-        <tbody id="ws-local-body"><tr><td colspan="3" class="empty">加载中</td></tr></tbody>
-      </table>
-    </div>
-  </div>
-</section>
 
 
           <section class="card">
@@ -770,7 +728,50 @@
           </div>
         </div>
       </section>
-    </main>
+    <section class="page" id="page-wsprobe">
+  <div class="toolbar">
+    <span class="hint">本地 LLM 与 GPU · 由 wsprobe 插件提供（插件停用后本页与 GPU 显示隐藏）</span>
+  </div>
+  <div class="tiles" id="ws-gpu"></div>
+        <div class="section-title">
+          <h2>T1 档位阶梯</h2>
+          <span class="hint" id="tier-hint">按剩余显存与并行压力动态选择</span>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <span class="prism-rule" aria-hidden="true"></span>
+            <h3>bonsai2-t1</h3>
+            <div class="spacer"></div>
+            <span class="pill accent" id="tier-current">—</span>
+          </div>
+          <div class="ladder" id="ladder"></div>
+        </div>
+
+        <div class="section-title">
+          <h2>选档历史</h2>
+          <span class="hint" id="tier-history-hint">仅记录档位变化 · 最多 120 条</span>
+        </div>
+        <div class="card flush">
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th scope="col">时间</th><th scope="col">档位</th><th scope="col">空闲显存</th><th scope="col">并行</th><th scope="col">原因</th></tr></thead>
+              <tbody id="tier-history-body"><tr><td colspan="5" class="empty">暂无档位切换</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+
+  <div class="section-title"><h2>本地后端</h2></div>
+  <div class="card flush">
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th scope="col">名称</th><th scope="col">探活</th><th scope="col">延迟</th></tr></thead>
+        <tbody id="ws-local-body"><tr><td colspan="3" class="empty">加载中</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+</main>
   </div>
 </div>
 

@@ -26,3 +26,8 @@
 - 根因：`renderLadder` 写 `#tier-hint`，但该 hint 随孤儿标题一并从 index.html 移除 → `null.textContent` 抛错（面板中断）。
 - 修：wsprobe 页阶梯卡前补回 `<span class="hint" id="tier-hint">按剩余显存与并行压力动态选择</span>`。
 - 实测：tiles 4 / ladder 5 / hist 1 / local 17 / hint 文本正常 / console_errors=0。
+
+## 修复（#wsprobe 空白）
+- 根因：`#page-wsprobe` 被误插入 `#nr-body` 内部（按第一个 `</section>` 定位，实为 nr 页内卡片闭合标签）→ `#page-nr` 隐藏时整页跟着隐藏。
+- 修：整块移出，插到 `</main>` 前（与 `#page-nr` 平级）。
+- 实测：parent=main、display=block、tiles 4 / local 17、`#nr-body` hidden=true、nr 自身磁贴 0；桌面+390 均正常；console_errors=0。
