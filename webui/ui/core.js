@@ -328,6 +328,13 @@ function applyPage(name) {
   positionRail();
   if (name === "blueprints") {
     refreshBlueprints();
+    import("./pages/settings.js")
+      .then((m) => {
+        const cur = document.querySelector(".set-item.is-on")?.dataset.set || "rules";
+        if (cur === "system") m.refreshSettings();
+        else if (cur === "apply") m.refreshApply();
+      })
+      .catch(() => {});
   }
   if (name === "metrics") {
     const chart = $("#chart");

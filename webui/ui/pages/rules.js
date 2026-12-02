@@ -1,5 +1,6 @@
 /* NekoOLMR WebUI · pages/rules.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, act, closeOverlay, esc, jsonFetch, openOverlay, pill, toast } from "../core.js";
+import { $, act, esc, jsonFetch, pill, toast } from "../core.js";
+import { showSetPane } from "./settings.js";
 /* --------------------------------------------------------------- rules (t18) */
 
 const RULE_CLASSES = ["rate_limit", "server", "auth", "model_missing", "bad_request", "timeout", "moderation", "other"];
@@ -59,8 +60,7 @@ function rulesNotifyHtml(current) {
 }
 
 async function openRules() {
-  const panel = $("#rules-panel");
-  openOverlay(panel, "#rules-apply");
+  showSetPane("global");
   let current = {};
   try {
     const r = await jsonFetch("/api/ui/policy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "get-global" }) });
@@ -166,7 +166,6 @@ async function rulesApply() {
     toast(`应用失败：${err.message}`, "error");
     return;
   }
-  closeOverlay($("#rules-panel"));
 }
 
 async function rulesReset() {
@@ -210,12 +209,10 @@ function wireRules() {
       await refreshProviderRules();
     } catch { toast("规则保存失败", "error"); }
   });
-  const panel = $("#rules-panel");
   $("#degeneracy-sens")?.addEventListener("input", (ev) => {
     $("#degeneracy-sens-val").textContent = Number(ev.target.value).toFixed(2);
   });
   $("#rules-open")?.addEventListener("click", openRules);
-  panel.querySelector("[data-rules-close]").addEventListener("click", () => closeOverlay(panel));
   $("#rules-apply").addEventListener("click", rulesApply);
   $("#rules-reset").addEventListener("click", rulesReset);
 }

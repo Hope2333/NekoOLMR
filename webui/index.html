@@ -57,7 +57,7 @@
       </button>
       <button class="rail-btn" data-nav="blueprints">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></svg>
-        <span>蓝图</span>
+        <span>设置</span>
       </button>
       <button class="rail-btn" data-nav="net">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3Z"/></svg>
@@ -479,12 +479,23 @@
       </section>
 
       <section class="page" id="page-blueprints">
+        <div class="settings-layout">
+          <nav class="set-nav" aria-label="设置导航">
+            <div class="set-group">规则</div>
+            <button class="set-item is-on" type="button" data-set="rules">规则设定</button>
+            <button class="set-item" type="button" data-set="apply">规则应用</button>
+            <div class="set-group">全局</div>
+            <button class="set-item" type="button" data-set="global">全局规则</button>
+            <div class="set-group">系统</div>
+            <button class="set-item" type="button" data-set="system">系统与存储</button>
+          </nav>
+          <div class="set-body">
+          <section class="set-pane is-on" data-setpane="rules">
         <div class="toolbar">
-          <button class="btn primary" id="bp-new" type="button">新建蓝图</button>
+          <button class="btn primary" id="bp-new" type="button">新建规则包</button>
           <button class="btn" id="bp-validate" type="button">校验</button>
           <button class="btn" id="bp-save" type="button">保存</button>
-          <button class="btn" id="rules-open" type="button" aria-controls="rules-panel">全局规则</button>
-          <span class="hint" id="bp-hint">蓝图 = 可复用的规则包（重试 / 对冲 / 预算 / 限流 / ctx 区间）</span>
+          <span class="hint" id="bp-hint">规则包 = 重试 / 对冲 / 预算 / 限流 / ctx 区间；三种视图共享同一份配置</span>
         </div>
         <div class="bp-layout">
           <div class="bp-list" id="bp-list">
@@ -583,19 +594,48 @@
               <div class="cfg-diag" id="cfg-diag" role="status"></div>
             </div>
 
-            <div class="bp-sec"><h3>应用</h3><span class="hint">应用到提供者/团组后热生效</span></div>
-            <div class="bp-row">
-              <label class="ctrl"><span>提供者</span><select id="bp-apply-provider" class="sel"></select></label>
-              <button class="btn" type="button" id="bp-apply-provider-btn">应用</button>
-              <label class="ctrl"><span>团组</span><select id="bp-apply-team" class="sel"></select></label>
-              <button class="btn" type="button" id="bp-apply-team-btn">应用</button>
-            </div>
             <div class="bp-actions">
               <button class="btn danger" type="button" id="bp-delete">删除蓝图</button>
               <span class="hint" id="bp-status" role="status"></span>
             </div>
             <details class="bp-json"><summary>编译结果（只读）</summary><pre id="bp-json">{}</pre></details>
           </section>
+        </div>
+          </section>
+          <section class="set-pane" data-setpane="apply" hidden>
+            <div class="toolbar"><span class="hint">把规则包应用到提供者或团组，热生效；对象卡片与这里都会显示绑定</span></div>
+            <div class="set-apply" id="set-apply-body"></div>
+            <div class="bp-sec" style="margin-top:16px"><h3>直接应用到</h3><span class="hint">先在「规则设定」里选中一个规则包</span></div>
+            <div class="bp-row">
+              <label class="ctrl"><span>提供者</span><select id="bp-apply-provider" class="sel"></select></label>
+              <button class="btn" type="button" id="bp-apply-provider-btn">应用</button>
+              <label class="ctrl"><span>团组</span><select id="bp-apply-team" class="sel"></select></label>
+              <button class="btn" type="button" id="bp-apply-team-btn">应用</button>
+            </div>
+          </section>
+          <section class="set-pane" data-setpane="global" hidden>
+            <div class="toolbar"><span class="hint">优先级 全局 &lt; 提供者 &lt; 模型 · 热生效</span>
+              <span class="spacer"></span>
+              <button type="button" class="btn" id="rules-reset">恢复默认</button>
+              <button type="button" class="btn primary" id="rules-apply">应用</button>
+            </div>
+            <section class="set-sec"><h4>提供者规则</h4><p class="hint" id="rules-client-note"></p><div id="provider-rules-body"></div></section>
+            <section class="set-sec"><h4>错误矩阵（全局默认）</h4><div class="matrix" id="matrix-body"></div></section>
+            <section class="set-sec"><h4>全局默认限额</h4><div class="limits-grid" id="limits-body"></div></section>
+            <section class="set-sec"><h4>通知默认</h4><div id="notify-body"></div></section>
+            <section class="set-sec"><h4>退化保护（内置）</h4><p class="hint">输出陷入重复循环时自动截断、清理并接续一次；规则内置常开，仅暴露敏感度。</p>
+              <label class="deg-row">敏感度
+                <input type="range" id="degeneracy-sens" min="0" max="1" step="0.05" value="0.75">
+                <output id="degeneracy-sens-val">0.75</output>
+              </label>
+            </section>
+          </section>
+          <section class="set-pane" data-setpane="system" hidden>
+            <div class="toolbar"><span class="hint">热生效并写入 registry.settings；越界会被拒绝</span><span class="spacer"></span><button type="button" class="btn primary" id="set-save">保存设置</button></div>
+            <div class="set-form" id="set-form"></div>
+            <div class="hint" id="set-status" role="status"></div>
+          </section>
+          </div>
         </div>
       </section>
     </main>
@@ -629,50 +669,7 @@
 <div class="toasts" id="toast" role="status" aria-live="polite"></div>
 
 <!-- 全局规则设定（t18）：右侧抽屉，走既有 overlay 栈 -->
-<div class="drawer" id="rules-panel" hidden>
-  <div class="drawer-card" role="dialog" aria-modal="true" aria-labelledby="rules-title">
-    <div class="drawer-head">
-      <h3 id="rules-title">全局规则</h3>
-      <span class="hint">优先级 全局 &lt; 提供者 &lt; 模型 · 热生效</span>
-      <span class="spacer"></span>
-      <button type="button" class="modal-x" data-rules-close aria-label="关闭">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-    </div>
-    <div class="drawer-body">
-      <section class="drawer-sec">
-        <h4>提供者规则</h4>
-        <p class="hint drawer-note" id="rules-client-note"></p>
-        <div id="provider-rules-body"></div>
-      </section>
-      <section class="drawer-sec">
-        <h4>错误矩阵（全局默认）</h4>
-        <div class="matrix" id="matrix-body"></div>
-      </section>
-      <section class="drawer-sec">
-        <h4>全局默认限额</h4>
-        <div class="limits-grid" id="limits-body"></div>
-      </section>
-      <section class="drawer-sec">
-        <h4>通知默认</h4>
-        <div id="notify-body"></div>
-      </section>
-      <section class="drawer-sec">
-        <h4>退化保护（内置）</h4>
-        <p class="hint drawer-note">输出陷入重复循环时自动截断、清理并接续一次。规则内置常开，仅暴露敏感度。</p>
-        <label class="deg-row">敏感度
-          <input type="range" id="degeneracy-sens" min="0" max="1" step="0.05" value="0.75">
-          <output id="degeneracy-sens-val">0.75</output>
-        </label>
-      </section>
-    </div>
-    <div class="drawer-foot">
-      <button type="button" class="btn" id="rules-reset">恢复默认</button>
-      <span class="spacer"></span>
-      <button type="button" class="btn primary" id="rules-apply">应用</button>
-    </div>
-  </div>
-</div>
+
 
 <div class="drawer" id="model-editor" hidden>
   <div class="drawer-card" role="dialog" aria-modal="true" aria-labelledby="model-editor-title">

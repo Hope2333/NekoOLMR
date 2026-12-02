@@ -1631,6 +1631,7 @@ async def _subscription_refresher() -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    _apply_persisted_settings()
     if _metrics_restore():
         print(f"[gateway] 遥测已恢复：{len(METRICS)} 条调用，{len(SESSION_SEEN)} 个会话", flush=True)
     try:
@@ -6831,6 +6832,122 @@ async def ui_rules_edit(request: Request):
     except Exception:
         pass
     return {"ok": True, "op": op, "provider": pid, "preset": _preset_of(prov.get("retry")), "backup": backup}
+
+
+# ---------------------------------------------------------------------------
+# 系统设置（WebUI「设置 → 系统与存储」热改；持久化到 registry.settings）
+# ---------------------------------------------------------------------------
+_SETTINGS_SPEC: list[dict[str, Any]] = [
+    {"key": "metrics_max", "label": "指标原始行上限", "group": "system", "type": "int", "min": 200, "max": 50000, "step": 100, "unit": "条", "default": 4000, "desc": "超出后最旧批次压入分钟聚合，趋势不丢"},
+    {"key": "metrics_flush_s", "label": "遥测落盘间隔", "group": "system", "type": "float", "min": 5, "max": 600, "step": 5, "unit": "秒", "default": 30},
+    {"key": "session_ttl_s", "label": "会话活跃窗口", "group": "system", "type": "float", "min": 60, "max": 86400, "step": 60, "unit": "秒", "default": 1800},
+    {"key": "team_probe_cooldown_s", "label": "探活失败冷却", "group": "system", "type": "float", "min": 30, "max": 3600, "step": 30, "unit": "秒", "default": 300},
+    {"key": "model_hide_after", "label": "死模型隐藏阈值", "group": "system", "type": "int", "min": 0, "max": 50, "step": 1, "unit": "次失败", "default": 3},
+    {"key": "model_hide_ttl_s", "label": "死模型隐藏时长", "group": "system", "type": "float", "min": 60, "max": 86400, "step": 60, "unit": "秒", "default": 600},
+    {"key": "idle_seconds", "label": "本地模型空闲卸载", "group": "local", "type": "float", "min": 30, "max": 7200, "step": 30, "unit": "秒", "default": 300},
+    {"key": "t1_reserve_mib", "label": "T1 显存安全余量", "group": "local", "type": "int", "min": 128, "max": 2048, "step": 64, "unit": "MiB", "default": 384},
+]
+_SETTING_TARGETS: dict[str, tuple[str, Any]] = {
+    "metrics_max": ("METRICS_MAX", int),
+    "metrics_flush_s": ("METRICS_FLUSH_MIN_S", float),
+    "session_ttl_s": ("SESSION_SEEN_TTL", float),
+    "team_probe_cooldown_s": ("TEAM_PROBE_COOLDOWN", float),
+    "model_hide_after": ("MODEL_HIDE_AFTER", int),
+    "model_hide_ttl_s": ("MODEL_HIDE_TTL_S", float),
+    "t1_reserve_mib": ("T1_RESERVE_MIB", int),
+}
+
+
+def _settings_values() -> dict[str, Any]:
+    values: dict[str, Any] = {}
+    for key, (name, typ) in _SETTING_TARGETS.items():
+        raw = globals().get(name)
+        try:
+            values[key] = typ(raw) if raw is not None else None
+        except (TypeError, ValueError):
+            values[key] = None
+    try:
+        values["idle_seconds"] = float(REG.get("idle_seconds", IDLE))
+    except Exception:
+        values["idle_seconds"] = float(IDLE)
+    return values
+
+
+def _coerce_setting(item: dict[str, Any], raw: Any) -> float | int:
+    try:
+        value = float(raw) if item["type"] == "float" else int(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"{item['label']} 需要数字")
+    if value < item["min"] or value > item["max"]:
+        raise ValueError(f"{item['label']} 需在 {item['min']}..{item['max']} 之间")
+    return value
+
+
+def _apply_settings(changes: dict[str, Any], *, persist: bool = True) -> dict[str, Any]:
+    if not isinstance(changes, dict) or not changes:
+        raise ValueError("changes 不能为空")
+    spec = {item["key"]: item for item in _SETTINGS_SPEC}
+    unknown = [k for k in changes if k not in spec]
+    if unknown:
+        raise ValueError(f"未知设置项: {', '.join(unknown)}")
+    applied: dict[str, Any] = {}
+    for key, raw in changes.items():
+        applied[key] = _coerce_setting(spec[key], raw)
+    data = getattr(REG, "data", None) or (REG if isinstance(REG, dict) else None)
+    for key, value in applied.items():
+        if key == "idle_seconds":
+            if isinstance(data, dict):
+                data["idle_seconds"] = value
+            globals()["IDLE"] = float(value)
+            continue
+        name, typ = _SETTING_TARGETS[key]
+        globals()[name] = typ(value)
+    if "metrics_max" in applied and len(METRICS) > METRICS_MAX:
+        _compact_metrics(len(METRICS) - METRICS_MAX)
+    if persist:
+        if isinstance(data, dict):
+            data.setdefault("settings", {}).update(applied)
+        _registry_save()
+    return applied
+
+
+def _apply_persisted_settings() -> None:
+    try:
+        saved = REG.get("settings") if hasattr(REG, "get") else None
+        keys = {item["key"] for item in _SETTINGS_SPEC}
+        if isinstance(saved, dict) and saved:
+            _apply_settings({k: v for k, v in saved.items() if k in keys}, persist=False)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[settings] 忽略无效持久设置: {exc}", flush=True)
+
+
+@app.get("/api/ui/settings")
+async def ui_settings_view() -> dict[str, Any]:
+    values = _settings_values()
+    groups = []
+    for gid, label in (("system", "遥测与存储"), ("local", "本地模型")):
+        items = []
+        for item in _SETTINGS_SPEC:
+            if item["group"] != gid:
+                continue
+            items.append({**item, "value": values.get(item["key"]), "default": item.get("default")})
+        groups.append({"id": gid, "label": label, "items": items})
+    return {"groups": groups, "values": values, "hot": True}
+
+
+@app.post("/api/ui/settings")
+async def ui_settings_edit(request: Request) -> Any:
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "无效 JSON"}, status_code=400)
+    try:
+        applied = _apply_settings(body.get("changes") if isinstance(body, dict) else None)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    except OSError as exc:
+        return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+    return {"ok": True, "applied": applied, "values": _settings_values()}
 
 
 @app.post("/api/ui/policy")

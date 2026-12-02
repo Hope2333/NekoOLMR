@@ -9,6 +9,7 @@ import { renderStats } from "./pages/overview.js";
 import { wireNotifications } from "./pages/sessions.js";
 import { delReg, openRegModal, refreshRegistry, regMeta, renderApis, renderBulkBar, stateApis } from "./pages/providers.js";
 import { wireRules } from "./pages/rules.js";
+import { wireSettings } from "./pages/settings.js";
 /* --------------------------------------------------------------- wiring */
 
 function wire() {
@@ -425,6 +426,7 @@ function wire() {
   wireRules();
   $("#model-unhide")?.addEventListener("click", unhideModels);
   wireBlueprints();
+  wireSettings();
 }
 
 function boot() {
