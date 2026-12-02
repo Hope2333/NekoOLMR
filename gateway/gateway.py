@@ -2970,6 +2970,7 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
     parts: list[str] = []
     grown = 0
     checked = 0
+    blank_chunks = 0
     hit: tuple[dict, str] | None = None
     try:
         async for line in response.aiter_lines():
@@ -2996,7 +2997,8 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
                 continue
             parts.append(delta)
             grown += len(delta)
-            if grown - checked < 400:
+            blank_chunks = blank_chunks + 1 if not delta.strip() else 0
+            if grown - checked < 400 and blank_chunks < _DEGENERATE_BLANK_STALL:
                 continue
             checked = grown
             text = "".join(parts)
@@ -7716,6 +7718,7 @@ async def net_contract_drift():
 # ---------------------------------------------------------------------------
 # 可选插件：框架端点 + NekoRouter 插件（Zen 反代 /zen/*）
 # ---------------------------------------------------------------------------
+_DEGENERATE_BLANK_STALL = 24  # 连续空白 delta 达到即强制分析（停滞/空白洪流加速）
 _HOP_HEADERS = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
     "te", "trailer", "transfer-encoding", "upgrade", "content-length",
