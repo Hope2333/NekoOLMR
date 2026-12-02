@@ -1956,8 +1956,9 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
     border-right: 0;
     border-top: 1px solid var(--outline-variant);
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-    background: color-mix(in srgb, var(--surface-container-low) 92%, transparent);
-    backdrop-filter: blur(14px);
+    background: color-mix(in srgb, var(--surface-container-low) 96%, transparent);
+    /* view transition 期间 fixed+backdrop-filter 会闪烁 → 移动端实色 */
+    backdrop-filter: none;
   }
 
   .rail .brand,

@@ -302,7 +302,9 @@ function positionRail() {
 
 function showPage(name) {
   const apply = () => applyPage(name);
-  if (document.startViewTransition && !reduceMotion()) document.startViewTransition(apply);
+  // 移动端不用 view transition：Chromium 对 fixed + backdrop-filter 底栏有合成闪烁（菜单短暂消失）
+  const mobile = window.matchMedia("(max-width:600px)").matches;
+  if (!mobile && document.startViewTransition && !reduceMotion()) document.startViewTransition(apply);
   else apply();
 }
 
