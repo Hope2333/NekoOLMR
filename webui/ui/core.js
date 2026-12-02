@@ -277,6 +277,9 @@ function cycleTheme() {
 
 /* --------------------------------------------------------------- nav */
 
+/** 移动端收进「更多」抽屉的页面（保持底部导航 4 主项 + 更多） */
+const MOBILE_MORE = new Set(["teams", "blueprints", "net", "nr"]);
+
 function positionRail() {
   const nav = $(".rail nav");
   const active = $('.rail-btn[aria-current="page"]');
@@ -314,6 +317,15 @@ function applyPage(name) {
     if (btn.dataset.nav === railKey) btn.setAttribute("aria-current", "page");
     else btn.removeAttribute("aria-current");
   });
+  const moreBtn = $(".rail-more");
+  if (moreBtn) {
+    if (MOBILE_MORE.has(railKey)) {
+      $$('.rail-btn[aria-current="page"]').forEach((b) => b.removeAttribute("aria-current"));
+      moreBtn.setAttribute("aria-current", "page");
+    } else {
+      moreBtn.removeAttribute("aria-current");
+    }
+  }
   const tabs = $("#models-tabs");
   if (tabs) tabs.hidden = !(name === "models" || name === "providers");
   $$(".mtab[data-mtab]").forEach((tab) => {
@@ -491,5 +503,6 @@ async function act(action, name) {
   }
 }
 
-export { THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, saveTiles, setLink, showPage, state, testOnline, toast, trapKeys };
+export {
+  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, saveTiles, setLink, showPage, state, testOnline, toast, trapKeys };
 export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast };

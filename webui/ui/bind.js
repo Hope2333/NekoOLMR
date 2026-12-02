@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyTheme, askConfirm, askText, closeOverlay, cycleTheme, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys } from "./core.js";
+import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyTheme, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/metrics.js";
@@ -11,6 +11,52 @@ import { delReg, openRegModal, refreshRegistry, regMeta, renderApis, renderBulkB
 import { wireRules } from "./pages/rules.js";
 import { wireSettings } from "./pages/settings.js";
 import { syncPluginNav, wireNr } from "./pages/nr.js";
+/* --------------------------------------------------- 移动端「更多」抽屉 */
+
+const MORE_NAV = ["teams", "blueprints", "net", "nr"];
+
+function moreOpen(open) {
+  const sheet = $("#more-sheet");
+  if (!sheet) return;
+  sheet.hidden = !open;
+  $(".rail-more")?.setAttribute("aria-expanded", String(open));
+  if (!open) return;
+  for (const nav of MORE_NAV) {
+    const src = $(`.rail-btn[data-nav="${nav}"]`);
+    const clone = $(`#more-grid [data-nav="${nav}"]`);
+    if (!src || !clone) continue;
+    clone.hidden = src.hidden;
+    clone.setAttribute("aria-current", src.getAttribute("aria-current") === "page" ? "page" : "false");
+  }
+  $("#more-grid .more-item:not([hidden])")?.focus();
+}
+
+function buildMoreSheet() {
+  const grid = $("#more-grid");
+  if (!grid) return;
+  grid.innerHTML = MORE_NAV.map((nav) => {
+    const src = $(`.rail-btn[data-nav="${nav}"]`);
+    if (!src) return "";
+    const label = TITLES[nav]?.[0] || nav;
+    const icon = src.querySelector("svg")?.outerHTML || "";
+    return `<button class="more-item" type="button" data-nav="${nav}"${src.hidden ? " hidden" : ""}>${icon}<span>${esc(label)}</span></button>`;
+  }).join("");
+}
+
+function wireMoreSheet() {
+  buildMoreSheet();
+  $(".rail-more")?.addEventListener("click", () => moreOpen($("#more-sheet")?.hidden !== false));
+  $("#more-sheet")?.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-more-close]")) { moreOpen(false); return; }
+    const item = ev.target.closest("#more-grid [data-nav]");
+    if (item && !item.hidden) { moreOpen(false); showPage(item.dataset.nav); }
+  });
+  document.addEventListener("keydown", (ev) => {
+    const sheet = $("#more-sheet");
+    if (ev.key === "Escape" && sheet && !sheet.hidden) moreOpen(false);
+  });
+}
+
 /* --------------------------------------------------------------- wiring */
 
 function wire() {
@@ -449,6 +495,7 @@ function wire() {
   $("#model-unhide")?.addEventListener("click", unhideModels);
   wireBlueprints();
   wireSettings();
+  wireMoreSheet();
   wireNr();
 }
 
