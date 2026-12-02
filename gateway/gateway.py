@@ -4647,8 +4647,9 @@ async def ui_overview():
             for name, cfg in MODELS.items()
         ],
         "sessions": [
-            {"sid": sid, "backend": backend, "age_seconds": round(now - ts, 1)}
-            for sid, (backend, ts) in sorted(SESSION_AFFINITY.items(), key=lambda kv: -kv[1][1])[:50]
+            {"sid": sid, "backend": val[0], "age_seconds": round(now - val[1], 1),
+             "model": (val[2] if len(val) > 2 else None)}
+            for sid, val in sorted(SESSION_AFFINITY.items(), key=lambda kv: -kv[1][1])[:50]
         ],
         "blacklist": [
             {"model": model, "backend": backend, "age_seconds": round(now - ts, 1)}
