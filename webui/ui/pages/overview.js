@@ -122,12 +122,23 @@ function sparkBuckets() {
     if (c.status >= 400) errs[idx] += 1;
     if (typeof c.ms === "number") ms[idx].push(c.ms);
   }
+  // 分钟级聚合（METRICS_MAX 溢出后的历史）：weighted 计数，保证 24h 不截断
+  const roll = (state.metrics24h && state.metrics24h.rollup) || [];
+  let rolled = 0;
+  for (const r of roll) {
+    const idx = Math.floor(((r.ts - (now - span)) / span) * BUCKETS);
+    if (idx < 0 || idx >= BUCKETS) continue;
+    counts[idx] += r.n || 1;
+    errs[idx] += r.errors || 0;
+    if (typeof r.p95_ms === "number") ms[idx].push(r.p95_ms);
+    rolled += r.n || 1;
+  }
   const p95 = ms.map((arr) => {
     if (!arr.length) return null;
     const s = arr.slice().sort((a, b) => a - b);
     return s[Math.min(s.length - 1, Math.floor(s.length * 0.95))];
   });
-  return { BUCKETS, now, span, counts, errs, p95, total: calls.length };
+  return { BUCKETS, now, span, counts, errs, p95, total: calls.length + rolled };
 }
 
 function sparkPath(pts, smooth) {

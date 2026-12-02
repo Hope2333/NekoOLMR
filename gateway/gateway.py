@@ -880,9 +880,10 @@ async def route(
     return provider_name, upstream, sid
 
 
-METRICS_MAX = int(os.environ.get("GATEWAY_METRICS_MAX", "1500"))
+METRICS_MAX = int(os.environ.get("GATEWAY_METRICS_MAX", "4000"))
 METRICS: list[dict[str, Any]] = _state.metrics
-METRICS_MAX = globals().get("METRICS_MAX", 1500)
+METRICS_ROLLUP: dict[str, dict[str, Any]] = _state.metrics_rollup
+METRICS_ROLLUP_KEEP_S = 25 * 3600  # 24h 趋势 + 余量
 RETRY_STATS: dict[str, Any] = _state.retry_stats
 SESSION_SEEN: dict[str, dict[str, Any]] = _state.session_seen
 SESSION_SEEN_TTL = 1800.0
@@ -940,6 +941,7 @@ def _metrics_snapshot() -> dict[str, Any]:
         "version": 1,
         "saved_at": round(time.time(), 3),
         "metrics": list(METRICS)[-METRICS_MAX:],
+        "rollup": list(METRICS_ROLLUP.values())[-1500:],
         "retry_stats": dict(RETRY_STATS),
         "sessions": {k: dict(v) for k, v in list(SESSION_SEEN.items())[-500:]},
     }
@@ -956,6 +958,17 @@ def _metrics_restore(path: str | None = None) -> bool:
             clean = [r for r in rows if isinstance(r, dict)][-METRICS_MAX:]
             METRICS.clear()
             METRICS.extend(clean)
+        roll = data.get("rollup") or []
+        if isinstance(roll, list):
+            METRICS_ROLLUP.clear()
+            now = time.time()
+            for r in roll[-1500:]:
+                if not isinstance(r, dict):
+                    continue
+                ts = float(r.get("ts") or 0)
+                if now - ts > METRICS_ROLLUP_KEEP_S:
+                    continue
+                METRICS_ROLLUP[str(int(ts // 60) * 60)] = r
         stats = data.get("retry_stats") or {}
         if isinstance(stats, dict):
             for key, val in stats.items():
@@ -1093,6 +1106,67 @@ def _extract_tokens(response: Any) -> tuple[int, int]:
         return (0, 0)
 
 
+def _rollup_add(row: dict[str, Any]) -> None:
+    """把一条原始调用归入分钟桶（24h 趋势不再因 METRICS_MAX 丢历史）。"""
+    ts = float(row.get("ts") or 0)
+    key = str(int(ts // 60) * 60)
+    e = METRICS_ROLLUP.get(key)
+    if e is None:
+        e = {
+            "ts": int(ts // 60) * 60, "n": 0, "errors": 0,
+            "ms_sum": 0.0, "ms_max": 0.0, "ms": [],
+            "tokens_in": 0, "tokens_out": 0, "tokens_cached": 0, "tokens_prompt": 0,
+            "status": {"ok": 0, "rate_limited": 0, "client_error": 0, "server_error": 0},
+            "by_backend": {}, "cache_by_model": {},
+        }
+        METRICS_ROLLUP[key] = e
+    e["n"] += 1
+    st = int(row.get("status") or 0)
+    if st >= 400:
+        e["errors"] += 1
+    ms = float(row.get("ms") or 0)
+    e["ms_sum"] += ms
+    e["ms_max"] = max(float(e["ms_max"]), ms)
+    if len(e["ms"]) < 64:  # 分位采样，防单桶膨胀
+        e["ms"].append(round(ms, 1))
+    for k in ("tokens_in", "tokens_out", "tokens_cached", "tokens_prompt"):
+        e[k] += int(row.get(k) or 0)
+    if st < 400:
+        e["status"]["ok"] += 1
+    elif st == 429:
+        e["status"]["rate_limited"] += 1
+    elif st < 500:
+        e["status"]["client_error"] += 1
+    else:
+        e["status"]["server_error"] += 1
+    be = str(row.get("backend") or "?")
+    e["by_backend"][be] = e["by_backend"].get(be, 0) + 1
+    c = int(row.get("tokens_cached") or 0)
+    if c > 0:
+        model = str(row.get("model") or "?")
+        e["cache_by_model"][model] = e["cache_by_model"].get(model, 0) + c
+
+
+def _rollup_prune() -> None:
+    cutoff = time.time() - METRICS_ROLLUP_KEEP_S
+    for key in [k for k, v in METRICS_ROLLUP.items() if float(v.get("ts") or 0) < cutoff]:
+        METRICS_ROLLUP.pop(key, None)
+
+
+def _compact_metrics(overflow: int) -> None:
+    """最旧的溢出部分压进分钟桶，而不是直接丢弃（修复 1500 条后趋势断档）。"""
+    if overflow <= 0:
+        return
+    batch = METRICS[:overflow]
+    del METRICS[:overflow]
+    for row in batch:
+        try:
+            _rollup_add(row)
+        except Exception:
+            pass
+    _rollup_prune()
+
+
 def _record_call(name: str, upstream: str | None, response: Any, t0: float) -> Any:
     """Best-effort call ledger for the WebUI. Never raises into the request path."""
     try:
@@ -1112,7 +1186,7 @@ def _record_call(name: str, upstream: str | None, response: Any, t0: float) -> A
         }
         METRICS.append(entry)
         if len(METRICS) > METRICS_MAX:
-            del METRICS[: len(METRICS) - METRICS_MAX]
+            _compact_metrics(len(METRICS) - METRICS_MAX)
         _metrics_flush()
     except Exception:
         pass
@@ -5269,7 +5343,11 @@ async def ui_metrics(window: int = 900):
     eff_window = max(30, min(window, 86400))
     cutoff = time.time() - eff_window
     rows = [m for m in METRICS if m["ts"] >= cutoff]
+    rolls = [r for r in METRICS_ROLLUP.values() if float(r.get("ts") or 0) >= cutoff]
     latencies = sorted(m["ms"] for m in rows)
+    for r in rolls:
+        latencies.extend(float(x) for x in (r.get("ms") or []))
+    latencies.sort()
 
     def pct(p: float) -> float:
         if not latencies:
@@ -5280,11 +5358,19 @@ async def ui_metrics(window: int = 900):
     by_backend: dict[str, int] = {}
     for m in rows:
         by_backend[m["backend"]] = by_backend.get(m["backend"], 0) + 1
+    for r in rolls:
+        for be, n in (r.get("by_backend") or {}).items():
+            by_backend[be] = by_backend.get(be, 0) + int(n or 0)
     # 缓存命中：cached / prompt（上游 prompt caching 真值，三方言归一）
     prompt_tokens = sum(int(m.get("tokens_prompt") or 0) for m in rows)
     cached_tokens = sum(int(m.get("tokens_cached") or 0) for m in rows)
     out_tokens = sum(int(m.get("tokens_out") or 0) for m in rows)
     total_ms = sum(float(m.get("ms") or 0) for m in rows)
+    for r in rolls:
+        prompt_tokens += int(r.get("tokens_prompt") or 0)
+        cached_tokens += int(r.get("tokens_cached") or 0)
+        out_tokens += int(r.get("tokens_out") or 0)
+        total_ms += float(r.get("ms_sum") or 0)
 
     # 缓存经济学（Task 7）：按每个调用行的上游模型查 registry cost.cache_read（per 1M token）
     # 加权估算「缓存省下的钱」。cost 单位统一按 per-1M（registry 现状）；缺失/非数不记且不崩。
@@ -5312,6 +5398,13 @@ async def ui_metrics(window: int = 900):
             continue  # 无成本字段的模型不计入
         saved_usd_est += c * rate / 1_000_000.0
         priced_tokens += c
+    for r in rolls:
+        for model, c in (r.get("cache_by_model") or {}).items():
+            rate = _cache_rate(model)
+            if c <= 0 or rate <= 0:
+                continue
+            saved_usd_est += c * rate / 1_000_000.0
+            priced_tokens += int(c)
     saved_usd_est = round(saved_usd_est, 6)
 
     now = time.time()
@@ -5327,12 +5420,29 @@ async def ui_metrics(window: int = 900):
             status_buckets["client_error"] += 1
         else:
             status_buckets["server_error"] += 1
+    for r in rolls:
+        for k, n in (r.get("status") or {}).items():
+            if k in status_buckets:
+                status_buckets[k] += int(n or 0)
     return {
         "window_seconds": eff_window,
         "calls": rows,
+        "rollup": [
+            {
+                "ts": int(r.get("ts") or 0),
+                "n": int(r.get("n") or 0),
+                "errors": int(r.get("errors") or 0),
+                "avg_ms": round(float(r.get("ms_sum") or 0) / max(1, int(r.get("n") or 1)), 1),
+                "p95_ms": (
+                    sorted(float(x) for x in (r.get("ms") or []))[min(len(r.get("ms") or []) - 1, int((len(r.get("ms") or []) - 1) * 0.95))]
+                    if r.get("ms") else None
+                ),
+            }
+            for r in sorted(rolls, key=lambda x: float(x.get("ts") or 0))
+        ],
         "summary": {
-            "total": len(rows),
-            "errors": sum(1 for m in rows if m["status"] >= 400),
+            "total": len(rows) + sum(int(r.get("n") or 0) for r in rolls),
+            "errors": sum(1 for m in rows if m["status"] >= 400) + sum(int(r.get("errors") or 0) for r in rolls),
             "avg_ms": round(sum(latencies) / len(latencies), 1) if latencies else 0.0,
             "p50_ms": pct(0.50), "p95_ms": pct(0.95), "max_ms": latencies[-1] if latencies else 0.0,
             "by_backend": by_backend,

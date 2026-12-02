@@ -51,6 +51,8 @@ DATA_SEAMS: frozenset[str] = frozenset({
 
 # 自 Task1-4 起新增 / 既有的补充 patch 缝（同样不可在拆分中丢失）。
 EXTRA_SEAMS: frozenset[str] = frozenset({
+    "METRICS_ROLLUP",
+    "METRICS_MAX",
     "SESSION_AFFINITY",
     "_running_local_count",
     "asyncio",

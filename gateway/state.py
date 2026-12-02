@@ -29,6 +29,8 @@ class GatewayState:
     team_health: dict[str, float] = field(default_factory=dict)
     # 调用遥测
     metrics: list[dict[str, Any]] = field(default_factory=list)
+    # 分钟级聚合（24h 趋势不被 METRICS_MAX 截断）：key=str(分钟起点) → 汇总行
+    metrics_rollup: dict[str, dict[str, Any]] = field(default_factory=dict)
     # 重试/对冲统计
     retry_stats: dict[str, Any] = field(default_factory=lambda: {
         "retries": 0, "by_class": {}, "hedge_wins": 0, "hedge_waves": 0,
