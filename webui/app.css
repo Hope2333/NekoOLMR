@@ -1919,7 +1919,7 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 /* -------------------------------------------------------------- responsive */
 
 @media (max-width: 1100px) {
-  .stat.wide { grid-column: span 1; }
+  .stat.wide { grid-column: 1 / -1; }
 }
 
 @media (max-width: 840px) {
