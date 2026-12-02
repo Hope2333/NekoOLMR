@@ -2876,5 +2876,17 @@
       ]
     }
   },
-  "blueprints": {}
+  "blueprints": {},
+  "plugins": {
+    "nekorouter": {
+      "enabled": true,
+      "config": {
+        "upstream_base": "https://opencode.ai/zen/v1",
+        "proxy": "http://127.0.0.1:7890",
+        "opencode_version": "1.19.3",
+        "timeout_s": 300
+      }
+    }
+  },
+  "version": 2
 }
