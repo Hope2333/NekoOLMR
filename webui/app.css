@@ -2828,8 +2828,10 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 }
 
 /* 更多·双图标（移动端二级页）：更多 | 当前页 */
-.more-dual { display: inline-flex; align-items: center; }
-.more-sep { width: 1px; height: 14px; background: var(--outline); margin: 0 2px; }
+.more-dual { display: inline-flex; align-items: center; gap: 2px; }
+.more-sep { width: 1px; height: 14px; background: var(--outline); }
 .more-cur { display: inline-flex; color: var(--primary); }
+.more-cur svg, .rail-more.is-dual > svg:first-child { width: 16px; height: 16px; }
+.rail-more.is-dual > span:not(.more-dual) { display: none; }
 .rail-more .more-dual[hidden] { display: none; }
 body.no-local #gpu-meter { display: none; }

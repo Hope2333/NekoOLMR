@@ -28,7 +28,7 @@ function moreOpen(open) {
     clone.hidden = src.hidden;
     clone.setAttribute("aria-current", src.getAttribute("aria-current") === "page" ? "page" : "false");
   }
-  $("#more-grid .more-item:not([hidden])")?.focus();
+  $("#more-grid .more-item:not([hidden])")?.focus({ preventScroll: true });
 }
 
 function buildMoreSheet() {

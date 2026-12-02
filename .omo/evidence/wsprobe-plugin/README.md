@@ -14,3 +14,10 @@
 - wsprobe 页：磁贴 4、阶梯 5 档、本地后端表有数据
 - 停用 nekorouter 后深链 #nr → 回总览且 rail 隐藏；重新启用恢复
 - 全量 914 passed / 4 skipped；console_errors=0
+
+## 跟进（2026-12-03）
+- 总览残留孤儿标题「T1 档位阶梯」（卡片已迁 wsprobe，标题漏删）→ 删除。
+- 移动端「更多」不稳定两处真因：
+  1. 双图标模式仍显示文字标签 → 48px 按钮内容溢出挤压（`.rail-more.is-dual > span:not(.more-dual){display:none}` + 图标缩 16px）；
+  2. `moreOpen` 首项 focus 未防滚动 → 开 sheet 页面跳动（`focus({preventScroll:true})`）。
+- 实测：双图标态按钮宽度恒 84.8px、开合 6 次状态稳定（O/C 交替）、sheet 项 5 个全可见、scrollDelta=0、主页态 5 槽（总览/模型/会话/指标/更多）。
