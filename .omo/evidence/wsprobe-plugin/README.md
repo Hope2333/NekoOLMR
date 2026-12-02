@@ -21,3 +21,8 @@
   1. 双图标模式仍显示文字标签 → 48px 按钮内容溢出挤压（`.rail-more.is-dual > span:not(.more-dual){display:none}` + 图标缩 16px）；
   2. `moreOpen` 首项 focus 未防滚动 → 开 sheet 页面跳动（`focus({preventScroll:true})`）。
 - 实测：双图标态按钮宽度恒 84.8px、开合 6 次状态稳定（O/C 交替）、sheet 项 5 个全可见、scrollDelta=0、主页态 5 槽（总览/模型/会话/指标/更多）。
+
+## 修复（wsprobe 面板 null.textContent）
+- 根因：`renderLadder` 写 `#tier-hint`，但该 hint 随孤儿标题一并从 index.html 移除 → `null.textContent` 抛错（面板中断）。
+- 修：wsprobe 页阶梯卡前补回 `<span class="hint" id="tier-hint">按剩余显存与并行压力动态选择</span>`。
+- 实测：tiles 4 / ladder 5 / hist 1 / local 17 / hint 文本正常 / console_errors=0。
