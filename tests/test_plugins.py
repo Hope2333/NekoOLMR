@@ -50,7 +50,7 @@ def _enable(client):
 def test_list_and_toggle(client):
     c, reg = client
     data = c.get("/api/ui/plugins").json()["plugins"]
-    assert {p["id"] for p in data} == {"nekorouter"}
+    assert {p["id"] for p in data} == {"nekorouter", "wsprobe"}
     assert data[0]["enabled"] is False
     r = c.post("/api/ui/plugins", json={"id": "nekorouter", "enabled": True})
     assert r.status_code == 200

@@ -2826,3 +2826,10 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 @media (prefers-reduced-motion: reduce) {
   .more-panel, .more-backdrop { animation: none; }
 }
+
+/* 更多·双图标（移动端二级页）：更多 | 当前页 */
+.more-dual { display: inline-flex; align-items: center; }
+.more-sep { width: 1px; height: 14px; background: var(--outline); margin: 0 2px; }
+.more-cur { display: inline-flex; color: var(--primary); }
+.rail-more .more-dual[hidden] { display: none; }
+body.no-local #gpu-meter { display: none; }

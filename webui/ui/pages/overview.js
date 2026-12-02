@@ -23,18 +23,6 @@ function tileDefs(overview) {
   const probes = Object.values(overview.probes || {});
   const healthy = probes.filter((p) => p.ok).length;
   return {
-    gpu: {
-      label: "GPU 空闲显存",
-      value: overview.gpu?.available ? fmtInt(overview.gpu.free_mib) : "—",
-      unit: "MiB",
-      foot: overview.gpu?.available ? `${overview.gpu.name} · ${overview.gpu.util_pct}% util` : "nvidia-smi 不可用",
-    },
-    tier: {
-      label: "当前 T1 档位",
-      value: (decision.tier || "—").replace("bonsai-", ""),
-      unit: "",
-      foot: `${rel(overview.uptime_seconds)} uptime · 默认 ${overview.default}`,
-    },
     calls: {
       label: "调用（窗口内）",
       value: metrics ? fmtInt(metrics.total) : "—",

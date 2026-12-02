@@ -16,6 +16,7 @@ const state = {
   metrics: null,
   metrics24h: null,
   nav: "overview",
+  plugins: {},
   query: "",
   providerFilter: "",
   modalityFilter: "",
@@ -40,6 +41,7 @@ const TITLES = {
   teams: ["团组", "组级策略 · GP 编组与透传 · 立即重试"],
   blueprints: ["设置", "规则设定 · 规则应用 · 全局规则 · 系统与存储"],
   nr: ["NekoRouter", "OpenCode 反代 · 高级网络（插件）"],
+  wsprobe: ["wsprobe", "本地模型 · GPU / T1 阶梯 / 本地后端"],
 };
 
 /* 总览磁贴布局：顺序 / 隐藏 / 展开态，持久化到 localStorage */
@@ -278,7 +280,7 @@ function cycleTheme() {
 /* --------------------------------------------------------------- nav */
 
 /** 移动端收进「更多」抽屉的页面（保持底部导航 4 主项 + 更多） */
-const MOBILE_MORE = new Set(["teams", "blueprints", "net", "nr"]);
+const MOBILE_MORE = new Set(["teams", "blueprints", "net", "nr", "wsprobe"]);
 
 function positionRail() {
   const nav = $(".rail nav");
@@ -304,9 +306,16 @@ function showPage(name) {
   else apply();
 }
 
+const PAGE_PLUGIN = { nr: "nekorouter", wsprobe: "wsprobe" };
+
 function applyPage(name) {
   const bootHash = location.hash; // replaceState 前捕获，深链 #providers&new 才生效
   if (name === "apis") name = "providers"; // 旧深链兼容
+  const pid = PAGE_PLUGIN[name];
+  if (pid && state.plugins && state.plugins[pid] === false) {
+    toast(`插件 ${pid} 未启用，已返回总览`, "warn");
+    name = "overview";
+  }
   state.nav = name;
   $$(".page").forEach((page) => {
     if (page.id === `page-${name}`) page.dataset.active = "1";
@@ -318,12 +327,24 @@ function applyPage(name) {
     else btn.removeAttribute("aria-current");
   });
   const moreBtn = $(".rail-more");
+  const isMobile = window.matchMedia("(max-width:600px)").matches;
+  const dual = isMobile && MOBILE_MORE.has(railKey);
   if (moreBtn) {
-    if (MOBILE_MORE.has(railKey)) {
-      $$('.rail-btn[aria-current="page"]').forEach((b) => b.removeAttribute("aria-current"));
+    moreBtn.classList.toggle("is-dual", dual);
+    const cur = moreBtn.querySelector(".more-cur");
+    const dualWrap = moreBtn.querySelector(".more-dual");
+    if (dual) {
+      const srcBtn = $$('.rail-btn[data-nav]').find((b) => b.dataset.nav === railKey);
+      if (cur) cur.innerHTML = srcBtn?.querySelector("svg")?.outerHTML || "";
+      if (dualWrap) dualWrap.hidden = false;
+      moreBtn.setAttribute("aria-label", `更多 · ${TITLES[railKey]?.[0] || railKey}`);
+      $$('.rail-btn[data-nav]').forEach((b) => b.removeAttribute("aria-current"));
       moreBtn.setAttribute("aria-current", "page");
     } else {
+      if (cur) cur.innerHTML = "";
+      if (dualWrap) dualWrap.hidden = true;
       moreBtn.removeAttribute("aria-current");
+      moreBtn.setAttribute("aria-label", "更多导航");
     }
   }
   const tabs = $("#models-tabs");
@@ -360,6 +381,7 @@ function applyPage(name) {
     refreshProviders();
   }
   if (name === "net") refreshNet();
+  if (name === "wsprobe") import("./pages/wsprobe.js").then((m) => m.refreshWsprobe()).catch(() => {});
   if (name === "nr") import("./pages/nr.js").then((m) => m.refreshNr()).catch(() => {});
   if (name === "teams") refreshTeams();
   if (name === "sessions") refreshNotifications();
@@ -411,10 +433,8 @@ async function refreshOverview() {
     setLink(true);
     renderGpu(data.gpu);
     renderStats(data);
-    renderLadder(data);
     renderProbes(data);
     renderOnline(data);
-    renderTierHistory(data);
     renderSessions(data);
     if (state.nav === "models") renderModels();
     if (!state.metrics) renderRecent(null);
@@ -503,6 +523,18 @@ async function act(action, name) {
   }
 }
 
+/** 插件启用状态（/api/ui/plugins）；禁用的插件页不显示。 */
+async function refreshPluginState() {
+  try {
+    const d = await jsonFetch("/api/ui/plugins");
+    state.plugins = {};
+    for (const p of d.plugins || []) state.plugins[p.id] = Boolean(p.enabled);
+  } catch {
+    state.plugins = {};
+  }
+  document.body.classList.toggle("no-local", state.plugins.wsprobe === false);
+}
+
 export {
-  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, saveTiles, setLink, showPage, state, testOnline, toast, trapKeys };
+  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, saveTiles, setLink, showPage, state, testOnline, toast, trapKeys, refreshPluginState };
 export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast };

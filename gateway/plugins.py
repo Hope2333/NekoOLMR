@@ -22,6 +22,14 @@ PLUGIN_METAS: list[dict[str, Any]] = [
         "page": "nr",
         "level": "network",
     },
+    {
+        "id": "wsprobe",
+        "name": "wsprobe",
+        "version": "1.0.0",
+        "description": "本地 LLM 与 GPU（T1 阶梯 / 显存 / 本地后端）",
+        "page": "wsprobe",
+        "level": "local",
+    },
 ]
 
 PLUGIN_IDS: frozenset[str] = frozenset(m["id"] for m in PLUGIN_METAS)
@@ -42,8 +50,15 @@ def state_of(reg_data: dict[str, Any], pid: str) -> dict[str, Any]:
     return dict(entry) if isinstance(entry, dict) else {}
 
 
+# 默认启用态：未显式配置时按此返回（wsprobe 默认开，nekorouter 默认关）
+DEFAULT_ENABLED: dict[str, bool] = {"wsprobe": True, "nekorouter": False}
+
+
 def is_enabled(reg_data: dict[str, Any], pid: str) -> bool:
-    return bool(state_of(reg_data, pid).get("enabled"))
+    entry = state_of(reg_data, pid)
+    if "enabled" in entry:
+        return bool(entry["enabled"])
+    return bool(DEFAULT_ENABLED.get(pid, False))
 
 
 def enabled_map(reg_data: dict[str, Any]) -> dict[str, bool]:

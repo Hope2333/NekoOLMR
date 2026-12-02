@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyTheme, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys } from "./core.js";
+import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyTheme, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/metrics.js";
@@ -13,7 +13,7 @@ import { wireSettings } from "./pages/settings.js";
 import { syncPluginNav, wireNr } from "./pages/nr.js";
 /* --------------------------------------------------- 移动端「更多」抽屉 */
 
-const MORE_NAV = ["teams", "blueprints", "net", "nr"];
+const MORE_NAV = ["teams", "blueprints", "net", "nr", "wsprobe"];
 
 function moreOpen(open) {
   const sheet = $("#more-sheet");
@@ -506,7 +506,7 @@ function boot() {
   syncPluginNav();
   const initial = location.hash.replace("#", "").split("&")[0];
   const initialKey = initial === "apis" ? "providers" : initial;
-  showPage(TITLES[initialKey] ? initialKey : "overview");
+  refreshPluginState().then(() => showPage(TITLES[initialKey] ? initialKey : "overview"));
   const statsHost = $("#stats");
   if (!state.overview && statsHost) {
     statsHost.dataset.skel = "1";
