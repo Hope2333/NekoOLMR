@@ -393,6 +393,7 @@ async function refreshOverview() {
     const data = await jsonFetch("/api/ui/overview");
     if (seq !== _overviewSeq) return;  // 已有更新的请求发出，丢弃本次陈旧响应
     state.overview = data;
+    if (data.metrics24h) state.metrics24h = { ...data.metrics24h, ts: Date.now() };
     setLink(true);
     renderGpu(data.gpu);
     renderStats(data);

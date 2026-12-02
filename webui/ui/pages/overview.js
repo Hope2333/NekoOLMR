@@ -17,11 +17,11 @@ function renderGpu(gpu) {
 }
 
 function tileDefs(overview) {
-  const metrics = state.metrics?.summary;
+  const m24 = state.metrics24h;
+  const metrics = m24?.summary || state.metrics?.summary;
   const decision = overview.t1.decision;
   const probes = Object.values(overview.probes || {});
   const healthy = probes.filter((p) => p.ok).length;
-  const m24 = state.metrics24h;
   return {
     gpu: {
       label: "GPU 空闲显存",

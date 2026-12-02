@@ -4984,7 +4984,7 @@ if os.path.isdir(WEBUI_DIR):
 if os.path.isdir(WEBUI_DIR):
     _WEBUI_ROOT = os.path.realpath(WEBUI_DIR)
     _JS_IMPORT_RE = re.compile(
-        r'(?P<pre>\bfrom\s*["\']|import\(\s*["\'])(?P<rel>\./[^"\']+?\.js)(?P<post>["\'])'
+        r'(?P<pre>\bfrom\s*["\']|import\(\s*["\'])(?P<rel>(?:\.\.?/)[^"\']+?\.js)(?P<post>["\'])'
     )
 
     def _versioned_js(path: str) -> str:
@@ -5075,6 +5075,7 @@ async def ui_overview():
         "probes": probes,
         "online": _online_snapshot(),
         "metrics": {"entries": len(METRICS), "max": METRICS_MAX},
+        "metrics24h": _metrics_agg(86400),
     }
 
 
@@ -5385,9 +5386,8 @@ async def ui_logs_op(request: Request):
     raise HTTPException(status_code=400, detail="未知操作")
 
 
-@app.get("/api/ui/metrics")
-async def ui_metrics(window: int = 900):
-    eff_window = max(30, min(window, 86400))
+def _metrics_agg(eff_window: int) -> dict[str, Any]:
+    """指标聚合（原始行 + 分钟 rollup），总览与指标页共用。"""
     cutoff = time.time() - eff_window
     rows = [m for m in METRICS if m["ts"] >= cutoff]
     rolls = [r for r in METRICS_ROLLUP.values() if float(r.get("ts") or 0) >= cutoff]
@@ -5521,6 +5521,11 @@ async def ui_metrics(window: int = 900):
         },
         "usage": _usage_rollup(rows),
     }
+
+
+@app.get("/api/ui/metrics")
+async def ui_metrics(window: int = 900):
+    return _metrics_agg(max(30, min(window, 86400)))
 
 
 @app.post("/api/ui/action")
