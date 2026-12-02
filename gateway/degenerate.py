@@ -149,6 +149,49 @@ def _suffix_signal(text: str) -> tuple[bool, int, float]:
     return False, 0, 0.0
 
 
+_BLANK_TAIL_MIN = 24      # 尾部连续空行阈值（空白洪流）
+_BLANK_TAIL_RATIO = 0.6   # 尾部 60 行内空行占比阈值
+_SHORT_LINE_MAX = 6       # 短行重复的行长上限（如「继续」）
+
+
+def _blank_signal(text: str) -> tuple[bool, int, float]:
+    """空白洪流：尾部连续空行过多，或尾部空行占比过高。cut 到洪流起点之前。"""
+    lines = text.splitlines()
+    if len(lines) < 30:
+        return False, 0, 0.0
+    run = 0
+    for ln in reversed(lines):
+        if not ln.strip():
+            run += 1
+        else:
+            break
+    tail = lines[-60:]
+    blanks = sum(1 for ln in tail if not ln.strip())
+    ratio = max(run / len(tail), blanks / len(tail))
+    if run >= _BLANK_TAIL_MIN or blanks / len(tail) >= _BLANK_TAIL_RATIO:
+        if run:
+            cut = len(text) - sum(len(ln) + 1 for ln in lines[-run:])
+        else:
+            idx = len(lines) - len(tail) + next(i for i, ln in enumerate(tail) if not ln.strip())
+            cut = sum(len(ln) + 1 for ln in lines[:idx])
+        return True, max(0, cut), round(min(1.0, ratio), 3)
+    return False, 0, 0.0
+
+
+def _short_repeat_signal(text: str) -> tuple[bool, int, float]:
+    """极短行重复（如「继续」刷屏）：1–6 字符的行 ≥12 次且占短行 ≥80%。"""
+    lines = [ln.strip() for ln in text[-6000:].splitlines()]
+    short = [ln for ln in lines if 1 <= len(ln) <= _SHORT_LINE_MAX]
+    if len(short) < 16:
+        return False, 0, 0.0
+    line, count = Counter(short).most_common(1)[0]
+    if count >= 12 and count / len(short) >= 0.8:
+        first = text.find(line)
+        second = text.find(line, first + len(line)) if first >= 0 else -1
+        return True, max(0, second if second >= 0 else len(text)), round(count / len(short), 3)
+    return False, 0, 0.0
+
+
 def analyze(text: str, sensitivity: float = DEFAULTS["sensitivity"]) -> dict[str, Any]:
     if not isinstance(text, str) or len(text) < 200:
         return {"degenerate": False, "cut": len(text or ""), "reason": None, "ratio": 0.0}
@@ -158,6 +201,8 @@ def analyze(text: str, sensitivity: float = DEFAULTS["sensitivity"]) -> dict[str
         ("token_repeat", _token_signal(text, sensitivity)),
         ("suffix_repeat", _suffix_signal(text)),
         ("run_repeat", _run_signal(text)),
+        ("blank_run", _blank_signal(text)),
+        ("short_repeat", _short_repeat_signal(text)),
     ]
     hits = [(name, cut, ratio) for name, (hit, cut, ratio) in checks if hit]
     if not hits:
