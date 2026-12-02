@@ -223,6 +223,17 @@ def _die_with_parent() -> None:
     ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 9)
 
 
+def _account_label(cfg: dict[str, Any], backend: Any) -> str:
+    """限额分桶的帐号标签：模型级 account 优先，其次后端 accounts 轮转标签。"""
+    a = cfg.get("account")
+    if a:
+        return str(a)
+    try:
+        return backend.account_name() or ""
+    except Exception:
+        return ""
+
+
 class Backend:
     def __init__(self, name: str, cfg: dict[str, Any]) -> None:
         self.name = name
@@ -238,6 +249,7 @@ class Backend:
         self._api_key: str | None = None
         # 多 API key（key_path 分号分隔）：_api_keys 惰性加载，_key_idx 轮转游标
         self._api_keys: list[str] | None = None
+        self._key_labels: list[str] = []
         self._key_idx = 0
         # 是否以多模态（mmproj）方式加载；默认纯文本以省显存给 KV
         self.vision = False
@@ -256,8 +268,36 @@ class Backend:
 
     def _keys(self) -> list[str]:
         if self._api_keys is None:
-            self._api_keys = _load_api_keys(self.cfg.get("key_path"))
+            pairs = self._key_pairs()
+            self._api_keys = [k for _, k in pairs]
+            self._key_labels = [lbl for lbl, _ in pairs]
         return self._api_keys
+
+    def _key_pairs(self) -> list[tuple[str, str]]:
+        """[(帐号标签, key)]。cfg.accounts 优先（每帐号自有 key_path，可分号多文件）；
+        缺省回退 key_path 单帐号「主」。从不打印 key 本体。"""
+        pairs: list[tuple[str, str]] = []
+        accts = self.cfg.get("accounts")
+        if isinstance(accts, list):
+            for a in accts:
+                if isinstance(a, dict):
+                    label = str(a.get("name") or "帐号")
+                    kp = a.get("key_path") or a.get("key")
+                    for k in _load_api_keys(kp):
+                        pairs.append((label, k))
+        if not pairs:
+            for k in _load_api_keys(self.cfg.get("key_path")):
+                pairs.append(("主", k))
+        return pairs
+
+    def account_name(self) -> str:
+        """当前轮转游标所指帐号标签；无帐号数据返回空串。"""
+        if self._api_keys is None:
+            self._keys()
+        labels = self._key_labels
+        if not labels:
+            return ""
+        return labels[self._key_idx % len(labels)]
 
     def api_key(self) -> str | None:
         keys = self._keys()
@@ -2581,7 +2621,7 @@ async def _post_json_with_retry(
         lim = cfg.get("limits") or _global_limits()
         lim_tuple = (int(lim.get("rpm", 0) or 0), int(lim.get("tpm", 0) or 0), int(lim.get("concurrency", 0) or 0))
         if any(lim_tuple):
-            bucket = _limits_mgr().bucket(backend.name, str(cfg.get("account") or ""), *lim_tuple)
+            bucket = _limits_mgr().bucket(backend.name, _account_label(cfg, backend), *lim_tuple)
             try:
                 lease = bucket.try_acquire(ctx_hint or 0)
             except _RateLimited as rl:
@@ -3112,7 +3152,7 @@ async def _open_stream_with_retry(
         lim = cfg.get("limits") or _global_limits()
         lim_tuple = (int(lim.get("rpm", 0) or 0), int(lim.get("tpm", 0) or 0), int(lim.get("concurrency", 0) or 0))
         if any(lim_tuple):
-            bucket = _limits_mgr().bucket(backend.name, str(cfg.get("account") or ""), *lim_tuple)
+            bucket = _limits_mgr().bucket(backend.name, _account_label(cfg, backend), *lim_tuple)
             try:
                 lease = bucket.try_acquire(ctx_hint or 0)
             except _RateLimited as rl:
@@ -3831,7 +3871,7 @@ async def _modal_policy_call(
     lim = cfg.get("limits") or {}
     lim_tuple = (int(lim.get("rpm", 0) or 0), int(lim.get("tpm", 0) or 0), int(lim.get("concurrency", 0) or 0))
     if any(lim_tuple):
-        bucket = _limits_mgr().bucket(backend.name, str(cfg.get("account") or ""), *lim_tuple)
+        bucket = _limits_mgr().bucket(backend.name, _account_label(cfg, backend), *lim_tuple)
     while True:
         lease = None
         if bucket is not None:

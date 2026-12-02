@@ -77,6 +77,18 @@ function renderGroupsChips() {
   el.innerHTML = html;
 }
 
+function accChip(name) {
+  const reg = state.registry?.registry || {};
+  for (const pv of Object.values(reg.providers || {})) {
+    const accs = pv.accounts
+    if (Array.isArray(accs) && accs.length && name in (pv.models || {})) {
+      const labels = accs.map((a) => esc(String(a.name || "帐号"))).join(" / ")
+      return ` <span class="pill" title="多帐号轮询：${labels}">${accs.length} 帐号</span>`
+    }
+  }
+  return ""
+}
+
 function regRow(name, cfg, runtime) {
   const rt = runtime[name] || {};
   const isRouter = cfg.backend === "router" || cfg.backend === "auto";
@@ -93,7 +105,7 @@ function regRow(name, cfg, runtime) {
     <td class="mono">${esc(name)}${name === regDefault() ? ' <span class="pill accent">default</span>' : ""}</td>
     <td>${isRouter ? "router" : esc(cfg.backend || "?")}</td>
     <td>${cfg.ctx ? esc(fmtCtx(cfg.ctx)) : "—"}</td>
-    <td class="hint">${esc(desc || "—")}</td>
+    <td class="hint">${esc(desc || "—")}${accChip(name)}</td>
     <td>${esc(status)}</td>
     <td class="row-acts">
       ${!isRouter && !isOnline ? `<button class="mini" data-reg="${esc(name)}" data-op="start" aria-label="启动 ${esc(name)}">启动</button><button class="mini" data-reg="${esc(name)}" data-op="stop" aria-label="停止 ${esc(name)}">停止</button>` : ""}
