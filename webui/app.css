@@ -2712,3 +2712,11 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   .bp-editor .bp-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cfg-modes .mtab { flex: 1 1 auto; }
 }
+
+/* 退化保护滑条（规则抽屉） */
+.deg-row {
+  display: flex; align-items: center; gap: var(--sp-2);
+  font-size: 12px; color: var(--on-surface-variant);
+}
+.deg-row input[type="range"] { flex: 1 1 auto; accent-color: var(--primary); }
+.deg-row output { min-width: 34px; text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--on-surface); }

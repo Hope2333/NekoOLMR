@@ -138,6 +138,12 @@ try:
 except ImportError:
     import config_api as _config_api  # type: ignore[no-redef]  # noqa: E402
 
+# 退化生成保护（隐藏内置全局规则）：重复循环 -> 截断清理 -> 单次接续。
+try:
+    from gateway import degenerate as _degenerate  # noqa: E402
+except ImportError:
+    import degenerate as _degenerate  # type: ignore[no-redef]  # noqa: E402
+
 # 团组解析器（t12）：kind 分派（t16 起 T1 走 vram-tier 专属选档）。
 try:
     from gateway import teams as _teams  # noqa: E402
@@ -2267,12 +2273,197 @@ async def _hedge_post_json(
     return last, launches
 
 
+def _degeneracy_cfg() -> dict:
+    """隐藏内置规则：默认开启，仅 sensitivity 建议暴露给调试。"""
+    cfg = dict(_degenerate.DEFAULTS)
+    try:
+        data = getattr(REG, "data", None) or (REG if isinstance(REG, dict) else {})
+        raw = (data.get("policy_global") or {}).get("degeneracy") or {}
+    except Exception:
+        raw = {}
+    if isinstance(raw, dict):
+        if "enabled" in raw:
+            cfg["enabled"] = bool(raw["enabled"])
+        if "sensitivity" in raw:
+            try:
+                cfg["sensitivity"] = max(0.0, min(1.0, float(raw["sensitivity"])))
+            except (TypeError, ValueError):
+                pass
+        if "max_retries" in raw:
+            try:
+                cfg["max_retries"] = max(0, min(2, int(raw["max_retries"])))
+            except (TypeError, ValueError):
+                pass
+    return cfg
+
+
+def _response_text(data: Any) -> str:
+    """提取各方言（OpenAI/Anthropic/Gemini/Responses）的主文本。"""
+    try:
+        if not isinstance(data, dict):
+            return ""
+        ch = data.get("choices")
+        if isinstance(ch, list) and ch:
+            msg = ch[0].get("message") or {}
+            c = msg.get("content")
+            if isinstance(c, str):
+                return c
+            if isinstance(c, list):
+                return "".join(b.get("text", "") for b in c
+                               if isinstance(b, dict) and b.get("type") in (None, "text"))
+            t = ch[0].get("text")
+            if isinstance(t, str):
+                return t
+        cont = data.get("content")
+        if isinstance(cont, list):
+            return "".join(b.get("text", "") for b in cont
+                           if isinstance(b, dict) and b.get("type") == "text")
+        cands = data.get("candidates")
+        if isinstance(cands, list) and cands:
+            parts = ((cands[0].get("content") or {}).get("parts") or [])
+            return "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+        if isinstance(data.get("output_text"), str):
+            return data["output_text"]
+        out = data.get("output")
+        if isinstance(out, list):
+            return "".join(part.get("text", "")
+                           for item in out if isinstance(item, dict)
+                           for part in (item.get("content") or []) if isinstance(part, dict))
+    except Exception:
+        pass
+    return ""
+
+
+def _set_response_text(data: Any, text: str) -> bool:
+    try:
+        if not isinstance(data, dict):
+            return False
+        ch = data.get("choices")
+        if isinstance(ch, list) and ch:
+            msg = ch[0].setdefault("message", {})
+            if isinstance(msg.get("content"), list):
+                blocks = [b for b in msg["content"]
+                          if isinstance(b, dict) and b.get("type") not in (None, "text")]
+                msg["content"] = ([{"type": "text", "text": text}] if text else []) + blocks
+            else:
+                msg["content"] = text
+            return True
+        if isinstance(data.get("content"), list):
+            data["content"] = [{"type": "text", "text": text}] if text else []
+            return True
+        cands = data.get("candidates")
+        if isinstance(cands, list) and cands:
+            cands[0].setdefault("content", {})["parts"] = [{"text": text}] if text else []
+            return True
+        if "output_text" in data:
+            data["output_text"] = text
+            return True
+        if isinstance(data.get("output"), list):
+            changed = False
+            for item in data["output"]:
+                if isinstance(item, dict) and isinstance(item.get("content"), list):
+                    item["content"] = [{"type": "output_text", "text": text}] if text else []
+                    changed = True
+            return changed
+    except Exception:
+        pass
+    return False
+
+
+def _mk_response(resp: Any, data: Any) -> Any:
+    try:
+        try:
+            req = resp.request
+        except Exception:
+            req = None
+        new = httpx.Response(status_code=getattr(resp, "status_code", 200), json=data,
+                             request=req)
+        meta = getattr(resp, "_neko", None)
+        if isinstance(meta, dict):
+            new._neko = meta
+        return new
+    except Exception:
+        return resp
+
+
+def _continuation_payload(p0: dict, cleaned: str) -> dict | None:
+    if not isinstance(p0, dict):
+        return None
+    msgs = p0.get("messages")
+    if not isinstance(msgs, list) or not msgs:
+        return None
+    try:
+        msg = copy.deepcopy(msgs)
+    except Exception:
+        msg = list(msgs)
+    msg = msg + [
+        {"role": "assistant", "content": cleaned[-4000:]},
+        {"role": "user", "content": "继续。不要重复已经写过的句子、列表或引用；直接给出新的、推进性的内容。"},
+    ]
+    p = dict(p0)
+    p["messages"] = msg
+    try:
+        mt = int(p.get("max_tokens") or 0)
+    except (TypeError, ValueError):
+        mt = 0
+    if mt <= 0 or mt > 2048:
+        p["max_tokens"] = 2048
+    return p
+
+
+async def _maybe_continue_degenerate(resp: Any, path: str, p0: dict, sid: str | None,
+                                     raw_model: str | None, ctx_hint: int, name: str,
+                                     upstream: str | None, t0: float) -> Any:
+    cfg = _degeneracy_cfg()
+    if not cfg["enabled"]:
+        return resp
+    try:
+        data = resp.json()
+    except Exception:
+        return resp
+    text = _response_text(data)
+    if len(text) < 200:
+        return resp
+    info = _degenerate.analyze(text, cfg["sensitivity"])
+    if not info["degenerate"]:
+        return resp
+    cleaned, _ = _degenerate.clean(text, cfg["sensitivity"])
+    _bump_retry("degenerate", None, 1)
+    _emit_elastic("degenerate", "warn", name, upstream,
+                  {"reason": info["reason"], "ratio": info["ratio"],
+                   "cut": info["cut"], "removed": len(text) - len(cleaned)})
+    print(f"[degenerate] {name} {info['reason']} ratio={info['ratio']} removed={len(text) - len(cleaned)} -> clean+retry")
+    cont = _continuation_payload(p0, cleaned) if cfg["max_retries"] > 0 and cleaned else None
+    if cont is not None:
+        try:
+            resp2 = await _post_json_with_retry(path, cont, sid, raw_model, ctx_hint,
+                                                _degeneracy_guard=False)
+        except Exception:
+            resp2 = None
+        if resp2 is not None and resp2.status_code < 400:
+            try:
+                data2 = resp2.json()
+                txt2 = _response_text(data2)
+                if len(txt2) >= 200 and _degenerate.analyze(txt2, cfg["sensitivity"])["degenerate"]:
+                    txt2, _ = _degenerate.clean(txt2, cfg["sensitivity"])
+                    _bump_retry("degenerate", None, 1)
+                merged = (cleaned.rstrip() + "\n\n" + txt2.lstrip()) if txt2.strip() else cleaned
+                if _set_response_text(data2, merged):
+                    return _mk_response(resp2, data2)
+            except Exception:
+                pass
+    if _set_response_text(data, cleaned):
+        return _mk_response(resp, data)
+    return resp
+
+
 async def _post_json_with_retry(
     path: str,
     payload: dict[str, Any],
     sid: str | None,
     raw_model: str | None,
     ctx_hint: int = 0,
+    _degeneracy_guard: bool = True,
 ) -> httpx.Response:
     """非流式调用 + 策略裁决（PolicyEngine）+ 本地准入桶（LimitManager）+ 可选 failover。
     不变量 #6：429/5xx/timeout 永不原样透传——穷尽后网关自撰 503（neko.upstream_error）；
@@ -2331,7 +2522,11 @@ async def _post_json_with_retry(
         if response.status_code < 400:
             _release_lease(bucket, lease, _usage_tokens(response))
             _note_model_ok(raw_model or name)
-            return _record_call(name, upstream, response, t0)
+            response = _record_call(name, upstream, response, t0)
+            if _degeneracy_guard:
+                response = await _maybe_continue_degenerate(
+                    response, path, p0, sid, raw_model, ctx_hint, name, upstream, t0)
+            return response
         if response.status_code in (401, 403):
             _release_lease(bucket, lease, ctx_hint or 0)
             _rotate_on_auth_fail(name)
@@ -2634,12 +2829,39 @@ class _StreamResult:
         return {"usage": self._usage}
 
 
-def _tap_stream(client: Any, response: Any, upstream: Any, name: str, t0: float) -> Any:
+def _tap_stream(client: Any, response: Any, upstream: Any, name: str, t0: float,
+                *, payload: dict | None = None, path: str = "",
+                sid: str | None = None, raw_model: str | None = None,
+                ctx_hint: int = 0) -> Any:
     try:
-        response._neko = {"backend": name, "upstream": upstream, "t0": t0}
+        response._neko = {"backend": name, "upstream": upstream, "t0": t0,
+                          "payload": payload, "path": path, "sid": sid,
+                          "raw_model": raw_model, "ctx_hint": ctx_hint}
     except Exception:
         pass
     return client, response, upstream
+
+
+def _sse_delta_text(obj: Any) -> str:
+    """从 OpenAI 流 chunk 提取正文增量。"""
+    try:
+        if not isinstance(obj, dict):
+            return ""
+        ch = obj.get("choices")
+        if isinstance(ch, list) and ch:
+            d = ch[0].get("delta") or {}
+            c = d.get("content")
+            if isinstance(c, str):
+                return c
+            if isinstance(c, list):
+                return "".join(b.get("text", "") for b in c
+                               if isinstance(b, dict) and b.get("type") in (None, "text"))
+            t = ch[0].get("text")
+            if isinstance(t, str):
+                return t
+    except Exception:
+        pass
+    return ""
 
 
 async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
@@ -2652,26 +2874,92 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
 
     Also taps the final usage chunk (OpenAI stream_options / provider default)
     so streaming calls are not invisible in the metrics ledger.
+
+    退化生成保护（隐藏内置规则）：边转发边累积正文，检测到重复循环即停止转发，
+    清理后做一次非流式接续，把续写内容以 OpenAI delta 追加，再正常收尾。
     """
     started = False
     usage: dict[str, Any] = {}
+    raw_meta = getattr(response, "_neko", None)
+    meta = raw_meta if isinstance(raw_meta, dict) else {}
+    cfg = _degeneracy_cfg()
+    parts: list[str] = []
+    grown = 0
+    checked = 0
+    hit: tuple[dict, str] | None = None
     try:
         async for line in response.aiter_lines():
-            if line.strip():
-                started = True
-                if line.startswith("data:"):
-                    chunk = line[5:].strip()
-                    if chunk and chunk != "[DONE]":
+            if not line.strip():
+                continue
+            started = True
+            delta = ""
+            if line.startswith("data:"):
+                chunk = line[5:].strip()
+                if chunk and chunk != "[DONE]":
+                    try:
+                        obj = json.loads(chunk)
+                    except json.JSONDecodeError:
+                        obj = None
+                    if isinstance(obj, dict):
+                        got = obj.get("usage")
+                        if isinstance(got, dict) and (
+                            got.get("prompt_tokens") or got.get("input_tokens") or got.get("total_tokens")
+                        ):
+                            usage = got
+                        delta = _sse_delta_text(obj)
+            yield (line + "\n\n").encode()
+            if not (cfg["enabled"] and delta):
+                continue
+            parts.append(delta)
+            grown += len(delta)
+            if grown - checked < 400:
+                continue
+            checked = grown
+            text = "".join(parts)
+            info = _degenerate.analyze(text, cfg["sensitivity"])
+            if info["degenerate"]:
+                hit = (info, text)
+                break
+        if hit is not None:
+            info, text = hit
+            cleaned, _ = _degenerate.clean(text, cfg["sensitivity"])
+            _bump_retry("degenerate", None, 1)
+            _emit_elastic("degenerate", "warn", meta.get("backend") or "?",
+                          meta.get("upstream"),
+                          {"reason": info["reason"], "ratio": info["ratio"],
+                           "cut": info["cut"], "removed": len(text) - len(cleaned),
+                           "stream": True})
+            print(f"[degenerate] stream {meta.get('backend')} {info['reason']} "
+                  f"ratio={info['ratio']} removed={len(text) - len(cleaned)} -> cut+retry")
+            extra = ""
+            if cfg["max_retries"] > 0 and cleaned:
+                cont = _continuation_payload(meta.get("payload") or {}, cleaned)
+                if cont is not None:
+                    try:
+                        resp2 = await _post_json_with_retry(
+                            meta.get("path") or "/chat/completions", cont,
+                            meta.get("sid"), meta.get("raw_model"),
+                            int(meta.get("ctx_hint") or 0), _degeneracy_guard=False)
+                    except Exception:
+                        resp2 = None
+                    if resp2 is not None and resp2.status_code < 400:
                         try:
-                            obj = json.loads(chunk)
-                            got = obj.get("usage") if isinstance(obj, dict) else None
-                            if isinstance(got, dict) and (
-                                got.get("prompt_tokens") or got.get("input_tokens") or got.get("total_tokens")
-                            ):
-                                usage = got
-                        except json.JSONDecodeError:
-                            pass
-                yield (line + "\n\n").encode()
+                            txt2 = _response_text(resp2.json())
+                            if len(txt2) >= 200 and _degenerate.analyze(
+                                    txt2, cfg["sensitivity"])["degenerate"]:
+                                txt2, _ = _degenerate.clean(txt2, cfg["sensitivity"])
+                                _bump_retry("degenerate", None, 1)
+                            extra = txt2
+                        except Exception:
+                            extra = ""
+            if extra.strip():
+                ev = {"choices": [{"index": 0, "delta": {"content": "\n\n" + extra},
+                                   "finish_reason": None}]}
+                yield f"data: {json.dumps(ev)}\n\n".encode()
+            fin = {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+            yield f"data: {json.dumps(fin)}\n\n".encode()
+            yield b"data: [DONE]\n\n"
+            return
         if not started:
             # 上游接受连接但零字节关闭：补发错误帧，避免客户端拿到 200 空 body 静默截断
             print("[route] SSE zero-byte stream (no data lines) -> emitting error chunk")
@@ -2684,10 +2972,11 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
         yield f"data: {json.dumps(err)}\n\n".encode()
         yield b"data: [DONE]\n\n"
     finally:
-        meta = getattr(response, "_neko", None)
-        if isinstance(meta, dict):
+        if isinstance(raw_meta, dict):
             try:
-                _record_call(meta.get("backend") or "?", meta.get("upstream"), _StreamResult(usage), float(meta.get("t0") or time.monotonic()))
+                _record_call(meta.get("backend") or "?", meta.get("upstream"),
+                             _StreamResult(usage),
+                             float(meta.get("t0") or time.monotonic()))
             except Exception:
                 pass
         await response.aclose()
@@ -2772,7 +3061,9 @@ async def _open_stream_with_retry(
             _release_lease(bucket, lease, _usage_tokens(response))
             _note_model_ok(raw_model or name)
             # 流式调用由 _relay_sse 在收尾时补记（带 usage）；此处不重复计数
-            return _tap_stream(client, response, upstream, name, t0)
+            return _tap_stream(client, response, upstream, name, t0,
+                               payload=p0, path=path, sid=sid,
+                               raw_model=raw_model, ctx_hint=ctx_hint)
         if response.status_code in (401, 403):
             _release_lease(bucket, lease, ctx_hint or 0)
             _rotate_on_auth_fail(name)
@@ -2781,12 +3072,16 @@ async def _open_stream_with_retry(
             except Exception:
                 pass
             _record_call(name, upstream, response, t0)
-            return _tap_stream(client, response, upstream, name, t0)
+            return _tap_stream(client, response, upstream, name, t0,
+                               payload=p0, path=path, sid=sid,
+                               raw_model=raw_model, ctx_hint=ctx_hint)
         # 400 走策略引擎（strip_and_retry），与同步路径一致
         if not backend.online and response.status_code != 429 and response.status_code < 500:
             _release_lease(bucket, lease, ctx_hint or 0)
             _record_call(name, upstream, response, t0)
-            return _tap_stream(client, response, upstream, name, t0)
+            return _tap_stream(client, response, upstream, name, t0,
+                               payload=p0, path=path, sid=sid,
+                               raw_model=raw_model, ctx_hint=ctx_hint)
         # 非 2xx 的错误体必须带超时读：部分上游（实测 Google 503）会保持连接不关闭，
         # 裸 aread() 会一直等到客户端超时（实测挂死 60s+）。
         try:
@@ -2872,7 +3167,9 @@ async def _open_stream_with_retry(
             _record_call(name, upstream, syn, t0)
             return client, syn, upstream
         _record_call(name, upstream, response, t0)
-        return _tap_stream(client, response, upstream, name, t0)
+        return _tap_stream(client, response, upstream, name, t0,
+                               payload=p0, path=path, sid=sid,
+                               raw_model=raw_model, ctx_hint=ctx_hint)
 
 
 @app.post("/v1/completions")
@@ -6437,7 +6734,8 @@ async def ui_policy_edit(request: Request):
     if op == "get-global":
         cur = _data.get("policy_global")
         return {"ok": True, "policy_global": cur if isinstance(cur, dict) else {},
-                "defaults": {k: v for k, v in _policy_mod.DEFAULT_POLICY.items()}}
+                "defaults": {k: v for k, v in _policy_mod.DEFAULT_POLICY.items()},
+                "degeneracy_defaults": dict(_degenerate.DEFAULTS)}
     if op == "reset-global":
         if "policy_global" in _data:
             del _data["policy_global"]
@@ -6534,6 +6832,25 @@ async def ui_policy_edit(request: Request):
             nout["webhook"] = wh.strip()
         if nout:
             out["notify"] = nout
+    deg = g.get("degeneracy")
+    if isinstance(deg, dict) and any(k in deg for k in ("enabled", "sensitivity", "max_retries")):
+        dout: dict[str, Any] = {}
+        if "enabled" in deg:
+            if not isinstance(deg["enabled"], bool):
+                return JSONResponse({"error": "degeneracy.enabled 须为布尔"}, status_code=400)
+            dout["enabled"] = deg["enabled"]
+        if "sensitivity" in deg:
+            v = deg["sensitivity"]
+            if not isinstance(v, (int, float)) or isinstance(v, bool) or not (0.0 <= float(v) <= 1.0):
+                return JSONResponse({"error": "degeneracy.sensitivity 须在 0..1"}, status_code=400)
+            dout["sensitivity"] = round(float(v), 2)
+        if "max_retries" in deg:
+            v = deg["max_retries"]
+            if not isinstance(v, int) or isinstance(v, bool) or not (0 <= v <= 2):
+                return JSONResponse({"error": "degeneracy.max_retries 须为 0..2 整数"}, status_code=400)
+            dout["max_retries"] = v
+        if dout:
+            out["degeneracy"] = dout
     if not out:
         return JSONResponse({"error": "global 无有效字段（全空视为非法）"}, status_code=400)
     _data["policy_global"] = out

@@ -69,6 +69,13 @@ async function openRules() {
   $("#matrix-body").innerHTML = rulesMatrixHtml(current);
   $("#limits-body").innerHTML = rulesLimitsHtml(current);
   $("#notify-body").innerHTML = rulesNotifyHtml(current);
+  const d = (current && current.degeneracy) || {};
+  const sensEl = $("#degeneracy-sens");
+  if (sensEl) {
+    const sens = d.sensitivity ?? 0.75;
+    sensEl.value = String(sens);
+    $("#degeneracy-sens-val").textContent = Number(sens).toFixed(2);
+  }
   await refreshProviderRules();
 }
 
@@ -131,11 +138,13 @@ function rulesCollect() {
   });
   const events = [...document.querySelectorAll('[data-evt]:checked')].map((i) => i.dataset.evt);
   const webhook = (document.querySelector("[data-webhook]") || {}).value || "";
-  return { on, limits, events, webhook };
+  const sensEl = $("#degeneracy-sens");
+  const sensitivity = sensEl ? Number(sensEl.value) : 0.75;
+  return { on, limits, events, webhook, sensitivity };
 }
 
 async function rulesApply() {
-  const { on, limits, events, webhook } = rulesCollect();
+  const { on, limits, events, webhook, sensitivity } = rulesCollect();
   const retry = {};
   if (Object.keys(on).length) retry.on = on;
   if (limits.cap_backoff_cap_ms) retry.backoff_cap_ms = limits.cap_backoff_cap_ms;
@@ -149,6 +158,7 @@ async function rulesApply() {
   if (Object.keys(retry).length) global.retry = retry;
   if (Object.keys(lim).length) global.limits = lim;
   if (Object.keys(notify).length) global.notify = notify;
+  if (Number.isFinite(sensitivity)) global.degeneracy = { sensitivity };
   try {
     await jsonFetch("/api/ui/policy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "set-global", global }) });
     toast("全局规则已应用（热生效，不重启）");
@@ -201,6 +211,9 @@ function wireRules() {
     } catch { toast("规则保存失败", "error"); }
   });
   const panel = $("#rules-panel");
+  $("#degeneracy-sens")?.addEventListener("input", (ev) => {
+    $("#degeneracy-sens-val").textContent = Number(ev.target.value).toFixed(2);
+  });
   $("#rules-open")?.addEventListener("click", openRules);
   panel.querySelector("[data-rules-close]").addEventListener("click", () => closeOverlay(panel));
   $("#rules-apply").addEventListener("click", rulesApply);

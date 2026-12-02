@@ -657,6 +657,14 @@
         <h4>通知默认</h4>
         <div id="notify-body"></div>
       </section>
+      <section class="drawer-sec">
+        <h4>退化保护（内置）</h4>
+        <p class="hint drawer-note">输出陷入重复循环时自动截断、清理并接续一次。规则内置常开，仅暴露敏感度。</p>
+        <label class="deg-row">敏感度
+          <input type="range" id="degeneracy-sens" min="0" max="1" step="0.05" value="0.75">
+          <output id="degeneracy-sens-val">0.75</output>
+        </label>
+      </section>
     </div>
     <div class="drawer-foot">
       <button type="button" class="btn" id="rules-reset">恢复默认</button>
