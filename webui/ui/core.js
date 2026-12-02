@@ -39,6 +39,7 @@ const TITLES = {
   net: ["网络", "节点 / 出口 IP / 切换与刷新"],
   teams: ["团组", "组级策略 · GP 编组与透传 · 立即重试"],
   blueprints: ["设置", "规则设定 · 规则应用 · 全局规则 · 系统与存储"],
+  nr: ["NekoRouter", "OpenCode 反代 · 高级网络（插件）"],
 };
 
 /* 总览磁贴布局：顺序 / 隐藏 / 展开态，持久化到 localStorage */
@@ -347,6 +348,7 @@ function applyPage(name) {
     refreshProviders();
   }
   if (name === "net") refreshNet();
+  if (name === "nr") import("./pages/nr.js").then((m) => m.refreshNr()).catch(() => {});
   if (name === "teams") refreshTeams();
   if (name === "sessions") refreshNotifications();
   if (name === "providers") {

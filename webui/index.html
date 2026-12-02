@@ -63,6 +63,10 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3Z"/></svg>
         <span>网络</span>
       </button>
+      <button class="rail-btn" data-nav="nr" data-plugin="nekorouter" hidden>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+        <span>路由</span>
+      </button>
       <button class="rail-btn" data-nav="sessions">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="2.4"/><circle cx="18" cy="17" r="2.4"/><path d="M8.4 7H14a4 4 0 0 1 4 4v3.6"/></svg>
         <span>会话</span>
@@ -533,6 +537,38 @@
         </div>
       </section>
 
+      <section class="page" id="page-nr">
+        <div id="nr-disabled" class="card" hidden>
+          <div class="card-title">NekoRouter 插件未启用</div>
+          <p class="hint">启用后提供：OpenCode / Zen 反代（<code>/zen/v1/*</code>，自动注入 canonical 头）与 NekoRouter 管理面。启停即时生效，无需重启网关。</p>
+          <button class="btn primary" id="nr-enable" type="button">启用插件</button>
+        </div>
+        <div id="nr-body" hidden>
+          <div class="toolbar">
+            <span class="hint" id="nr-hint">OpenCode Zen 反代 · 免费模型自动使用 Bearer public</span>
+            <span class="spacer"></span>
+            <button class="btn" id="nr-test" type="button">测试上游</button>
+            <button class="btn danger" id="nr-disable" type="button">停用插件</button>
+          </div>
+          <div class="tiles" id="nr-tiles"></div>
+          <section class="card">
+            <div class="card-title">反代端点</div>
+            <div class="hint">把 OpenCode / 任意客户端 baseURL 指向这里（自动注入 canonical 请求头）：</div>
+            <div class="mono-sm" id="nr-endpoint">—</div>
+            <div class="hint" id="nr-models-hint"></div>
+          </section>
+          <section class="card">
+            <div class="card-title">配置</div>
+            <div class="set-form" id="nr-form"></div>
+            <div class="toolbar"><span class="hint" id="nr-status" role="status"></span><span class="spacer"></span><button class="btn primary" id="nr-save" type="button">保存配置</button></div>
+          </section>
+          <section class="card">
+            <div class="card-title">上游模型</div>
+            <div class="tbl-wrap"><table class="data"><thead><tr><th>模型</th><th>归属</th><th>免费</th><th>ctx</th></tr></thead><tbody id="nr-model-body"></tbody></table></div>
+          </section>
+        </div>
+      </section>
+
       <section class="page" id="page-blueprints">
         <div class="settings-layout">
           <nav class="set-nav" aria-label="设置导航">
@@ -543,6 +579,8 @@
             <button class="set-item" type="button" data-set="global">全局规则</button>
             <div class="set-group">系统</div>
             <button class="set-item" type="button" data-set="system">系统与存储</button>
+            <div class="set-group">扩展</div>
+            <button class="set-item" type="button" data-set="plugins">插件</button>
           </nav>
           <div class="set-body">
           <section class="set-pane is-on" data-setpane="rules">
@@ -689,6 +727,10 @@
             <div class="toolbar"><span class="hint">热生效并写入 registry.settings；越界会被拒绝</span><span class="spacer"></span><button type="button" class="btn primary" id="set-save">保存设置</button></div>
             <div class="set-form" id="set-form"></div>
             <div class="hint" id="set-status" role="status"></div>
+          </section>
+          <section class="set-pane" data-setpane="plugins" hidden>
+            <div class="toolbar"><span class="hint">可选能力开关；启停即时生效，无需重启网关</span></div>
+            <div id="plugins-body"></div>
           </section>
           </div>
         </div>

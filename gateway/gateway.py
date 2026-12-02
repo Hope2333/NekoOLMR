@@ -145,6 +145,14 @@ try:
 except ImportError:
     import degenerate as _degenerate  # type: ignore[no-redef]  # noqa: E402
 
+# 可选插件框架 + NekoRouter 插件（插件处理器内部做运行时门禁，启停无需重启）。
+try:
+    from gateway import plugins as _plugins  # noqa: E402
+    from gateway import plugin_nekorouter as _nr  # noqa: E402
+except ImportError:
+    import plugins as _plugins  # type: ignore[no-redef]  # noqa: E402
+    import plugin_nekorouter as _nr  # type: ignore[no-redef]  # noqa: E402
+
 # 团组解析器（t12）：kind 分派（t16 起 T1 走 vram-tier 专属选档）。
 try:
     from gateway import teams as _teams  # noqa: E402
@@ -7702,6 +7710,176 @@ async def net_contract_drift():
             entry["extra"] = sorted(actual_set - declared_set)
         out.append(entry)
     return out
+
+
+
+# ---------------------------------------------------------------------------
+# 可选插件：框架端点 + NekoRouter 插件（Zen 反代 /zen/*）
+# ---------------------------------------------------------------------------
+_HOP_HEADERS = {
+    "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+    "te", "trailer", "transfer-encoding", "upgrade", "content-length",
+    "content-encoding", "host",
+}
+
+
+def _reg_data() -> dict[str, Any]:
+    """registry 数据面（Registry 或测试用 plain dict）。"""
+    return getattr(REG, "data", REG)
+
+
+def _plugin_on(pid: str) -> bool:
+    try:
+        return _plugins.is_enabled(_reg_data(), pid)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _plugin_denied(pid: str) -> JSONResponse:
+    return JSONResponse(
+        {"error": {"type": "neko.plugin_disabled", "message": f"插件未启用：{pid}"}},
+        status_code=503,
+    )
+
+
+@app.get("/api/ui/plugins")
+async def ui_plugins_list() -> dict[str, Any]:
+    """插件列表（含启用状态）；供设置页与导航联动。"""
+    return {"plugins": _plugins.view(_reg_data())}
+
+
+@app.post("/api/ui/plugins")
+async def ui_plugins_edit(request: Request) -> Any:
+    """启用/停用插件：写 registry.plugins.<id>.enabled，运行时即时生效（无需重启）。"""
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"error": "invalid json"}, status_code=400)
+    pid = str(body.get("id") or "").strip()
+    if pid not in _plugins.PLUGIN_IDS:
+        return JSONResponse({"error": f"未知插件：{pid}"}, status_code=404)
+    data = _reg_data()
+    plugins = data.setdefault("plugins", {})
+    if not isinstance(plugins, dict):
+        return JSONResponse({"error": "plugins 配置损坏"}, status_code=500)
+    entry = plugins.setdefault(pid, {})
+    if not isinstance(entry, dict):
+        return JSONResponse({"error": "plugins 配置损坏"}, status_code=500)
+    entry["enabled"] = bool(body.get("enabled"))
+    try:
+        _registry_save()
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"error": f"持久化失败：{exc}"[:300]}, status_code=500)
+    return {"ok": True, "plugins": _plugins.view(data)}
+
+
+@app.get("/api/plugins/nekorouter/status")
+async def nr_status() -> Any:
+    if not _plugin_on("nekorouter"):
+        return _plugin_denied("nekorouter")
+    cfg = _nr.cfg_of(_reg_data())
+    return {"ok": True, "enabled": True, **{"config": _nr.stats_view(cfg)}}
+
+
+@app.get("/api/plugins/nekorouter/config")
+async def nr_config_get() -> Any:
+    if not _plugin_on("nekorouter"):
+        return _plugin_denied("nekorouter")
+    cfg = _nr.cfg_of(_reg_data())
+    return {
+        "config": {
+            "upstream_base": cfg["upstream_base"],
+            "proxy": cfg["proxy"],
+            "api_key": "public" if cfg["api_key"] == "public" else "set",
+            "opencode_version": cfg["opencode_version"],
+            "timeout_s": cfg["timeout_s"],
+        }
+    }
+
+
+@app.post("/api/plugins/nekorouter/config")
+async def nr_config_set(request: Request) -> Any:
+    if not _plugin_on("nekorouter"):
+        return _plugin_denied("nekorouter")
+    try:
+        body = await request.json()
+        patch = _nr.sanitize_config(body if isinstance(body, dict) else {})
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"error": "invalid json"}, status_code=400)
+    if not patch:
+        return JSONResponse({"error": "没有可更新的字段"}, status_code=400)
+    data = _reg_data()
+    plugins = data.setdefault("plugins", {})
+    entry = plugins.setdefault("nekorouter", {})
+    conf = entry.setdefault("config", {})
+    conf.update(patch)
+    try:
+        _registry_save()
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"error": f"持久化失败：{exc}"[:300]}, status_code=500)
+    return {"ok": True, "config": _nr.cfg_of(data) | {"api_key": "set" if _nr.cfg_of(data)["api_key"] != "public" else "public"}}
+
+
+@app.post("/api/plugins/nekorouter/test")
+async def nr_test() -> Any:
+    """连通性测试：拉上游 /models（canonical 两头），返回延迟与模型数。"""
+    if not _plugin_on("nekorouter"):
+        return _plugin_denied("nekorouter")
+    cfg = _nr.cfg_of(_reg_data())
+    result = await _nr.fetch_models(cfg)
+    _nr.note_result(int(result.get("status") or 0), int(result.get("ms") or 0), str(result.get("error") or ""))
+    return result
+
+
+@app.api_route("/zen/{tail:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
+async def zen_proxy(request: Request, tail: str) -> Any:
+    """OpenCode(Zen) 反代：canonical 头 + 免费模型 Bearer public + SSE 透传。"""
+    if not _plugin_on("nekorouter"):
+        return _plugin_denied("nekorouter")
+    body = await request.body()
+    cfg = _nr.cfg_of(_reg_data())
+    model = _nr.model_from_body(body) if request.method in ("POST", "PUT", "PATCH") else None
+    t0 = time.monotonic()
+    try:
+        client, resp = await _nr.open_upstream(
+            cfg,
+            method=request.method,
+            tail=tail,
+            body=body,
+            content_type=request.headers.get("content-type", ""),
+            query=request.url.query,
+            model=model,
+            inbound_auth=request.headers.get("authorization"),
+        )
+    except Exception as exc:  # noqa: BLE001
+        ms = int((time.monotonic() - t0) * 1000)
+        _nr.note_result(0, ms, f"{type(exc).__name__}: {exc}")
+        return JSONResponse(
+            {"error": {"type": "neko.upstream_error", "message": f"上游不可达：{exc}"[:300]}},
+            status_code=502,
+        )
+    ms = int((time.monotonic() - t0) * 1000)
+    ctype = resp.headers.get("content-type", "")
+    headers = {k: v for k, v in resp.headers.items() if k.lower() not in _HOP_HEADERS}
+    if "text/event-stream" in ctype.lower():
+        async def _gen():
+            try:
+                async for chunk in resp.aiter_raw():
+                    yield chunk
+            finally:
+                await resp.aclose()
+                await client.aclose()
+        _nr.note_result(resp.status_code, ms)
+        return StreamingResponse(_gen(), status_code=resp.status_code, headers=headers)
+    try:
+        data = await resp.aread()
+    finally:
+        await resp.aclose()
+        await client.aclose()
+    _nr.note_result(resp.status_code, ms)
+    return Response(content=data, status_code=resp.status_code, headers=headers)
 
 
 # /GP/ 镜像作用域（t14）：全部 @app./mount 注册完成后才包裸 ASGI 前缀改写层

@@ -2763,3 +2763,16 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
   .set-row { grid-template-columns: 1fr; }
   .set-trow { grid-template-columns: 1fr; }
 }
+
+/* ---------------------------------------------------- plugins / NekoRouter */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.tbl-wrap { overflow-x: auto; }
+.set-form { display: grid; gap: 10px; }
+.set-form .frow { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: center; }
+.set-form .frow > span { color: var(--on-surface-variant); font-size: 12px; }
+.plugin-card { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--outline-variant); border-radius: var(--r-lg); background: var(--surface-container-low); }
+.plugin-head { display: flex; gap: 12px; align-items: flex-start; }
+.plugin-name { font-weight: 650; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+@media (max-width: 720px) {
+  .set-form .frow { grid-template-columns: 1fr; gap: 4px; }
+}

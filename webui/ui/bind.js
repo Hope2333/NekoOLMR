@@ -10,6 +10,7 @@ import { wireNotifications } from "./pages/sessions.js";
 import { delReg, openRegModal, refreshRegistry, regMeta, renderApis, renderBulkBar, stateApis } from "./pages/providers.js";
 import { wireRules } from "./pages/rules.js";
 import { wireSettings } from "./pages/settings.js";
+import { syncPluginNav, wireNr } from "./pages/nr.js";
 /* --------------------------------------------------------------- wiring */
 
 function wire() {
@@ -448,12 +449,14 @@ function wire() {
   $("#model-unhide")?.addEventListener("click", unhideModels);
   wireBlueprints();
   wireSettings();
+  wireNr();
 }
 
 function boot() {
   const requested = new URLSearchParams(location.search).get("theme");
   applyTheme(THEMES.some((t) => t.id === requested) ? requested : (localStorage.getItem("neko-theme") || "dark"));
   wire();
+  syncPluginNav();
   const initial = location.hash.replace("#", "").split("&")[0];
   const initialKey = initial === "apis" ? "providers" : initial;
   showPage(TITLES[initialKey] ? initialKey : "overview");

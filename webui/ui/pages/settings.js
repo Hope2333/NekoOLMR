@@ -15,6 +15,7 @@ function showSetPane(name) {
     p.hidden = !on;
   });
   if (name === "system") refreshSettings();
+  if (name === "plugins") import("./nr.js").then((m) => m.refreshPlugins()).catch(() => {});
   if (name === "apply") refreshApply();
   if (name === "global") import("./rules.js").then((m) => m.openRules()).catch(() => {});
 }
