@@ -24,3 +24,14 @@
 - CDP：4 个导航项、4 个面板；系统面板 8 个输入；规则应用 34 行；
   全局面板 matrix 8 行 + 敏感度滑条存在；console_errors 全 0。
 - 截图：`rules-390.png`、`system-1440.png`、`apply-1440.png`、`global-1440.png`。
+
+## 后续修复（同页反馈）
+- **设置图标**：层叠方块 → 齿轮（Lucide settings）。
+- **其它 3 项点不进去 / 顶部「连接中」**：根因是 ES 模块深层 import 未版本化，
+  浏览器缓存旧 `core.js`/`pages/*.js` 与新 `bind.js` 混用 → 模块图初始化失败（boot 不执行：
+  导航无监听、`refreshOverview` 未跑，状态永远「连接中」）。
+  修：`/ui/assets/*.js` 由网关按请求改写相对 import 为 `?v=<目标 mtime>`；
+  `/ui` 与资产统一 `no-cache, must-revalidate`；入口引用任意资产都加 mtime 戳。
+- **导航竞态**：`openRules()` 里残留的 `showSetPane("global")` 会在异步 import 完成后
+  把用户刚点的分区顶掉 → 移除（导航负责切分区，渲染函数只渲染）。
+- 复验：四个分区依次点选全部 `shown`、`#link-txt=已连接`、matrix 8 行、系统 8 输入、console 0。

@@ -24,7 +24,7 @@ from typing import Any
 import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -4941,13 +4941,26 @@ def _ui_entry_html() -> str | None:
         return None
     with open(entry, encoding="utf-8") as fh:
         html = fh.read()
-    for asset in ("app.css", "app.js"):
+
+    def _stamp(match: "re.Match[str]") -> str:
+        asset = match.group(1)
         try:
             stamp = int(os.path.getmtime(os.path.join(WEBUI_DIR, asset)))
         except OSError:
-            continue
-        html = html.replace(f"/ui/assets/{asset}", f"/ui/assets/{asset}?v={stamp}")
-    return html
+            return match.group(0)
+        return f"/ui/assets/{asset}?v={stamp}"
+
+    return re.sub(r"/ui/assets/([A-Za-z0-9_./-]+)", _stamp, html)
+
+
+@app.middleware("http")
+async def _ui_no_cache(request: Request, call_next):
+    """本地 WebUI 模块图较深（bind→core→pages/*），逐个加版本戳不现实：
+    统一 no-cache + ETag 协商，避免升级后浏览器仍跑旧 ES 模块。"""
+    response = await call_next(request)
+    if request.url.path == "/ui" or request.url.path.startswith("/ui/"):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
 
 
 @app.get("/ui")
@@ -4968,7 +4981,39 @@ if os.path.isdir(WEBUI_DIR):
 
 
 if os.path.isdir(WEBUI_DIR):
-    app.mount("/ui/assets", StaticFiles(directory=WEBUI_DIR), name="ui-assets")
+    _WEBUI_ROOT = os.path.realpath(WEBUI_DIR)
+    _JS_IMPORT_RE = re.compile(
+        r'(?P<pre>\bfrom\s*["\']|import\(\s*["\'])(?P<rel>\./[^"\']+?\.js)(?P<post>["\'])'
+    )
+
+    def _versioned_js(path: str) -> str:
+        """把相对 import 改写为带目标文件 mtime 的版本，确保整张模块图不会新旧混用。"""
+        with open(path, encoding="utf-8") as fh:
+            src = fh.read()
+
+        def _stamp(m: "re.Match[str]") -> str:
+            rel = m.group("rel")
+            target = os.path.realpath(os.path.join(os.path.dirname(path), rel))
+            try:
+                stamp = int(os.path.getmtime(target))
+            except OSError:
+                return m.group(0)
+            return f"{m.group('pre')}{rel}?v={stamp}{m.group('post')}"
+
+        return _JS_IMPORT_RE.sub(_stamp, src)
+
+    @app.get("/ui/assets/{asset:path}")
+    async def ui_asset(asset: str):
+        full = os.path.realpath(os.path.join(_WEBUI_ROOT, asset))
+        if not (full == _WEBUI_ROOT or full.startswith(_WEBUI_ROOT + os.sep)) or not os.path.isfile(full):
+            return JSONResponse({"error": "not found"}, status_code=404)
+        headers = {"Cache-Control": "no-cache, must-revalidate"}
+        if full.endswith(".js"):
+            return Response(_versioned_js(full), media_type="application/javascript", headers=headers)
+        ext = os.path.splitext(full)[1].lower()
+        media = {".css": "text/css", ".html": "text/html"}.get(ext, "application/octet-stream")
+        return FileResponse(full, media_type=media, headers=headers)
+
     app.mount(
         "/outputs",
         StaticFiles(directory=str(MODALITY_OUTPUT_DIR), check_dir=False),

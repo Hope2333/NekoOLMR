@@ -60,7 +60,7 @@ function rulesNotifyHtml(current) {
 }
 
 async function openRules() {
-  showSetPane("global");
+  // 导航已切到“全局规则”分区；此处只渲染，避免异步 import 回切覆盖用户刚点的其它分区
   let current = {};
   try {
     const r = await jsonFetch("/api/ui/policy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "get-global" }) });
