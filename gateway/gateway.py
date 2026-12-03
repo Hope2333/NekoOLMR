@@ -5578,6 +5578,110 @@ async def ui_metrics(window: int = 900):
     return _metrics_agg(max(30, min(window, 86400)))
 
 
+@app.get("/api/ui/analysis")
+async def ui_analysis(dim: str = "model", window: int = 3600):
+    """按维度展开真实调用记账（模型/来源/后端/账号/状态/时间）。只读、best-effort。"""
+    try:
+        win = int(window)
+    except (TypeError, ValueError):
+        win = 3600
+    win = max(60, min(win, 7 * 86400))
+    cut = time.time() - win
+    try:
+        entries = [e for e in METRICS if float(e.get("ts") or 0) >= cut]
+    except Exception:
+        entries = []
+
+    def _provider_of(backend_name: str) -> str:
+        b = BACKENDS.get(backend_name)
+        cfg = getattr(b, "cfg", None) or {}
+        return str(cfg.get("provider") or cfg.get("source") or backend_name or "?")
+
+    def _account_of(backend_name: str) -> str:
+        b = BACKENDS.get(backend_name)
+        try:
+            return b.account_name() if b is not None else ""
+        except Exception:
+            return ""
+
+    def _key_of(e: dict[str, Any]) -> Any:
+        backend = str(e.get("backend") or "")
+        if dim == "source":
+            return _provider_of(backend)
+        if dim == "backend":
+            return backend or "?"
+        if dim == "account":
+            return _account_of(backend) or "—"
+        if dim == "status":
+            try:
+                st = int(e.get("status") or 0)
+            except (TypeError, ValueError):
+                st = 0
+            if 200 <= st < 300:
+                return "2xx"
+            if 400 <= st < 500:
+                return "4xx"
+            if st >= 500:
+                return "5xx"
+            return "其他"
+        if dim == "time":
+            step = 3600 if win > 4 * 3600 else 900
+            try:
+                return int(float(e.get("ts") or 0) // step) * step
+            except (TypeError, ValueError):
+                return 0
+        return str(e.get("model") or backend or "?")
+
+    def _num(v: Any) -> float:
+        try:
+            return float(v or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    agg: dict[Any, dict[str, Any]] = {}
+    for e in entries:
+        k = _key_of(e)
+        a = agg.setdefault(k, {"key": k, "n": 0, "errors": 0, "ms": [], "tin": 0, "tout": 0})
+        a["n"] += 1
+        if _num(e.get("status")) == 0 or _num(e.get("status")) >= 400:
+            a["errors"] += 1
+        a["ms"].append(_num(e.get("ms")))
+        a["tin"] += int(_num(e.get("tokens_in")))
+        a["tout"] += int(_num(e.get("tokens_out")))
+
+    rows = []
+    for a in agg.values():
+        ms = sorted(a["ms"])
+        n = len(ms)
+        p95 = ms[min(n - 1, int(n * 0.95))] if n else 0.0
+        label = a["key"]
+        if dim == "time" and isinstance(label, (int, float)):
+            label = time.strftime("%m-%d %H:%M", time.localtime(int(label)))
+        rows.append(
+            {
+                "key": str(label),
+                "n": a["n"],
+                "errors": a["errors"],
+                "avg_ms": round(sum(ms) / n, 1) if n else 0.0,
+                "p95_ms": round(p95, 1),
+                "tokens_in": a["tin"],
+                "tokens_out": a["tout"],
+            }
+        )
+    rows.sort(key=lambda r: (-r["n"], r["key"]))
+    allms = sorted(_num(e.get("ms")) for e in entries)
+    total = len(entries)
+    return {
+        "dim": dim,
+        "window": win,
+        "total": total,
+        "errors": sum(r["errors"] for r in rows),
+        "avg_ms": round(sum(allms) / total, 1) if total else 0.0,
+        "p95_ms": round(allms[min(total - 1, int(total * 0.95))], 1) if total else 0.0,
+        "rows": rows[:200],
+    }
+
+
 @app.post("/api/ui/action")
 async def ui_action(request: Request):
     body = await request.json()

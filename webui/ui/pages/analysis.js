@@ -1,0 +1,58 @@
+/* NekoOLMR WebUI · pages/analysis.js — 按维度展开真实调用记账。 */
+import { $, esc, fmtInt, jsonFetch, statTile, wireSeg } from "../core.js";
+
+const anaState = { dim: "model", window: 3600 };
+
+function fmtMs(v) {
+  const n = Number(v) || 0;
+  return n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${Math.round(n)}ms`;
+}
+
+function anaRows(d) {
+  const rows = d.rows || [];
+  if (!rows.length) return '<tr><td colspan="7" class="empty">该窗口无调用</td></tr>';
+  return rows
+    .map((r) => {
+      const rate = r.n ? (r.errors / r.n) * 100 : 0;
+      return `<tr><td class="mono">${esc(String(r.key))}</td><td>${fmtInt(r.n)}</td><td>${fmtInt(r.errors)}</td><td>${rate.toFixed(rate < 10 ? 1 : 0)}%</td><td>${fmtMs(r.avg_ms)}</td><td>${fmtMs(r.p95_ms)}</td><td class="mono-sm">${fmtInt(r.tokens_in)} / ${fmtInt(r.tokens_out)}</td></tr>`;
+    })
+    .join("");
+}
+
+async function refreshAnalysis() {
+  const body = $("#ana-body");
+  if (body) body.innerHTML = '<tr><td colspan="7" class="empty">加载中…</td></tr>';
+  let d = null;
+  try {
+    d = await jsonFetch(`/api/ui/analysis?dim=${encodeURIComponent(anaState.dim)}&window=${anaState.window}`);
+  } catch (err) {
+    if (body) body.innerHTML = `<tr><td colspan="7" class="empty">加载失败：${esc(String(err.message || err))}</td></tr>`;
+    return;
+  }
+  const tiles = $("#ana-tiles");
+  if (tiles) {
+    tiles.innerHTML = [
+      { label: "调用", value: fmtInt(d.total || 0), foot: `${d.window}s 窗口` },
+      { label: "错误", value: fmtInt(d.errors || 0) },
+      { label: "平均耗时", value: fmtMs(d.avg_ms) },
+      { label: "P95", value: fmtMs(d.p95_ms) },
+    ].map(statTile).join("");
+  }
+  if (body) body.innerHTML = anaRows(d);
+  const hint = $("#ana-hint");
+  if (hint) hint.textContent = `${d.dim} · ${d.window}s 窗口 · ${fmtInt(d.total || 0)} 次调用（真实记账，受内存保留上限约束）`;
+}
+
+function wireAnalysis() {
+  wireSeg($("#ana-dim"), (val) => {
+    anaState.dim = val;
+    refreshAnalysis();
+  });
+  $("#ana-window")?.addEventListener("change", (ev) => {
+    anaState.window = Number(ev.target.value) || 3600;
+    refreshAnalysis();
+  });
+  $("#ana-refresh")?.addEventListener("click", refreshAnalysis);
+}
+
+export { refreshAnalysis, wireAnalysis };
