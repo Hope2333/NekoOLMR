@@ -470,11 +470,23 @@ function wireSeg(seg, cb) {
 
 /* 导航显示模式：both（图标+文字）/ icon（仅图标）/ text（仅文字） */
 const RAIL_MODE_CLASS = { icon: "rail-icon-only", text: "rail-text-only" };
+const NAV_MODE_CLASS = { icon: "nav-icon-only", text: "nav-text-only" };
+
+/* 主导航（rail）：仅影响左侧/底部按钮的图标与文字 */
 function applyRailMode(mode) {
   const key = RAIL_MODE_CLASS[mode] ? mode : "both";
   document.body.classList.remove("rail-icon-only", "rail-text-only");
   if (RAIL_MODE_CLASS[key]) document.body.classList.add(RAIL_MODE_CLASS[key]);
   try { localStorage.setItem("olmr.railmode", key); } catch { /* ignore */ }
+  requestAnimationFrame(() => positionMtabInd());
+}
+
+/* 子/药丸导航（.mtab）：仅影响页内胶囊标签，与 rail、logo 互不影响 */
+function applyNavMode(mode) {
+  const key = NAV_MODE_CLASS[mode] ? mode : "both";
+  document.body.classList.remove("nav-icon-only", "nav-text-only");
+  if (NAV_MODE_CLASS[key]) document.body.classList.add(NAV_MODE_CLASS[key]);
+  try { localStorage.setItem("olmr.navmode", key); } catch { /* ignore */ }
   requestAnimationFrame(() => positionMtabInd());
 }
 
@@ -638,4 +650,4 @@ async function refreshPluginState() {
 
 export {
   MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, saveTiles, setLink, showPage, state, testOnline, toast, trapKeys, refreshPluginState };
-export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyBrandPos, syncSeg, wireSeg, positionSegHl };
+export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl };

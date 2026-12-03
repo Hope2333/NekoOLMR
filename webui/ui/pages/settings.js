@@ -17,6 +17,7 @@ function showSetPane(name) {
   if (name === "appearance") {
     syncSeg($("#theme-seg"), document.documentElement.dataset.theme || "dark");
     syncSeg($("#rail-seg"), localStorage.getItem("olmr.railmode") || "both");
+    syncSeg($("#nav-seg"), localStorage.getItem("olmr.navmode") || "both");
     syncSeg($("#brand-seg"), localStorage.getItem("olmr.brandpos") || "left");
   }
   if (name === "system") refreshSettings();
@@ -129,6 +130,7 @@ function wireSettings() {
   });
   wireSeg($("#theme-seg"), (val) => applyTheme(val));
   wireSeg($("#rail-seg"), (val) => applyRailMode(val));
+  wireSeg($("#nav-seg"), (val) => applyNavMode(val));
   wireSeg($("#brand-seg"), (val) => applyBrandPos(val));
   $("#set-save")?.addEventListener("click", saveSettings);
   $("#set-apply-body")?.addEventListener("click", async (ev) => {

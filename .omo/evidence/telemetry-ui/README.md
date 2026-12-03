@@ -13,3 +13,9 @@
 - 历史卡片：`#hist-chart` 3 条 path、7 个数据点 `<title>` 悬停提示；hint「3 点 · raw · 桶 60s · 原始保留 7.0 天 / 256 MiB」。
 - 矩阵扫描（9 页 × 暗/亮 × 1440/390）：横向溢出 0、骨架残留 0、console 0。
 - 亮色/暗色原生控件 color-scheme 修正（含 amoled）。
+
+## 补充：导航显示与子导航显示分离
+- `applyRailMode` 只管 `.rail-btn`（左/底主按钮）；新增 `applyNavMode` 只管 `.mtab`（页内胶囊标签）。
+- localStorage：`olmr.railmode` / `olmr.navmode`；CSS 类：`rail-icon-only|rail-text-only` / `nav-icon-only|nav-text-only`。
+- 「仅图标」= 隐藏按钮文字、保留按钮自身图标，与 logo 无关（brand 不受两模式影响，仍由 Logo 位置控制）。
+- 实测：rail=icon 时 railSpan none 且 mtabSpan inline；nav=icon 时 mtabSpan none 且 railSpan block；text+text 时 mtabSvg none；brand 恒在。
