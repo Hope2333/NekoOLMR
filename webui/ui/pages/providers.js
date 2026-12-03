@@ -62,19 +62,24 @@ async function regMeta(op, name, extra) {
 }
 
 function renderGroupsChips() {
-  const el = $("#groups-chips");
-  if (!el) return;
   const reg = state.registry?.registry || {};
   const groups = reg.online_groups || [];
   const tpls = Object.keys(reg.templates || {});
-  let html = groups.length
-    ? groups.map((g) => `<span class="chip"><b>${esc(g)}</b><button class="mini warn" data-gdel="${esc(g)}">×</button></span>`).join(" ")
-    : '<span class="hint">（暂无命名组，在线模型按 host 自动分组）</span>';
-  html += '<span class="hint tpl-chip-sep">模板</span>';
-  html += tpls.length
-    ? tpls.map((t) => `<span class="chip"><b>${esc(t)}</b><button class="mini warn" data-tpldel="${esc(t)}">×</button></span>`).join(" ")
-    : '<span class="hint">（无）</span>';
-  el.innerHTML = html;
+  const el = $("#groups-chips");
+  if (el) {
+    el.innerHTML = groups.length
+      ? groups.map((g) => `<span class="chip"><b>${esc(g)}</b><button class="mini warn" data-gdel="${esc(g)}">×</button></span>`).join(" ")
+      : '<span class="hint">（暂无命名组，在线模型按 host 自动分组）</span>';
+  }
+  // 模板单独一行，避免与在线组 chip 混排、层级不清
+  const row = $("#tpls-row");
+  const tplEl = $("#tpls-chips");
+  if (tplEl) {
+    tplEl.innerHTML = tpls.length
+      ? tpls.map((t) => `<span class="chip"><b>${esc(t)}</b><button class="mini warn" data-tpldel="${esc(t)}">×</button></span>`).join(" ")
+      : "";
+  }
+  if (row) row.hidden = !tpls.length;
 }
 
 function accChip(name) {
@@ -105,7 +110,7 @@ function regRow(name, cfg, runtime) {
     <td class="mono">${esc(name)}${name === regDefault() ? ' <span class="pill accent">default</span>' : ""}</td>
     <td>${isRouter ? "router" : esc(cfg.backend || "?")}</td>
     <td>${cfg.ctx ? esc(fmtCtx(cfg.ctx)) : "—"}</td>
-    <td class="hint">${esc(desc || "—")}${accChip(name)}</td>
+    <td class="hint"><span class="apis-desc" title="${esc(desc || "")}">${esc(desc || "—")}</span>${accChip(name)}</td>
     <td>${esc(status)}</td>
     <td class="row-acts">
       ${!isRouter && !isOnline ? `<button class="mini" data-reg="${esc(name)}" data-op="start" aria-label="启动 ${esc(name)}">启动</button><button class="mini" data-reg="${esc(name)}" data-op="stop" aria-label="停止 ${esc(name)}">停止</button>` : ""}
@@ -167,6 +172,7 @@ function renderApis() {
 
 function renderBulkBar() {
   const n = stateApis.sel.size;
+  $("#apis-bulk")?.classList.toggle("has-sel", n > 0);
   $("#apis-bulk-txt").textContent = n ? `已选 ${n} · 可批量归组 / 探活 / 删除` : "勾选行后可批量操作";
   ["#apis-bulk-probe", "#apis-bulk-group-btn", "#apis-bulk-del", "#apis-bulk-clear", "#apis-bulk-group"].forEach((s) => {
     const el = $(s); if (el) el.disabled = n === 0;

@@ -2882,3 +2882,17 @@ body.no-local #gpu-meter { display: none; }
   pointer-events: none;
   transition: left 180ms var(--ease-decel), width 180ms var(--ease-decel);
 }
+
+/* 批量条：未选中时只留提示文字，选中后才展开操作控件（降噪） */
+.bulk-bar:not(.has-sel) > button,
+.bulk-bar:not(.has-sel) > select { display: none; }
+
+/* 说明/路径列：超长省略，hover 看 title，不挤压状态/操作列 */
+.apis-desc {
+  display: inline-block;
+  max-width: 380px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
