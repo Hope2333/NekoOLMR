@@ -19,3 +19,4 @@
 - localStorage：`olmr.railmode` / `olmr.navmode`；CSS 类：`rail-icon-only|rail-text-only` / `nav-icon-only|nav-text-only`。
 - 「仅图标」= 隐藏按钮文字、保留按钮自身图标，与 logo 无关（brand 不受两模式影响，仍由 Logo 位置控制）。
 - 实测：rail=icon 时 railSpan none 且 mtabSpan inline；nav=icon 时 mtabSpan none 且 railSpan block；text+text 时 mtabSvg none；brand 恒在。
+- 修复：settings.js import 漏 applyNavMode（点击抛 ReferenceError、模式不落盘）；补入后实测 icon→text→both 落盘正确，console 0。

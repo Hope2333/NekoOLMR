@@ -1,5 +1,5 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
-import { $, applyBrandPos, applyRailMode, applyTheme, esc, jsonFetch, syncSeg, toast, wireSeg } from "../core.js";
+import { $, applyBrandPos, applyNavMode, applyRailMode, applyTheme, esc, jsonFetch, syncSeg, toast, wireSeg } from "../core.js";
 
 let settingsCache = null;
 
