@@ -321,7 +321,13 @@ function renderHistoryChart(d) {
     <path d="${line("p95_ms")}" fill="none" stroke="var(--prism-amber)" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.9"/>
     <text x="${padL}" y="${padT + 4}" fill="var(--muted)" font-size="10">${fmtInt(Math.round(maxV))} ms</text>
     <text x="${padL}" y="${height - 6}" fill="var(--muted)" font-size="10">${histFmtTs(x0)}</text>
-    <text x="${width - padR}" y="${height - 6}" text-anchor="end" fill="var(--muted)" font-size="10">${histFmtTs(x1)}</text>`;
+    <text x="${width - padR}" y="${height - 6}" text-anchor="end" fill="var(--muted)" font-size="10">${histFmtTs(x1)}</text>
+    ${pts
+      .map(
+        (p) =>
+          `<circle cx="${X(p.ts).toFixed(1)}" cy="${Y(p.avg_ms || 0).toFixed(1)}" r="7" fill="transparent"><title>${histFmtTs(p.ts)} · ${fmtInt(p.n || 0)} 次 · 均 ${fmtInt(Math.round(p.avg_ms || 0))}ms · p95 ${fmtInt(Math.round(p.p95_ms || 0))}ms${p.errors ? ` · 错 ${p.errors}` : ""}</title></circle>`,
+      )
+      .join("")}`;
 }
 
 async function loadHistory() {

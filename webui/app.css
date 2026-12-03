@@ -133,7 +133,10 @@ textarea {
 :root[data-theme="light"] textarea { color-scheme: light; }
 :root[data-theme="dark"] input,
 :root[data-theme="dark"] select,
-:root[data-theme="dark"] textarea { color-scheme: dark; }
+:root[data-theme="dark"] textarea,
+:root[data-theme="amoled"] input,
+:root[data-theme="amoled"] select,
+:root[data-theme="amoled"] textarea { color-scheme: dark; }
 
 ::selection { background: color-mix(in srgb, var(--primary) 30%, transparent); }
 
