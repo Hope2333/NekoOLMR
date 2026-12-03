@@ -110,6 +110,13 @@
           <button class="mtab" type="button" data-mtab="keys" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2" stroke-linecap="round"/><path d="m16 7 3 3" stroke-linecap="round"/></svg><span>钥匙</span></button>
           <span class="mtab-hl" aria-hidden="true"></span>
         </div>
+        <div class="mtabs-top" id="sess-tabs-top" role="tablist" aria-label="会话 · 指标 · 分析 · 调查" hidden>
+          <button class="mtab is-on" type="button" data-stab="sessions" role="tab" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke-linejoin="round"/></svg><span>会话</span></button>
+          <button class="mtab" type="button" data-stab="metrics" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>指标</span></button>
+          <button class="mtab" type="button" data-stab="analysis" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 3h6M10 3v5l-5.2 9.4A2 2 0 0 0 6.6 21h10.8a2 2 0 0 0 1.8-3.6L14 8V3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>分析</span></button>
+          <button class="mtab" type="button" data-stab="investigate" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 3h6M10 3v6l-6 10a2 2 0 0 0 1.8 3h12.4a2 2 0 0 0 1.8-3L14 9V3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>调查</span></button>
+          <span class="mtab-hl" aria-hidden="true"></span>
+        </div>
         <div class="gpu-meter" id="gpu-meter" title="GPU 显存">
           <div class="bar"><i id="gpu-bar"></i></div>
           <span class="txt" id="gpu-txt">GPU —</span>
@@ -237,6 +244,7 @@
         <button class="mtab is-on" type="button" data-stab="sessions" role="tab" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke-linejoin="round"/></svg><span>会话</span></button>
         <button class="mtab" type="button" data-stab="metrics" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>指标</span></button>
         <button class="mtab" type="button" data-stab="analysis" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 3h6M10 3v5l-5.2 9.4A2 2 0 0 0 6.6 21h10.8a2 2 0 0 0 1.8-3.6L14 8V3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>分析</span></button>
+        <button class="mtab" type="button" data-stab="investigate" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 3h6M10 3v6l-6 10a2 2 0 0 0 1.8 3h12.4a2 2 0 0 0 1.8-3L14 9V3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>调查</span></button>
         <span class="mtab-hl" aria-hidden="true"></span>
       </div>
 
@@ -270,14 +278,14 @@
         <div class="section-title">
           <h2>弹性事件通知</h2>
           <span class="hint" id="ntf-hint">重试 / 冷却 / 预算 / 对冲事件</span>
-        </div>
-        <div class="card flush">
           <div class="ntf-filters" id="ntf-filters" role="group" aria-label="通知筛选">
             <button type="button" class="chip is-on" data-ntf="all">全部</button>
             <button type="button" class="chip" data-ntf="error">错误</button>
             <button type="button" class="chip" data-ntf="retry">重试</button>
             <button type="button" class="chip" data-ntf="limit">限流</button>
           </div>
+        </div>
+        <div class="card flush">
           <div class="table-wrap">
             <table class="data">
               <thead><tr><th scope="col">级别</th><th scope="col">事件</th><th scope="col">提供者 / 模型</th><th scope="col">详情</th><th scope="col">时间</th></tr></thead>
@@ -365,7 +373,7 @@
       <section class="page" id="page-analysis">
         <div class="toolbar">
           <div class="seg" id="ana-dim" role="tablist" aria-label="分析维度"><span class="seg-hl" aria-hidden="true"></span>
-            <button type="button" data-val="model" class="is-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>模型</span></button>
+            <button type="button" data-val="model" class="is-on">模型</button>
             <button type="button" data-val="source">来源</button>
             <button type="button" data-val="backend">后端</button>
             <button type="button" data-val="account">账号</button>
@@ -391,6 +399,63 @@
           </div>
         </div>
         <p class="hint" id="ana-hint">按当前时间窗口聚合真实调用记账；账号维度取后端当前轮转帐号。</p>
+      </section>
+
+      <section class="page" id="page-investigate">
+        <div class="card">
+          <div class="card-head"><h3>调查 · 时间序列</h3><span class="hint">表单 / 折线 / 对比 / 明细</span></div>
+          <div class="inv-form">
+            <div class="inv-row">
+              <span class="inv-key">数据源</span>
+              <div class="seg" id="inv-kind" role="tablist" aria-label="数据源"><span class="seg-hl" aria-hidden="true"></span>
+                <button type="button" data-val="rollup" class="is-on">指标聚合</button>
+                <button type="button" data-val="raw">原始记录</button>
+              </div>
+              <span class="inv-key">桶宽</span>
+              <select id="inv-bucket" aria-label="桶宽">
+                <option value="300">5 分钟</option>
+                <option value="900">15 分钟</option>
+                <option value="3600" selected>1 小时</option>
+                <option value="21600">6 小时</option>
+              </select>
+              <span class="inv-key">快捷</span>
+              <select id="inv-preset" aria-label="快捷区间">
+                <option value="24" selected>近 24h</option>
+                <option value="168">近 7 天</option>
+                <option value="720">近 30 天</option>
+                <option value="">自定义</option>
+              </select>
+            </div>
+            <div class="inv-row">
+              <span class="inv-key">区间 A</span>
+              <input type="datetime-local" id="inv-a-from" aria-label="A 起点">
+              <span class="hint">→</span>
+              <input type="datetime-local" id="inv-a-to" aria-label="A 终点">
+              <label class="inv-check"><input type="checkbox" id="inv-cmp"> 对比 B</label>
+            </div>
+            <div class="inv-row" id="inv-b-row" hidden>
+              <span class="inv-key">区间 B</span>
+              <input type="datetime-local" id="inv-b-from" aria-label="B 起点">
+              <span class="hint">→</span>
+              <input type="datetime-local" id="inv-b-to" aria-label="B 终点">
+            </div>
+            <div class="inv-row">
+              <button class="btn primary" id="inv-run" type="button">查询</button>
+              <span class="hint" id="inv-hint">选定区间后查询；A/B 可叠加对比</span>
+            </div>
+          </div>
+          <div class="inv-legend" id="inv-legend" hidden>
+            <span class="inv-sw a"></span><span>区间 A</span>
+            <span class="inv-sw b"></span><span>区间 B</span>
+          </div>
+          <svg class="chart inv-chart" id="inv-chart" role="img" aria-label="调查时间序列"></svg>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th scope="col">序列</th><th scope="col">桶</th><th scope="col">调用</th><th scope="col">错误</th><th scope="col">错误率</th><th scope="col">均值</th><th scope="col">p95</th><th scope="col">tokens</th></tr></thead>
+              <tbody id="inv-body"><tr><td colspan="8" class="empty">尚未查询</td></tr></tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <section class="page" id="page-providers">

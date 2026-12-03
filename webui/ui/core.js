@@ -326,7 +326,7 @@ function applyPage(name) {
     else delete page.dataset.active;
   });
   const railKey = name === "providers" || name === "keys" ? "models"
-    : name === "metrics" || name === "analysis" ? "sessions" : name;
+    : name === "metrics" || name === "analysis" || name === "investigate" ? "sessions" : name;
   $$(".rail-btn[data-nav]").forEach((btn) => {
     if (btn.dataset.nav === railKey) btn.setAttribute("aria-current", "page");
     else btn.removeAttribute("aria-current");
@@ -354,12 +354,12 @@ function applyPage(name) {
   }
   const tabs = $("#models-tabs");
   if (tabs) tabs.hidden = !(name === "models" || name === "providers" || name === "keys");
-  const SESS_PAGES = ["sessions", "metrics", "analysis"];
+  const SESS_PAGES = ["sessions", "metrics", "analysis", "investigate"];
   const sessTabs = $("#sess-tabs");
   if (sessTabs) {
     const inGroup = SESS_PAGES.includes(name);
     sessTabs.hidden = !inGroup;
-    $$("#sess-tabs .mtab[data-stab]").forEach((tab) => {
+    $$(".mtab[data-stab]").forEach((tab) => {
       const on = inGroup && tab.dataset.stab === name;
       tab.classList.toggle("is-on", on);
       tab.setAttribute("aria-selected", on ? "true" : "false");
@@ -415,6 +415,11 @@ function applyPage(name) {
     // 深链 #providers&new = 打开「添加提供者模型」模态（取证/直达）
     if (bootHash.endsWith("&new")) setTimeout(() => openRegModal("add", "", false), 350);
   }
+  if (name === "investigate") {
+    import("./pages/investigate.js").then((m) => m.refreshInvestigate()).catch(() => {});
+  }
+  syncModelsTabs();
+  positionMtabInd();
 }
 
 /* ------------------------------------------- 模型 / 提供者切换器滚动联动 */
@@ -510,18 +515,27 @@ function applyBrandPos(pos) {
   requestAnimationFrame(() => positionMtabInd());
 }
 
+const MTAB_GROUPS = [
+  { tabs: "#models-tabs", top: "#models-tabs-top" },
+  { tabs: "#sess-tabs", top: "#sess-tabs-top" },
+];
+
+/* 滚动时把页内子标签合并进标题栏（模型组 / 会话组共用同一模式） */
 function syncModelsTabs() {
-  const tabs = $("#models-tabs");
-  const top = $("#models-tabs-top");
-  if (!tabs || !top) return;
-  const onTabPage = !tabs.hidden;
-  const stuck = onTabPage && !mtabsCompact.matches && window.scrollY > MTAB_STICKY_AT;
-  tabs.classList.toggle("is-stuck", stuck);
-  tabs.inert = stuck;
-  top.hidden = !onTabPage;
-  top.inert = !stuck;
-  top.classList.toggle("is-visible", stuck);
-  top.setAttribute("aria-hidden", stuck ? "false" : "true");
+  const compact = mtabsCompact.matches;
+  for (const g of MTAB_GROUPS) {
+    const tabs = $(g.tabs);
+    const top = $(g.top);
+    if (!tabs || !top) continue;
+    const onTabPage = !tabs.hidden;
+    const stuck = onTabPage && !compact && window.scrollY > MTAB_STICKY_AT;
+    tabs.classList.toggle("is-stuck", stuck);
+    tabs.inert = stuck;
+    top.hidden = !onTabPage;
+    top.inert = !stuck;
+    top.classList.toggle("is-visible", stuck);
+    top.setAttribute("aria-hidden", stuck ? "false" : "true");
+  }
 }
 
 window.addEventListener("scroll", syncModelsTabs, { passive: true });

@@ -2973,3 +2973,32 @@ body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; orde
 .hist-row input[type="datetime-local"]:focus-visible, .hist-row select:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent); border-color: var(--primary); }
 #hist-chart { min-height: 160px; }
 
+
+
+/* 图标 + 文字 对齐与小间隙（子标签 / 分段药丸） */
+.mtab { display: inline-flex; align-items: center; gap: 6px; }
+.seg > button { display: inline-flex; align-items: center; gap: 6px; }
+
+/* 小标题行右侧筛选（弹性事件通知） */
+.section-title .ntf-filters { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* 调查页 */
+.inv-form { display: grid; gap: 10px; padding: 4px 0 12px; }
+.inv-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inv-key { width: 64px; color: var(--on-surface-variant); font-size: 12px; }
+.inv-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.inv-form input[type="datetime-local"],
+.inv-form select { max-width: 210px; }
+.inv-chart { height: 200px; }
+.inv-grid { stroke: var(--line); stroke-width: 1; }
+.inv-line { fill: none; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.inv-line.inv-a { stroke: var(--primary); }
+.inv-line.inv-b { stroke: var(--prism-amber); }
+.inv-legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--on-surface-variant); padding: 0 0 8px; }
+.inv-sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.inv-sw.a { background: var(--primary); }
+.inv-sw.b { background: var(--prism-amber); }
+
+.inv-dot { fill: none; stroke-width: 2; }
+.inv-dot.inv-a { stroke: var(--primary); }
+.inv-dot.inv-b { stroke: var(--prism-amber); }

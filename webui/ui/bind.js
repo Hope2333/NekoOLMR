@@ -1,4 +1,5 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
+import { wireInvestigate } from "./pages/investigate.js";
 import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyBrandPos, applyNavMode, applyRailMode, applyTheme, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
@@ -173,6 +174,7 @@ function wire() {
     if (b) showPage(b.dataset.stab);
   });
   wireAnalysis();
+  wireInvestigate();
   $("#apis-add").addEventListener("click", () => openRegModal("add", "", false));
   $("#net-refresh").addEventListener("click", () => netAct("subscribe"));
   $("#net-ip").addEventListener("click", () => netAct("ip"));
