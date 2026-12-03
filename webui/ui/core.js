@@ -37,6 +37,7 @@ const TITLES = {
   sessions: ["会话", "亲和与失败学习"],
   metrics: ["指标", "调用延迟与分布"],
   providers: ["提供者", "在线提供者 · 后端模型 · 模板与探活"],
+  keys: ["钥匙", "API 钥匙 · 多帐号与轮询"],
   net: ["网络", "节点 / 出口 IP / 切换与刷新"],
   teams: ["团组", "组级策略 · GP 编组与透传 · 立即重试"],
   blueprints: ["设置", "规则设定 · 规则应用 · 全局规则 · 系统与存储"],
@@ -323,7 +324,7 @@ function applyPage(name) {
     if (page.id === `page-${name}`) page.dataset.active = "1";
     else delete page.dataset.active;
   });
-  const railKey = name === "providers" ? "models" : name;
+  const railKey = name === "providers" || name === "keys" ? "models" : name;
   $$(".rail-btn[data-nav]").forEach((btn) => {
     if (btn.dataset.nav === railKey) btn.setAttribute("aria-current", "page");
     else btn.removeAttribute("aria-current");
@@ -350,9 +351,10 @@ function applyPage(name) {
     }
   }
   const tabs = $("#models-tabs");
-  if (tabs) tabs.hidden = !(name === "models" || name === "providers");
+  if (tabs) tabs.hidden = !(name === "models" || name === "providers" || name === "keys");
   $$(".mtab[data-mtab]").forEach((tab) => {
-    const on = tab.dataset.mtab === (name === "providers" ? "providers" : "models");
+    const cur = name === "providers" ? "providers" : name === "keys" ? "keys" : "models";
+    const on = tab.dataset.mtab === cur;
     tab.classList.toggle("is-on", on && (name === "models" || name === "providers"));
     tab.setAttribute("aria-selected", on && (name === "models" || name === "providers") ? "true" : "false");
   });
@@ -387,6 +389,9 @@ function applyPage(name) {
   if (name === "nr") import("./pages/nr.js").then((m) => m.refreshNr()).catch(() => {});
   if (name === "teams") refreshTeams();
   if (name === "sessions") refreshNotifications();
+  if (name === "keys") {
+    import("./pages/providers.js").then((m) => m.refreshKeys());
+  }
   if (name === "providers") {
     refreshRegistry();
     // 深链 #providers&new = 打开「添加提供者模型」模态（取证/直达）

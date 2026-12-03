@@ -460,4 +460,68 @@ async function delReg(name, img) {
   }
 }
 
+
+
+export async function refreshKeys() {
+  const body = $("#keys-body");
+  const sel = $("#keys-provider");
+  if (!body) return;
+  let rows = [];
+  try {
+    const data = await jsonFetch("/api/ui/keys");
+    rows = data.keys || [];
+  } catch {
+    rows = [];
+  }
+  if (sel) {
+    const cur = sel.value;
+    const pids = [...new Set(rows.map((k) => k.provider))];
+    sel.innerHTML = pids.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+    if (pids.includes(cur)) sel.value = cur;
+  }
+  body.innerHTML = rows.map((k) => `<tr>
+      <td>${esc(k.provider)}</td>
+      <td>${esc(k.account)}</td>
+      <td class="mono-sm">${esc(k.key_path || "—")}</td>
+      <td>${k.exists ? '<span class="pill ok">在</span>' : '<span class="pill err">缺</span>'}</td>
+      <td>${k.models}</td>
+      <td class="ta-r">
+        <button class="mini" data-ktest="${esc(k.provider)}|${esc(k.account)}">测试</button>
+        <button class="mini danger" data-kdel="${esc(k.provider)}|${esc(k.account)}">删除</button>
+      </td>
+    </tr>`).join("") || emptyRow(6, "无钥匙");
+}
+
+export function wireKeys() {
+  const add = $("#keys-add");
+  if (add) add.addEventListener("click", async () => {
+    const pid = $("#keys-provider")?.value;
+    if (!pid) return toast("先选择提供者", "warn");
+    const name = await askText("帐号名", "", "如 主 / GH:DLL2333");
+    if (!name) return;
+    const kp = await askText("钥匙文件路径", "", "~/.secrets/xxx-api-key（多个用 ; 分隔）");
+    if (!kp) return;
+    const r = await jsonFetch("/api/ui/keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "add-account", provider: pid, name, key_path: kp }) });
+    if (!r || !r.ok) return toast((r && r.error) || "添加失败", "error");
+    toast(`帐号 ${name} 已加入 ${pid}`, "ok");
+    refreshKeys();
+  });
+  const body = $("#keys-body");
+  if (body) body.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-ktest],button[data-kdel]");
+    if (!btn) return;
+    const [pid, acc] = (btn.dataset.ktest || btn.dataset.kdel || "").split("|");
+    if (btn.dataset.ktest) {
+      const r = await jsonFetch("/api/ui/keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "test", provider: pid, account: acc }) });
+      toast(r.ok ? `测试通过（${r.count} 模型）` : `测试失败：${r.error || r.status}`, r.ok ? "ok" : "error");
+    } else {
+      if (!(await askConfirm(`删除 ${pid} 的帐号 ${acc}？`, { okText: "删除", danger: true }))) return;
+      const r = await jsonFetch("/api/ui/keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "remove-account", provider: pid, name: acc }) });
+      if (!r || !r.ok) return toast((r && r.error) || "删除失败", "error");
+      toast("已删除", "ok");
+      refreshKeys();
+    }
+  });
+}
+
 export { REG_FIELD_DEFS, REG_FIELD_HTML5, REG_GROUP_TITLE, delReg, openRegModal, refreshRegistry, regDefault, regFieldHtml, regGroupOf, regMeta, regRow, regSectionOf, renderApis, renderBulkBar, renderGroupsChips, stateApis };

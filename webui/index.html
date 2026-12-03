@@ -111,6 +111,7 @@
         <div class="mtabs-top" id="models-tabs-top" role="tablist" aria-label="模型与提供者" hidden>
           <button class="mtab is-on" type="button" data-mtab="models" role="tab" aria-selected="true">模型</button>
           <button class="mtab" type="button" data-mtab="providers" role="tab" aria-selected="false">提供者</button>
+          <button class="mtab" type="button" data-mtab="keys" role="tab" aria-selected="false">钥匙</button>
         </div>
         <div class="gpu-meter" id="gpu-meter" title="GPU 显存">
           <div class="bar"><i id="gpu-bar"></i></div>
@@ -153,6 +154,7 @@
       <div class="mtabs" id="models-tabs" role="tablist" aria-label="模型与提供者" hidden>
         <button class="mtab is-on" type="button" data-mtab="models" role="tab" aria-selected="true">模型</button>
         <button class="mtab" type="button" data-mtab="providers" role="tab" aria-selected="false">提供者</button>
+          <button class="mtab" type="button" data-mtab="keys" role="tab" aria-selected="false">钥匙</button>
       </div>
 
       <section class="page" id="page-models">
@@ -388,6 +390,27 @@
             <table class="data">
               <thead><tr><th scope="col">名称</th><th scope="col">提供商</th><th scope="col">说明</th><th scope="col">状态</th><th class="ta-r" scope="col">操作</th></tr></thead>
               <tbody id="apis-img-body"><tr><td colspan="5" class="empty">暂无</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="page" id="page-keys">
+        <div class="section-title">
+          <h2>API 钥匙</h2>
+          <div class="row-actions">
+            <span class="hint">key 文件只在仓外（~/.secrets）；网关按帐号轮询，401/429 自动切换</span>
+            <label class="ctrl-wrap"><span class="sr-only">提供者</span>
+              <select id="keys-provider" class="sel"></select>
+            </label>
+            <button class="btn primary" id="keys-add">＋ 添加帐号</button>
+          </div>
+        </div>
+        <div class="card flush">
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th scope="col">提供者</th><th scope="col">帐号</th><th scope="col">钥匙文件</th><th scope="col">存在</th><th scope="col">模型数</th><th class="ta-r" scope="col">操作</th></tr></thead>
+              <tbody id="keys-body"><tr><td colspan="6" class="empty">加载中</td></tr></tbody>
             </table>
           </div>
         </div>

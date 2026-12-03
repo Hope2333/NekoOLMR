@@ -674,7 +674,8 @@
    "cost": {
     "input": 0,
     "output": 0
-   }
+   },
+   "group": "主力"
   },
   "agnes-3.0-pro": {
    "backend": "online",
@@ -2625,6 +2626,12 @@
   },
   "online_groups": {
    "kind": "policy",
+   "passthrough": true,
+   "members": []
+  },
+  "主力": {
+   "kind": "tag",
+   "name": "主力",
    "passthrough": true,
    "members": []
   },

@@ -7,7 +7,7 @@ import { applyModelsBulk, clearModelFilters, openModelEditor, renderModels, rend
 import { netAct } from "./pages/net.js";
 import { renderStats } from "./pages/overview.js";
 import { wireNotifications } from "./pages/sessions.js";
-import { delReg, openRegModal, refreshRegistry, regMeta, renderApis, renderBulkBar, stateApis } from "./pages/providers.js";
+import { delReg, openRegModal, refreshRegistry, regMeta, renderApis, renderBulkBar, stateApis , wireKeys} from "./pages/providers.js";
 import { wireRules } from "./pages/rules.js";
 import { wireSettings } from "./pages/settings.js";
 import { syncPluginNav, wireNr } from "./pages/nr.js";
@@ -60,6 +60,7 @@ function wireMoreSheet() {
 /* --------------------------------------------------------------- wiring */
 
 function wire() {
+  wireKeys();
   $$(".rail-btn[data-nav]").forEach((btn) => {
     btn.addEventListener("click", () => showPage(btn.dataset.nav));
   });

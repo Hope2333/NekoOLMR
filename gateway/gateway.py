@@ -6122,6 +6122,88 @@ def _provider_health(children: list[str]) -> dict[str, Any] | None:
     }
 
 
+def _keys_view() -> dict:
+    """API 钥匙清单：provider × 帐号 × 钥匙文件（只显示路径与存在性，绝不回显 key）。"""
+    keys = []
+    for pid, pv in sorted(REG.data.get("providers", {}).items()):
+        accounts = pv.get("accounts") or (
+            [{"name": "主", "key_path": pv.get("key_path")}] if pv.get("key_path") else []
+        )
+        for acc in accounts:
+            kp = (acc or {}).get("key_path") or pv.get("key_path")
+            keys.append({
+                "provider": pid,
+                "account": (acc or {}).get("name") or "主",
+                "key_path": kp or "",
+                "exists": bool(kp and os.path.exists(os.path.expanduser(kp))),
+                "models": len(pv.get("models") or {}),
+            })
+    return {"keys": keys}
+
+
+@app.get("/api/ui/keys")
+async def ui_keys():
+    return _keys_view()
+
+
+@app.post("/api/ui/keys")
+async def ui_keys_op(request: Request):
+    body = await request.json()
+    op = body.get("op")
+    if op == "test":
+        pid = str(body.get("provider") or "")
+        pv = REG.data.get("providers", {}).get(pid)
+        if pv is None:
+            return JSONResponse({"error": "provider 不存在"}, status_code=404)
+        kp = str(body.get("key_path") or "")
+        if not kp:
+            for acc in pv.get("accounts") or []:
+                if (acc or {}).get("name") == body.get("account"):
+                    kp = acc.get("key_path") or ""
+                    break
+        kp = kp or pv.get("key_path") or ""
+        keys = _load_api_keys(kp) if kp else []
+        if not keys:
+            return JSONResponse({"error": "key 文件不存在或为空"}, status_code=400)
+        base = str(pv.get("base_url") or "").rstrip("/")
+        try:
+            async with httpx.AsyncClient(proxy=pv.get("proxy"), timeout=20) as c:
+                r = await c.get(base + "/models", headers={"Authorization": f"Bearer {keys[0]}"})
+            ok = r.status_code < 400
+            n = 0
+            if ok:
+                try:
+                    n = len((r.json().get("data") or []))
+                except Exception:
+                    n = 0
+            return {"ok": ok, "status": r.status_code, "count": n}
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:120]}
+    pid = str(body.get("provider") or "")
+    pv = REG.data.get("providers", {}).get(pid)
+    if pv is None:
+        return JSONResponse({"error": "provider 不存在"}, status_code=404)
+    if op == "add-account":
+        name = str(body.get("name") or "").strip()
+        kp = str(body.get("key_path") or "").strip()
+        if not name or not kp:
+            return JSONResponse({"error": "name 与 key_path 必填"}, status_code=400)
+        accs = pv.setdefault("accounts", [])
+        if any(a.get("name") == name for a in accs):
+            return JSONResponse({"error": "帐号名重复"}, status_code=409)
+        accs.append({"name": name, "key_path": kp})
+    elif op == "remove-account":
+        name = str(body.get("name") or "").strip()
+        accs = pv.get("accounts") or []
+        if len(accs) <= 1:
+            return JSONResponse({"error": "至少保留一个帐号"}, status_code=409)
+        pv["accounts"] = [a for a in accs if a.get("name") != name]
+    else:
+        return JSONResponse({"error": "未知 op"}, status_code=400)
+    _registry_save()
+    return {"ok": True, "keys": _keys_view()["keys"]}
+
+
 @app.get("/api/ui/providers")
 async def ui_providers() -> dict[str, Any]:
     """providers 视图（t5）：每 provider 带解析后的子模型 + 覆盖字段名 + 健康聚合。"""
