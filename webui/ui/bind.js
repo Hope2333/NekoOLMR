@@ -4,7 +4,7 @@ import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/metrics.js";
 import { applyModelsBulk, clearModelFilters, openModelEditor, renderModels, renderModelsBulk, restoreInherit, stateModels, unhideModels, wireModelEditor } from "./pages/models.js";
-import { netAct } from "./pages/net.js";
+import { netAct, toggleNodesAll } from "./pages/net.js";
 import { renderStats } from "./pages/overview.js";
 import { wireNotifications } from "./pages/sessions.js";
 import { delReg, openRegModal, refreshRegistry, regMeta, renderApis, renderBulkBar, stateApis , wireKeys} from "./pages/providers.js";
@@ -172,6 +172,7 @@ function wire() {
   $("#net-probe").addEventListener("click", () => netAct("probe"));
   $("#net-action-btn").addEventListener("click", () => netAct("action", $("#net-action-sel").value));
   $("#net-log-btn").addEventListener("click", () => netAct("logs"));
+  $("#net-node-toggle").addEventListener("click", () => toggleNodesAll());
   $("#net-nr-test").addEventListener("click", () => netAct("nr-test"));
   $("#net-nr-open").addEventListener("click", () => netAct("nr-open"));
   $("#net-nr-toggle").addEventListener("click", () => netAct("nr-toggle"));

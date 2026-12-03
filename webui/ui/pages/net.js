@@ -21,8 +21,15 @@ function netErr(res, fallback) {
   return (res && res.body && res.body.error) || (res && res.status) || fallback || "未知错误";
 }
 
+let nodeShowAll = false;
+let lastNodeList = [];
+let lastNodeAvailable = false;
+const NODE_ROW_CAP = 25;
+
 function renderNodeTable(list, available) {
   const tbody = $("#net-node-body");
+  lastNodeList = list;
+  lastNodeAvailable = available;
   if (!available && !list.length) {
     tbody.innerHTML = '<tr><td colspan="6" class="empty">网络层不可用 · 暂无节点</td></tr>';
     return;
@@ -31,7 +38,9 @@ function renderNodeTable(list, available) {
     tbody.innerHTML = '<tr><td colspan="6" class="empty">暂无节点</td></tr>';
     return;
   }
-  tbody.innerHTML = list.map((node) => {
+  const totalRows = list.length;
+  const shown = nodeShowAll ? list : list.slice(0, NODE_ROW_CAP);
+  tbody.innerHTML = shown.map((node) => {
     const name = netNodeName(node);
     const probe = probeCache[name];
     const delay = Number(probe && probe.ms) || Number(node.delay_ms);
@@ -47,6 +56,21 @@ function renderNodeTable(list, available) {
       + `<td class="ta-r"><button class="mini" data-act="net-switch" data-node="${esc(name)}"${isSelected ? " disabled" : ""}>切换</button></td>`
       + `</tr>`;
   }).join("");
+  const more = totalRows - shown.length;
+  if (more > 0) {
+    tbody.innerHTML += `<tr><td colspan="6" class="empty">还有 ${more} 个节点未显示 · 点上方「显示全部」展开</td></tr>`;
+  }
+  const btn = $("#net-node-toggle");
+  if (btn) {
+    btn.hidden = totalRows <= NODE_ROW_CAP;
+    btn.textContent = nodeShowAll ? "收起" : `显示全部 (${totalRows})`;
+  }
+}
+
+export function toggleNodesAll() {
+  nodeShowAll = !nodeShowAll;
+  renderNodeTable(lastNodeList, lastNodeAvailable);
+  return nodeShowAll;
 }
 
 function renderGroups(body) {
