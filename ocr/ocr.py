@@ -499,12 +499,12 @@ def img_edit(images, prompt: str, model: str | None = None, size: str | None = N
     """Image-to-image via the local gateway (POST <gateway>/images/edits).
 
     Sends 1-5 absolute input image paths as data-URL reference images plus a text
-    prompt. Default model from config key image_edit_model (fallback 'sensenova-u1.5-lite').
+    prompt. Default model from config key image_edit_model (fallback 'sensenova-u1.6-lite').
     The first result is written to out_path (or <first_input>.edit.png beside it).
     """
     cfg = cfg or load_config()
     gw = _gw_base(cfg)
-    model = model or cfg.get("image_edit_model") or "sensenova-u1.5-lite"
+    model = model or cfg.get("image_edit_model") or "sensenova-u1.6-lite"
     images = [str(f) for f in (images or [])]
     if not images:
         raise OcrEngineError("img_edit: at least one input image is required")

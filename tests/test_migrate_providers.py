@@ -108,7 +108,9 @@ def test_image_models_get_provider_id_and_keep_values(real_doc: dict) -> None:
     before = real_doc["image_models"]
     new, report = mp.plan_migration(real_doc)
     expected = {
+        "sensenova-u1.6-lite": "token-sensenova-cn",
         "sensenova-u1.5-lite": "token-sensenova-cn",
+        "sensenova-u1.5-fast": "token-sensenova-cn",
         "gemini-2.5-flash-image": "generativelanguage-googleapis-com",
         "gemini-3-pro-image": "generativelanguage-googleapis-com",
         "gemini-3.1-flash-image": "generativelanguage-googleapis-com",

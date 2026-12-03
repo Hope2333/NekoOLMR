@@ -1571,17 +1571,6 @@
     }
   },
   "image_models": {
-    "sensenova-u1.5-lite": {
-      "backend": "online",
-      "provider": "sensenova",
-      "kind": "text",
-      "ctx": 262144,
-      "base_url": "https://token.sensenova.cn/v1",
-      "key_path": "~/.secrets/sensenova-api-key",
-      "upstream_model": "sensenova-u1.5-lite",
-      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
-      "provider_id": "token-sensenova-cn"
-    },
     "gemini-2.5-flash-image": {
       "backend": "online",
       "provider": "google-aistudio",
@@ -1629,6 +1618,39 @@
       "upstream_model": "gemini-nano-banana-2.1",
       "note": "Google 图像生成（/v1/images/*）",
       "provider_id": "generativelanguage-googleapis-com"
+    },
+    "sensenova-u1.6-lite": {
+      "backend": "online",
+      "provider": "sensenova",
+      "kind": "text",
+      "ctx": 262144,
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "upstream_model": "sensenova-u1.6-lite",
+      "note": "SenseNova u1.6-lite（图生图/编辑，OpenAI images/edits 兼容）；u1.5-lite 已下线",
+      "provider_id": "token-sensenova-cn"
+    },
+    "sensenova-u1.5-lite": {
+      "backend": "online",
+      "provider": "sensenova",
+      "kind": "text",
+      "ctx": 262144,
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "upstream_model": "sensenova-u1.6-lite",
+      "note": "兼容旧 ID：平台已重定向到 u1.6-lite",
+      "provider_id": "token-sensenova-cn"
+    },
+    "sensenova-u1.5-fast": {
+      "backend": "online",
+      "provider": "sensenova",
+      "kind": "text",
+      "ctx": 262144,
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "upstream_model": "sensenova-u1.6-lite",
+      "note": "兼容旧 ID：平台已重定向到 u1.6-lite",
+      "provider_id": "token-sensenova-cn"
     }
   },
   "templates": {

@@ -3772,8 +3772,10 @@ def _media_only_message(name: str, kind: str) -> str:
 
 
 IMAGE_MODELS: dict[str, dict[str, str]] = {
-    "sensenova-u1.5-lite":   {"provider": "sensenova", "upstream_model": "sensenova-u1.5-lite"},
-    "sensenova-u1.5-fast":   {"provider": "sensenova", "upstream_model": "sensenova-u1.5-fast"},
+    "sensenova-u1.6-lite":   {"provider": "sensenova", "upstream_model": "sensenova-u1.6-lite"},
+    # 旧 Model ID 兼容：平台过渡期后下线，本地直指 u1.6-lite 避免中断
+    "sensenova-u1.5-lite":   {"provider": "sensenova", "upstream_model": "sensenova-u1.6-lite"},
+    "sensenova-u1.5-fast":   {"provider": "sensenova", "upstream_model": "sensenova-u1.6-lite"},
     "agnes-image-2.0-flash": {"provider": "agnes", "upstream_model": "agnes-image-2.0-flash"},
     "agnes-image-2.1-flash": {"provider": "agnes", "upstream_model": "agnes-image-2.1-flash"},
     "agnes-image-2.5-flash": {"provider": "agnes", "upstream_model": "agnes-image-2.5-flash"},

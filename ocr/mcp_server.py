@@ -138,7 +138,7 @@ TOOLS = [
         "name": "img_edit",
         "description": ("Image-to-image edit via the local NekoOLMR gateway (POST /v1/images/edits).\n\n"
                         "Sends 1-5 absolute input image paths as reference images plus a text prompt. "
-                        "model defaults to image_edit_model from config (fallback 'sensenova-u1.5-lite'). "
+                        "model defaults to image_edit_model from config (fallback 'sensenova-u1.6-lite'). "
                         "The first result is saved to out_path (default: <first_input>.edit.png beside it)."),
         "inputSchema": {
             "type": "object",
