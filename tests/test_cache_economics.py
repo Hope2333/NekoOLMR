@@ -24,6 +24,7 @@ def test_cache_economics_with_cost(monkeypatch):
          "tokens_out": 50, "status": 200, "ms": 100.0, "backend": "x", "ts": time.time()},
     ]
     monkeypatch.setattr(gw, "METRICS", rows)
+    monkeypatch.setattr(gw, "METRICS_ROLLUP", {})
     cache = _call()["cache"]
     # 1M*0.03/1M + 0.5M*0.03/1M = 0.045
     assert cache["cached_tokens"] == 1_500_000
@@ -41,6 +42,7 @@ def test_cache_economics_without_cost(monkeypatch):
          "tokens_out": 10, "status": 200, "ms": 50.0, "backend": "x", "ts": time.time()},
     ]
     monkeypatch.setattr(gw, "METRICS", rows)
+    monkeypatch.setattr(gw, "METRICS_ROLLUP", {})
     cache = _call()["cache"]
     assert cache["cached_tokens"] == 1_000_000
     assert cache["saved_tokens"] == 0

@@ -111,7 +111,7 @@ def test_forward_stream(client, monkeypatch):
         return FakeClient(), FakeStream()
 
     monkeypatch.setattr(nr, "open_upstream", fake_open)
-    r = c.post("/zen/v1/chat/completions", json={"model": "x", "stream": True})
+    r = c.post("/zen/v1/chat/completions", json={"model": "x-free", "stream": True})
     assert r.status_code == 200
     assert "data: [DONE]" in r.text
     assert "transfer-encoding" not in {k.lower() for k in r.headers}

@@ -79,6 +79,7 @@ function modelSortCmp(a, b) {
 }
 
 function tableStatus(model, onlineRow) {
+  if (model.plugin) return { tone: "plugin", text: "插件 · 在线", ms: null };
   if (model.runtime.online) {
     if (model.runtime.cooldown_seconds > 0) {
       return { tone: "warn", text: `冷却 ${Math.ceil(model.runtime.cooldown_seconds)}s`, ms: null };
@@ -102,7 +103,7 @@ function modelRow(model, meta, onlineRow) {
   const reasoning = meta?.cfg?.reasoning === true;
   const canStart = !model.runtime.online && !model.runtime.static && !model.runtime.running;
   const canStop = !model.runtime.online && !model.runtime.static && model.runtime.running;
-  const acts = [
+  const acts = model.plugin ? [] : [
     canStart ? `<button class="mini" data-act="start" data-name="${esc(model.id)}" title="加载 ${esc(model.id)}">加载</button>` : "",
     canStop ? `<button class="mini danger" data-act="stop" data-name="${esc(model.id)}" title="卸载 ${esc(model.id)}">卸载</button>` : "",
     `<button class="mini" data-act="pin" data-name="${esc(model.id)}" title="将 ${esc(model.id)} 设为默认模型">默认</button>`,
@@ -113,14 +114,14 @@ function modelRow(model, meta, onlineRow) {
       <tr data-model="${esc(model.id)}">
         <td class="chk"><input type="checkbox" data-models-sel="${esc(model.id)}"${stateModels.sel.has(model.id) ? " checked" : ""} aria-label="选择 ${esc(model.id)}"></td>
         <td class="mono model-name" title="${esc(model.id)}">${esc(model.id)}</td>
-        <td class="mono provider-cell">${esc(provider)}</td>
+        <td class="mono provider-cell">${model.plugin ? `<span class="pill plugin">插件</span>` : esc(provider)}</td>
         <td class="mono ctx-cell">${esc(fmtCtx(model.cfg.ctx || model.context_length))}</td>
         <td class="mods-cell">${mods.length ? esc(mods.map((m) => MODALITY_LABEL[m] || m).join(" / ")) : "—"}</td>
         <td>${reasoning ? '<span class="pill accent">推理</span>' : '<span class="muted">—</span>'}</td>
         <td class="ov-cell">${meta
           ? `<button type="button" class="pill accent ov-btn" data-act="edit" data-name="${esc(model.id)}" title="${esc(ov.length ? "覆盖：" + ov.join(", ") : "查看继承来源与逐字段编辑")}">${ov.length ? `覆盖 ${ov.length}` : "继承"}</button>`
           : '<span class="muted">—</span>'}</td>
-        <td><span class="pill ${st.tone === "ok" ? "ok" : st.tone === "warn" ? "warn" : "mute"}"><span class="dot"></span>${esc(st.text)}${st.ms ? ` · ${fmtInt(st.ms)}ms` : ""}</span></td>
+        <td><span class="pill ${st.tone === "plugin" ? "plugin" : st.tone === "ok" ? "ok" : st.tone === "warn" ? "warn" : "mute"}"><span class="dot"></span>${esc(st.text)}${st.ms ? ` · ${fmtInt(st.ms)}ms` : ""}</span></td>
         <td class="row-acts">${acts}</td>
       </tr>`;
 }

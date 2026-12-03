@@ -44,6 +44,7 @@ DATA_SEAMS: frozenset[str] = frozenset({
     "TEAM_HEALTH",
     "MODEL_HEALTH",
     "_reg_data",
+    "_plugin_on",
     "SESSION_SEEN",
     "RETRY_STATS",
     "METRICS_STATE",

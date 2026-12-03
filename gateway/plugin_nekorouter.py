@@ -33,6 +33,7 @@ DEFAULTS: dict[str, Any] = {
     "proxy": "http://127.0.0.1:7890",
     "opencode_version": "1.18.30",
     "timeout_s": 300,
+    "free_only": True,
 }
 
 _STATS: dict[str, Any] = {
@@ -55,6 +56,7 @@ def cfg_of(reg_data: dict[str, Any]) -> dict[str, Any]:
     conf = dict(raw.get("config") or {})
     out = {**DEFAULTS, **{k: v for k, v in conf.items() if k in DEFAULTS}}
     out["timeout_s"] = _int_range(out.get("timeout_s"), 1, 3600, DEFAULTS["timeout_s"])
+    out["free_only"] = _as_bool(out.get("free_only"), True)
     for key in ("upstream_base", "proxy", "opencode_version", "api_key"):
         out[key] = str(out.get(key) or "").strip()
     return out
@@ -89,7 +91,22 @@ def sanitize_config(patch: dict[str, Any]) -> dict[str, Any]:
         out["opencode_version"] = ver
     if "timeout_s" in patch:
         out["timeout_s"] = _int_range(patch["timeout_s"], 1, 3600, DEFAULTS["timeout_s"])
+    if "free_only" in patch:
+        out["free_only"] = _as_bool(patch["free_only"], True)
     return out
+
+
+def _as_bool(value: Any, default: bool) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    return default
 
 
 def _int_range(value: Any, lo: int, hi: int, default: int) -> int:

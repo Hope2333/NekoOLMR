@@ -5190,8 +5190,7 @@ def _plugin_model_entries() -> list[dict[str, Any]]:
     try:
         if not _plugins.is_enabled(_reg_data(), "nekorouter"):
             return []
-        pl = (_reg_data().get("plugins") or {}).get("configs") or {}
-        cfg = pl.get("nekorouter") or {}
+        cfg = _nr.cfg_of(_reg_data())
         rows = list(getattr(_nr, "_STATS", {}).get("models_cache") or [])
         if not rows:
             # 缓存为空（例如网关重启后）：后台补拉一次，本次先返回空，下一轮轮询即侧载
@@ -5200,14 +5199,17 @@ def _plugin_model_entries() -> list[dict[str, Any]]:
             except Exception:  # noqa: BLE001
                 pass
             return []
-        base = str(cfg.get("base_url") or "")
+        base = str(cfg.get("upstream_base") or "")
     except Exception:  # noqa: BLE001
         return []
     host = base.split("://", 1)[-1].split("/", 1)[0] if base else ""
     out: list[dict[str, Any]] = []
+    free_only = bool(cfg.get("free_only", True))
     for m in rows:
         mid = str(m.get("id") or "").strip()
         if not mid or mid in MODELS:
+            continue
+        if free_only and not (m.get("free") or _nr.is_free_model(mid)):
             continue
         ctx = int(m.get("ctx") or 0)
         out.append(
@@ -8315,6 +8317,18 @@ async def zen_proxy(request: Request, tail: str) -> Any:
     body = await request.body()
     cfg = _nr.cfg_of(_reg_data())
     model = _nr.model_from_body(body) if request.method in ("POST", "PUT", "PATCH") else None
+    # 默认只提供免费档位：付费模型直接拒绝（可在插件配置 free_only=false 解除）
+    if cfg.get("free_only", True) and model and not _nr.is_free_model(model):
+        _nr.note_result(403, 0, "paid_model_denied")
+        return JSONResponse(
+            {
+                "error": {
+                    "type": "neko.paid_model_denied",
+                    "message": "NekoRouter 插件默认仅提供免费档位（*-free / big-pickle）；已拒绝付费模型。如确需付费模型，请把插件配置 free_only 设为 false。",
+                }
+            },
+            status_code=403,
+        )
     t0 = time.monotonic()
     try:
         client, resp = await _nr.open_upstream(
@@ -8352,6 +8366,20 @@ async def zen_proxy(request: Request, tail: str) -> Any:
     finally:
         await resp.aclose()
         await client.aclose()
+    # 免费档位模式下，模型列表也只透出免费模型，避免客户端选到付费档
+    if cfg.get("free_only", True) and request.method == "GET" and tail.rstrip("/").endswith("models"):
+        try:
+            obj = json.loads(data)
+            items = obj.get("data") if isinstance(obj, dict) else None
+            if isinstance(items, list):
+                obj["data"] = [
+                    it for it in items
+                    if isinstance(it, dict) and _nr.is_free_model(str(it.get("id") or ""))
+                ]
+                data = json.dumps(obj, ensure_ascii=False).encode()
+                headers.pop("content-length", None)
+        except (ValueError, TypeError):
+            pass
     _nr.note_result(resp.status_code, ms)
     return Response(content=data, status_code=resp.status_code, headers=headers)
 
