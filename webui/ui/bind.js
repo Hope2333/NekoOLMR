@@ -1,10 +1,11 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyTheme, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState } from "./core.js";
+import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyRailMode, applyTheme, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/metrics.js";
 import { applyModelsBulk, clearModelFilters, openModelEditor, renderModels, renderModelsBulk, restoreInherit, stateModels, unhideModels, wireModelEditor } from "./pages/models.js";
 import { netAct, toggleNodesAll } from "./pages/net.js";
+import { wireAnalysis } from "./pages/analysis.js";
 import { renderStats } from "./pages/overview.js";
 import { wireNotifications } from "./pages/sessions.js";
 import { delReg, openRegModal, refreshRegistry, regMeta, renderApis, renderBulkBar, stateApis , wireKeys} from "./pages/providers.js";
@@ -166,6 +167,11 @@ function wire() {
     $$(".stat-tools.open").forEach((n) => n.classList.remove("open"));
   });
 
+  $("#sess-tabs")?.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-stab]");
+    if (b) showPage(b.dataset.stab);
+  });
+  wireAnalysis();
   $("#apis-add").addEventListener("click", () => openRegModal("add", "", false));
   $("#net-refresh").addEventListener("click", () => netAct("subscribe"));
   $("#net-ip").addEventListener("click", () => netAct("ip"));
@@ -507,6 +513,7 @@ function wire() {
 function boot() {
   const requested = new URLSearchParams(location.search).get("theme");
   applyTheme(THEMES.some((t) => t.id === requested) ? requested : (localStorage.getItem("neko-theme") || "dark"));
+  applyRailMode(localStorage.getItem("olmr.railmode") || "both");
   wire();
   syncPluginNav();
   const initial = location.hash.replace("#", "").split("&")[0];

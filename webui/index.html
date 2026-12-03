@@ -75,10 +75,6 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="2.4"/><circle cx="18" cy="17" r="2.4"/><path d="M8.4 7H14a4 4 0 0 1 4 4v3.6"/></svg>
         <span>会话</span>
       </button>
-      <button class="rail-btn" data-nav="metrics">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-        <span>指标</span>
-      </button>
       <button class="rail-btn rail-more" type="button" aria-label="更多导航" aria-expanded="false">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>
         <span class="more-dual" hidden><i class="more-sep"></i><span class="more-cur"></span></span>
@@ -237,6 +233,13 @@
         </div>
       </section>
 
+      <div class="mtabs" id="sess-tabs" role="tablist" aria-label="会话 · 指标 · 分析" hidden>
+        <button class="mtab is-on" type="button" data-stab="sessions" role="tab" aria-selected="true">会话</button>
+        <button class="mtab" type="button" data-stab="metrics" role="tab" aria-selected="false">指标</button>
+        <button class="mtab" type="button" data-stab="analysis" role="tab" aria-selected="false">分析</button>
+        <span class="mtab-hl" aria-hidden="true"></span>
+      </div>
+
       <section class="page" id="page-sessions">
         <div class="section-title">
           <h2>会话亲和</h2>
@@ -341,6 +344,37 @@
             <span class="hint" id="logs-status"></span>
           </div>
         </div>
+      </section>
+
+      <section class="page" id="page-analysis">
+        <div class="toolbar">
+          <div class="seg" id="ana-dim" role="tablist" aria-label="分析维度"><span class="seg-hl" aria-hidden="true"></span>
+            <button type="button" data-val="model" class="is-on">模型</button>
+            <button type="button" data-val="source">来源</button>
+            <button type="button" data-val="backend">后端</button>
+            <button type="button" data-val="account">账号</button>
+            <button type="button" data-val="status">状态</button>
+            <button type="button" data-val="time">时间</button>
+          </div>
+          <span class="spacer"></span>
+          <select id="ana-window" aria-label="时间窗口">
+            <option value="900">15 分钟</option>
+            <option value="3600" selected>1 小时</option>
+            <option value="21600">6 小时</option>
+            <option value="86400">24 小时</option>
+          </select>
+          <button class="mini" id="ana-refresh" type="button">刷新</button>
+        </div>
+        <div class="tiles" id="ana-tiles"></div>
+        <div class="card flush">
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th scope="col">维度</th><th scope="col">调用</th><th scope="col">错误</th><th scope="col">错误率</th><th scope="col">平均耗时</th><th scope="col">P95</th><th scope="col">token 入 / 出</th></tr></thead>
+              <tbody id="ana-body"><tr><td colspan="7" class="empty">暂无数据</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <p class="hint" id="ana-hint">按当前时间窗口聚合真实调用记账；账号维度取后端当前轮转帐号。</p>
       </section>
 
       <section class="page" id="page-providers">
@@ -618,6 +652,7 @@
             <button class="set-item" type="button" data-set="global">全局规则</button>
             <div class="set-group">系统</div>
             <button class="set-item" type="button" data-set="system">系统与存储</button>
+            <button class="set-item" type="button" data-set="appearance">外观</button>
             <div class="set-group">扩展</div>
             <button class="set-item" type="button" data-set="plugins">插件</button>
           </nav>
@@ -766,6 +801,29 @@
             <div class="toolbar"><span class="hint">热生效并写入 registry.settings；越界会被拒绝</span><span class="spacer"></span><button type="button" class="btn primary" id="set-save">保存设置</button></div>
             <div class="set-form" id="set-form"></div>
             <div class="hint" id="set-status" role="status"></div>
+          </section>
+          <section class="set-pane" data-setpane="appearance" hidden>
+            <div class="set-sec">
+              <h4>外观</h4>
+              <div class="set-row">
+                <span class="set-key"><b>主题</b><small>页面配色</small></span>
+                <div class="seg" id="theme-seg" role="tablist" aria-label="主题"><span class="seg-hl" aria-hidden="true"></span>
+                  <button type="button" data-val="dark">暗色</button>
+                  <button type="button" data-val="light">亮色</button>
+                  <button type="button" data-val="amoled">纯黑</button>
+                </div>
+                <span class="hint" id="theme-hint">随浏览器记住</span>
+              </div>
+              <div class="set-row">
+                <span class="set-key"><b>导航显示</b><small>左/底导航按钮</small></span>
+                <div class="seg" id="rail-seg" role="tablist" aria-label="导航显示"><span class="seg-hl" aria-hidden="true"></span>
+                  <button type="button" data-val="both">图标 + 文字</button>
+                  <button type="button" data-val="icon">仅图标</button>
+                  <button type="button" data-val="text">仅文字</button>
+                </div>
+                <span class="hint">只影响导航，不影响页内内容</span>
+              </div>
+            </div>
           </section>
           <section class="set-pane" data-setpane="plugins" hidden>
             <div class="toolbar"><span class="hint">可选能力开关；启停即时生效，无需重启网关</span></div>

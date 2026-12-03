@@ -41,6 +41,7 @@ const TITLES = {
   net: ["网络", "节点 / 出口 IP / 切换与刷新"],
   teams: ["团组", "组级策略 · GP 编组与透传 · 立即重试"],
   blueprints: ["设置", "规则设定 · 规则应用 · 全局规则 · 系统与存储"],
+  analysis: ["分析", "按 模型 / 来源 / 后端 / 账号 / 状态 / 时间 展开"],
   nr: ["NekoRouter", "OpenCode 反代 · 高级网络（插件）"],
   wsprobe: ["wsprobe", "本地模型 · GPU / T1 阶梯 / 本地后端"],
 };
@@ -324,7 +325,8 @@ function applyPage(name) {
     if (page.id === `page-${name}`) page.dataset.active = "1";
     else delete page.dataset.active;
   });
-  const railKey = name === "providers" || name === "keys" ? "models" : name;
+  const railKey = name === "providers" || name === "keys" ? "models"
+    : name === "metrics" || name === "analysis" ? "sessions" : name;
   $$(".rail-btn[data-nav]").forEach((btn) => {
     if (btn.dataset.nav === railKey) btn.setAttribute("aria-current", "page");
     else btn.removeAttribute("aria-current");
@@ -352,6 +354,17 @@ function applyPage(name) {
   }
   const tabs = $("#models-tabs");
   if (tabs) tabs.hidden = !(name === "models" || name === "providers" || name === "keys");
+  const SESS_PAGES = ["sessions", "metrics", "analysis"];
+  const sessTabs = $("#sess-tabs");
+  if (sessTabs) {
+    const inGroup = SESS_PAGES.includes(name);
+    sessTabs.hidden = !inGroup;
+    $$("#sess-tabs .mtab[data-stab]").forEach((tab) => {
+      const on = inGroup && tab.dataset.stab === name;
+      tab.classList.toggle("is-on", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
   $$(".mtab[data-mtab]").forEach((tab) => {
     const cur = name === "providers" ? "providers" : name === "keys" ? "keys" : "models";
     const on = tab.dataset.mtab === cur;
@@ -375,6 +388,9 @@ function applyPage(name) {
         else if (cur === "apply") m.refreshApply();
       })
       .catch(() => {});
+  }
+  if (name === "analysis") {
+    import("./pages/analysis.js").then((m) => m.refreshAnalysis()).catch(() => {});
   }
   if (name === "metrics") {
     const chart = $("#chart");
@@ -407,7 +423,7 @@ const MTAB_STICKY_AT = 12;
 const mtabsCompact = window.matchMedia("(max-width: 600px)");
 
 function positionMtabInd() {
-  $$("#models-tabs, #models-tabs-top").forEach((box) => {
+  $$(".mtabs, .mtabs-top").forEach((box) => {
     if (box.hidden || box.offsetParent === null) return; // 不可见时不定位（避免 0 位偏移）
     const hl = box.querySelector(".mtab-hl");
     const on = box.querySelector(".mtab.is-on");
@@ -418,6 +434,47 @@ function positionMtabInd() {
     hl.style.width = `${on.offsetWidth}px`;
     if (first) requestAnimationFrame(() => { hl.style.transition = ""; });
   });
+}
+
+/* 通用分段药丸（设置/分析等复用；与 mtabs 同一视觉与滑动动画） */
+function positionSegHl(seg) {
+  const hl = seg.querySelector(".seg-hl");
+  const on = seg.querySelector("button.is-on");
+  if (!hl || !on) return;
+  const first = !hl.offsetWidth;
+  if (first) hl.style.transition = "none";
+  hl.style.left = `${on.offsetLeft}px`;
+  hl.style.width = `${on.offsetWidth}px`;
+  if (first) requestAnimationFrame(() => { hl.style.transition = ""; });
+}
+
+function syncSeg(seg, val) {
+  if (!seg) return;
+  seg.querySelectorAll("button[data-val]").forEach((b) => {
+    const on = b.dataset.val === val;
+    b.classList.toggle("is-on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  positionSegHl(seg);
+}
+
+function wireSeg(seg, cb) {
+  if (!seg) return;
+  seg.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-val]");
+    if (!b) return;
+    syncSeg(seg, b.dataset.val);
+    cb?.(b.dataset.val);
+  });
+}
+
+/* 导航显示模式：both（图标+文字）/ icon（仅图标）/ text（仅文字） */
+const RAIL_MODE_CLASS = { icon: "rail-icon-only", text: "rail-text-only" };
+function applyRailMode(mode) {
+  const key = RAIL_MODE_CLASS[mode] ? mode : "both";
+  document.body.classList.remove("rail-icon-only", "rail-text-only");
+  if (RAIL_MODE_CLASS[key]) document.body.classList.add(RAIL_MODE_CLASS[key]);
+  try { localStorage.setItem("olmr.railmode", key); } catch { /* ignore */ }
 }
 
 function syncModelsTabs() {
@@ -560,4 +617,4 @@ async function refreshPluginState() {
 
 export {
   MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, saveTiles, setLink, showPage, state, testOnline, toast, trapKeys, refreshPluginState };
-export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast };
+export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, syncSeg, wireSeg, positionSegHl };

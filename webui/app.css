@@ -2901,3 +2901,52 @@ body.no-local #gpu-meter { display: none; }
   white-space: nowrap;
   vertical-align: bottom;
 }
+
+/* 通用分段药丸（设置 / 分析维度等；与 mtabs 同一视觉与滑动动画） */
+.seg {
+  position: relative;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--surface-container-low) 92%, transparent);
+  border: 1px solid var(--outline-variant);
+}
+.seg button {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+  color: var(--on-surface-variant);
+  font: 600 12px/1 var(--font-sans, system-ui);
+  padding: 7px 14px;
+  border-radius: var(--r-full);
+  cursor: pointer;
+  transition: color 160ms var(--ease-standard);
+}
+.seg button.is-on { color: var(--on-primary-container); }
+.seg-hl {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: 0;
+  z-index: 0;
+  border-radius: var(--r-full);
+  background: var(--primary-container);
+  pointer-events: none;
+  transition: left 220ms var(--ease-decel), width 220ms var(--ease-decel);
+}
+@media (prefers-reduced-motion: reduce) { .seg-hl { transition: none; } }
+
+/* 导航显示模式 */
+.rail-icon-only .rail-btn span { display: none; }
+.rail-icon-only .rail-btn { gap: 0; }
+.rail-text-only .rail-btn svg { display: none; }
+.rail-text-only .rail-btn { gap: 0; }
+
+/* 设置导航药丸化（统一圆角与过渡） */
+.set-item { border-radius: var(--r-full); padding: 8px 12px; }
+
+/* 插件卡片：启用开关靠右，与团组卡片同款 .switch */
+.plugin-head .switch { margin-left: auto; }

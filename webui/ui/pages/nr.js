@@ -13,8 +13,7 @@ function pluginCard(p) {
         <div class="plugin-name">${esc(p.name)} <span class="pill muted">v${esc(p.version)}</span></div>
         <div class="hint">${esc(p.description)}</div>
       </div>
-      <div class="spacer"></div>
-      <button class="btn ${p.enabled ? "danger" : "primary"}" type="button" data-plugin-toggle="${esc(p.id)}" data-next="${p.enabled ? "0" : "1"}">${p.enabled ? "停用" : "启用"}</button>
+      <label class="switch" title="${p.enabled ? "停用" : "启用"}"><input type="checkbox" data-plugin-switch="${esc(p.id)}"${p.enabled ? " checked" : ""}><i></i><span>${p.enabled ? "启用" : "停用"}</span></label>
     </div>
     <div class="hint">页面：<code>#${esc(p.page)}</code>${p.enabled ? ' · <a href="#' + esc(p.page) + '">打开</a>' : ""}</div>
   </div>`;
@@ -188,10 +187,10 @@ function wireNr() {
   $("#nr-disable")?.addEventListener("click", () => togglePlugin("nekorouter", false));
   $("#nr-save")?.addEventListener("click", saveNrConfig);
   $("#nr-test")?.addEventListener("click", testNr);
-  $("#plugins-body")?.addEventListener("click", (ev) => {
-    const btn = ev.target.closest("[data-plugin-toggle]");
-    if (!btn) return;
-    togglePlugin(btn.dataset.pluginToggle, btn.dataset.next === "1");
+  $("#plugins-body")?.addEventListener("change", (ev) => {
+    const sw = ev.target.closest("input[data-plugin-switch]");
+    if (!sw) return;
+    togglePlugin(sw.dataset.pluginSwitch, sw.checked);
   });
 }
 
