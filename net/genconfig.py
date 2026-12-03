@@ -231,7 +231,8 @@ def generate_config(
         "proxies": proxies,
         "proxy-groups": groups,
         "proxy-providers": providers,
-        "rules": ["MATCH,DIRECT"],
+        # mixed-port 的兜底出口：走 GLOBAL 选择器（否则 MATCH,DIRECT 会把被墙流量直连）
+        "rules": ["MATCH,GLOBAL"],
         "listeners": listeners,
     }
 

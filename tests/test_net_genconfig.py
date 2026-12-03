@@ -114,8 +114,8 @@ def test_generate_config_structure(fake_home):
         assert provider["interval"] == PROVIDER_INTERVAL
     assert cfg["proxy-providers"]["provider-0"]["url"] == "https://example.com/sub1"
 
-    # rules：仅 MATCH,DIRECT
-    assert cfg["rules"] == ["MATCH,DIRECT"]
+    # rules：兜底走 GLOBAL（避免 MATCH,DIRECT 直连被墙站点）
+    assert cfg["rules"] == ["MATCH,GLOBAL"]
 
 
 def test_generate_config_defaults(fake_home):
