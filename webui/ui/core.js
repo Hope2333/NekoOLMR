@@ -475,6 +475,27 @@ function applyRailMode(mode) {
   document.body.classList.remove("rail-icon-only", "rail-text-only");
   if (RAIL_MODE_CLASS[key]) document.body.classList.add(RAIL_MODE_CLASS[key]);
   try { localStorage.setItem("olmr.railmode", key); } catch { /* ignore */ }
+  requestAnimationFrame(() => positionMtabInd());
+}
+
+/* Logo 位置：左（留在 rail）/ 上 / 右（移入顶栏） */
+function applyBrandPos(pos) {
+  const key = pos === "top" || pos === "right" ? pos : "left";
+  const brand = document.querySelector(".brand");
+  const topbar = document.querySelector(".topbar-inner");
+  const rail = document.querySelector(".rail");
+  if (!brand || !topbar || !rail) return;
+  if (key === "left") {
+    if (brand.parentElement !== rail) rail.insertBefore(brand, rail.firstChild);
+    brand.classList.remove("brand-in-topbar");
+    document.body.classList.remove("brand-right");
+  } else {
+    if (brand.parentElement !== topbar) topbar.insertBefore(brand, topbar.firstChild);
+    brand.classList.add("brand-in-topbar");
+    document.body.classList.toggle("brand-right", key === "right");
+  }
+  try { localStorage.setItem("olmr.brandpos", key); } catch { /* ignore */ }
+  requestAnimationFrame(() => positionMtabInd());
 }
 
 function syncModelsTabs() {
@@ -617,4 +638,4 @@ async function refreshPluginState() {
 
 export {
   MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, saveTiles, setLink, showPage, state, testOnline, toast, trapKeys, refreshPluginState };
-export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, syncSeg, wireSeg, positionSegHl };
+export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyBrandPos, syncSeg, wireSeg, positionSegHl };

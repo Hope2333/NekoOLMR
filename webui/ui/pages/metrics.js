@@ -279,4 +279,89 @@ function renderMetricStats(metrics) {
   $("#metric-stats").innerHTML = items.map(statTile).join("");
 }
 
-export { LOG_TARGETS, bucketize, chartSeries, fmtAge, fmtBytes, logPrune, refreshLogs, renderBars, renderChart, renderLogs, renderMetricStats, saveChartSeries, saveLogPolicy, smoothPath, windowLabel, wireLogs };
+
+/* ---- 遥测历史查询（按块存储：原始 / 指标各按保留与容量裁剪，可回看旧数据） ---- */
+function histFmtTs(ts) {
+  const d = new Date(ts * 1000);
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function renderHistoryChart(d) {
+  const svg = $("#hist-chart");
+  if (!svg) return;
+  const pts = (d.series || []).filter((p) => p && p.ts);
+  const width = Math.max(320, Math.round(svg.clientWidth || 720));
+  const height = Math.round(svg.getBoundingClientRect().height || 170);
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  if (!pts.length) {
+    svg.innerHTML = `<text x="${width / 2}" y="${height / 2}" text-anchor="middle" fill="var(--muted)" font-size="12">该时段无数据</text>`;
+    return;
+  }
+  const padL = 44;
+  const padR = 14;
+  const padT = 14;
+  const padB = 24;
+  const x0 = pts[0].ts;
+  const x1 = pts[pts.length - 1].ts || x0 + 1;
+  const maxV = Math.max(1, ...pts.map((p) => Math.max(p.p95_ms || 0, p.avg_ms || 0)));
+  const X = (ts) => padL + ((ts - x0) / Math.max(1, x1 - x0)) * (width - padL - padR);
+  const Y = (v) => padT + (1 - v / maxV) * (height - padT - padB);
+  const line = (key) => smoothPath(pts.map((p) => [X(p.ts), Y(p[key] || 0)]));
+  const grid = [0.25, 0.5, 0.75]
+    .map((f) => {
+      const y = padT + f * (height - padT - padB);
+      return `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}"/>`;
+    })
+    .join("");
+  const area = `${line("avg_ms")} L ${X(x1)} ${height - padB} L ${X(x0)} ${height - padB} Z`;
+  svg.innerHTML = `
+    <g stroke="var(--border)" stroke-width="1">${grid}</g>
+    <path d="${area}" fill="color-mix(in srgb, var(--primary) 12%, transparent)"/>
+    <path d="${line("avg_ms")}" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="${line("p95_ms")}" fill="none" stroke="var(--prism-amber)" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.9"/>
+    <text x="${padL}" y="${padT + 4}" fill="var(--muted)" font-size="10">${fmtInt(Math.round(maxV))} ms</text>
+    <text x="${padL}" y="${height - 6}" fill="var(--muted)" font-size="10">${histFmtTs(x0)}</text>
+    <text x="${width - padR}" y="${height - 6}" text-anchor="end" fill="var(--muted)" font-size="10">${histFmtTs(x1)}</text>`;
+}
+
+async function loadHistory() {
+  const rangeEl = $("#hist-range");
+  const hintEl = $("#hist-hint");
+  const q = [];
+  let bucket = 60;
+  const quick = rangeEl ? rangeEl.value : "";
+  if (quick) {
+    q.push(`since=${encodeURIComponent(new Date(Date.now() - Number(quick) * 3600e3).toISOString())}`);
+    bucket = Number(quick) <= 24 ? 60 : 3600;
+  } else {
+    const sinceEl = $("#hist-since");
+    const untilEl = $("#hist-until");
+    if (sinceEl?.value) q.push(`since=${encodeURIComponent(new Date(sinceEl.value).toISOString())}`);
+    if (untilEl?.value) q.push(`until=${encodeURIComponent(new Date(untilEl.value).toISOString())}`);
+  }
+  q.push(`bucket=${bucket}`);
+  const qs = q.join("&");
+  try {
+    let d = await jsonFetch(`/api/ui/metrics/history?${qs}`);
+    if (!d.n) d = await jsonFetch(`/api/ui/metrics/history?${qs}&kind=raw`).catch(() => d);
+    renderHistoryChart(d);
+    if (hintEl) {
+      const cfg = d.stats?.cfg || {};
+      const days = cfg.raw_keep_s ? (cfg.raw_keep_s / 86400).toFixed(1) : "?";
+      hintEl.textContent = `${d.n} 点 · ${d.kind} · 桶 ${d.bucket}s · 原始保留 ${days} 天 / ${cfg.raw_max_mib ?? "?"} MiB`;
+    }
+  } catch (e) {
+    toast(`历史查询失败：${e.message}`, "err");
+  }
+}
+
+function wireHist() {
+  const btn = $("#hist-load");
+  if (!btn || btn.dataset.wired) return;
+  btn.dataset.wired = "1";
+  btn.addEventListener("click", loadHistory);
+  $("#hist-range")?.addEventListener("change", loadHistory);
+  loadHistory();
+}
+
+export { LOG_TARGETS, bucketize, chartSeries, fmtAge, fmtBytes, histFmtTs, loadHistory, logPrune, refreshLogs, renderBars, renderChart, renderHistoryChart, renderLogs, renderMetricStats, saveChartSeries, saveLogPolicy, smoothPath, windowLabel, wireHist, wireLogs };

@@ -1,5 +1,5 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
-import { $, applyRailMode, applyTheme, esc, jsonFetch, syncSeg, toast, wireSeg } from "../core.js";
+import { $, applyBrandPos, applyRailMode, applyTheme, esc, jsonFetch, syncSeg, toast, wireSeg } from "../core.js";
 
 let settingsCache = null;
 
@@ -17,6 +17,7 @@ function showSetPane(name) {
   if (name === "appearance") {
     syncSeg($("#theme-seg"), document.documentElement.dataset.theme || "dark");
     syncSeg($("#rail-seg"), localStorage.getItem("olmr.railmode") || "both");
+    syncSeg($("#brand-seg"), localStorage.getItem("olmr.brandpos") || "left");
   }
   if (name === "system") refreshSettings();
   if (name === "plugins") import("./nr.js").then((m) => m.refreshPlugins()).catch(() => {});
@@ -128,6 +129,7 @@ function wireSettings() {
   });
   wireSeg($("#theme-seg"), (val) => applyTheme(val));
   wireSeg($("#rail-seg"), (val) => applyRailMode(val));
+  wireSeg($("#brand-seg"), (val) => applyBrandPos(val));
   $("#set-save")?.addEventListener("click", saveSettings);
   $("#set-apply-body")?.addEventListener("click", async (ev) => {
     const btn = ev.target.closest("[data-bp-apply]");

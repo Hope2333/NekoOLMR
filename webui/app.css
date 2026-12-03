@@ -2950,3 +2950,22 @@ body.no-local #gpu-meter { display: none; }
 
 /* 插件卡片：启用开关靠右，与团组卡片同款 .switch */
 .plugin-head .switch { margin-left: auto; }
+
+/* 子导航图标 + 三模式（图标+文字 / 仅图标 / 仅文字） */
+.mtab svg { width: 14px; height: 14px; flex: 0 0 auto; }
+.mtab span { display: inline; }
+.rail-icon-only .mtab span { display: none; }
+.rail-text-only .mtab svg { display: none; }
+
+/* Logo 位置：上边 / 右边（从 rail 移入顶栏） */
+.brand.brand-in-topbar { width: 28px; height: 28px; padding: 0; border: 0; background: none; box-shadow: none; }
+.brand.brand-in-topbar svg { width: 22px; height: 22px; }
+.topbar-inner .brand { margin-right: 10px; }
+body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; order: 99; }
+@media (max-width: 600px) { .topbar-inner .brand { display: none; } }
+
+/* 历史查询 */
+.hist-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.hist-row input[type="datetime-local"], .hist-row select { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); padding: 6px 8px; font: inherit; }
+.hist-row input[type="datetime-local"]:focus-visible, .hist-row select:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent); border-color: var(--primary); }
+#hist-chart { min-height: 160px; }

@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyRailMode, applyTheme, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState } from "./core.js";
+import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyBrandPos, applyRailMode, applyTheme, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/metrics.js";
@@ -61,6 +61,7 @@ function wireMoreSheet() {
 /* --------------------------------------------------------------- wiring */
 
 function wire() {
+  import("./pages/metrics.js").then((m) => m.wireHist()).catch(() => {});
   wireKeys();
   $$(".rail-btn[data-nav]").forEach((btn) => {
     btn.addEventListener("click", () => showPage(btn.dataset.nav));
@@ -514,6 +515,7 @@ function boot() {
   const requested = new URLSearchParams(location.search).get("theme");
   applyTheme(THEMES.some((t) => t.id === requested) ? requested : (localStorage.getItem("neko-theme") || "dark"));
   applyRailMode(localStorage.getItem("olmr.railmode") || "both");
+  applyBrandPos(localStorage.getItem("olmr.brandpos") || "left");
   wire();
   syncPluginNav();
   const initial = location.hash.replace("#", "").split("&")[0];
