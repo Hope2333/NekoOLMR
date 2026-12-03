@@ -5679,7 +5679,7 @@ def _metrics_agg(eff_window: int) -> dict[str, Any]:
 
 @app.get("/api/ui/metrics")
 async def ui_metrics(window: int = 900):
-    return _metrics_agg(max(30, min(window, 86400)))
+    return _metrics_agg(max(30, min(window, 7 * 86400)))
 
 
 @app.get("/api/ui/metrics/history")

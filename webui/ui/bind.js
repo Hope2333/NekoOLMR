@@ -169,9 +169,8 @@ function wire() {
     $$(".stat-tools.open").forEach((n) => n.classList.remove("open"));
   });
 
-  $("#sess-tabs")?.addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-stab]");
-    if (b) showPage(b.dataset.stab);
+  $$(".mtab[data-stab]").forEach((tab) => {
+    tab.addEventListener("click", () => showPage(tab.dataset.stab));
   });
   wireAnalysis();
   wireInvestigate();

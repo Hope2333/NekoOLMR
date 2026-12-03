@@ -105,7 +105,10 @@ export async function runInvestigate() {
     toast("请选择有效区间（起点应早于终点）", "warn");
     return;
   }
-  const bucket = Number($("#inv-bucket").value) || 3600;
+  const span = until - since;
+  const sel = Number($("#inv-bucket").value) || 0;
+  const autoBucket = span <= 6 * 3600 ? 300 : span <= 2 * 86400 ? 900 : span <= 7 * 86400 ? 3600 : 21600;
+  const bucket = sel || autoBucket;
   body.innerHTML = `<tr><td colspan="8" class="empty">加载中…</td></tr>`;
   try {
     const A = await fetchSeries(since, until, bucket);
@@ -117,7 +120,7 @@ export async function runInvestigate() {
     }
     renderChart(A, B);
     $("#inv-legend").hidden = !B;
-    hint.textContent = `${A.series?.length || 0} 点 · ${A.kind || S.kind} · 桶 ${bucket}s${B ? ` · 对比 ${B.series?.length || 0} 点` : ""}`;
+    hint.textContent = `${A.series?.length || 0} 点 · ${A.kind || S.kind} · 桶 ${bucket}s${sel ? "" : "（自动）"} · 跨度 ${Math.round(span / 3600)}h${B ? ` · 对比 ${B.series?.length || 0} 点` : ""}`;
     body.innerHTML = rows(A, "A") + (B ? rows(B, "B") : "");
   } catch (e) {
     body.innerHTML = `<tr><td colspan="8" class="empty">查询失败：${esc(String(e.message || e))}</td></tr>`;
@@ -127,6 +130,7 @@ export async function runInvestigate() {
 export function wireInvestigate() {
   wireSeg($("#inv-kind"), (v) => {
     S.kind = v;
+    runInvestigate();
   });
   $("#inv-cmp")?.addEventListener("change", (ev) => {
     S.cmp = ev.target.checked;
@@ -135,8 +139,12 @@ export function wireInvestigate() {
   });
   $("#inv-preset")?.addEventListener("change", (ev) => {
     const h = Number(ev.target.value);
-    if (h) presetRange(h);
+    if (h) {
+      presetRange(h);
+      runInvestigate();
+    }
   });
+  $("#inv-bucket")?.addEventListener("change", () => runInvestigate());
   $("#inv-run")?.addEventListener("click", runInvestigate);
   $("#inv-a-from")?.addEventListener("change", () => {
     $("#inv-preset").value = "";

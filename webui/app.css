@@ -415,6 +415,8 @@ textarea {
   gap: var(--gap);
 }
 
+.stats, .tiles { grid-auto-rows: 1fr; }
+
 .stat {
   position: relative;
   background: var(--surface-container);
