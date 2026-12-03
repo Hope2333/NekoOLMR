@@ -408,11 +408,15 @@ const mtabsCompact = window.matchMedia("(max-width: 600px)");
 
 function positionMtabInd() {
   $$("#models-tabs, #models-tabs-top").forEach((box) => {
-    const ind = box.querySelector(".mtab-ind");
+    if (box.hidden || box.offsetParent === null) return; // 不可见时不定位（避免 0 位偏移）
+    const hl = box.querySelector(".mtab-hl");
     const on = box.querySelector(".mtab.is-on");
-    if (!ind || !on) return;
-    ind.style.left = `${on.offsetLeft}px`;
-    ind.style.width = `${on.offsetWidth}px`;
+    if (!hl || !on) return;
+    const first = !hl.offsetWidth; // 首次显示：直接落位，不播放滑动
+    if (first) hl.style.transition = "none";
+    hl.style.left = `${on.offsetLeft}px`;
+    hl.style.width = `${on.offsetWidth}px`;
+    if (first) requestAnimationFrame(() => { hl.style.transition = ""; });
   });
 }
 

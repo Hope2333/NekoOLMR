@@ -2542,7 +2542,8 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 }
 @media (prefers-reduced-motion: reduce) {
   .mtabs,
-  .mtabs-top { transition: none !important; }
+  .mtabs-top,
+  .mtab-hl { transition: none !important; }
 }
 @media (max-width: 600px) {
   /* 窄屏顶栏放不下镜像切换器：保留下方原有的切换器 */
@@ -2560,8 +2561,9 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 }
 .mtab:hover { color: var(--on-surface); background: color-mix(in srgb, var(--on-surface) 6%, transparent); }
 .mtab.is-on {
-  background: var(--primary-container);
+  background: transparent;
   color: var(--on-primary-container);
+  transition: color 160ms var(--ease-standard);
 }
 
 /* ------------------------------------------------------- 模型属性抽屉（覆盖项可视化） */
@@ -2869,19 +2871,22 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .rail-more .more-dual[hidden] { display: none; }
 body.no-local #gpu-meter { display: none; }
 
-/* 模型/提供者/钥匙 tab 切换指示条（位置由 core.js positionMtabInd 驱动）
-   注：.mtabs 本就是 position:sticky，已是定位元素，指示条可直接相对它绝对定位；
-   不可再叠加 position:relative（会覆盖 sticky 并让 top:64px 变成下推偏移）。 */
-.mtab-ind {
+/* 模型/提供者/钥匙 tab 高亮：单枚滑动药丸（唯一高亮，无下划线）
+   .mtabs/​.mtabs-top 本身就是定位元素（sticky/absolute），药丸相对其绝对定位。 */
+.mtab-hl {
   position: absolute;
-  left: 0;
+  top: 3px;
   bottom: 3px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--primary);
+  left: 0;
+  width: 0;
+  z-index: 0;
+  border-radius: var(--r-full);
+  background: var(--primary-container);
   pointer-events: none;
-  transition: left 180ms var(--ease-decel), width 180ms var(--ease-decel);
+  transition: left 240ms var(--ease-decel), width 240ms var(--ease-decel);
 }
+
+.mtab { position: relative; z-index: 1; }
 
 /* 批量条：未选中时只留提示文字，选中后才展开操作控件（降噪） */
 .bulk-bar:not(.has-sel) > button,
