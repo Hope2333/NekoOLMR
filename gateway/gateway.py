@@ -7903,7 +7903,11 @@ async def nr_status() -> Any:
     if not _plugin_on("nekorouter"):
         return _plugin_denied("nekorouter")
     cfg = _nr.cfg_of(_reg_data())
-    return {"ok": True, "enabled": True, **{"config": _nr.stats_view(cfg)}}
+    view = _nr.stats_view(cfg)
+    if not view.get("models"):
+        await _nr.fetch_models(cfg)
+        view = _nr.stats_view(cfg)
+    return {"ok": True, "enabled": True, "config": view}
 
 
 @app.get("/api/plugins/nekorouter/config")

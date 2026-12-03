@@ -355,10 +355,12 @@ function applyPage(name) {
   $$(".mtab[data-mtab]").forEach((tab) => {
     const cur = name === "providers" ? "providers" : name === "keys" ? "keys" : "models";
     const on = tab.dataset.mtab === cur;
-    tab.classList.toggle("is-on", on && (name === "models" || name === "providers"));
-    tab.setAttribute("aria-selected", on && (name === "models" || name === "providers") ? "true" : "false");
+    const tabOn = on && (name === "models" || name === "providers" || name === "keys");
+    tab.classList.toggle("is-on", tabOn);
+    tab.setAttribute("aria-selected", tabOn ? "true" : "false");
   });
   syncModelsTabs();
+  positionMtabInd();
   const [title, sub] = TITLES[name] || TITLES.overview;
   $("#page-title").textContent = title;
   $("#page-sub").textContent = sub;
@@ -403,6 +405,16 @@ function applyPage(name) {
 
 const MTAB_STICKY_AT = 12;
 const mtabsCompact = window.matchMedia("(max-width: 600px)");
+
+function positionMtabInd() {
+  $$(".mtabs").forEach((box) => {
+    const ind = box.querySelector(".mtab-ind");
+    const on = box.querySelector(".mtab.is-on");
+    if (!ind || !on) return;
+    ind.style.left = `${on.offsetLeft}px`;
+    ind.style.width = `${on.offsetWidth}px`;
+  });
+}
 
 function syncModelsTabs() {
   const tabs = $("#models-tabs");

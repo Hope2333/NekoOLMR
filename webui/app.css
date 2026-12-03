@@ -2695,6 +2695,12 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 
 /* 配置编辑器：元信息 3 列（原 5 列过窄），标签与输入间距呼吸 */
 .bp-editor .bp-meta { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-3); }
+
+/* 防溢出：select 按最长 option 自适应宽度会顶穿网格列；约束为列宽 */
+.bp-meta > * { min-width: 0; }
+.bp-meta .sel, .bp-meta input, .bp-meta textarea { width: 100%; min-width: 0; }
+.bp-list .bp-item { min-width: 0; }
+.bp-item .bp-item-desc, .bp-item p { overflow-wrap: anywhere; }
 .bp-editor > .ctrl { margin-bottom: var(--sp-2); }
 
 /* 模式切换：tab 与说明分行，segmented control 语义更清晰；hint 独占一行不挤压 */
@@ -2836,3 +2842,17 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .rail-more.is-dual > span:not(.more-dual) { display: none; }
 .rail-more .more-dual[hidden] { display: none; }
 body.no-local #gpu-meter { display: none; }
+
+/* 模型/提供者/钥匙 tab 切换指示条（位置由 core.js positionMtabInd 驱动） */
+.mtabs { position: relative; }
+
+.mtab-ind {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--primary);
+  pointer-events: none;
+  transition: left 180ms var(--ease-decel), width 180ms var(--ease-decel);
+}

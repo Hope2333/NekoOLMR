@@ -225,6 +225,8 @@ function openRegModal(kind, name, img) {
   const isEdit = kind === "edit";
   const form = $("#modal-form");
   const prefill = (k) => (Array.isArray(cfg[k]) ? cfg[k].join(",") : (cfg[k] ?? ""));
+  const prots = Object.keys(state.registry?.registry?.providers || {});
+  const nrOn = state.plugins?.nekorouter;
   const typeLabel = { online: "online（在线 HTTP）", llama: "llama（本地 GGUF）", router: "router（规则自动选档）", image: "image" };
   $("#modal-title").textContent = `${isEdit ? "编辑" : "添加"} ${section === "image_models" ? "图像模型" : "后端模型"}${name ? ` · ${name}` : ""}`;
   const tpls = Object.keys(state.registry?.registry?.templates || {});
@@ -240,6 +242,15 @@ function openRegModal(kind, name, img) {
         <label>opencode 目录</label>
         <input id="oc-q" placeholder="搜索真实 ctx（如 gemini-2.5-flash / sensenova / kimi-k3）" size="34"/>
         <button type="button" class="mini" id="oc-search">检索填入</button>
+      </div>
+      <div class="tpl-row">
+        <label>提供者</label>
+        <select id="reg-provider-quick">
+          <option value="">— 自定义（手填 base_url） —</option>
+          ${prots.map((pid) => `<option value="${esc(pid)}">${esc(pid)}</option>`).join("")}
+          ${nrOn ? '<option value="__nr__">NekoRouter / OpenCode Zen（插件）</option>' : ""}
+        </select>
+        <span class="hint" id="reg-provider-note"></span>
       </div>
       <div id="tpl-preview" class="tpl-preview" hidden></div>
       <div id="oc-res" class="tpl-res" hidden></div>
@@ -259,6 +270,41 @@ function openRegModal(kind, name, img) {
       <button type="button" class="btn" data-modal-close>取消</button>
       <button type="submit" class="btn primary">${isEdit ? "保存" : "添加"}</button>
     </div>`;
+  const pq = $("#reg-provider-quick");
+  if (pq) pq.addEventListener("change", async () => {
+    const note = $("#reg-provider-note");
+    const setF = (k, val) => { const el = form.querySelector(`[data-k="${k}"]`); if (el) el.value = val; };
+    if (pq.value === "__nr__") {
+      setF("base_url", "https://opencode.ai/zen/v1");
+      setF("key_path", "");
+      if (note) note.textContent = "Zen 反代：免费模型 key=public；模型见下";
+      try {
+        const st = await jsonFetch("/api/plugins/nekorouter/status");
+        const ms = st.config?.models || [];
+        const box = $("#oc-res");
+        if (box && ms.length) {
+          box.hidden = false;
+          box.innerHTML = ms.slice(0, 12).map((m) => `<button type="button" class="mini tpl-item" data-nrmodel="${esc(m.id)}" title="${esc(m.name || m.id)}">${esc(m.name || m.id)}</button>`).join("");
+        }
+      } catch { /* 插件停用则忽略 */ }
+    } else if (pq.value) {
+      const pv = state.registry?.registry?.providers?.[pq.value] || {};
+      setF("base_url", pv.base_url || "");
+      setF("key_path", pv.key_path || "");
+      if (note) note.textContent = `已带入 ${pq.value} 的 base_url / key_path`;
+    } else if (note) {
+      note.textContent = "";
+    }
+  });
+  form.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-nrmodel]");
+    if (!b) return;
+    const m = b.dataset.nrmodel;
+    const nm = form.querySelector("input[data-k=name]");
+    if (nm && !nm.value) nm.value = m;
+    const um = form.querySelector("input[data-k=upstream_model]");
+    if (um) um.value = m;
+  });
   const collectFields = () => {
     const out = {};
     form.querySelectorAll("input[data-k]").forEach((i) => {
