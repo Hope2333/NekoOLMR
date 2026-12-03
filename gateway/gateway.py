@@ -6380,7 +6380,7 @@ RULE_PRESETS: dict[str, dict[str, Any]] = {
     },
     "accelerate": {
         "label": "加量提速（替补池：每 320ms 增派 · 最多 4 路）",
-        "hint": "每 320ms 增派一个替补，最多 4 路并行；任一成功立即撤销其余；预算 120s / 24 波",
+        "hint": "每 320ms 增派一个替补，最多 4 路并行；任一成功立即撤销其余；预算 120s / 120 波",
         "retry": {
             "max": -1,
             "ignore_retry_after": True,
@@ -6535,33 +6535,33 @@ def _validate_limits_payload(limits: Any) -> tuple[dict[str, Any] | None, str]:
 BUILTIN_BLUEPRINTS: dict[str, dict[str, Any]] = {
     "instant": {
         "label": "立即重试",
-        "hint": "429 / 5xx / timeout 立刻重发，不限次数（预设 instant）",
+        "hint": "429/5xx/timeout 立即重发，不限次数",
         "retry": RULE_PRESETS["instant"]["retry"],
     },
     "accelerate": {
         "label": "加量提速",
-        "hint": "自适应对冲 2–3 路 + 90s 预算；429 越密集越快（预设 accelerate）",
+        "hint": "每 320ms 增派替补，最多 4 路 · 预算 120s",
         "retry": RULE_PRESETS["accelerate"]["retry"],
     },
     "hedged": {
         "label": "固定对冲",
-        "hint": "固定两路错峰 300ms（预设 hedged）",
+        "hint": "并行 2 路错峰 300ms，先成功者胜",
         "retry": RULE_PRESETS["hedged"]["retry"],
     },
     "backoff": {
         "label": "指数退避",
-        "hint": "1s → 2s → 4s，最多 3 次，采信 Retry-After",
+        "hint": "1s→2s→4s，最多 3 次，采信 Retry-After",
         "retry": RULE_PRESETS["backoff"]["retry"],
     },
     "cost-saver": {
         "label": "省额度",
-        "hint": "不重试、限流收紧（rpm 60 / concurrency 2）；适合免费档",
+        "hint": "不重试；rpm 60 / 并发 2",
         "retry": {"max": 0},
         "limits": {"rpm": 60, "concurrency": 2},
     },
     "strict": {
         "label": "严格串行",
-        "hint": "不重试不并发，错误原样返回；调试上游时用",
+        "hint": "不重试不并发，错误原样返回",
         "retry": {"max": 0},
         "limits": {"concurrency": 1},
     },

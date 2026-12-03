@@ -505,8 +505,9 @@ function bpListHtml(items, current) {
       }
       const applied = Array.isArray(b.applied_to) ? b.applied_to : [];
       if (applied.length) {
-        const names = applied.map((a) => `${a.kind === "provider" ? "提供者" : "团组"} ${a.id}`).join("、");
-        chips.push(`应用于 ${applied.length}：${names}`);
+        const short = (t) => (t.length > 18 ? `${t.slice(0, 17)}…` : t);
+        const names = applied.slice(0, 2).map((a) => `${a.kind === "provider" ? "提供者" : "团组"} ${short(a.id)}`).join("、");
+        chips.push(`应用于 ${applied.length}：${names}${applied.length > 2 ? ` 等 ${applied.length} 项` : ""}`);
       }
       return `<button type="button" class="bp-item${b.id === current ? " is-active" : ""}" data-bp="${esc(b.id)}">
         <span class="bp-item-head"><strong>${esc(b.label)}</strong>${b.builtin ? '<span class="pill mute">内置</span>' : ""}</span>
