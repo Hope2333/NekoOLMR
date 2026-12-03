@@ -5181,6 +5181,57 @@ if os.path.isdir(WEBUI_DIR):
         return RedirectResponse(url=f"/ui#{frag}", status_code=307)
 
 
+def _plugin_model_entries() -> list[dict[str, Any]]:
+    """插件反代模型侧载：插件启用且有模型缓存时，把上游模型并入 WebUI 模型视图。
+
+    不写入 REG/MODELS（不可编辑、不参与本地路由决策），仅在快照层附加；
+    网关前端按 models[].plugin 标记展示来源。
+    """
+    try:
+        if not _plugins.is_enabled(_reg_data(), "nekorouter"):
+            return []
+        pl = (_reg_data().get("plugins") or {}).get("configs") or {}
+        cfg = pl.get("nekorouter") or {}
+        rows = list(getattr(_nr, "_STATS", {}).get("models_cache") or [])
+        if not rows:
+            # 缓存为空（例如网关重启后）：后台补拉一次，本次先返回空，下一轮轮询即侧载
+            try:
+                asyncio.create_task(_nr.fetch_models(cfg))
+            except Exception:  # noqa: BLE001
+                pass
+            return []
+        base = str(cfg.get("base_url") or "")
+    except Exception:  # noqa: BLE001
+        return []
+    host = base.split("://", 1)[-1].split("/", 1)[0] if base else ""
+    out: list[dict[str, Any]] = []
+    for m in rows:
+        mid = str(m.get("id") or "").strip()
+        if not mid or mid in MODELS:
+            continue
+        ctx = int(m.get("ctx") or 0)
+        out.append(
+            {
+                "id": mid,
+                "object": "model",
+                "created": 0,
+                "owned_by": f"{GATEWAY_NAME}/nekorouter",
+                "context_length": ctx or 131072,
+                "capabilities": ["completion", "chat"],
+                "meta": {"backend": "online", "provider": "nekorouter", "plugin": "nekorouter", "free": bool(m.get("free"))},
+                "cfg": {
+                    "backend": "online", "provider": "nekorouter", "ctx": ctx or None,
+                    "quant": None, "params": None, "kind": "online", "estimate": None,
+                    "host": host or None, "file": None, "vision": False,
+                },
+                "runtime": {"online": True, "available": True, "plugin": "nekorouter"},
+                "plugin": "nekorouter",
+                "free": bool(m.get("free")),
+            }
+        )
+    return out
+
+
 @app.get("/api/ui/overview")
 async def ui_overview():
     probes, _gpu = await asyncio.gather(_probe_all(), asyncio.to_thread(_gpu_snapshot))
@@ -5216,7 +5267,8 @@ async def ui_overview():
                 "runtime": _backend_runtime(name),
             }
             for name, cfg in MODELS.items()
-        ],
+        ]
+        + _plugin_model_entries(),
         "sessions": [
             {"sid": sid, "backend": val[0], "age_seconds": round(now - val[1], 1),
              "model": (val[2] if len(val) > 2 else None)}

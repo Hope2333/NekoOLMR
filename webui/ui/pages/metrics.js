@@ -50,7 +50,7 @@ function chartSeries() {
   } catch (err) {
     /* ignore */
   }
-  return new Set(["latency", "errors"]);
+  return new Set(["latency", "calls", "errors"]);
 }
 
 function saveChartSeries(set) {
@@ -75,39 +75,67 @@ function renderChart(metrics) {
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   const padTop = 26;
   const padBottom = 18;
+  const padRight = 40; // 右轴计数标签留白
   const series = chartSeries();
   const winSec = metrics?.window_seconds || metricsWindow();
   const buckets = bucketize(metrics?.calls || [], winSec, 15);
   const values = buckets.map((b) => b.p95);
   const peak = Math.max(60, ...values) * 1.18;
   const peakCalls = Math.max(1, ...buckets.map((b) => b.n));
-  const stepX = width / Math.max(1, buckets.length - 1);
-  const y = (value) => padTop + (1 - value / peak) * (height - padTop - padBottom);
-  const yCalls = (value) => padTop + (1 - value / peakCalls) * (height - padTop - padBottom);
+  const stepX = (width - padRight) / Math.max(1, buckets.length - 1);
+  const plotH = height - padTop - padBottom;
+  const y = (value) => padTop + (1 - value / peak) * plotH;
+  const yCalls = (value) => padTop + (1 - value / peakCalls) * plotH;
+  const baseY = height - padBottom;
   const points = buckets.map((bucket, i) => [i * stepX, y(bucket.p95)]);
   const line = series.has("latency") ? smoothPath(points) : "";
-  const area = line ? `${line} L ${width} ${height - padBottom} L 0 ${height - padBottom} Z` : "";
-  const callsLine = series.has("calls")
-    ? buckets.map((bucket, i) => `${i === 0 ? "M" : "L"} ${i * stepX.toFixed(1)} ${yCalls(bucket.n).toFixed(1)}`).join(" ")
+  const area = line ? `${line} L ${(buckets.length - 1) * stepX} ${baseY} L 0 ${baseY} Z` : "";
+  const barW = Math.max(1.5, Math.min(10, stepX * 0.55));
+  const callsBars = series.has("calls")
+    ? buckets
+        .map((b, i) => {
+          if (!b.n) return "";
+          const top = yCalls(b.n);
+          return `<rect x="${(i * stepX - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, baseY - top).toFixed(1)}" rx="1" fill="var(--prism-violet)" opacity="0.18"/>`;
+        })
+        .join("")
     : "";
-  const errors = series.has("errors")
-    ? buckets.map((bucket, i) => [i * stepX, bucket.err]).filter(([, n]) => n > 0)
-    : [];
+  const errBars = series.has("errors")
+    ? buckets
+        .map((b, i) => {
+          if (!b.err) return "";
+          const top = yCalls(b.err);
+          return `<rect x="${(i * stepX - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, baseY - top).toFixed(1)}" rx="1" fill="url(#hatch)" opacity="0.9"/>`;
+        })
+        .join("")
+    : "";
 
   if (!series.size) {
     svg.innerHTML = `<text x="${width / 2}" y="${height / 2}" fill="var(--on-surface-variant)" font-size="12" text-anchor="middle" font-family="var(--font-mono)">选择至少一个系列</text>`;
     return;
   }
-  if (!line && !callsLine) {
+  if (!line && !callsBars && !errBars) {
     svg.innerHTML = `<text x="${width / 2}" y="${height / 2}" fill="var(--on-surface-variant)" font-size="12" text-anchor="middle" font-family="var(--font-mono)">窗口内无调用</text>`;
     $("#p95-value").textContent = "—";
     return;
   }
 
   const grid = [0.25, 0.5, 0.75].map((f) => {
-    const gy = padTop + f * (height - padTop - padBottom);
-    return `<line x1="0" x2="${width}" y1="${gy}" y2="${gy}" stroke="var(--outline-variant)" stroke-width="0.5" opacity="0.5"/>`;
+    const gy = padTop + f * plotH;
+    return `<line x1="0" x2="${width - padRight}" y1="${gy}" y2="${gy}" stroke="var(--outline-variant)" stroke-width="0.5" opacity="0.5"/>`;
   }).join("");
+  const axisL = series.has("latency")
+    ? [0, 0.5, 1].map((f) => {
+        const v = Math.round(peak * f);
+        return `<text x="0" y="${(baseY - f * plotH + 3).toFixed(1)}" fill="var(--on-surface-variant)" font-size="9" font-family="var(--font-mono)" opacity="0.75">${v}</text>`;
+      }).join("")
+    : "";
+  const axisR = series.has("calls")
+    ? [0, 1].map((f) => {
+        const v = Math.round(peakCalls * f);
+        return `<text x="${width - 2}" y="${(baseY - f * plotH + 3).toFixed(1)}" fill="var(--prism-violet)" font-size="9" font-family="var(--font-mono)" text-anchor="end" opacity="0.8">${v}</text>`;
+      }).join("")
+    : "";
 
   svg.innerHTML = `
     <defs>
@@ -115,16 +143,21 @@ function renderChart(metrics) {
         <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.22"/>
         <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.02"/>
       </linearGradient>
+      <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line x1="0" y1="0" x2="0" y2="6" stroke="var(--error)" stroke-width="1.6" opacity="0.55"/>
+      </pattern>
     </defs>
     ${grid}
-    ${line ? `<path d="${area}" fill="url(#fill)"/>` : ""}
+    ${area ? `<path d="${area}" fill="url(#fill)"/>` : ""}
+    ${callsBars}
+    ${errBars}
     ${line ? `<path d="${line}" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` : ""}
-    ${callsLine ? `<path d="${callsLine}" fill="none" stroke="var(--prism-violet)" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.85"/>` : ""}
-    ${errors.map(([x, n]) => `<circle cx="${x}" cy="${padTop + 2}" r="${Math.min(4, 2 + Math.log2(n + 1))}" fill="var(--error)"/>`).join("")}
-    <line x1="0" x2="${width}" y1="${height - padBottom}" y2="${height - padBottom}" stroke="var(--outline)" stroke-width="1"/>
+    <line x1="0" x2="${width - padRight}" y1="${baseY}" y2="${baseY}" stroke="var(--outline)" stroke-width="1"/>
+    ${axisL}
+    ${axisR}
     <text x="0" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${windowLabel(winSec)}</text>
-    <text x="${width - 4}" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" text-anchor="end" font-family="var(--font-mono)">now</text>
-    <text x="0" y="11" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${series.has("latency") ? `${Math.round(peak)} ms` : `峰值 ${peakCalls} 次/桶`}</text>
+    <text x="${width - padRight}" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" text-anchor="end" font-family="var(--font-mono)">now</text>
+    <text x="0" y="11" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${series.has("latency") ? `延迟(ms) · 左轴` : ""}${series.has("latency") && series.has("calls") ? "　" : ""}${series.has("calls") ? `调用/桶 · 右轴` : ""}${series.has("errors") ? "　▨ 错误" : ""}</text>
   `;
   $("#p95-value").textContent = fmtInt(metrics.summary.p95_ms);
 

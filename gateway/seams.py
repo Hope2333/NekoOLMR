@@ -43,6 +43,7 @@ DATA_SEAMS: frozenset[str] = frozenset({
     "NOTIFY_STORE",
     "TEAM_HEALTH",
     "MODEL_HEALTH",
+    "_reg_data",
     "SESSION_SEEN",
     "RETRY_STATS",
     "METRICS_STATE",
