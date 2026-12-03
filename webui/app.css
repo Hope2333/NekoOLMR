@@ -2502,7 +2502,7 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
   width: fit-content;
   gap: 2px;
   padding: 3px;
-  margin: var(--sp-5) auto 0;
+  margin: var(--sp-2) auto 0;
   border-radius: var(--r-full);
   background: color-mix(in srgb, var(--surface-container-low) 92%, transparent);
   backdrop-filter: blur(10px) saturate(1.08);
@@ -2869,13 +2869,13 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .rail-more .more-dual[hidden] { display: none; }
 body.no-local #gpu-meter { display: none; }
 
-/* 模型/提供者/钥匙 tab 切换指示条（位置由 core.js positionMtabInd 驱动） */
-.mtabs { position: relative; }
-
+/* 模型/提供者/钥匙 tab 切换指示条（位置由 core.js positionMtabInd 驱动）
+   注：.mtabs 本就是 position:sticky，已是定位元素，指示条可直接相对它绝对定位；
+   不可再叠加 position:relative（会覆盖 sticky 并让 top:64px 变成下推偏移）。 */
 .mtab-ind {
   position: absolute;
   left: 0;
-  bottom: 0;
+  bottom: 3px;
   height: 2px;
   border-radius: 2px;
   background: var(--primary);

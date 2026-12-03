@@ -407,7 +407,7 @@ const MTAB_STICKY_AT = 12;
 const mtabsCompact = window.matchMedia("(max-width: 600px)");
 
 function positionMtabInd() {
-  $$(".mtabs").forEach((box) => {
+  $$("#models-tabs, #models-tabs-top").forEach((box) => {
     const ind = box.querySelector(".mtab-ind");
     const on = box.querySelector(".mtab.is-on");
     if (!ind || !on) return;
