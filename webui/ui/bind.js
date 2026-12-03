@@ -172,6 +172,9 @@ function wire() {
   $("#net-probe").addEventListener("click", () => netAct("probe"));
   $("#net-action-btn").addEventListener("click", () => netAct("action", $("#net-action-sel").value));
   $("#net-log-btn").addEventListener("click", () => netAct("logs"));
+  $("#net-nr-test").addEventListener("click", () => netAct("nr-test"));
+  $("#net-nr-open").addEventListener("click", () => netAct("nr-open"));
+  $("#net-nr-toggle").addEventListener("click", () => netAct("nr-toggle"));
   $("#net-group-body").addEventListener("click", (event) => {
     const btn = event.target.closest("button[data-gswitch]");
     if (!btn) return;

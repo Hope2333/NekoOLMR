@@ -134,6 +134,8 @@ async function refreshNet() {
       || "mihomo 未运行或未就绪。可点上方「启动」或查看日志排查。";
   }
 
+  await renderNrStrip();
+
   const total = Number(s.nodes?.total) || 0;
   const alive = Number(s.nodes?.alive) || 0;
   $("#net-nodes-value").innerHTML = available
@@ -187,6 +189,25 @@ async function refreshNet() {
   renderBinds(binds.body, nodeNames);
 }
 
+async function renderNrStrip() {
+  const wrap = $("#net-nr");
+  if (!wrap) return;
+  try {
+    const pl = await netFetch("/api/ui/plugins");
+    const item = (pl.body?.plugins || []).find((p) => p.id === "nekorouter");
+    const on = Boolean(item?.enabled);
+    wrap.hidden = !on;
+    if (!on) return;
+    const st = await netFetch("/api/plugins/nekorouter/status");
+    const cfg = st.body?.config || {};
+    const models = cfg.models || [];
+    $("#net-nr-state").textContent = on ? "已启用" : "停用";
+    $("#net-nr-note").textContent = cfg.upstream?.base || "OpenCode/Zen 反代 · 高级网络";
+    $("#net-nr-models").textContent = `上游模型 ${models.length} 个${st.body?.ms ? ` · ${st.body.ms}ms` : ""}`;
+    $("#net-nr-toggle").textContent = "停用";
+  } catch { /* 网络页核心功能不受影响 */ }
+}
+
 async function netAct(action, arg, extra) {
   let url;
   let body = {};
@@ -212,6 +233,21 @@ async function netAct(action, arg, extra) {
   } else if (action === "action") {
     url = "/api/net/action";
     body = { op: arg };
+  } else if (action === "nr-test") {
+    const res = await netFetch("/api/plugins/nekorouter/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const b = res.body || {};
+    toast(b.ok ? `上游测试 ok · ${b.count ?? 0} 模型 · ${b.ms}ms` : `上游测试失败：${netErr(res)}`, b.ok ? "ok" : "error");
+    await renderNrStrip();
+    return;
+  } else if (action === "nr-toggle") {
+    const res = await netFetch("/api/ui/plugins", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: "nekorouter", enabled: false }) });
+    toast((res.body && res.body.ok !== false) ? "NekoRouter 插件已停用" : `停用失败：${netErr(res)}`, (res.body && res.body.ok !== false) ? "ok" : "error");
+    try { const m = await import("./nr.js"); m.syncPluginNav(); } catch { /* rail 显隐下次刷新恢复 */ }
+    await refreshNet();
+    return;
+  } else if (action === "nr-open") {
+    location.hash = "#nr";
+    return;
   } else if (action === "logs") {
     const res = await netFetch("/api/net/logs?tail=200");
     const pre = $("#net-log");
