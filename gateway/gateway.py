@@ -145,6 +145,12 @@ try:
 except ImportError:
     import degenerate as _degenerate  # type: ignore[no-redef]  # noqa: E402
 
+# 遥测块存储（原始调用 / 分钟聚合，按固定块大小落盘，保留期与容量可配）。
+try:
+    from gateway import telemetry as _telemetry  # noqa: E402
+except ImportError:
+    import telemetry as _telemetry  # type: ignore[no-redef]  # noqa: E402
+
 # 可选插件框架 + NekoRouter 插件（插件处理器内部做运行时门禁，启停无需重启）。
 try:
     from gateway import plugins as _plugins  # noqa: E402
@@ -984,6 +990,96 @@ METRICS_STATE = os.environ.get("GATEWAY_METRICS_STATE") or os.path.join(
 METRICS_FLUSH_MIN_S = float(os.environ.get("GATEWAY_METRICS_FLUSH_S", "30") or 30)
 _METRICS_LAST_FLUSH = 0.0
 
+# ---- 遥测块存储：原始调用(raw)与分钟聚合(rollup)分别落盘，保留期/容量/块大小可配 ----
+TELEMETRY_DIR = os.environ.get("GATEWAY_TELEMETRY_DIR") or os.path.join(
+    os.path.dirname(METRICS_STATE), "telemetry"
+)
+TELEM_RAW = _telemetry.BlockStore(TELEMETRY_DIR, "raw")
+TELEM_ROLL = _telemetry.BlockStore(TELEMETRY_DIR, "rollup")
+_TELEM_PENDING: list[dict[str, Any]] = []
+_TELEM_DIRTY: set[str] = set()
+_TELEM_LAST_PRUNE = 0.0
+
+
+def _telemetry_cfg() -> dict[str, float]:
+    cfg = dict(_telemetry.DEFAULTS)
+    try:
+        data = getattr(REG, "data", None) or (REG if isinstance(REG, dict) else {})
+        saved = (data.get("settings") or {}) if isinstance(data, dict) else {}
+        for key in cfg:
+            if key in saved:
+                cfg[key] = float(saved[key]) if isinstance(cfg[key], float) else int(saved[key])
+    except Exception:
+        pass
+    return cfg
+
+
+def _telemetry_apply_cfg() -> None:
+    cfg = _telemetry_cfg()
+    block = int(cfg["telemetry_block_mib"] * _telemetry.MIB)
+    TELEM_RAW.block_bytes = block
+    TELEM_RAW.keep_s = float(cfg["raw_keep_s"])
+    TELEM_RAW.max_bytes = int(cfg["raw_max_mib"] * _telemetry.MIB)
+    TELEM_ROLL.block_bytes = block
+    TELEM_ROLL.keep_s = float(cfg["rollup_keep_s"])
+    TELEM_ROLL.max_bytes = int(cfg["rollup_max_mib"] * _telemetry.MIB)
+
+
+def _telemetry_flush(force: bool = False) -> None:
+    """把待写原始行与已闭合的分钟桶写入块存储；节流裁剪。失败静默。"""
+    global _TELEM_LAST_PRUNE
+    try:
+        if _TELEM_PENDING:
+            for row in _TELEM_PENDING:
+                TELEM_RAW.append(row)
+            _TELEM_PENDING.clear()
+        if _TELEM_DIRTY:
+            now = time.time()
+            for key in list(_TELEM_DIRTY):
+                bucket = METRICS_ROLLUP.get(key)
+                if not bucket:
+                    _TELEM_DIRTY.discard(key)
+                    continue
+                if now - float(bucket.get("ts") or 0) >= 120:  # 桶已闭合，落盘一次
+                    TELEM_ROLL.append(dict(bucket))
+                    _TELEM_DIRTY.discard(key)
+        TELEM_RAW.flush()
+        TELEM_ROLL.flush()
+        now = time.time()
+        if force or now - _TELEM_LAST_PRUNE > 600:
+            _TELEM_LAST_PRUNE = now
+            TELEM_RAW.prune(now)
+            TELEM_ROLL.prune(now)
+    except Exception:
+        pass
+
+
+def _telemetry_restore() -> None:
+    """启动时回放块存储：原始行回填 METRICS；分钟桶回填内存窗（旧数据留在盘上供历史查询）。"""
+    _telemetry_apply_cfg()
+    now = time.time()
+    try:
+        rows = [r for r in TELEM_RAW.iter_rows(now - float(TELEM_RAW.keep_s), now)]
+        if rows:
+            rows.sort(key=lambda r: float(r.get("ts") or 0))
+            METRICS.extend(rows)
+            if len(METRICS) > METRICS_MAX:
+                _compact_metrics(len(METRICS) - METRICS_MAX)
+    except Exception:
+        pass
+    try:
+        since = now - METRICS_ROLLUP_KEEP_S
+        for row in TELEM_ROLL.iter_rows(since, now):
+            try:
+                key = str(int(float(row.get("ts") or 0) // 60 * 60))
+            except Exception:
+                continue
+            cur = METRICS_ROLLUP.get(key)
+            if cur is None or int(row.get("n") or 0) >= int(cur.get("n") or 0):
+                METRICS_ROLLUP[key] = row
+    except Exception:
+        pass
+
 
 def _metrics_snapshot() -> dict[str, Any]:
     return {
@@ -1053,6 +1149,7 @@ def _metrics_flush(force: bool = False) -> bool:
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(_metrics_snapshot(), fh, ensure_ascii=False, separators=(",", ":"))
         os.replace(tmp, METRICS_STATE)
+        _telemetry_flush()
         return True
     except Exception:
         return False
@@ -1194,6 +1291,8 @@ def _rollup_add(row: dict[str, Any]) -> None:
     if c > 0:
         model = str(row.get("model") or "?")
         e["cache_by_model"][model] = e["cache_by_model"].get(model, 0) + c
+    if len(_TELEM_DIRTY) < 10000:
+        _TELEM_DIRTY.add(key)
 
 
 def _rollup_prune() -> None:
@@ -1234,6 +1333,8 @@ def _record_call(name: str, upstream: str | None, response: Any, t0: float) -> A
             "tokens_prompt": cache.get("prompt", 0),
         }
         METRICS.append(entry)
+        if len(_TELEM_PENDING) < 5000:
+            _TELEM_PENDING.append(entry)
         if len(METRICS) > METRICS_MAX:
             _compact_metrics(len(METRICS) - METRICS_MAX)
         _metrics_flush()
@@ -1683,6 +1784,7 @@ async def lifespan(_: FastAPI):
     _apply_persisted_settings()
     if _metrics_restore():
         print(f"[gateway] 遥测已恢复：{len(METRICS)} 条调用，{len(SESSION_SEEN)} 个会话", flush=True)
+    _telemetry_restore()
     try:
         _limits_mgr().load()  # 重启恢复限流状态（rpm 有效、tpm 降级、在途不恢复）
     except Exception as _lim_exc:  # noqa: BLE001
@@ -5580,6 +5682,80 @@ async def ui_metrics(window: int = 900):
     return _metrics_agg(max(30, min(window, 86400)))
 
 
+@app.get("/api/ui/metrics/history")
+async def ui_metrics_history(since: str | None = None, until: str | None = None,
+                             kind: str = "rollup", bucket: int = 60):
+    """按时间范围查询历史遥测（读磁盘块，支持日历/时钟回看；since/until 接受秒级时间戳或 ISO8601）。"""
+    def _parse_ts(v):
+        if v in (None, ""):
+            return None
+        raw = str(v).strip()
+        try:
+            return float(raw)
+        except ValueError:
+            pass
+        try:
+            return datetime.fromisoformat(raw.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            raise HTTPException(status_code=400, detail="since/until 需为秒级时间戳或 ISO8601")
+
+    now = time.time()
+    until = _parse_ts(until) or now
+    since = _parse_ts(since) or until - 86400
+    if since > until:
+        since, until = until, since
+    bucket = max(60, min(int(bucket or 60), 86400))
+    kind = "raw" if str(kind).lower() == "raw" else "rollup"
+    series: list[dict[str, Any]] = []
+    if kind == "raw":
+        agg: dict[int, dict[str, Any]] = {}
+        for row in TELEM_RAW.iter_rows(since, until):
+            try:
+                ts = float(row.get("ts") or 0)
+            except Exception:
+                continue
+            key = int(ts // bucket * bucket)
+            e = agg.get(key)
+            if e is None:
+                e = {"ts": key, "n": 0, "errors": 0, "ms_sum": 0.0, "ms": [],
+                     "tokens_in": 0, "tokens_out": 0, "tokens_cached": 0, "tokens_prompt": 0}
+                agg[key] = e
+            e["n"] += 1
+            st = int(row.get("status") or 0)
+            if st >= 400:
+                e["errors"] += 1
+            ms = float(row.get("ms") or 0)
+            e["ms_sum"] += ms
+            if len(e["ms"]) < 64:
+                e["ms"].append(round(ms, 1))
+            for k in ("tokens_in", "tokens_out", "tokens_cached", "tokens_prompt"):
+                e[k] += int(row.get(k) or 0)
+        for e in agg.values():
+            e["avg_ms"] = round(e["ms_sum"] / e["n"], 1) if e["n"] else 0.0
+            ms = sorted(e.pop("ms"))
+            e["p95_ms"] = (ms[min(len(ms) - 1, int(len(ms) * 0.95))] if ms else 0.0)
+        series = [agg[k] for k in sorted(agg)]
+    else:
+        seen: dict[int, dict[str, Any]] = {}
+        for row in TELEM_ROLL.iter_rows(since, until):
+            try:
+                ts = int(float(row.get("ts") or 0))
+            except Exception:
+                continue
+            if ts < since or ts > until:
+                continue
+            prev = seen.get(ts)
+            if prev is None or int(row.get("n") or 0) >= int(prev.get("n") or 0):
+                seen[ts] = row
+        series = [seen[k] for k in sorted(seen)]
+    return {
+        "since": since, "until": until, "kind": kind, "bucket": bucket,
+        "n": len(series), "series": series,
+        "stats": {"raw": TELEM_RAW.stats(), "rollup": TELEM_ROLL.stats(),
+                  "cfg": _telemetry_cfg()},
+    }
+
+
 @app.get("/api/ui/analysis")
 async def ui_analysis(dim: str = "model", window: int = 3600):
     """按维度展开真实调用记账（模型/来源/后端/账号/状态/时间）。只读、best-effort。"""
@@ -7135,6 +7311,11 @@ _SETTINGS_SPEC: list[dict[str, Any]] = [
     {"key": "model_hide_ttl_s", "label": "死模型隐藏时长", "group": "system", "type": "float", "min": 60, "max": 86400, "step": 60, "unit": "秒", "default": 600},
     {"key": "idle_seconds", "label": "本地模型空闲卸载", "group": "local", "type": "float", "min": 30, "max": 7200, "step": 30, "unit": "秒", "default": 300},
     {"key": "t1_reserve_mib", "label": "T1 显存安全余量", "group": "local", "type": "int", "min": 128, "max": 2048, "step": 64, "unit": "MiB", "default": 384},
+    {"key": "raw_keep_s", "label": "原始调用保留时长", "group": "telemetry", "type": "float", "min": 3600, "max": 7776000, "step": 3600, "unit": "秒", "default": 604800, "desc": "超时或超容时按整块删除"},
+    {"key": "raw_max_mib", "label": "原始调用容量上限", "group": "telemetry", "type": "int", "min": 8, "max": 4096, "step": 8, "unit": "MiB", "default": 256},
+    {"key": "rollup_keep_s", "label": "分钟聚合保留时长", "group": "telemetry", "type": "float", "min": 86400, "max": 31536000, "step": 86400, "unit": "秒", "default": 2592000, "desc": "历史查询可回到此时长之前"},
+    {"key": "rollup_max_mib", "label": "分钟聚合容量上限", "group": "telemetry", "type": "int", "min": 8, "max": 2048, "step": 8, "unit": "MiB", "default": 64},
+    {"key": "telemetry_block_mib", "label": "遥测块大小", "group": "telemetry", "type": "int", "min": 1, "max": 64, "step": 1, "unit": "MiB", "default": 1, "desc": "每块写满即滚动新块"},
 ]
 _SETTING_TARGETS: dict[str, tuple[str, Any]] = {
     "metrics_max": ("METRICS_MAX", int),
@@ -7159,6 +7340,7 @@ def _settings_values() -> dict[str, Any]:
         values["idle_seconds"] = float(REG.get("idle_seconds", IDLE))
     except Exception:
         values["idle_seconds"] = float(IDLE)
+    values.update(_telemetry_cfg())
     return values
 
 
@@ -7189,10 +7371,15 @@ def _apply_settings(changes: dict[str, Any], *, persist: bool = True) -> dict[st
                 data["idle_seconds"] = value
             globals()["IDLE"] = float(value)
             continue
+        if key in _telemetry.DEFAULTS:
+            continue  # 遥测存储参数在下方统一下发到 BlockStore
         name, typ = _SETTING_TARGETS[key]
         globals()[name] = typ(value)
     if "metrics_max" in applied and len(METRICS) > METRICS_MAX:
         _compact_metrics(len(METRICS) - METRICS_MAX)
+    if any(key in _telemetry.DEFAULTS for key in applied):
+        _telemetry_apply_cfg()
+        _telemetry_flush(force=True)
     if persist:
         if isinstance(data, dict):
             data.setdefault("settings", {}).update(applied)

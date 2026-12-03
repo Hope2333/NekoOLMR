@@ -54,6 +54,8 @@ EXTRA_SEAMS: frozenset[str] = frozenset({
     "METRICS_ROLLUP",
     "METRICS_MAX",
     "SESSION_AFFINITY",
+    "TELEM_RAW",
+    "TELEM_ROLL",
     "_running_local_count",
     "asyncio",
     "_gpu_snapshot",
