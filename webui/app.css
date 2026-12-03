@@ -415,7 +415,15 @@ textarea {
   gap: var(--gap);
 }
 
-.stats, .tiles { grid-auto-rows: 1fr; }
+.tiles { grid-auto-rows: 1fr; }
+/* 指标页磁贴等高；总览保持紧凑（只有宽趋势磁贴内嵌折线图，其余是 KPI 数值） */
+#page-metrics .stats { grid-auto-rows: 1fr; }
+#page-overview .stat { min-height: 104px; padding: 12px 16px; }
+#page-overview .stat-body { gap: 4px; }
+#page-overview .tile-chips { font-size: 10px; gap: 4px; margin-top: -2px; }
+.stat.wide { padding-bottom: 10px; }
+#page-overview .stat.wide .spark-wrap { margin-top: 6px; }
+#page-overview .spark-svg { height: 104px; }
 
 .stat {
   position: relative;
