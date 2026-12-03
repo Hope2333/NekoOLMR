@@ -4,7 +4,7 @@ import pytest
 from gateway import gateway as G
 
 
-@pytest.mark.parametrize("window,expect", [(999999, 86400), (5, 30), (900, 900)])
+@pytest.mark.parametrize("window,expect", [(999999, 7 * 86400), (5, 30), (900, 900)])
 def test_metrics_window_clamped(window, expect):
     import asyncio
     r = asyncio.run(G.ui_metrics(window))
