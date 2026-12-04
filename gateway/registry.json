@@ -334,6 +334,16 @@
         }
       },
       "blueprint": "accelerate",
+      "accounts": [
+        {
+          "name": "主",
+          "key_path": "~/.secrets/sensenova-api-key"
+        },
+        {
+          "name": "Cat2333",
+          "key_path": "~/.secrets/sensenova-cat2333-api-key"
+        }
+      ],
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
@@ -382,6 +392,16 @@
         }
       },
       "blueprint": "accelerate",
+      "accounts": [
+        {
+          "name": "主",
+          "key_path": "~/.secrets/sensenova-api-key"
+        },
+        {
+          "name": "Cat2333",
+          "key_path": "~/.secrets/sensenova-cat2333-api-key"
+        }
+      ],
       "provider": "sensenova",
       "kind": "text",
       "ctx": 262144,
@@ -448,6 +468,16 @@
         }
       },
       "blueprint": "accelerate",
+      "accounts": [
+        {
+          "name": "主",
+          "key_path": "~/.secrets/sensenova-api-key"
+        },
+        {
+          "name": "Cat2333",
+          "key_path": "~/.secrets/sensenova-cat2333-api-key"
+        }
+      ],
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
@@ -516,6 +546,16 @@
         }
       },
       "blueprint": "accelerate",
+      "accounts": [
+        {
+          "name": "主",
+          "key_path": "~/.secrets/sensenova-api-key"
+        },
+        {
+          "name": "Cat2333",
+          "key_path": "~/.secrets/sensenova-cat2333-api-key"
+        }
+      ],
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
@@ -585,6 +625,16 @@
         }
       },
       "blueprint": "accelerate",
+      "accounts": [
+        {
+          "name": "主",
+          "key_path": "~/.secrets/sensenova-api-key"
+        },
+        {
+          "name": "Cat2333",
+          "key_path": "~/.secrets/sensenova-cat2333-api-key"
+        }
+      ],
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1000000,
@@ -1966,7 +2016,17 @@
           "max_parallel": 4
         }
       },
-      "blueprint": "accelerate"
+      "blueprint": "accelerate",
+      "accounts": [
+        {
+          "name": "主",
+          "key_path": "~/.secrets/sensenova-api-key"
+        },
+        {
+          "name": "Cat2333",
+          "key_path": "~/.secrets/sensenova-cat2333-api-key"
+        }
+      ]
     },
     "apihub-agnes-ai-com": {
       "id": "apihub-agnes-ai-com",
