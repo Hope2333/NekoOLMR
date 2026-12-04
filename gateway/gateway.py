@@ -6485,6 +6485,77 @@ async def ui_keys():
     return _keys_view()
 
 
+def _merge_upstream_models(pid: str, items: list[dict[str, Any]]) -> list[str]:
+    """把上游 /models 里尚未注册的文本模型并入该 provider（幂等，不覆盖已有）。
+
+    模板取自该 provider 下已注册的第一个模型（继承连接/重试/蓝图语义），
+    只保留通用字段；context_length 以���游为准。返回新增的模型 id 列表。
+    """
+    pv = (REG.data.get("providers") or {}).get(pid) or {}
+    children = pv.get("models") or {}
+    template = next(iter(children.values()), None)
+    added: list[str] = []
+    for it in items or []:
+        if not isinstance(it, dict):
+            continue
+        mid = str(it.get("id") or "").strip()
+        if not mid or mid in REG.models():
+            continue
+        outs = [str(x) for x in (it.get("output_modalities") or ["text"])]
+        if "text" not in outs:
+            continue
+        cfg = deepcopy(template) if isinstance(template, dict) else {
+            "backend": "online",
+            "provider": pv.get("provider") or pid,
+            "kind": "text",
+        }
+        ctx = it.get("context_length") or cfg.get("ctx") or 131072
+        cfg.update({"upstream_model": mid, "ctx": int(ctx), "kind": "text"})
+        for stale in (
+            "canonical_model_id", "note", "ctx_source", "cost", "max_output",
+            "reasoning", "tool_call", "attachment", "modalities", "upstream_model",
+        ):
+            cfg.pop(stale, None)
+        cfg["upstream_model"] = mid
+        try:
+            REG.add_model(mid, cfg)
+        except Exception:  # noqa: BLE001 - 冲突/临时错误不应中断整批
+            continue
+        added.append(mid)
+    return added
+
+
+async def _sync_provider_models(pid: str) -> dict[str, Any]:
+    """账号入池后自动同步：拉上游 /models 并补注册缺失的文本模型。失败静默。"""
+    try:
+        pv = (REG.data.get("providers") or {}).get(pid) or {}
+        base = str(pv.get("base_url") or "").rstrip("/")
+        keys: list[str] = []
+        for acc in pv.get("accounts") or []:
+            if isinstance(acc, dict):
+                keys.extend(_load_api_keys(acc.get("key_path")))
+        if not keys:
+            keys = _load_api_keys(pv.get("key_path"))
+        if not base or not keys:
+            return {"ok": False, "added": []}
+        resp = None
+        for key in keys[:3]:
+            async with httpx.AsyncClient(proxy=pv.get("proxy"), timeout=20) as c:
+                r = await c.get(base + "/models", headers={"Authorization": f"Bearer {key}"})
+            resp = r
+            if r.status_code < 400:
+                break
+        if resp is None or resp.status_code >= 400:
+            return {"ok": False, "added": []}
+        items = (resp.json() or {}).get("data") or []
+        added = _merge_upstream_models(pid, items)
+        if added:
+            _registry_save()
+        return {"ok": True, "added": added}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "added": [], "error": str(exc)[:120]}
+
+
 @app.post("/api/ui/keys")
 async def ui_keys_op(request: Request):
     body = await request.json()
@@ -6531,6 +6602,9 @@ async def ui_keys_op(request: Request):
         if any(a.get("name") == name for a in accs):
             return JSONResponse({"error": "帐号名重复"}, status_code=409)
         accs.append({"name": name, "key_path": kp})
+    elif op == "sync-models":
+        res = await _sync_provider_models(pid)
+        return {"ok": True, "sync": res, "keys": _keys_view()["keys"]}
     elif op == "remove-account":
         name = str(body.get("name") or "").strip()
         accs = pv.get("accounts") or []
@@ -6540,7 +6614,8 @@ async def ui_keys_op(request: Request):
     else:
         return JSONResponse({"error": "未知 op"}, status_code=400)
     _registry_save()
-    return {"ok": True, "keys": _keys_view()["keys"]}
+    sync = await _sync_provider_models(pid) if op == "add-account" else {"ok": False, "added": []}
+    return {"ok": True, "sync": sync, "keys": _keys_view()["keys"]}
 
 
 @app.get("/api/ui/providers")
