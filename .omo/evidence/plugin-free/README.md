@@ -7,3 +7,8 @@
 - 模型行展示：提供者列「插件」蓝色 pill；状态列「插件 · 在线」蓝色 pill；不显示 加载/卸载/默认/属性/恢复 动作（非 registry 模型不可编辑）。
 - 插件禁用/注销：`_plugin_model_entries()` 直接返回 []（单测覆盖），前端轮询/刷新后消失。
 - 测试：tests/test_plugin_models.py 6 测（侧载/禁用/同 id 跳过/默认 free-only/关 free_only/付费 403）；全量 945 passed。
+
+## 提供者命名
+- 插件侧载模型的提供者列：`NekoRouter · OpenCode Free`（蓝色 pill，title「由 NekoRouter 插件侧载」）；状态列仍为「插件 · 在线」。
+- 后端 `_plugin_model_entries` 增 `provider_label` / `plugin_name`（free_only 时来源写 OpenCode Free，关闭时 OpenCode Zen）。
+- 添加 API 弹窗快选文案同步 `NekoRouter · OpenCode Free（插件）`。

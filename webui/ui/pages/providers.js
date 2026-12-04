@@ -254,7 +254,7 @@ function openRegModal(kind, name, img) {
         <select id="reg-provider-quick">
           <option value="">— 自定义（手填 base_url） —</option>
           ${prots.map((pid) => `<option value="${esc(pid)}">${esc(pid)}</option>`).join("")}
-          ${nrOn ? '<option value="__nr__">NekoRouter / OpenCode Zen（插件）</option>' : ""}
+          ${nrOn ? '<option value="__nr__">NekoRouter · OpenCode Free（插件）</option>' : ""}
         </select>
         <span class="hint" id="reg-provider-note"></span>
       </div>

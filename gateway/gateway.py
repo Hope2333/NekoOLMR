@@ -5212,11 +5212,14 @@ def _plugin_model_entries() -> list[dict[str, Any]]:
         if free_only and not (m.get("free") or _nr.is_free_model(mid)):
             continue
         ctx = int(m.get("ctx") or 0)
+        src_label = "OpenCode Free" if free_only else "OpenCode Zen"
         out.append(
             {
                 "id": mid,
                 "object": "model",
                 "created": 0,
+                "provider_label": f"NekoRouter · {src_label}",
+                "plugin_name": "NekoRouter",
                 "owned_by": f"{GATEWAY_NAME}/nekorouter",
                 "context_length": ctx or 131072,
                 "capabilities": ["completion", "chat"],

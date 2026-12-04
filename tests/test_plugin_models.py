@@ -21,6 +21,8 @@ def test_plugin_models_side_loaded(monkeypatch):
     assert row["id"] == "zen-a" and row["plugin"] == "nekorouter"
     assert row["context_length"] == 32000
     assert row["cfg"]["host"] == "opencode.ai"
+    assert row["provider_label"] == "NekoRouter · OpenCode Free"
+    assert row["plugin_name"] == "NekoRouter"
     assert row["free"] is True
 
 
