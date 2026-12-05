@@ -1062,18 +1062,54 @@ def _telemetry_restore() -> None:
         rows = [r for r in TELEM_RAW.iter_rows(now - float(TELEM_RAW.keep_s), now)]
         if rows:
             rows.sort(key=lambda r: float(r.get("ts") or 0))
-            METRICS.extend(rows)
-            if len(METRICS) > METRICS_MAX:
-                _compact_metrics(len(METRICS) - METRICS_MAX)
+            existing = {_metric_key(r) for r in METRICS}
+            for r in rows:
+                k = _metric_key(r)
+                if k in existing:
+                    continue
+                existing.add(k)
+                METRICS.append(r)
+            METRICS.sort(key=lambda r: float(r.get("ts") or 0))
+            _dedupe_metrics()
+            full = list(METRICS)  # 截断前的全量去重行
+            kept = full[-METRICS_MAX:] if len(full) > METRICS_MAX else full
+            evicted = full[: len(full) - len(kept)]
+            METRICS[:] = kept
+            # rollup 必须只装「已被挤出 METRICS」的行：先清掉全量覆盖到的分钟桶，再只回填 evicted。
+            # 否则同一分钟既有保留行又在 rollup → 聚合双算（本次膨胀的第二层原因）。
+            minutes: set[int] = set()
+            for row in full:
+                try:
+                    minutes.add(int(float(row.get("ts") or 0) // 60 * 60))
+                except Exception:
+                    continue
+            for key in [k for k in METRICS_ROLLUP if int(k) in minutes]:
+                METRICS_ROLLUP.pop(key, None)
+            for row in evicted:
+                try:
+                    _rollup_add(row)
+                except Exception:
+                    pass
     except Exception:
         pass
     try:
+        # 旧聚合块可能含历史膨胀值（旧版重启叠加 bug）；凡 raw 覆盖到的分钟一律以 raw 重建为准，
+        # 只对 raw 保留期之外的更早分钟采信块数据（避免把膨胀值重新盖回去）。
+        raw_minutes: set[int] = set()
+        for row in METRICS:
+            try:
+                raw_minutes.add(int(float(row.get("ts") or 0) // 60 * 60))
+            except Exception:
+                continue
         since = now - METRICS_ROLLUP_KEEP_S
         for row in TELEM_ROLL.iter_rows(since, now):
             try:
-                key = str(int(float(row.get("ts") or 0) // 60 * 60))
+                minute = int(float(row.get("ts") or 0) // 60 * 60)
             except Exception:
                 continue
+            if minute in raw_minutes:
+                continue
+            key = str(minute)
             cur = METRICS_ROLLUP.get(key)
             if cur is None or int(row.get("n") or 0) >= int(cur.get("n") or 0):
                 METRICS_ROLLUP[key] = row
@@ -1250,6 +1286,62 @@ def _extract_tokens(response: Any) -> tuple[int, int]:
         return (max(0, tin), max(0, tout))
     except Exception:
         return (0, 0)
+
+
+def _metric_key(row: dict[str, Any]) -> tuple:
+    """调用行的自然键（用于重启回放去重；ts 已四舍五入到毫秒）。"""
+    return (
+        round(float(row.get("ts") or 0), 3),
+        str(row.get("backend") or ""),
+        str(row.get("model") or ""),
+        float(row.get("ms") or 0.0),
+        int(row.get("status") or 0),
+        int(row.get("tokens_in") or 0),
+        int(row.get("tokens_out") or 0),
+    )
+
+
+def _dedupe_metrics() -> None:
+    """原地去重 METRICS（保留首次出现顺序）。重启回放/多来源合并且幂等。"""
+    seen: set[tuple] = set()
+    keep: list[dict[str, Any]] = []
+    for row in METRICS:
+        try:
+            k = _metric_key(row)
+        except Exception:
+            continue
+        if k in seen:
+            continue
+        seen.add(k)
+        keep.append(row)
+    METRICS[:] = keep
+
+
+def _rollup_rebuild_rows(rows: list[dict[str, Any]]) -> None:
+    """用给定原始行重建其覆盖到的分钟桶（覆盖旧桶而非叠加）。
+
+    旧版 `_telemetry_restore` 每重启把磁盘原始行重灌并与 rollup 叠加，
+    导致同一桶 n 反复累加（实测 10 次调用显示 440）。此函数保证幂等。
+    """
+    if not rows:
+        return
+    minutes: set[int] = set()
+    for row in rows:
+        try:
+            minutes.add(int(float(row.get("ts") or 0) // 60 * 60))
+        except Exception:
+            continue
+    for key in [k for k in METRICS_ROLLUP if int(k) in minutes]:
+        METRICS_ROLLUP.pop(key, None)
+    for row in rows:
+        try:
+            _rollup_add(row)
+        except Exception:
+            pass
+
+
+def _rollup_rebuild_covered() -> None:
+    _rollup_rebuild_rows(list(METRICS))
 
 
 def _rollup_add(row: dict[str, Any]) -> None:
