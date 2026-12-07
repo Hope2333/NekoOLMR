@@ -83,7 +83,7 @@ function renderNrModels(list) {
   body.innerHTML = pluginModels
     .map(
       (m) => `<tr><td class="mono-sm">${esc(m.id)}</td><td>${esc(m.owned_by || "—")}</td>
-      <td>${m.free ? pill("免费", "ok") : pill("付费", "muted")}</td>
+      <td>${m.free ? pill("免费", "ok") : pill("付费", "mute")}</td>
       <td class="num">${m.ctx ? esc(m.ctx) : "—"}</td></tr>`,
     )
     .join("");

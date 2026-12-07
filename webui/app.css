@@ -2167,18 +2167,23 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 }
 
 .switch input:checked + i {
-  background: var(--primary-container);
+  background: var(--primary-fill);
 }
 
 .switch input:checked + i::after {
   transform: translateX(calc(var(--w) - var(--h)));
-  background: var(--on-primary-container);
+  background: var(--on-primary-fill);
 }
 
 .switch input:focus-visible + i {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
+
+/* 结构件跟随「阶族」填充：滑杆/进度/选中描边 */
+input[type="range"] { accent-color: var(--primary-fill); }
+.progress > i,
+.bar-fill { background: var(--primary-fill); }
 
 .team-row {
   display: grid;

@@ -90,6 +90,18 @@ function themeVars(cfg, dark) {
   else if (cfg.palette === "grayA") sat *= 0.45;
   else if (cfg.palette === "grayB") sat *= 0.22;
   else if (cfg.palette === "grayC") sat *= 0.10;
+  /* 填充色：保留用户选中的明度（只做宽安全界），不让文字可读性钳制污染结构件 */
+  const rawHsl = _toHsl(textBase);
+  let rawSat = rawHsl.s; let rawL = rawHsl.l * 100;
+  if (!dark && cfg.eink) rawSat = 0;
+  if (cfg.palette === "vivid") { rawSat = Math.min(1, rawSat * 1.35); rawL += dark ? 3 : -2; }
+  else if (cfg.palette === "contrast") rawSat = Math.min(1, rawSat * 1.15);
+  else if (cfg.palette === "grayA") rawSat *= 0.45;
+  else if (cfg.palette === "grayB") rawSat *= 0.22;
+  else if (cfg.palette === "grayC") rawSat *= 0.10;
+  rawL = Math.max(6, Math.min(94, rawL));
+  const rawAccent = _fromHsl(rawHsl.h, rawSat, rawL / 100);
+  /* 文字色：可读性优先（深主题下限 55、亮主题上限 60） */
   li = Math.max(dark ? 55 : 25, Math.min(dark ? 88 : 60, li));
   let accent = _fromHsl(hsl.h, sat, li / 100);
   if (dark && _lum(accent) < 0.28) accent = _mix(accent, "#ffffff", 0.35);
@@ -117,9 +129,9 @@ function themeVars(cfg, dark) {
   const onPrimary = _bestInk(accent, _lum(accent) > 0.5 ? "#0a1622" : "#ffffff");
   const container = lightFamily
     ? _mix(sub.accent, bg, 0.10)
-    : (dark ? _mix(bg, accent, 0.30) : _mix(bg, accent, 0.80));
+    : (dark ? _mix(bg, rawAccent, 0.30) : _mix(bg, rawAccent, 0.80));
   /* 选中填充（药丸/主按钮）：深/饱和填充固定偏白字，并把填充加深到白字≥4.5；浅填充则深字 */
-  let fill = lightFamily ? sub.accent : accent;
+  let fill = lightFamily ? sub.accent : rawAccent;
   let onFill;
   if (_lum(fill) < 0.42) {
     onFill = _mix(fill, "#ffffff", 0.92);
