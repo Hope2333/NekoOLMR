@@ -34,7 +34,7 @@ def test_seam_names_cover_all_patched_attributes():
     """SEAM_NAMES 必须覆盖全部已知被 patch 的 gw 属性名。"""
     assert KNOWN_PATCHED <= SEAM_NAMES
     assert len(FUNCTION_SEAMS) == 15
-    assert len(DATA_SEAMS) == 14  # +_reg_data / _plugin_on（插件模型侧载 + Zen 付费拒绝测试）
+    assert len(DATA_SEAMS) == 15  # +_reg_data / _plugin_on / FAILOVER_ENABLED（插件侧载 + 413 重试测试）
     assert SEAM_NAMES == FUNCTION_SEAMS | DATA_SEAMS | EXTRA_SEAMS
 
 

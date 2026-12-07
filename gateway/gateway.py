@@ -1709,6 +1709,51 @@ def _strip_retry_payload(payload: dict[str, Any]) -> dict[str, Any]:
     return p
 
 
+_PAYLOAD_413_LEVELS = max(0, min(3, int(os.environ.get("GATEWAY_413_LEVELS", "2") or 2)))
+
+
+def _shrink_payload(payload: dict[str, Any], level: int) -> dict[str, Any]:
+    """413 内部压缩：降 max_tokens + 从尾部保留消息（system 恒留），逐级加码。
+    level=1 保留约 60% 字符预算，level=2 约 30%，level>=3 仅留 system + 最后一条 user。"""
+    p = dict(payload)
+    cap = {1: 1024, 2: 512}.get(level, 256)
+    for k in ("max_tokens", "max_completion_tokens", "max_output_tokens"):
+        if isinstance(p.get(k), int) and p[k] > cap:
+            p[k] = cap
+    ratio = {1: 0.6, 2: 0.3}.get(level, 0.0)
+
+    def _trim(msgs: list) -> list:
+        if not isinstance(msgs, list) or len(msgs) <= 2:
+            return msgs
+        sys = [m for m in msgs if isinstance(m, dict) and m.get("role") in ("system", "developer")]
+        rest = [m for m in msgs if m not in sys]
+        total = sum(len(json.dumps(m, ensure_ascii=False)) for m in rest) or 1
+        budget = total * ratio
+        keep: list = []
+        acc = 0
+        for m in reversed(rest):
+            sz = len(json.dumps(m, ensure_ascii=False))
+            if keep and acc + sz > budget:
+                break
+            keep.append(m)
+            acc += sz
+        keep.reverse()
+        # 裁剪后必须以 user 结尾（尾部 assistant 属于上一轮补全，可丢）
+        while keep and isinstance(keep[-1], dict) and keep[-1].get("role") != "user":
+            keep.pop()
+        if not keep:
+            for m in reversed(rest):
+                if isinstance(m, dict) and m.get("role") == "user":
+                    keep = [m]
+                    break
+        return sys + keep
+
+    for key in ("messages", "contents", "input"):
+        if isinstance(p.get(key), list):
+            p[key] = _trim(p[key])
+    return p
+
+
 def _authored_local_rate_limit(name: str, wait_s: float) -> httpx.Response:
     """本地桶溢出：网关自撰 429 + Retry-After（绝不出现上游报文）。"""
     body = {
@@ -2791,6 +2836,7 @@ async def _post_json_with_retry(
     attempt = 0
     chain = 0
     stripped = False
+    shrink_level = 0
     p0 = dict(payload)
     t0 = time.monotonic()
     waves = 0
@@ -2862,6 +2908,26 @@ async def _post_json_with_retry(
         text = response.text
         cls = _classify(response.status_code, text, None)
         last_cls, last_text, last_name = cls, text, name
+        # 413 载荷过大：立即内部压缩重试（不向下游暴露）；压缩仍失败则换后端，最后自撰 503
+        if response.status_code == 413:
+            _release_lease(bucket, lease, ctx_hint or 0)
+            if shrink_level < _PAYLOAD_413_LEVELS:
+                shrink_level += 1
+                p0 = _shrink_payload(p0, shrink_level)
+                _bump_retry("payload_413")
+                print(f"[policy] {name} 413 -> 内部压缩重试 L{shrink_level}")
+                continue
+            pinned413 = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
+            if not pinned413 and chain < int(cfg.get("max_chain", 2) or 2):
+                attempted.add(name)
+                chain += 1
+                print(f"[policy] {name} 413 -> 压缩后仍超限，换后端")
+                continue
+            _bump_retry("payload_413_exhausted")
+            _emit_elastic("retry_exhausted", "warn", name, upstream,
+                          {"class": "payload_too_large", "attempts": attempt + 1, "reason": "payload_413"})
+            return _record_call(name, upstream,
+                                _authored_upstream_error("payload_too_large", name, upstream, text, attempt + 1, None), t0)
         if cls == "rate_limit":
             _record_cooldown(backend, dict(response.headers), attempt)
         pinned = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
@@ -3319,6 +3385,7 @@ async def _open_stream_with_retry(
     attempt = 0
     chain = 0
     stripped = False
+    shrink_level = 0
     p0 = dict(payload)
     t0 = time.monotonic()
     waves = 0
@@ -3417,6 +3484,29 @@ async def _open_stream_with_retry(
         text = raw_body.decode("utf-8", "replace")
         cls = _classify(response.status_code, text, None)
         last_cls, last_text, last_name = cls, text, name
+        # 413 载荷过大：立即内部压缩重试（流首字节前拦截）
+        if response.status_code == 413:
+            _release_lease(bucket, lease, ctx_hint or 0)
+            await response.aclose()
+            await client.aclose()
+            if shrink_level < _PAYLOAD_413_LEVELS:
+                shrink_level += 1
+                p0 = _shrink_payload(p0, shrink_level)
+                _bump_retry("payload_413")
+                print(f"[policy] {name} 413 -> 内部压缩重试 L{shrink_level}（流）")
+                continue
+            pinned413 = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
+            if not pinned413 and chain < int(cfg.get("max_chain", 2) or 2):
+                attempted.add(name)
+                chain += 1
+                print(f"[policy] {name} 413 -> 压缩后仍超限，换后端（流）")
+                continue
+            _bump_retry("payload_413_exhausted")
+            _emit_elastic("retry_exhausted", "warn", name, upstream,
+                          {"class": "payload_too_large", "attempts": attempt + 1, "reason": "payload_413"})
+            syn = _authored_upstream_error("payload_too_large", name, upstream, text, attempt + 1, None)
+            _record_call(name, upstream, syn, t0)
+            return client, syn, upstream
         if cls == "rate_limit":
             _record_cooldown(backend, dict(response.headers), attempt)
         pinned = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED

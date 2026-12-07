@@ -38,6 +38,7 @@ DATA_SEAMS: frozenset[str] = frozenset({
     "REG",
     "MODELS",
     "BACKENDS",
+    "FAILOVER_ENABLED",
     "REG_PATH",
     "METRICS",
     "NOTIFY_STORE",
