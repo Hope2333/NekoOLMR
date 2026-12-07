@@ -3225,3 +3225,13 @@ td.mono > .pill { margin-left: 6px; }
 #page-providers :is(#tool-mode, #apis-filter, #group-new, #apis-add, #ng-name, #ng-add) { height: 32px; box-sizing: border-box; }
 #page-providers #apis-add, #page-providers #ng-add { padding: 0 12px; }
 .search { height: 32px; box-sizing: border-box; }
+
+/* 控件高度收口：药丸组 / 按钮 / 取色块 */
+.pills { padding: 1px; box-sizing: border-box; }
+.pills .pill { height: 28px; padding: 0 12px; }
+.btn { height: 32px; box-sizing: border-box; }
+input.color-in, #theme-acc .color-in { width: 32px; height: 32px; padding: 0; border: 1px solid var(--outline-variant); border-radius: var(--r-sm); background: var(--surface-container-low); }
+.color-in::-webkit-color-swatch-wrapper { padding: 0; }
+.color-in::-webkit-color-swatch { border: 0; border-radius: calc(var(--r-sm) - 2px); }
+.color-in::-moz-color-swatch { border: 0; border-radius: calc(var(--r-sm) - 2px); }
+td.mono > .pill { margin-left: 8px; }
