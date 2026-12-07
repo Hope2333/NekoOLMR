@@ -347,10 +347,13 @@ textarea {
 
 /* ----------------------------------------------------------------- content */
 
+main { min-width: 0; }
+
 .page {
   padding: 28px 32px 96px;
   max-width: 1440px;
   width: 100%;
+  min-width: 0;
   margin-inline: auto;
   display: none;
 }
@@ -2076,6 +2079,7 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 
 .team-grid {
   display: grid;
+  min-width: 0;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 12px;
   align-items: stretch;
@@ -2084,6 +2088,7 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 .team-card {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 10px;
   padding: 14px 16px;
   transition: background var(--dur) var(--ease-standard);
@@ -2284,7 +2289,7 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 
 /* 移动端：团组网格单列 + 底栏第 7 项收紧 */
 @media (max-width: 600px) {
-  .team-grid { grid-template-columns: 1fr; }
+  .team-grid { grid-template-columns: minmax(0, 1fr); }
   .team-card { padding: 12px 14px; }
 }
 

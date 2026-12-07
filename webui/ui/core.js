@@ -40,6 +40,7 @@ const TITLES = {
   keys: ["钥匙", "API 钥匙 · 多帐号与轮询"],
   net: ["网络", "节点 / 出口 IP / 切换与刷新"],
   teams: ["团组", "组级策略 · GP 编组与透传 · 立即重试"],
+  investigate: ["调查", "时间序列 · 表单 / 折线 / 对比 / 明细"],
   blueprints: ["设置", "规则设定 · 规则应用 · 全局规则 · 系统与存储"],
   analysis: ["分析", "按 模型 / 来源 / 后端 / 账号 / 状态 / 时间 展开"],
   nr: ["NekoRouter", "OpenCode 反代 · 高级网络（插件）"],
@@ -597,8 +598,15 @@ function showPage(name) {
   const apply = () => applyPage(name);
   // 移动端不用 view transition：Chromium 对 fixed + backdrop-filter 底栏有合成闪烁（菜单短暂消失）
   const mobile = window.matchMedia("(max-width:600px)").matches;
-  if (!mobile && document.startViewTransition && !reduceMotion()) document.startViewTransition(apply);
-  else apply();
+  if (!mobile && document.startViewTransition && !reduceMotion()) {
+    try {
+      const vt = document.startViewTransition(apply);
+      // 快速连切时浏览器会跳过前一个转场，其 promise 以 AbortError 拒绝——吞掉，避免控制台噪声
+      if (vt.ready) vt.ready.catch(() => {});
+      if (vt.finished) vt.finished.catch(() => {});
+      if (vt.updateCallbackDone) vt.updateCallbackDone.catch(() => {});
+    } catch (e) { apply(); }
+  } else apply();
 }
 
 const PAGE_PLUGIN = { nr: "nekorouter", wsprobe: "wsprobe" };
