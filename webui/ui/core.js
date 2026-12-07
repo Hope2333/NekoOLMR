@@ -448,6 +448,26 @@ function _themeVars(cfg) {
   let accent = _fromHsl(hsl.h, sat, li / 100);
   if (dark && _lum(accent) < 0.28) accent = _mix(accent, "#ffffff", 0.35);
   if (!dark && _lum(accent) > 0.72) accent = _mix(accent, "#000000", 0.35);
+  /* 语义指示灯：成功/中性固定不随主题；负面（警告/错误）仅保留轻微主题倾向，
+     并强制与主题色保持 ≥24° 色相距离，避免暖色主题下与强调色混淆 */
+  const hueDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  const away = (hue, sign, min = 24) => (hueDist(hue, hsl.h) >= min ? hue : (hsl.h + sign * min + 360) % 360);
+  const baseOk = dark ? "#4ec47a" : "#17743a";
+  const warnHue = away(40, 1);
+  const errHue = away(357, -1);
+  const warnL = dark ? 72 : 34;
+  const errL = dark ? 66 : 36;
+  let warning = _mix(_fromHsl(warnHue, 0.88, warnL / 100), accent, 0.08);
+  let error = _mix(_fromHsl(errHue, 0.78, errL / 100), accent, 0.06);
+  for (const k of ["warning", "error"]) {
+    let c = k === "warning" ? warning : error;
+    let guard = 0;
+    /* 表面与 14% 着色底（pill 背景）都要 ≥4.5 */
+    while ((_contrast(c, bg) < 4.5 || _contrast(c, _mix(bg, c, 0.14)) < 4.5) && guard++ < 20) {
+      c = _mix(c, dark ? "#ffffff" : "#000000", 0.08);
+    }
+    if (k === "warning") warning = c; else error = c;
+  }
   const onPrimary = _bestInk(accent, _lum(accent) > 0.5 ? "#0a1622" : "#ffffff");
   const container = dark ? _mix(bg, accent, 0.30) : _mix(bg, accent, 0.80);
   /* 选中填充（药丸/主按钮）：深/饱和填充固定偏白字，并把填充加深到白字≥4.5；浅填充则深字 */
@@ -472,6 +492,9 @@ function _themeVars(cfg) {
     "--outline": cfg.palette === "contrast" ? _mix(on, bg, 0.42) : outline,
     "--outline-variant": cfg.palette === "contrast" ? _mix(on, bg, 0.66) : outlineVar,
     "--primary": accent,
+    "--success": baseOk,
+    "--warning": warning,
+    "--error": error,
     "--on-primary": onPrimary,
     "--primary-container": container,
     "--on-primary-container": _bestInk(container, dark ? _mix(accent, "#ffffff", 0.55) : _mix(accent, "#000000", 0.55)),
