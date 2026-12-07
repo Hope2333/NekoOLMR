@@ -1,6 +1,6 @@
 // 配置编辑器三模式：蓝图（节点图，由 blueprints.js 负责）/ 积木 / 文本。
 // 三模式共享 state.bpGraph + ctx 输入；本模块负责模式切换、积木编辑、文本编辑器。
-import { $, $$, esc, jsonFetch, state, toast } from "../core.js";
+import { $, $$, esc, jsonFetch, positionMtabInd, state, toast } from "../core.js";
 import { bpRender, bpPreview } from "./blueprints.js";
 
 const CMODES = ["graph", "blocks", "text"];
@@ -29,6 +29,7 @@ function setCfgMode(m) {
   for (const pane of $$(".cfg-pane")) pane.hidden = pane.dataset.cpane !== m;
   const hint = $("#cfg-mode-hint");
   if (hint) hint.textContent = MODE_HINTS[m];
+  requestAnimationFrame(() => positionMtabInd());
   if (m === "blocks") renderBlocks();
   if (m === "text") syncTextFromGraph();
 }

@@ -1452,30 +1452,24 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 .drawer-note { margin: 0 0 var(--sp-2); line-height: 1.5; }
 
 .prov-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) auto;
-  gap: var(--sp-2);
-  align-items: center;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--outline-variant);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  padding: 10px 0; border-bottom: 1px solid var(--outline-variant);
 }
 .prov-row:last-child { border-bottom: 0; }
-.prov-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.prov-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
 .prov-name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prov-src {
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: var(--on-surface-variant);
-  padding: 0 0 2px;
-}
-
-.prov-sum { font-size: 11px; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; }
-.prov-acts { display: flex; align-items: center; gap: 6px; }
-.prov-acts .sel { min-width: 148px; }
+.prov-src { font-size: 10px; letter-spacing: .04em; color: var(--on-surface-variant); flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prov-sum { font-size: 11px; color: var(--on-surface-variant); flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prov-acts { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; margin-left: auto; }
+.prov-acts .sel { min-width: 168px; }
+.prov-acts .dd-btn { flex: 0 0 168px; min-width: 0; }
+.prov-acts .dd-btn .dd-cur { min-width: 0; }
+.prov-acts > .mini { flex: 0 0 auto; }
 
 @media (max-width: 600px) {
-  .prov-row { grid-template-columns: 1fr; gap: 6px; }
-  .prov-acts { justify-content: flex-start; }
+  .prov-row { gap: 6px; }
+  .prov-acts { margin-left: 0; width: 100%; }
+  .prov-acts .dd-btn { flex: 1 1 auto; }
 }
 
 .matrix-row {
@@ -3191,3 +3185,16 @@ body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; orde
 .sw i { display: block; height: 34px; border-radius: 8px; border: 1px solid var(--outline-variant); }
 .sw b { font: 600 11px/1.2 var(--font-mono); color: var(--on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sw small { font: 10px/1.2 var(--font-mono); color: var(--on-surface-variant); }
+
+/* 配置编辑器模式条：复用药丸外观，但不吸顶（它在设置卡片内部） */
+#cfg-modes { position: relative; top: auto; width: auto; margin: 6px 0 10px; }
+#cfg-modes .mtab { min-width: 64px; justify-content: center; }
+.prov-acts .dd-btn { min-width: 148px; }
+/* 各 details 摘要统一：右侧箭头 + 对齐 */
+.bp-json summary, .net-log-sum { display: flex; align-items: center; gap: 6px; }
+.bp-json summary::after, .net-log-sum::after { content: ""; width: 7px; height: 7px; margin-left: auto;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px); transition: transform var(--dur-fast) var(--ease-standard); }
+.bp-json[open] summary::after, .net-log-wrap[open] .net-log-sum::after { transform: rotate(-135deg) translateY(-2px); }
+.net-log-wrap > summary { cursor: pointer; list-style: none; }
+.net-log-wrap > summary::-webkit-details-marker { display: none; }

@@ -1,5 +1,5 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
-import { $, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS } from "../core.js";
+import { $, positionMtabInd, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS } from "../core.js";
 
 let settingsCache = null;
 
@@ -21,6 +21,8 @@ function showSetPane(name) {
   if (name === "plugins") import("./nr.js").then((m) => m.refreshPlugins()).catch(() => {});
   if (name === "apply") refreshApply();
   if (name === "global") import("./rules.js").then((m) => m.openRules()).catch(() => {});
+  if (name === "rules") import("./rules.js").then((m) => m.refreshProviderRules()).catch(() => {});
+  requestAnimationFrame(() => positionMtabInd());
 }
 
 async function refreshSettings() {
