@@ -115,7 +115,7 @@ function renderChart(metrics) {
     return;
   }
   if (!line && !callsBars && !errBars) {
-    svg.innerHTML = `<text x="${width / 2}" y="${height / 2}" fill="var(--on-surface-variant)" font-size="12" text-anchor="middle" font-family="var(--font-mono)">窗口内无调用</text>`;
+    svg.innerHTML = `<text x="${width / 2}" y="${height / 2}" fill="var(--on-surface-variant)" font-size="12" text-anchor="middle" font-family="var(--font-mono)">窗口内无调用 · 可扩大时间窗口或稍后再看</text>`;
     $("#p95-value").textContent = "—";
     return;
   }
@@ -175,7 +175,7 @@ function renderChart(metrics) {
 function renderBars(metrics) {
   const entries = Object.entries(metrics?.summary?.by_backend || {}).sort((a, b) => b[1] - a[1]);
   if (!entries.length) {
-    $("#bars").innerHTML = '<div class="empty">窗口内无调用</div>';
+    $("#bars").innerHTML = '<div class="empty">窗口内无调用 · 可扩大时间窗口或稍后再看</div>';
     return;
   }
   const max = Math.max(...entries.map(([, n]) => n));
