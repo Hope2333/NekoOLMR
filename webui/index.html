@@ -914,14 +914,18 @@
                     <div class="ramp" id="accent-ramp" aria-hidden="true"></div>
                   </div>
                   <div class="set-row">
-                    <span class="set-key"><b>背景色</b><small>亮色 / 暗色分别指定</small></span>
-                    <span class="color-pair">
-                      <label class="color-in"><span>亮色</span><input type="color" id="bg-light" value="#f6f6f9" aria-label="亮色背景"></label>
-                      <label class="color-in"><span>暗色</span><input type="color" id="bg-dark" value="#0f0f13" aria-label="暗色背景"></label>
-                    </span>
+                    <span class="set-key"><b>编辑对象</b><small>亮色 / 暗色各自独立设定</small></span>
+                    <div class="seg" id="edit-seg" role="tablist" aria-label="编辑对象"><span class="seg-hl" aria-hidden="true"></span>
+                      <button type="button" data-val="light">亮色设定</button>
+                      <button type="button" data-val="dark">暗色设定</button>
+                    </div>
                   </div>
                   <div class="set-row">
-                    <span class="set-key"><b>主题色</b><small>强调色与交互色</small></span>
+                    <span class="set-key"><b>背景色</b><small id="bg-mode-hint">当前编辑：亮色</small></span>
+                    <label class="color-in"><input type="color" id="bg-color" value="#f6f6f9" aria-label="背景色"></label>
+                  </div>
+                  <div class="set-row">
+                    <span class="set-key"><b>主题色</b><small>强调色与交互色（按当前编辑对象）</small></span>
                     <span class="color-line">
                       <input type="color" id="accent-color" value="#9ec5ff" aria-label="主题色">
                       <span class="swatches" id="accent-swatches" role="group" aria-label="主题色预设"></span>
@@ -942,6 +946,7 @@
                     <button class="btn primary" type="button" id="theme-apply">应用</button>
                     <button class="btn" type="button" id="theme-reset">重置</button>
                     <span class="hint" id="theme-acc-hint">改动实时预览；「应用」后写入记忆</span>
+                    <span class="hint" id="theme-locked-hint" hidden>不可变主题（经典）· 选择其他预设或修改颜色即转为可变</span>
                   </div>
                 </div>
               </details>

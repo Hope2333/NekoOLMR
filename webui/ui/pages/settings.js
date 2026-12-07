@@ -129,33 +129,48 @@ function renderSwatches() {
   ).join("");
 }
 
+let editMode = "light";
+
 function syncAppearance() {
   const cfg = themeCfg();
   syncSeg($("#theme-seg"), cfg.mode);
   syncSeg($("#palette-seg"), cfg.palette);
-  const bl = $("#bg-light"); const bd = $("#bg-dark"); const ac = $("#accent-color");
-  if (bl) bl.value = cfg.bgLight;
-  if (bd) bd.value = cfg.bgDark;
-  if (ac) ac.value = cfg.accent;
+  syncSeg($("#edit-seg"), editMode);
+  const sub = cfg[editMode] || cfg.dark;
+  const bg = $("#bg-color"); if (bg) bg.value = sub.bg;
+  const ac = $("#accent-color"); if (ac) ac.value = sub.accent;
+  const bh = $("#bg-mode-hint");
+  if (bh) bh.textContent = `当前编辑：${editMode === "light" ? "亮色" : "暗色"}`;
   renderSwatches();
   const sw = $("#accent-swatches");
-  if (sw) {
-    sw.querySelectorAll(".sw").forEach((b) => b.classList.toggle("is-on", b.dataset.color === cfg.accent));
+  if (sw) sw.querySelectorAll(".sw").forEach((b) => b.classList.toggle("is-on", b.dataset.color === sub.accent));
+  const locked = !!cfg.locked;
+  const lk = $("#theme-locked-hint"); if (lk) lk.hidden = !locked;
+  for (const host of [$("#bg-color"), $("#accent-color"), $("#palette-seg"), $("#edit-seg")]) {
+    if (!host) continue;
+    host.disabled = locked;
+    host.classList.toggle("is-locked", locked);
+    host.querySelectorAll?.("button").forEach((b) => { b.disabled = locked; });
   }
   syncSeg($("#rail-seg"), localStorage.getItem("olmr.railmode") || "both");
   syncSeg($("#nav-seg"), localStorage.getItem("olmr.navmode") || "both");
   syncSeg($("#brand-seg"), localStorage.getItem("olmr.brandpos") || "left");
   renderPresets(cfg);
-  renderRamp(cfg.accent);
+  renderRamp(sub.accent);
 }
 
 function renderPresets(cfg) {
   const host = $("#theme-presets");
   if (!host) return;
+  const same = (p) => p.dark && p.light
+    && p.dark.accent === cfg.dark.accent && p.dark.bg === cfg.dark.bg
+    && p.light.accent === cfg.light.accent && p.light.bg === cfg.light.bg
+    && p.palette === cfg.palette
+    && !!p.locked === !!cfg.locked;
   host.innerHTML = PRESETS.map((p) => {
-    const on = p.accent === cfg.accent && p.bgDark === cfg.bgDark && p.bgLight === cfg.bgLight && p.palette === cfg.palette;
+    const on = same(p);
     return `<button type="button" class="pill${on ? " is-on" : ""}" data-preset="${p.id}"
-      title="${p.name}"><span class="dot" style="--c:${p.accent}"></span>${p.name}</button>`;
+      title="${p.name}${p.locked ? "（不可变）" : ""}"><span class="dot" style="--c:${p.dark.accent}"></span>${p.name}</button>`;
   }).join("");
 }
 
@@ -169,26 +184,25 @@ function wireAppearance() {
   const live = (id, key) => {
     const el = $("#" + id);
     if (!el) return;
-    el.addEventListener("input", () => applyThemeCfg({ [key]: el.value }, { persist: false }));
-    el.addEventListener("change", () => applyThemeCfg({ [key]: el.value }));
+    el.addEventListener("input", () => applyThemeCfg({ [editMode]: { [key]: el.value } }, { persist: false }));
+    el.addEventListener("change", () => { applyThemeCfg({ [editMode]: { [key]: el.value } }); syncAppearance(); });
   };
-  live("bg-light", "bgLight");
-  live("bg-dark", "bgDark");
+  live("bg-color", "bg");
   live("accent-color", "accent");
+  $("#edit-seg")?.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-val]");
+    if (!b || b.disabled) return;
+    editMode = b.dataset.val === "dark" ? "dark" : "light";
+    syncAppearance();
+  });
   $("#accent-swatches")?.addEventListener("click", (ev) => {
     const b = ev.target.closest(".sw");
-    if (!b) return;
-    const ac = $("#accent-color");
-    if (ac) ac.value = b.dataset.color;
-    applyThemeCfg({ accent: b.dataset.color });
+    if (!b || b.classList.contains("is-locked")) return;
+    applyThemeCfg({ [editMode]: { accent: b.dataset.color } });
     syncAppearance();
   });
   $("#theme-apply")?.addEventListener("click", () => {
-    applyThemeCfg({
-      bgLight: $("#bg-light")?.value,
-      bgDark: $("#bg-dark")?.value,
-      accent: $("#accent-color")?.value,
-    });
+    applyThemeCfg({});
     toast("主题已应用");
     syncAppearance();
   });
@@ -197,13 +211,13 @@ function wireAppearance() {
     if (!b) return;
     const p = PRESETS.find((x) => x.id === b.dataset.preset);
     if (!p) return;
-    const { id, name, ...rest } = p;
-    applyThemeCfg(rest, { persist: true });
+    applyThemeCfg({ palette: p.palette, dark: p.dark, light: p.light, locked: !!p.locked });
     syncAppearance();
-    toast(`已应用预设：${name}`);
+    toast(p.locked ? `已应用不可变主题：${p.name}` : `已应用预设：${p.name}`);
   });
   $("#theme-reset")?.addEventListener("click", () => {
     resetThemeCfg();
+    editMode = "light";
     syncAppearance();
     toast("主题已重置");
   });
@@ -215,7 +229,7 @@ function wireSettings() {
     if (b) showSetPane(b.dataset.set);
   });
   wireSeg($("#theme-seg"), (val) => applyThemeCfg({ mode: val }));
-  wireSeg($("#palette-seg"), (val) => applyThemeCfg({ palette: val }));
+  wireSeg($("#palette-seg"), (val) => { applyThemeCfg({ palette: val }); syncAppearance(); });
   wireAppearance();
   wireSeg($("#rail-seg"), (val) => applyRailMode(val));
   wireSeg($("#nav-seg"), (val) => applyNavMode(val));

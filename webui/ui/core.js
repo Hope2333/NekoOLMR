@@ -263,10 +263,10 @@ const THEMES = [
 const THEME_KEY = "olmr.themecfg";
 const THEME_DEFAULT = {
   mode: "dark",
-  accent: "#9ec5ff",
-  bgDark: "#0f0f13",
-  bgLight: "#f6f6f9",
   palette: "default",
+  locked: null,
+  dark: { accent: "#9ec5ff", bg: "#0f0f13" },
+  light: { accent: "#3385ff", bg: "#f6f6f9" },
 };
 const PALETTES = [
   { id: "default", label: "默认" },
@@ -280,19 +280,29 @@ const ACCENT_SWATCHES = ["#9ec5ff", "#b48cff", "#4ec47a", "#ffc46b", "#ff8fa3", 
 
 /* 预设主题（保留旧「纯黑 / 高对比 / 灰度」配色习惯） */
 const PRESETS = [
-  { id: "prism", name: "棱镜", accent: "#9ec5ff", bgDark: "#0f0f13", bgLight: "#f6f6f9", palette: "default" },
-  { id: "deepsea", name: "深海", accent: "#63b3ff", bgDark: "#08131c", bgLight: "#eef6fb", palette: "default" },
-  { id: "forest", name: "森林", accent: "#5cc98b", bgDark: "#0b1410", bgLight: "#f1f8f4", palette: "default" },
-  { id: "sunset", name: "日落", accent: "#ff9d76", bgDark: "#160f0d", bgLight: "#fdf3ef", palette: "default" },
-  { id: "violet", name: "紫罗兰", accent: "#b48cff", bgDark: "#0f0c17", bgLight: "#f6f3fd", palette: "default" },
-  { id: "amoled", name: "纯黑 AMOLED", accent: "#9ec5ff", bgDark: "#000000", bgLight: "#f6f6f9", palette: "default" },
-  { id: "contrast", name: "高对比", accent: "#9ec5ff", bgDark: "#000000", bgLight: "#ffffff", palette: "contrast" },
-  { id: "mono", name: "灰调", accent: "#c8c8d4", bgDark: "#101014", bgLight: "#f5f5f7", palette: "grayA" },
+  { id: "legacy", name: "经典（不可变）", locked: true, palette: "default",
+    dark: { accent: "#9ec5ff", bg: "#0f0f13" }, light: { accent: "#3385ff", bg: "#f6f6f9" } },
+  { id: "prism", name: "棱镜", palette: "default",
+    dark: { accent: "#9ec5ff", bg: "#0f0f13" }, light: { accent: "#3385ff", bg: "#f6f6f9" } },
+  { id: "deepsea", name: "深海", palette: "default",
+    dark: { accent: "#63b3ff", bg: "#08131c" }, light: { accent: "#63b3ff", bg: "#eef6fb" } },
+  { id: "forest", name: "森林", palette: "default",
+    dark: { accent: "#5cc98b", bg: "#0b1410" }, light: { accent: "#5cc98b", bg: "#f1f8f4" } },
+  { id: "sunset", name: "日落", palette: "default",
+    dark: { accent: "#ff9d76", bg: "#160f0d" }, light: { accent: "#ff9d76", bg: "#fdf3ef" } },
+  { id: "violet", name: "紫罗兰", palette: "default",
+    dark: { accent: "#b48cff", bg: "#0f0c17" }, light: { accent: "#b48cff", bg: "#f6f3fd" } },
+  { id: "amoled", name: "纯黑 AMOLED", palette: "default",
+    dark: { accent: "#9ec5ff", bg: "#000000" }, light: { accent: "#3385ff", bg: "#f6f6f9" } },
+  { id: "contrast", name: "高对比", palette: "contrast",
+    dark: { accent: "#9ec5ff", bg: "#000000" }, light: { accent: "#3385ff", bg: "#ffffff" } },
+  { id: "mono", name: "灰调", palette: "grayA",
+    dark: { accent: "#c8c8d4", bg: "#101014" }, light: { accent: "#c8c8d4", bg: "#f5f5f7" } },
 ];
 const ACCENT_STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
 /* 多阶主题色：由基准色生成 50→900 色阶（饱和度沿用，明度按阶位映射） */
 function accentRamp(hex) {
-  const c = _hx(hex, THEME_DEFAULT.accent);
+  const c = _hx(hex, THEME_DEFAULT.dark.accent);
   const { h, s } = _toHsl(c);
   const sat = Math.max(0.12, Math.min(1, s));
   const L = { 50: 95, 100: 90, 200: 80, 300: 70, 400: 62, 500: 54, 600: 46, 700: 38, 800: 30, 900: 23 };
@@ -331,16 +341,12 @@ function _contrast(a, b) {
 function _bestInk(fill, keep) {
   const dark = _mix(fill, "#000000", 0.88);
   const light = _mix(fill, "#ffffff", 0.90);
-  let best = null;
-  for (const c of [dark, light]) {
-    if (!best || _contrast(fill, c) > _contrast(fill, best)) best = c;
-  }
-  if (keep && _contrast(fill, keep) >= 4.5 && _contrast(fill, best) - _contrast(fill, keep) < 1.2) return keep;
+  /* 极性优先：深色/饱和填充 → 白字；浅色填充 → 深字（保证「纯色填充翻转白字」） */
+  const prefer = _lum(fill) < 0.42 ? light : dark;
+  const other = prefer === light ? dark : light;
+  let best = _contrast(fill, prefer) >= _contrast(fill, other) ? prefer : other;
   if (_contrast(fill, best) < 4.5) {
-    // 偏色墨仍不达 AA 时，退到纯黑/纯白中对比更高者
-    for (const c of ["#000000", "#ffffff", keep].filter(Boolean)) {
-      if (_contrast(fill, c) > _contrast(fill, best)) best = c;
-    }
+    for (const c of ["#000000", "#ffffff"]) if (_contrast(fill, c) > _contrast(fill, best)) best = c;
   }
   return best;
 }
@@ -372,20 +378,31 @@ function _fromHsl(h, s, l) {
 let _themeState = null;
 
 function themeCfg() {
-  if (_themeState) return { ..._themeState };
+  if (_themeState) return { ..._themeState, dark: { ..._themeState.dark }, light: { ..._themeState.light } };
   let raw = {};
   try { raw = JSON.parse(localStorage.getItem(THEME_KEY) || "{}") || {}; } catch { raw = {}; }
   const legacy = localStorage.getItem("neko-theme");
-  const cfg = { ...THEME_DEFAULT, ...raw };
+  const cfg = {
+    mode: raw.mode,
+    palette: raw.palette,
+    locked: raw.locked || null,
+    dark: { ...THEME_DEFAULT.dark, ...(raw.dark || {}) },
+    light: { ...THEME_DEFAULT.light, ...(raw.light || {}) },
+  };
+  /* 旧格式迁移：accent / bgDark / bgLight */
+  if (raw.accent) { cfg.dark.accent = raw.accent; cfg.light.accent = raw.accent; }
+  if (raw.bgDark) cfg.dark.bg = raw.bgDark;
+  if (raw.bgLight) cfg.light.bg = raw.bgLight;
   if (legacy === "light") cfg.mode = "light";
-  if (legacy === "amoled") { cfg.mode = "dark"; cfg.bgDark = "#000000"; }
+  if (legacy === "amoled") { cfg.mode = "dark"; cfg.dark.bg = "#000000"; }
   cfg.mode = ["light", "dark", "auto"].includes(cfg.mode) ? cfg.mode : "dark";
-  cfg.accent = _hx(cfg.accent, THEME_DEFAULT.accent);
-  cfg.bgDark = _hx(cfg.bgDark, THEME_DEFAULT.bgDark);
-  cfg.bgLight = _hx(cfg.bgLight, THEME_DEFAULT.bgLight);
+  cfg.dark.accent = _hx(cfg.dark.accent, THEME_DEFAULT.dark.accent);
+  cfg.light.accent = _hx(cfg.light.accent, THEME_DEFAULT.light.accent);
+  cfg.dark.bg = _hx(cfg.dark.bg, THEME_DEFAULT.dark.bg);
+  cfg.light.bg = _hx(cfg.light.bg, THEME_DEFAULT.light.bg);
   if (!PALETTES.some((x) => x.id === cfg.palette)) cfg.palette = "default";
   _themeState = cfg;
-  return { ...cfg };
+  return { ...cfg, dark: { ...cfg.dark }, light: { ...cfg.light } };
 }
 
 function _effectiveTheme(cfg) {
@@ -395,14 +412,15 @@ function _effectiveTheme(cfg) {
 
 function _themeVars(cfg) {
   const dark = _effectiveTheme(cfg) !== "light";
-  const bg = dark ? cfg.bgDark : cfg.bgLight;
+  const sub = dark ? cfg.dark : cfg.light;
+  const bg = sub.bg;
   const toward = dark ? "#ffffff" : "#000000";
   const on = _mix(bg, toward, dark ? 0.92 : 0.90);
   const variant = _mix(bg, toward, dark ? 0.62 : 0.60);
   const outline = _mix(on, bg, 0.55);
   const outlineVar = _mix(on, bg, 0.80);
   const tint = (t) => _mix(bg, toward, t);
-  const hsl = _toHsl(cfg.accent);
+  const hsl = _toHsl(sub.accent);
   let sat = hsl.s; let li = hsl.l * 100;
   if (cfg.palette === "vivid") { sat = Math.min(1, sat * 1.35); li += dark ? 6 : -4; }
   else if (cfg.palette === "contrast") { sat = Math.min(1, sat * 1.15); li = dark ? 74 : 42; }
@@ -448,11 +466,27 @@ function _watchScheme() {
 }
 
 function applyThemeCfg(patch = {}, opts = {}) {
-  const cfg = { ...themeCfg(), ...(patch || {}) };
+  const base = themeCfg();
+  const p = patch || {};
+  const cfg = {
+    mode: p.mode ?? base.mode,
+    palette: p.palette !== undefined ? p.palette : base.palette,
+    locked: p.locked !== undefined ? p.locked : base.locked,
+    dark: { ...base.dark, ...(p.dark || {}) },
+    light: { ...base.light, ...(p.light || {}) },
+  };
+  /* 旧格式兼容 */
+  if (p.accent) { cfg.dark.accent = p.accent; cfg.light.accent = p.accent; }
+  if (p.bgDark) cfg.dark.bg = p.bgDark;
+  if (p.bgLight) cfg.light.bg = p.bgLight;
+  /* 任何颜色/配色编辑都退出「不可变」状态（显式传 locked 的预设除外） */
+  const edited = p.accent || p.bgDark || p.bgLight || p.dark || p.light || p.palette !== undefined;
+  if (edited && p.locked === undefined) cfg.locked = null;
   cfg.mode = ["light", "dark", "auto"].includes(cfg.mode) ? cfg.mode : "dark";
-  cfg.accent = _hx(cfg.accent, THEME_DEFAULT.accent);
-  cfg.bgDark = _hx(cfg.bgDark, THEME_DEFAULT.bgDark);
-  cfg.bgLight = _hx(cfg.bgLight, THEME_DEFAULT.bgLight);
+  cfg.dark.accent = _hx(cfg.dark.accent, THEME_DEFAULT.dark.accent);
+  cfg.light.accent = _hx(cfg.light.accent, THEME_DEFAULT.light.accent);
+  cfg.dark.bg = _hx(cfg.dark.bg, THEME_DEFAULT.dark.bg);
+  cfg.light.bg = _hx(cfg.light.bg, THEME_DEFAULT.light.bg);
   if (!PALETTES.some((x) => x.id === cfg.palette)) cfg.palette = "default";
   _themeState = cfg;
   _watchScheme();
@@ -483,7 +517,7 @@ function resetThemeCfg() {
 }
 
 function applyTheme(id) {
-  if (id === "amoled") return applyThemeCfg({ mode: "dark", bgDark: "#000000" });
+  if (id === "amoled") return applyThemeCfg({ mode: "dark", dark: { bg: "#000000" } });
   const mode = ["light", "dark", "auto"].includes(id) ? id : "dark";
   return applyThemeCfg({ mode });
 }

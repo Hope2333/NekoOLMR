@@ -3137,3 +3137,8 @@ body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; orde
 .sw:hover { transform: scale(1.08); }
 .sw.is-on { outline: 2px solid var(--primary); outline-offset: 2px; }
 .seg-wrap { flex-wrap: nowrap; }
+
+/* 不可变主题：控件禁用态 */
+.seg.is-locked, .swatches.is-locked, input[type="color"].is-locked { opacity: .48; cursor: not-allowed; }
+.seg.is-locked button { cursor: not-allowed; }
+#theme-locked-hint { color: var(--prism-amber); }
