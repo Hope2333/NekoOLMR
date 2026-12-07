@@ -433,7 +433,16 @@ function _themeVars(cfg) {
   if (!dark && _lum(accent) > 0.72) accent = _mix(accent, "#000000", 0.35);
   const onPrimary = _bestInk(accent, _lum(accent) > 0.5 ? "#0a1622" : "#ffffff");
   const container = dark ? _mix(bg, accent, 0.30) : _mix(bg, accent, 0.80);
-  const onContainer = _bestInk(container, dark ? _mix(accent, "#ffffff", 0.55) : _mix(accent, "#000000", 0.55));
+  /* 选中填充（药丸/主按钮）：深/饱和填充固定偏白字，并把填充加深到白字≥4.5；浅填充则深字 */
+  let fill = accent;
+  let onFill;
+  if (_lum(fill) < 0.42) {
+    onFill = _mix(fill, "#ffffff", 0.92);
+    for (let i = 0; i < 12 && _contrast(fill, onFill) < 4.5; i++) fill = _mix(fill, "#000000", 0.10);
+  } else {
+    onFill = _mix(fill, "#000000", 0.88);
+    for (let i = 0; i < 12 && _contrast(fill, onFill) < 4.5; i++) fill = _mix(fill, "#ffffff", 0.10);
+  }
   const vars = {
     "--surface": bg,
     "--surface-container-low": tint(0.03),
@@ -448,7 +457,9 @@ function _themeVars(cfg) {
     "--primary": accent,
     "--on-primary": onPrimary,
     "--primary-container": container,
-    "--on-primary-container": onContainer,
+    "--on-primary-container": _bestInk(container, dark ? _mix(accent, "#ffffff", 0.55) : _mix(accent, "#000000", 0.55)),
+    "--primary-fill": fill,
+    "--on-primary-fill": onFill,
     "--scrim": dark ? "rgb(4 4 8 / 0.62)" : "rgb(24 24 34 / 0.28)",
   };
   for (const { step, color } of accentRamp(accent)) vars[`--accent-${step}`] = color;
