@@ -283,6 +283,22 @@ function caretPos(ta) {
   return ta.selectionStart ?? ta.value.length;
 }
 
+function keyAtPoint(ta, line) {
+  const lines = ta.value.split("\n");
+  const pick = (ln) => {
+    const m = ln.match(/"([\w.-]+)"\s*:/);
+    return m ? m[1] : "";
+  };
+  if (line < 0 || line >= lines.length) return "";
+  let k = pick(lines[line]);
+  if (k) return k;
+  for (let i = line; i >= 0 && i > line - 40; i--) {
+    k = pick(lines[i]);
+    if (k) return k;
+  }
+  return "";
+}
+
 function keyPathAtCaret(ta) {
   const pos = caretPos(ta);
   const prefix = ta.value.slice(0, pos);
@@ -410,7 +426,7 @@ function wireText() {
     const line = Math.floor(y / 20);
     const lines = ta.value.split("\n");
     if (line < 0 || line >= lines.length) return;
-    const key = keyPathAtCaret(ta);
+    const key = keyAtPoint(ta, line);
     if (key && key !== cfgHoveredKey) { cfgHoveredKey = key; showHandbook(key); }
   });
   $("#cfg-text-format")?.addEventListener("click", () => {

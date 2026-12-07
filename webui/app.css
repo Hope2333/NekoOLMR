@@ -2682,8 +2682,8 @@ input[type="range"] { accent-color: var(--primary-fill); }
 .cfg-text-bar { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: 10px; }
 .cfg-text-bar .hint { margin-left: auto; }
 .cfg-editor {
-  display: grid; grid-template-columns: 46px 1fr;
-  min-height: 360px; max-height: 540px;
+  display: grid; grid-template-columns: 46px 1fr; grid-template-rows: minmax(0, 1fr);
+  height: clamp(360px, 62vh, 540px);
   background: var(--surface-container-low);
   border: 1px solid var(--outline-variant); border-radius: var(--r-md);
   overflow: hidden; font-family: var(--font-mono); font-size: 12.5px;
@@ -2707,7 +2707,7 @@ input[type="range"] { accent-color: var(--primary-fill); }
 .cfg-textarea::selection { background: color-mix(in srgb, var(--primary) 28%, transparent); }
 .tok-key { color: var(--primary); }
 .tok-str { color: var(--prism-violet); }
-.tok-num { color: var(--tertiary, #7dd3a0); }
+.tok-num { color: var(--success); }
 .tok-bool { color: var(--error); }
 .cfg-complete, .cfg-hover {
   position: absolute; z-index: 5; max-height: 220px; overflow: auto;
@@ -3257,3 +3257,14 @@ td.mono > .pill { margin-left: 8px; }
 }
 @keyframes cfgHexDrift { to { -webkit-mask-position: 24px 28px; mask-position: 24px 28px; } }
 @media (prefers-reduced-motion: reduce) { #cfg-modes .mtab-hl::after { animation: none; } }
+
+.cfg-gutter, .cfg-code-wrap { height: 100%; min-height: 0; overflow: hidden; }
+
+/* 文本模式：胶囊/行号可读性 + 可见滚动条 */
+.mtab { color: color-mix(in srgb, var(--on-surface) 82%, var(--on-surface-variant)); }
+.cfg-gutter { color: color-mix(in srgb, var(--on-surface) 70%, var(--on-surface-variant)); }
+.cfg-textarea::-webkit-scrollbar, .cfg-complete::-webkit-scrollbar { width: 10px; height: 10px; }
+.cfg-textarea::-webkit-scrollbar-thumb, .cfg-complete::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--on-surface-variant) 45%, transparent); border-radius: 99px;
+}
+.cfg-textarea::-webkit-scrollbar-track { background: transparent; }
