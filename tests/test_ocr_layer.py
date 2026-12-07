@@ -46,7 +46,7 @@ def _install_fake_requests():
 @pytest.fixture(scope="module")
 def ocrmod():
     fake = _install_fake_requests()
-    for name in ("ocr", "multi_tools", "mcp_server"):
+    for name in ("ocr", "multi_tools", "mcp_server", "_http"):
         sys.modules.pop(name, None)
     ocr = importlib.import_module("ocr")
     mt = importlib.import_module("multi_tools")
@@ -64,8 +64,9 @@ def test_timeout_env_configurable(ocrmod, monkeypatch):
     monkeypatch.setenv("OCR_IMG_TIMEOUT_S", "bad")
     assert _timeout_env("OCR_IMG_TIMEOUT_S", 60.0) == 60.0
     # look 短超时存在且远小于旧 380
-    assert mt.LOOK_OXR_TIMEOUT_S == 5
-    assert mt.LOOK_TIMEOUT_S == 60
+    assert mt.LOOK_OXR_TIMEOUT_S == mt._DEFAULTS["look_oxr_timeout_s"]
+    assert mt.LOOK_TIMEOUT_S == mt._DEFAULTS["look_gateway_timeout_s"]
+    assert mt.LOOK_OXR_TIMEOUT_S < 380
 
 
 def test_no_hardcoded_fallback_in_multi_tools(ocrmod):

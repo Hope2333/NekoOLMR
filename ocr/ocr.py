@@ -40,7 +40,10 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import requests
+try:
+    from ._http import requests
+except ImportError:
+    from _http import requests
 
 CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
 DEFAULT_TIMEOUT_S = 300
@@ -104,7 +107,12 @@ def _last_json(text: str):
 
 
 def _run_paddle_worker(cfg: dict, files=None, selfcheck: bool = False,
-                       timeout: int = PADDLE_SUBPROCESS_TIMEOUT_S) -> dict:
+                       timeout: int | None = None) -> dict:
+    if timeout is None:
+        try:
+            timeout = int(float(cfg.get("paddle_timeout_s", PADDLE_SUBPROCESS_TIMEOUT_S)))
+        except (TypeError, ValueError):
+            timeout = PADDLE_SUBPROCESS_TIMEOUT_S
     py, worker = Path(cfg["paddle_python"]), Path(cfg["paddle_worker"])
     if not py.is_file():
         raise OcrConfigError(f"paddle python interpreter missing: {py}")

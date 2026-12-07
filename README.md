@@ -185,3 +185,8 @@ bun test tests/ui/                      # 主题纯函数单测
 ```
 
 结构索引：`docs/UI-ASSETS.md`；设计规范：`docs/DESIGN-LANGUAGE.md`；token 表：`docs/TOKENS.md`。
+
+## 多模态工具（look）与超时
+
+配置在 `ocr/config.json`：`look_backend`（`oxr` 本地优先）、`look_model`/`fallback_model`（默认 `gemini-2.5-flash`）、`look_oxr_timeout_s`/`look_gateway_timeout_s`/`nl_timeout_s`/`paddle_timeout_s`、`max_image_side`（长图缩到该边长再传）。
+本地 OXR OOM（GPU 被 T1 占满）会自动回退网关并熔断 60s；探活走 `GET /health`。

@@ -10,7 +10,15 @@
   "pvl_ocr": "http://127.0.0.1:8094/ocr",
   "image_gen_model": "agnes-image-2.5-flash",
   "image_edit_model": "sensenova-u1.6-lite",
-  "look_model": "agnes-3.0-flash",
-  "fallback_model": "agnes-3.0-flash",
-  "nl_model": "sensenova-6.8-flash"
+  "look_model": "gemini-2.5-flash",
+  "fallback_model": "gemini-2.5-flash",
+  "nl_model": "sensenova-6.8-flash",
+  "look_backend": "oxr",
+  "look_oxr_timeout_s": 25,
+  "look_gateway_timeout_s": 40,
+  "nl_timeout_s": 120,
+  "probe_timeout_s": 8,
+  "max_image_side": 1568,
+  "image_jpeg_quality": 85,
+  "paddle_timeout_s": 240
 }
