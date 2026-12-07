@@ -1,6 +1,6 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { wireInvestigate } from "./pages/investigate.js";
-import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyBrandPos, applyNavMode, applyRailMode, applyTheme, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState } from "./core.js";
+import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, initDropdowns, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/metrics.js";
@@ -514,10 +514,11 @@ function wire() {
 
 function boot() {
   const requested = new URLSearchParams(location.search).get("theme");
-  applyTheme(THEMES.some((t) => t.id === requested) ? requested : (localStorage.getItem("neko-theme") || "dark"));
+  applyThemeCfg(THEMES.some((t) => t.id === requested) ? { mode: requested } : themeCfg());
   applyRailMode(localStorage.getItem("olmr.railmode") || "both");
   applyNavMode(localStorage.getItem("olmr.navmode") || "both");
   applyBrandPos(localStorage.getItem("olmr.brandpos") || "left");
+  initDropdowns();
   wire();
   syncPluginNav();
   const initial = location.hash.replace("#", "").split("&")[0];

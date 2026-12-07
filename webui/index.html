@@ -892,14 +892,50 @@
             <div class="set-sec">
               <h4>外观</h4>
               <div class="set-row">
-                <span class="set-key"><b>主题</b><small>页面配色</small></span>
+                <span class="set-key"><b>主题</b><small>亮色 / 暗色</small></span>
                 <div class="seg" id="theme-seg" role="tablist" aria-label="主题"><span class="seg-hl" aria-hidden="true"></span>
                   <button type="button" data-val="dark">暗色</button>
                   <button type="button" data-val="light">亮色</button>
-                  <button type="button" data-val="amoled">纯黑</button>
                 </div>
-                <span class="hint" id="theme-hint">随浏览器记住</span>
+                <span class="hint" id="theme-hint">即时生效 · 随浏览器记住</span>
               </div>
+              <details class="set-acc" id="theme-acc">
+                <summary><span>主题细节 · 背景色 / 主题色 / 配色模式</span>
+                  <svg class="acc-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                <div class="set-acc-body">
+                  <div class="set-row">
+                    <span class="set-key"><b>背景色</b><small>亮色 / 暗色分别指定</small></span>
+                    <span class="color-pair">
+                      <label class="color-in"><span>亮色</span><input type="color" id="bg-light" value="#f6f6f9" aria-label="亮色背景"></label>
+                      <label class="color-in"><span>暗色</span><input type="color" id="bg-dark" value="#0f0f13" aria-label="暗色背景"></label>
+                    </span>
+                  </div>
+                  <div class="set-row">
+                    <span class="set-key"><b>主题色</b><small>强调色与交互色</small></span>
+                    <span class="color-line">
+                      <input type="color" id="accent-color" value="#9ec5ff" aria-label="主题色">
+                      <span class="swatches" id="accent-swatches" role="group" aria-label="主题色预设"></span>
+                    </span>
+                  </div>
+                  <div class="set-row">
+                    <span class="set-key"><b>配色模式</b><small>按主题色叠加计算</small></span>
+                    <div class="seg seg-wrap" id="palette-seg" role="tablist" aria-label="配色模式"><span class="seg-hl" aria-hidden="true"></span>
+                      <button type="button" data-val="default">默认</button>
+                      <button type="button" data-val="vivid">鲜艳</button>
+                      <button type="button" data-val="contrast">高对比</button>
+                      <button type="button" data-val="grayA">高级灰 A</button>
+                      <button type="button" data-val="grayB">高级灰 B</button>
+                      <button type="button" data-val="grayC">高级灰 C</button>
+                    </div>
+                  </div>
+                  <div class="set-acc-actions">
+                    <button class="btn primary" type="button" id="theme-apply">应用</button>
+                    <button class="btn" type="button" id="theme-reset">重置</button>
+                    <span class="hint" id="theme-acc-hint">改动实时预览；「应用」后写入记忆</span>
+                  </div>
+                </div>
+              </details>
               <div class="set-row">
                 <span class="set-key"><b>导航显示</b><small>左/底导航按钮</small></span>
                 <div class="seg" id="rail-seg" role="tablist" aria-label="导航显示"><span class="seg-hl" aria-hidden="true"></span>

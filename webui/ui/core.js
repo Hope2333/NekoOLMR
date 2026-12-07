@@ -256,27 +256,318 @@ async function jsonFetch(url, options) {
 const THEMES = [
   { id: "dark", label: "暗色" },
   { id: "light", label: "亮色" },
-  { id: "amoled", label: "纯黑" },
 ];
 
-function applyTheme(id) {
+const THEME_KEY = "olmr.themecfg";
+const THEME_DEFAULT = {
+  mode: "dark",
+  accent: "#9ec5ff",
+  bgDark: "#0f0f13",
+  bgLight: "#f6f6f9",
+  palette: "default",
+};
+const PALETTES = [
+  { id: "default", label: "默认" },
+  { id: "vivid", label: "鲜艳" },
+  { id: "contrast", label: "高对比" },
+  { id: "grayA", label: "高级灰 A" },
+  { id: "grayB", label: "高级灰 B" },
+  { id: "grayC", label: "高级灰 C" },
+];
+const ACCENT_SWATCHES = ["#9ec5ff", "#b48cff", "#4ec47a", "#ffc46b", "#ff8fa3", "#7fd3e8", "#c8c8d4"];
+
+function _hx(v, fb) {
+  const m = /^#?([0-9a-fA-F]{6})$/.exec(String(v || "").trim());
+  return m ? "#" + m[1].toLowerCase() : fb;
+}
+function _rgb(hex) {
+  const h = hex.slice(1);
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+function _hex(r, g, b) {
+  const c = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+  return "#" + c(r) + c(g) + c(b);
+}
+function _mix(a, b, t) {
+  const [r1, g1, b1] = _rgb(a); const [r2, g2, b2] = _rgb(b);
+  return _hex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
+}
+function _lum(hex) {
+  const [r, g, b] = _rgb(hex).map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function _toHsl(hex) {
+  const [r0, g0, b0] = _rgb(hex).map((v) => v / 255);
+  const mx = Math.max(r0, g0, b0); const mn = Math.min(r0, g0, b0);
+  const l = (mx + mn) / 2; let h = 0; let s = 0;
+  if (mx !== mn) {
+    const d = mx - mn;
+    s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    h = mx === r0 ? (g0 - b0) / d + (g0 < b0 ? 6 : 0) : mx === g0 ? (b0 - r0) / d + 2 : (r0 - g0) / d + 4;
+    h *= 60;
+  }
+  return { h, s, l };
+}
+function _fromHsl(h, s, l) {
+  const c = (1 - Math.abs(2 * l - 1)) * s; const x = c * (1 - Math.abs(((h / 60) % 2) - 1)); const m = l - c / 2;
+  let r = 0; let g = 0; let b = 0;
+  if (h < 60) [r, g, b] = [c, x, 0];
+  else if (h < 120) [r, g, b] = [x, c, 0];
+  else if (h < 180) [r, g, b] = [0, c, x];
+  else if (h < 240) [r, g, b] = [0, x, c];
+  else if (h < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return _hex((r + m) * 255, (g + m) * 255, (b + m) * 255);
+}
+
+let _themeState = null;
+
+function themeCfg() {
+  if (_themeState) return { ..._themeState };
+  let raw = {};
+  try { raw = JSON.parse(localStorage.getItem(THEME_KEY) || "{}") || {}; } catch { raw = {}; }
+  const legacy = localStorage.getItem("neko-theme");
+  const cfg = { ...THEME_DEFAULT, ...raw };
+  if (legacy === "light") cfg.mode = "light";
+  if (legacy === "amoled") { cfg.mode = "dark"; cfg.bgDark = "#000000"; }
+  cfg.mode = cfg.mode === "light" ? "light" : "dark";
+  cfg.accent = _hx(cfg.accent, THEME_DEFAULT.accent);
+  cfg.bgDark = _hx(cfg.bgDark, THEME_DEFAULT.bgDark);
+  cfg.bgLight = _hx(cfg.bgLight, THEME_DEFAULT.bgLight);
+  if (!PALETTES.some((x) => x.id === cfg.palette)) cfg.palette = "default";
+  _themeState = cfg;
+  return { ...cfg };
+}
+
+function _themeVars(cfg) {
+  const dark = cfg.mode !== "light";
+  const bg = dark ? cfg.bgDark : cfg.bgLight;
+  const toward = dark ? "#ffffff" : "#000000";
+  const on = _mix(bg, toward, dark ? 0.92 : 0.90);
+  const variant = _mix(bg, toward, dark ? 0.62 : 0.60);
+  const outline = _mix(on, bg, 0.55);
+  const outlineVar = _mix(on, bg, 0.80);
+  const tint = (t) => _mix(bg, toward, t);
+  const hsl = _toHsl(cfg.accent);
+  let sat = hsl.s; let li = hsl.l * 100;
+  if (cfg.palette === "vivid") { sat = Math.min(1, sat * 1.35); li += dark ? 6 : -4; }
+  else if (cfg.palette === "contrast") { sat = Math.min(1, sat * 1.15); li = dark ? 74 : 42; }
+  else if (cfg.palette === "grayA") sat *= 0.45;
+  else if (cfg.palette === "grayB") sat *= 0.22;
+  else if (cfg.palette === "grayC") sat *= 0.10;
+  li = Math.max(dark ? 55 : 25, Math.min(dark ? 88 : 60, li));
+  let accent = _fromHsl(hsl.h, sat, li / 100);
+  if (dark && _lum(accent) < 0.28) accent = _mix(accent, "#ffffff", 0.35);
+  if (!dark && _lum(accent) > 0.72) accent = _mix(accent, "#000000", 0.35);
+  const onPrimary = _lum(accent) > 0.5 ? "#0a1622" : "#ffffff";
+  const vars = {
+    "--surface": bg,
+    "--surface-container-low": tint(0.03),
+    "--surface-container": tint(0.05),
+    "--surface-container-high": tint(0.08),
+    "--surface-high": tint(0.08),
+    "--surface-highest": tint(0.11),
+    "--on-surface": on,
+    "--on-surface-variant": cfg.palette === "contrast" ? _mix(bg, toward, dark ? 0.78 : 0.72) : variant,
+    "--outline": cfg.palette === "contrast" ? _mix(on, bg, 0.42) : outline,
+    "--outline-variant": cfg.palette === "contrast" ? _mix(on, bg, 0.66) : outlineVar,
+    "--primary": accent,
+    "--on-primary": onPrimary,
+    "--primary-container": dark ? _mix(bg, accent, 0.30) : _mix(bg, accent, 0.80),
+    "--on-primary-container": dark ? _mix(accent, "#ffffff", 0.55) : _mix(accent, "#000000", 0.55),
+    "--scrim": dark ? "rgb(4 4 8 / 0.62)" : "rgb(24 24 34 / 0.28)",
+  };
+  return { dark, vars };
+}
+
+function applyThemeCfg(patch = {}, opts = {}) {
+  const cfg = { ...themeCfg(), ...(patch || {}) };
+  cfg.mode = cfg.mode === "light" ? "light" : "dark";
+  cfg.accent = _hx(cfg.accent, THEME_DEFAULT.accent);
+  cfg.bgDark = _hx(cfg.bgDark, THEME_DEFAULT.bgDark);
+  cfg.bgLight = _hx(cfg.bgLight, THEME_DEFAULT.bgLight);
+  if (!PALETTES.some((x) => x.id === cfg.palette)) cfg.palette = "default";
+  _themeState = cfg;
   const root = document.documentElement;
-  const theme = THEMES.find((t) => t.id === id) || THEMES[0];
-  root.dataset.theme = theme.id === "amoled" ? "dark" : theme.id;
-  // 原生控件配色与主题同步：亮色主题必须让 color-scheme 首选项为 light，
-  // 否则 checkbox/input/select 仍按 dark 渲染发黑。
+  root.dataset.theme = cfg.mode;
+  delete root.dataset.amoled;
+  const { vars } = _themeVars(cfg);
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   const csm = document.querySelector('meta[name="color-scheme"]');
-  if (csm) csm.setAttribute("content", theme.id === "light" ? "light dark" : "dark light");
-  if (theme.id === "amoled") root.dataset.amoled = "1"; else delete root.dataset.amoled;
-  $("#theme-label").textContent = theme.label;
-  $("#theme-toggle").setAttribute("aria-label", `切换主题（当前：${theme.label}）`);
-  localStorage.setItem("neko-theme", theme.id);
+  if (csm) csm.setAttribute("content", cfg.mode === "light" ? "light dark" : "dark light");
+  const label = cfg.mode === "light" ? "亮色" : "暗色";
+  const l = $("#theme-label"); if (l) l.textContent = label;
+  const tg = $("#theme-toggle"); if (tg) tg.setAttribute("aria-label", `切换主题（当前：${label}）`);
+  if (opts.persist !== false) {
+    localStorage.setItem(THEME_KEY, JSON.stringify(cfg));
+    localStorage.setItem("neko-theme", cfg.mode);
+  }
+  return cfg;
+}
+
+function resetThemeCfg() {
+  _themeState = null;
+  localStorage.removeItem(THEME_KEY);
+  localStorage.removeItem("neko-theme");
+  return applyThemeCfg(THEME_DEFAULT);
+}
+
+function applyTheme(id) {
+  const mode = id === "light" ? "light" : "dark";
+  return applyThemeCfg({ mode, ...(id === "amoled" ? { bgDark: "#000000" } : {}) });
 }
 
 function cycleTheme() {
-  const current = localStorage.getItem("neko-theme") || "dark";
-  const index = THEMES.findIndex((t) => t.id === current);
-  applyTheme(THEMES[(index + 1) % THEMES.length].id);
+  applyTheme(themeCfg().mode === "light" ? "dark" : "light");
+}
+
+/* ------------------------------------------------------------- dropdown */
+
+let _ddPop = null;
+let _ddBack = null;
+let _ddCloser = null;
+let _ddObs = null;
+
+function _ddClose() {
+  if (_ddPop) { _ddPop.remove(); _ddPop = null; }
+  if (_ddBack) { _ddBack.remove(); _ddBack = null; }
+  if (_ddCloser) { document.removeEventListener("pointerdown", _ddCloser, true); _ddCloser = null; }
+}
+
+function _ddIsOpen() { return !!_ddPop; }
+
+function ddOpen(sel, btn) {
+  _ddClose();
+  const pop = document.createElement("div");
+  pop.className = "dd-pop";
+  pop.setAttribute("role", "listbox");
+  const opts = [];
+  const addOpt = (o) => {
+    const i = opts.length; opts.push(o);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "dd-opt" + (o.selected ? " is-on" : "");
+    b.setAttribute("role", "option");
+    b.dataset.i = String(i);
+    if (o.disabled) b.disabled = true;
+    b.textContent = o.textContent.trim();
+    return b;
+  };
+  for (const ch of sel.children) {
+    if (ch.tagName === "OPTGROUP") {
+      const gl = document.createElement("div");
+      gl.className = "dd-group";
+      gl.textContent = ch.label || "";
+      pop.appendChild(gl);
+      for (const o of ch.children) pop.appendChild(addOpt(o));
+    } else if (ch.tagName === "OPTION") {
+      pop.appendChild(addOpt(ch));
+    }
+  }
+  if (!opts.length) return;
+  const mobile = window.matchMedia("(max-width: 600px)").matches;
+  document.body.appendChild(pop);
+  if (mobile) {
+    pop.classList.add("sheet");
+    const back = document.createElement("div");
+    back.className = "dd-back";
+    document.body.appendChild(back);
+    _ddBack = back;
+    back.addEventListener("click", _ddClose);
+  } else {
+    const r = btn.getBoundingClientRect();
+    const w = Math.max(r.width, 180);
+    pop.style.minWidth = w + "px";
+    pop.style.left = Math.min(r.left, window.innerWidth - w - 8) + "px";
+    pop.style.top = r.bottom + 6 + "px";
+    requestAnimationFrame(() => {
+      const pr = pop.getBoundingClientRect();
+      if (pr.bottom > window.innerHeight - 8) {
+        pop.style.top = Math.max(8, r.top - pr.height - 6) + "px";
+      }
+    });
+  }
+  _ddPop = pop;
+  const choose = (i) => {
+    const o = opts[i];
+    if (!o) return;
+    sel.selectedIndex = i;
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    _ddClose();
+    btn.focus();
+  };
+  pop.addEventListener("click", (e) => {
+    const t = e.target.closest(".dd-opt");
+    if (t) choose(Number(t.dataset.i));
+  });
+  pop.addEventListener("keydown", (e) => {
+    const items = [...pop.querySelectorAll(".dd-opt:not(:disabled)")];
+    const idx = items.indexOf(document.activeElement);
+    if (e.key === "Escape") { e.preventDefault(); _ddClose(); btn.focus(); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      items[(idx + step + items.length) % items.length]?.focus();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (document.activeElement?.classList.contains("dd-opt")) document.activeElement.click();
+    }
+  });
+  _ddCloser = (e) => {
+    if (!pop.contains(e.target) && e.target !== btn && !btn.contains(e.target)) _ddClose();
+  };
+  document.addEventListener("pointerdown", _ddCloser, true);
+  const on = pop.querySelector(".dd-opt.is-on");
+  (on || pop.querySelector(".dd-opt"))?.focus();
+  on?.scrollIntoView({ block: "center" });
+}
+
+function ddify(sel) {
+  if (!(sel instanceof HTMLSelectElement)) return;
+  if (sel.multiple || Number(sel.size) > 1) return;
+  if (sel.dataset.dd) return;
+  sel.dataset.dd = "1";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "dd-btn";
+  btn.setAttribute("aria-haspopup", "listbox");
+  btn.innerHTML = '<span class="dd-cur"></span><svg class="dd-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  sel.parentNode.insertBefore(btn, sel.nextSibling);
+  sel.classList.add("dd-native");
+  const sync = () => {
+    const o = sel.selectedOptions && sel.selectedOptions[0];
+    btn.querySelector(".dd-cur").textContent = o ? o.textContent.trim() : "—";
+    btn.disabled = sel.disabled;
+    if (!btn.hasAttribute("aria-label")) btn.setAttribute("aria-label", sel.getAttribute("aria-label") || "选择");
+  };
+  sel.addEventListener("change", sync);
+  new MutationObserver(sync).observe(sel, {
+    childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: ["disabled"],
+  });
+  btn.addEventListener("click", () => (_ddIsOpen() ? _ddClose() : ddOpen(sel, btn)));
+  btn.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      ddOpen(sel, btn);
+    }
+  });
+  sync();
+}
+
+function ddifyAll(root = document) {
+  if (root instanceof HTMLSelectElement) ddify(root);
+  if (root.querySelectorAll) root.querySelectorAll("select").forEach(ddify);
+}
+
+function initDropdowns() {
+  if (_ddObs) return;
+  ddifyAll(document);
+  _ddObs = new MutationObserver(() => ddifyAll(document));
+  _ddObs.observe(document.body, { childList: true, subtree: true });
 }
 
 /* --------------------------------------------------------------- nav */
@@ -663,5 +954,5 @@ async function refreshPluginState() {
 }
 
 export {
-  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, saveTiles, setLink, showPage, state, testOnline, toast, trapKeys, refreshPluginState };
+  ACCENT_SWATCHES, MOBILE_MORE, PALETTES, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, refreshPluginState };
 export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl };

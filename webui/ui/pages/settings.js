@@ -1,5 +1,5 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
-import { $, applyBrandPos, applyNavMode, applyRailMode, applyTheme, esc, jsonFetch, syncSeg, toast, wireSeg } from "../core.js";
+import { $, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, syncSeg, themeCfg, toast, wireSeg } from "../core.js";
 
 let settingsCache = null;
 
@@ -15,10 +15,7 @@ function showSetPane(name) {
     p.hidden = !on;
   });
   if (name === "appearance") {
-    syncSeg($("#theme-seg"), document.documentElement.dataset.theme || "dark");
-    syncSeg($("#rail-seg"), localStorage.getItem("olmr.railmode") || "both");
-    syncSeg($("#nav-seg"), localStorage.getItem("olmr.navmode") || "both");
-    syncSeg($("#brand-seg"), localStorage.getItem("olmr.brandpos") || "left");
+    syncAppearance();
   }
   if (name === "system") refreshSettings();
   if (name === "plugins") import("./nr.js").then((m) => m.refreshPlugins()).catch(() => {});
@@ -123,12 +120,75 @@ async function applyBlueprint(kind, id, blueprintId) {
   }
 }
 
+
+function renderSwatches() {
+  const host = $("#accent-swatches");
+  if (!host || host.childElementCount) return;
+  host.innerHTML = ACCENT_SWATCHES.map(
+    (c) => `<button type="button" class="sw" data-color="${c}" style="background:${c}" aria-label="主题色 ${c}"></button>`,
+  ).join("");
+}
+
+function syncAppearance() {
+  const cfg = themeCfg();
+  syncSeg($("#theme-seg"), cfg.mode);
+  syncSeg($("#palette-seg"), cfg.palette);
+  const bl = $("#bg-light"); const bd = $("#bg-dark"); const ac = $("#accent-color");
+  if (bl) bl.value = cfg.bgLight;
+  if (bd) bd.value = cfg.bgDark;
+  if (ac) ac.value = cfg.accent;
+  renderSwatches();
+  const sw = $("#accent-swatches");
+  if (sw) {
+    sw.querySelectorAll(".sw").forEach((b) => b.classList.toggle("is-on", b.dataset.color === cfg.accent));
+  }
+  syncSeg($("#rail-seg"), localStorage.getItem("olmr.railmode") || "both");
+  syncSeg($("#nav-seg"), localStorage.getItem("olmr.navmode") || "both");
+  syncSeg($("#brand-seg"), localStorage.getItem("olmr.brandpos") || "left");
+}
+
+function wireAppearance() {
+  const live = (id, key) => {
+    const el = $("#" + id);
+    if (!el) return;
+    el.addEventListener("input", () => applyThemeCfg({ [key]: el.value }, { persist: false }));
+    el.addEventListener("change", () => applyThemeCfg({ [key]: el.value }));
+  };
+  live("bg-light", "bgLight");
+  live("bg-dark", "bgDark");
+  live("accent-color", "accent");
+  $("#accent-swatches")?.addEventListener("click", (ev) => {
+    const b = ev.target.closest(".sw");
+    if (!b) return;
+    const ac = $("#accent-color");
+    if (ac) ac.value = b.dataset.color;
+    applyThemeCfg({ accent: b.dataset.color });
+    syncAppearance();
+  });
+  $("#theme-apply")?.addEventListener("click", () => {
+    applyThemeCfg({
+      bgLight: $("#bg-light")?.value,
+      bgDark: $("#bg-dark")?.value,
+      accent: $("#accent-color")?.value,
+    });
+    toast("主题已应用");
+    syncAppearance();
+  });
+  $("#theme-reset")?.addEventListener("click", () => {
+    resetThemeCfg();
+    syncAppearance();
+    toast("主题已重置");
+  });
+}
+
 function wireSettings() {
   document.querySelector(".set-nav")?.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-set]");
     if (b) showSetPane(b.dataset.set);
   });
-  wireSeg($("#theme-seg"), (val) => applyTheme(val));
+  wireSeg($("#theme-seg"), (val) => applyThemeCfg({ mode: val }));
+  wireSeg($("#palette-seg"), (val) => applyThemeCfg({ palette: val }));
+  wireAppearance();
   wireSeg($("#rail-seg"), (val) => applyRailMode(val));
   wireSeg($("#nav-seg"), (val) => applyNavMode(val));
   wireSeg($("#brand-seg"), (val) => applyBrandPos(val));
@@ -145,4 +205,4 @@ function wireSettings() {
   });
 }
 
-export { applyBlueprint, refreshApply, refreshSettings, saveSettings, showSetPane, wireSettings };
+export { applyBlueprint, refreshApply, refreshSettings, saveSettings, showSetPane, syncAppearance, wireSettings };
