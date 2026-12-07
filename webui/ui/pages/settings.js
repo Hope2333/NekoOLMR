@@ -240,10 +240,13 @@ function wireAppearance() {
     syncAppearance();
   });
   $("#accent-ramp")?.addEventListener("click", (ev) => {
-    if (themeCfg().locked) return;
+    const cfg = themeCfg();
+    if (cfg.locked) return;
     const sp = ev.target.closest("span[data-color]");
     if (!sp) return;
-    applyThemeCfg({ [editMode]: { accent: sp.dataset.color } });
+    /* 浅色系 = 背景被主题色染色的深浅 → 点选写入背景色；深/灰系写入填充色 */
+    if (cfg.rampKind === "light") applyThemeCfg({ [editMode]: { bg: sp.dataset.color } });
+    else applyThemeCfg({ [editMode]: { accent: sp.dataset.color } });
     syncAppearance();
   });
   live("accent-color", "accent");

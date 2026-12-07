@@ -315,32 +315,40 @@ const RAMP_KINDS = [
 ];
 const RAMP_COUNTS = [5, 8, 10, 12, 16];
 const RAMP_FAMILY = {
-  deep: { sat: 1, L: { dark: [88, 64], light: [60, 42] } },
-  light: { sat: 0.95, L: { dark: [95, 74], light: [92, 66] } },
-  gray: { sat: 0, L: { dark: [88, 64], light: [60, 42] } },
+  /* 深色系：主题色的深浅（相对背景更深的一侧），用于填充 */
+  deep: { sat: 1, L: { dark: [92, 50], light: [66, 32] } },
+  /* 浅色系：背景被主题色染色的深浅（贴近背景一侧），用于面/底 */
+  light: { sat: 1, mix: true },
+  /* 灰色系：前代浅色润感（低饱和、高明度） */
+  gray: { sat: 0.18, L: { dark: [92, 70], light: [80, 58] } },
 };
 function accentRamp(hex, dark = true, kind = "deep", count = 10) {
   const c = _hx(hex, THEME_DEFAULT.dark.accent);
   const { h, s } = _toHsl(c);
   const fam = RAMP_FAMILY[kind] || RAMP_FAMILY.deep;
-  const sat = Math.max(0, Math.min(1, s * fam.sat));
-  const [l0, l1] = fam.L[dark ? "dark" : "light"];
   const n = Math.max(1, Math.min(16, count | 0 || 10));
+  const bg = dark ? "#0f0f13" : "#f6f6f9";
   const out = [];
   for (let i = 0; i < n; i++) {
     const t = n === 1 ? 0 : i / (n - 1);
-    let color = _fromHsl(h, sat, (l0 + (l1 - l0) * t) / 100);
-    /* 浅色系是“填充族”，保持淡彩色相，不做文本可读性压缩（否则会洗成灰） */
-    if (kind !== "light") {
-      if (dark && _lum(color) < 0.28) color = _mix(color, "#ffffff", 0.35);
-      if (!dark && _lum(color) > 0.72) color = _mix(color, "#000000", 0.35);
+    let color;
+    if (fam.mix) {
+      /* 浅色系：背景 → 主题色 的染色梯度（两端都在背景一侧） */
+      color = _mix(bg, _fromHsl(h, Math.max(0.12, s), dark ? 0.62 : 0.5), 0.06 + 0.34 * t);
+    } else {
+      const [l0, l1] = fam.L[dark ? "dark" : "light"];
+      color = _fromHsl(h, Math.max(0, Math.min(1, s * fam.sat)), (l0 + (l1 - l0) * t) / 100);
+      /* 灰色系保留可读性守卫（润感淡彩）；深色系展示真实深浅，不压回 */
+      if (kind === "gray") {
+        if (dark && _lum(color) < 0.28) color = _mix(color, "#ffffff", 0.35);
+        if (!dark && _lum(color) > 0.72) color = _mix(color, "#000000", 0.35);
+      }
     }
     const step = Math.round((50 + (900 - 50) * t) / 10) * 10;
     out.push({ step, color });
   }
   return out;
 }
-
 function _hx(v, fb) {
   const m = /^#?([0-9a-fA-F]{6})$/.exec(String(v || "").trim());
   return m ? "#" + m[1].toLowerCase() : fb;
