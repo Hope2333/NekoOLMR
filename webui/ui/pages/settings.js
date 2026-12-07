@@ -168,7 +168,7 @@ function syncAppearance() {
   syncSeg($("#nav-seg"), localStorage.getItem("olmr.navmode") || "both");
   syncSeg($("#brand-seg"), localStorage.getItem("olmr.brandpos") || "left");
   renderPresets(cfg);
-  renderRamp(sub.accent, cfg, document.documentElement.dataset.theme !== "light");
+  renderRamp(sub.baseAccent || sub.accent, cfg, document.documentElement.dataset.theme !== "light");
 }
 
 function renderPresets(cfg) {
@@ -214,8 +214,11 @@ function wireAppearance() {
   const live = (id, key) => {
     const el = $("#" + id);
     if (!el) return;
-    el.addEventListener("input", () => applyThemeCfg({ [editMode]: { [key]: el.value } }, { persist: false }));
-    el.addEventListener("change", () => { applyThemeCfg({ [editMode]: { [key]: el.value } }); syncAppearance(); });
+    const patch = (v) => (key === "accent"
+      ? { [editMode]: { accent: v, baseAccent: v } }
+      : { [editMode]: { [key]: v } });
+    el.addEventListener("input", () => applyThemeCfg(patch(el.value), { persist: false }));
+    el.addEventListener("change", () => { applyThemeCfg(patch(el.value)); syncAppearance(); });
   };
   live("bg-color", "bg");
   $("#opt-bindbg")?.addEventListener("click", () => {
@@ -249,7 +252,7 @@ function wireAppearance() {
   $("#accent-swatches")?.addEventListener("click", (ev) => {
     const b = ev.target.closest(".sw");
     if (!b || b.classList.contains("is-locked")) return;
-    applyThemeCfg({ [editMode]: { accent: b.dataset.color } });
+    applyThemeCfg({ [editMode]: { accent: b.dataset.color, baseAccent: b.dataset.color } });
     syncAppearance();
   });
   $("#ramp-kind")?.addEventListener("click", (ev) => {
@@ -273,7 +276,8 @@ function wireAppearance() {
     if (!b) return;
     const p = PRESETS.find((x) => x.id === b.dataset.preset);
     if (!p) return;
-    applyThemeCfg({ palette: p.palette, dark: p.dark, light: p.light, locked: !!p.locked });
+    const withBase = (m) => ({ ...p[m], baseAccent: p[m].accent });
+    applyThemeCfg({ palette: p.palette, dark: withBase("dark"), light: withBase("light"), locked: !!p.locked });
     syncAppearance();
     toast(p.locked ? `已应用不可变主题：${p.name}` : `已应用预设：${p.name}`);
   });

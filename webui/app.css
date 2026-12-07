@@ -2974,7 +2974,7 @@ body.no-local #gpu-meter { display: none; }
 }
 .pill:hover { background: var(--surface-container-high); color: var(--on-surface); }
 .pill.is-on { background: var(--primary-fill); color: var(--on-primary-fill); }
-.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--primary)); }
+#theme-presets .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--primary)); }
 .ramp { display: flex; height: 22px; max-width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid var(--outline-variant); }
 .ramp span { flex: 1 1 0; }
 .seg button {

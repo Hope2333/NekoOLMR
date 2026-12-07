@@ -268,8 +268,8 @@ const THEME_DEFAULT = {
   pureBlack: false,
   eink: false,
   bindBg: true,
-  dark: { accent: "#9ec5ff", bg: "#0f0f13" },
-  light: { accent: "#3385ff", bg: "#f6f6f9" },
+  dark: { accent: "#9ec5ff", baseAccent: "#9ec5ff", bg: "#0f0f13" },
+  light: { accent: "#3385ff", baseAccent: "#3385ff", bg: "#f6f6f9" },
   rampKind: "deep",
   rampCount: 10,
 };
@@ -286,7 +286,7 @@ const ACCENT_SWATCHES = ["#9ec5ff", "#b48cff", "#4ec47a", "#ffc46b", "#ff8fa3", 
 /* 预设主题（保留旧「纯黑 / 高对比 / 灰度」配色习惯） */
 const PRESETS = [
   { id: "legacy", name: "经典（不可变）", locked: true, palette: "default",
-    dark: { accent: "#9ec5ff", bg: "#0f0f13" }, light: { accent: "#3385ff", bg: "#f6f6f9" } },
+    dark: { accent: "#9ec5ff", baseAccent: "#9ec5ff", bg: "#0f0f13" }, light: { accent: "#3385ff", baseAccent: "#3385ff", bg: "#f6f6f9" } },
   { id: "prism", name: "棱镜", palette: "default",
     dark: { accent: "#9ec5ff", bg: "#0f0f13" }, light: { accent: "#3385ff", bg: "#f6f6f9" } },
   { id: "deepsea", name: "深海", palette: "default",
@@ -316,7 +316,7 @@ const RAMP_KINDS = [
 const RAMP_COUNTS = [5, 8, 10, 12, 16];
 const RAMP_FAMILY = {
   deep: { sat: 1, L: { dark: [88, 64], light: [60, 42] } },
-  light: { sat: 0.55, L: { dark: [92, 70], light: [76, 52] } },
+  light: { sat: 0.95, L: { dark: [95, 74], light: [92, 66] } },
   gray: { sat: 0, L: { dark: [88, 64], light: [60, 42] } },
 };
 function accentRamp(hex, dark = true, kind = "deep", count = 10) {
@@ -330,8 +330,11 @@ function accentRamp(hex, dark = true, kind = "deep", count = 10) {
   for (let i = 0; i < n; i++) {
     const t = n === 1 ? 0 : i / (n - 1);
     let color = _fromHsl(h, sat, (l0 + (l1 - l0) * t) / 100);
-    if (dark && _lum(color) < 0.28) color = _mix(color, "#ffffff", 0.35);
-    if (!dark && _lum(color) > 0.72) color = _mix(color, "#000000", 0.35);
+    /* 浅色系是“填充族”，保持淡彩色相，不做文本可读性压缩（否则会洗成灰） */
+    if (kind !== "light") {
+      if (dark && _lum(color) < 0.28) color = _mix(color, "#ffffff", 0.35);
+      if (!dark && _lum(color) > 0.72) color = _mix(color, "#000000", 0.35);
+    }
     const step = Math.round((50 + (900 - 50) * t) / 10) * 10;
     out.push({ step, color });
   }
@@ -430,8 +433,10 @@ function themeCfg() {
   if (legacy === "light") cfg.mode = "light";
   if (legacy === "amoled") { cfg.mode = "dark"; cfg.dark.bg = "#000000"; }
   cfg.mode = ["light", "dark", "auto"].includes(cfg.mode) ? cfg.mode : "dark";
-  cfg.dark.accent = _hx(cfg.dark.accent, THEME_DEFAULT.dark.accent);
-  cfg.light.accent = _hx(cfg.light.accent, THEME_DEFAULT.light.accent);
+  for (const m of ["dark", "light"]) {
+    cfg[m].accent = _hx(cfg[m].accent, THEME_DEFAULT[m].accent);
+    cfg[m].baseAccent = _hx(cfg[m].baseAccent || cfg[m].accent, THEME_DEFAULT[m].baseAccent);
+  }
   cfg.dark.bg = _hx(cfg.dark.bg, THEME_DEFAULT.dark.bg);
   cfg.light.bg = _hx(cfg.light.bg, THEME_DEFAULT.light.bg);
   if (!PALETTES.some((x) => x.id === cfg.palette)) cfg.palette = "default";
@@ -458,7 +463,10 @@ function _themeVars(cfg) {
   const outline = _mix(on, bg, 0.55);
   const outlineVar = _mix(on, bg, 0.80);
   const tint = (t) => _mix(bg, toward, t);
-  const hsl = _toHsl(sub.accent);
+  /* 文本用色以 baseAccent（原色）为锚；填充用色可为浅色系（accent 本身） */
+  const textBase = sub.baseAccent || sub.accent;
+  const lightFamily = cfg.rampKind === "light";
+  const hsl = _toHsl(textBase);
   let sat = hsl.s; let li = hsl.l * 100;
   if (!dark && cfg.eink) sat = 0; /* 墨水屏：全灰阶 */
   if (cfg.palette === "vivid") { sat = Math.min(1, sat * 1.35); li += dark ? 6 : -4; }
@@ -491,9 +499,11 @@ function _themeVars(cfg) {
     if (k === "warning") warning = c; else error = c;
   }
   const onPrimary = _bestInk(accent, _lum(accent) > 0.5 ? "#0a1622" : "#ffffff");
-  const container = dark ? _mix(bg, accent, 0.30) : _mix(bg, accent, 0.80);
+  const container = lightFamily
+    ? _mix(sub.accent, bg, 0.10)
+    : (dark ? _mix(bg, accent, 0.30) : _mix(bg, accent, 0.80));
   /* 选中填充（药丸/主按钮）：深/饱和填充固定偏白字，并把填充加深到白字≥4.5；浅填充则深字 */
-  let fill = accent;
+  let fill = lightFamily ? sub.accent : accent;
   let onFill;
   if (_lum(fill) < 0.42) {
     onFill = _mix(fill, "#ffffff", 0.92);
@@ -560,8 +570,10 @@ function applyThemeCfg(patch = {}, opts = {}) {
   const edited = p.accent || p.bgDark || p.bgLight || p.dark || p.light || p.palette !== undefined;
   if (edited && p.locked === undefined) cfg.locked = null;
   cfg.mode = ["light", "dark", "auto"].includes(cfg.mode) ? cfg.mode : "dark";
-  cfg.dark.accent = _hx(cfg.dark.accent, THEME_DEFAULT.dark.accent);
-  cfg.light.accent = _hx(cfg.light.accent, THEME_DEFAULT.light.accent);
+  for (const m of ["dark", "light"]) {
+    cfg[m].accent = _hx(cfg[m].accent, THEME_DEFAULT[m].accent);
+    cfg[m].baseAccent = _hx(cfg[m].baseAccent || cfg[m].accent, THEME_DEFAULT[m].baseAccent);
+  }
   cfg.dark.bg = _hx(cfg.dark.bg, THEME_DEFAULT.dark.bg);
   cfg.light.bg = _hx(cfg.light.bg, THEME_DEFAULT.light.bg);
   if (!PALETTES.some((x) => x.id === cfg.palette)) cfg.palette = "default";
