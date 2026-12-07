@@ -117,6 +117,7 @@ function renderBlocks() {
     host.innerHTML = `<div class="empty hint">还没有积木。选类型后点「添加积木」开始。</div>`;
     return;
   }
+  const CONNECTOR = '<div class="cfg-chain" aria-hidden="true"><span class="line"></span><span class="arrow">↓</span></div>';
   host.innerHTML = nodes.map((n, i) => {
     const meta = BLOCK_META[n.type] || { ico: "?", title: String(n.type ?? "?"), props: [] };
     const sel = state.cfgBlockSel === n.id;
@@ -139,7 +140,7 @@ function renderBlocks() {
         <button class="mini" type="button" data-bop="down" title="下移"${i === nodes.length - 1 ? " disabled" : ""}>↓</button>
         <button class="mini" type="button" data-bop="del" title="删除">×</button>
       </div>${props}</div>`;
-  }).join("");
+  }).join(CONNECTOR);
 }
 
 function mutateBlocks(fn) {

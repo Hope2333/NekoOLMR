@@ -3235,3 +3235,10 @@ input.color-in, #theme-acc .color-in { width: 32px; height: 32px; padding: 0; bo
 .color-in::-webkit-color-swatch { border: 0; border-radius: calc(var(--r-sm) - 2px); }
 .color-in::-moz-color-swatch { border: 0; border-radius: calc(var(--r-sm) - 2px); }
 td.mono > .pill { margin-left: 8px; }
+
+/* 积木链：块与块之间的顺序连接件 */
+.cfg-chain { display: flex; align-items: center; gap: 8px; padding-left: 12px; color: var(--on-surface-variant); font-size: 11px; }
+.cfg-chain .line { width: 1px; height: 10px; background: var(--outline-variant); }
+.cfg-chain .arrow { font-family: var(--font-mono); color: var(--primary); }
+.cfg-block-props input, .cfg-block-props select { min-width: 120px; max-width: 100%; flex: 0 1 240px; }
+.cfg-block .cfg-blk-ops { align-self: center; }
