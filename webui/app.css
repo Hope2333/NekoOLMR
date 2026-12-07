@@ -3198,3 +3198,30 @@ body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; orde
 .bp-json[open] summary::after, .net-log-wrap[open] .net-log-sum::after { transform: rotate(-135deg) translateY(-2px); }
 .net-log-wrap > summary { cursor: pointer; list-style: none; }
 .net-log-wrap > summary::-webkit-details-marker { display: none; }
+
+/* --- 控件尺寸统一（工具栏/组行/设置行）：避免 14/30/31/37 混排 --- */
+.toolbar, .group-row, .set-row, #page-providers .ctrl-wrap { --ctl-h: 32px; box-sizing: border-box; }
+#page-providers :is(.toolbar, .models-toolbar, .models-bulk, .ctrl-wrap, .group-row),
+.group-row, .set-row,
+.toolbar { box-sizing: border-box; }
+#page-providers :is(.toolbar, .models-toolbar, .models-bulk, .ctrl-wrap, .group-row) :is(input:not([type="checkbox"]), select, .dd-btn, .btn),
+.group-row :is(input:not([type="checkbox"]), select, .dd-btn, .btn),
+.set-row :is(.dd-btn, select, input:not([type="checkbox"])),
+.toolbar :is(input:not([type="checkbox"]), select, .dd-btn, .btn) { height: var(--ctl-h); box-sizing: border-box; }
+.toolbar select.ctrl, .group-row select.ctrl {
+  padding: 0 28px 0 10px; border-radius: var(--r-full); border: 1px solid var(--outline-variant);
+  background: var(--surface-container-low); color: var(--on-surface); font: 500 12px var(--font-ui);
+}
+.toolbar .btn, .group-row .btn { padding: 0 12px; }
+.seg button { height: 26px; padding: 0 12px; box-sizing: border-box; }
+
+/* 名称与状态胶囊之间留出间隙 */
+td.mono > .pill { margin-left: 6px; }
+
+/* 行内操作按钮不要被压成 12px */
+.row-acts .mini { min-width: 44px; padding: 0 8px; margin-left: 4px; }
+
+/* 提供者页显式控件高度（含未被 .toolbar 包裹的行） */
+#page-providers :is(#tool-mode, #apis-filter, #group-new, #apis-add, #ng-name, #ng-add) { height: 32px; box-sizing: border-box; }
+#page-providers #apis-add, #page-providers #ng-add { padding: 0 12px; }
+.search { height: 32px; box-sizing: border-box; }
