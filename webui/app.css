@@ -3156,3 +3156,14 @@ body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; orde
 /* 临时「自定义」预设：选中但不可点 */
 .pill.is-custom { cursor: default; }
 .pill.is-custom[disabled] { opacity: 1; }
+
+/* 色阶行：色阶 + 右对齐色阶族药丸 / 阶数选择；移动端换行且药丸右对齐 */
+.ramp-row { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.ramp-row .ramp { flex: 1 1 200px; min-width: 120px; }
+.ramp-row .pills { margin-left: auto; }
+.ramp-count { width: auto; min-width: 76px; height: 30px; padding: 0 8px; }
+@media (max-width: 600px) {
+  .ramp-row { align-items: stretch; }
+  .ramp-row .ramp { flex-basis: 100%; }
+  .ramp-row .pills { margin-left: auto; }
+}

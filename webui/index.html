@@ -910,8 +910,12 @@
                     <div class="pills pills-wrap" id="theme-presets" role="group" aria-label="预设主题"></div>
                   </div>
                   <div class="set-row">
-                    <span class="set-key"><b>主题色阶</b><small>点击色阶可设为主题色</small></span>
-                    <div class="ramp" id="accent-ramp" aria-hidden="true"></div>
+                    <span class="set-key"><b>主题色阶</b><small>色阶族 / 阶数 / 点击设色</small></span>
+                    <div class="ramp-row">
+                      <div class="ramp" id="accent-ramp" aria-hidden="true"></div>
+                      <select id="ramp-count" class="ramp-count" aria-label="色阶数量"></select>
+                      <div class="pills" id="ramp-kind" role="group" aria-label="色阶族"></div>
+                    </div>
                   </div>
                   <div class="set-row">
                     <span class="set-key"><b>编辑对象</b><small>亮色 / 暗色各自独立设定</small></span>

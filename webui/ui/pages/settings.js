@@ -1,5 +1,5 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
-import { $, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp } from "../core.js";
+import { $, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS } from "../core.js";
 
 let settingsCache = null;
 
@@ -158,7 +158,7 @@ function syncAppearance() {
   if (bgIn) bgIn.disabled = !!cfg.locked || cfg.bindBg;
   const locked = !!cfg.locked;
   const lk = $("#theme-locked-hint"); if (lk) lk.hidden = !locked;
-  for (const host of [$("#accent-color"), $("#palette-seg"), $("#edit-seg")]) {
+  for (const host of [$("#accent-color"), $("#palette-seg"), $("#edit-seg"), $("#ramp-kind"), $("#ramp-count")]) {
     if (!host) continue;
     host.disabled = locked;
     host.classList.toggle("is-locked", locked);
@@ -168,7 +168,7 @@ function syncAppearance() {
   syncSeg($("#nav-seg"), localStorage.getItem("olmr.navmode") || "both");
   syncSeg($("#brand-seg"), localStorage.getItem("olmr.brandpos") || "left");
   renderPresets(cfg);
-  renderRamp(sub.accent);
+  renderRamp(sub.accent, cfg, document.documentElement.dataset.theme !== "light");
 }
 
 function renderPresets(cfg) {
@@ -190,11 +190,24 @@ function renderPresets(cfg) {
       title="当前配色不属于任何预设"><span class="dot" style="--c:${cfg.dark.accent}"></span>自定义</button>`;
 }
 
-function renderRamp(accent) {
+function renderRamp(accent, cfg, dark) {
   const host = $("#accent-ramp");
   if (!host) return;
-  const dark = (document.documentElement.dataset.theme || "dark") !== "light";
-  host.innerHTML = accentRamp(accent, dark).map((s) => `<span data-color="${s.color}" style="background:${s.color}" title="${s.step} · ${s.color}"></span>`).join("");
+  const kind = cfg?.rampKind || "deep";
+  const count = cfg?.rampCount || 10;
+  host.innerHTML = accentRamp(accent, dark, kind, count)
+    .map((s) => `<span data-color="${s.color}" style="background:${s.color}" title="${s.step} · ${s.color}"></span>`)
+    .join("");
+  const kd = $("#ramp-kind");
+  if (kd) {
+    kd.innerHTML = RAMP_KINDS.map((k) =>
+      `<button type="button" class="pill${k.id === kind ? " is-on" : ""}" data-kind="${k.id}"${cfg?.locked ? " disabled" : ""}>${k.label}</button>`).join("");
+  }
+  const sel = $("#ramp-count");
+  if (sel) {
+    if (!sel.options.length) sel.innerHTML = RAMP_COUNTS.map((n) => `<option value="${n}">${n} 阶</option>`).join("");
+    sel.value = String(count);
+  }
 }
 
 function wireAppearance() {
@@ -237,6 +250,17 @@ function wireAppearance() {
     const b = ev.target.closest(".sw");
     if (!b || b.classList.contains("is-locked")) return;
     applyThemeCfg({ [editMode]: { accent: b.dataset.color } });
+    syncAppearance();
+  });
+  $("#ramp-kind")?.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-kind]");
+    if (!b || b.disabled) return;
+    applyThemeCfg({ rampKind: b.dataset.kind });
+    syncAppearance();
+  });
+  $("#ramp-count")?.addEventListener("change", () => {
+    const n = parseInt($("#ramp-count")?.value || "10", 10);
+    applyThemeCfg({ rampCount: n });
     syncAppearance();
   });
   $("#theme-apply")?.addEventListener("click", () => {

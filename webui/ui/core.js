@@ -270,6 +270,8 @@ const THEME_DEFAULT = {
   bindBg: true,
   dark: { accent: "#9ec5ff", bg: "#0f0f13" },
   light: { accent: "#3385ff", bg: "#f6f6f9" },
+  rampKind: "deep",
+  rampCount: 10,
 };
 const PALETTES = [
   { id: "default", label: "默认" },
@@ -303,21 +305,37 @@ const PRESETS = [
 const ACCENT_STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
 /* 多阶主题色：按当前主题的可用明度区间映射（亮色 60→25、暗色 88→55），保证每一阶都可见可用 */
 const ACCENT_RAMP_L = {
-  dark: [88, 84, 80, 76, 72, 68, 64, 60, 57, 55],
-  light: [60, 56, 52, 48, 44, 40, 36, 32, 28, 25],
+  dark: [88, 55],
+  light: [60, 25],
 };
-function accentRamp(hex, dark = true) {
+const RAMP_KINDS = [
+  { id: "deep", label: "深色系" },
+  { id: "light", label: "浅色系" },
+  { id: "gray", label: "灰色系" },
+];
+const RAMP_COUNTS = [5, 8, 10, 12, 16];
+const RAMP_FAMILY = {
+  deep: { sat: 1, L: { dark: [88, 64], light: [60, 42] } },
+  light: { sat: 0.55, L: { dark: [92, 70], light: [76, 52] } },
+  gray: { sat: 0, L: { dark: [88, 64], light: [60, 42] } },
+};
+function accentRamp(hex, dark = true, kind = "deep", count = 10) {
   const c = _hx(hex, THEME_DEFAULT.dark.accent);
   const { h, s } = _toHsl(c);
-  const sat = Math.max(0.12, Math.min(1, s));
-  const L = ACCENT_RAMP_L[dark ? "dark" : "light"];
-  return ACCENT_STEPS.map((step, i) => {
-    let color = _fromHsl(h, sat, L[i] / 100);
-    /* 与 _themeVars 的可读性保护一致，保证色块=实际生效色 */
+  const fam = RAMP_FAMILY[kind] || RAMP_FAMILY.deep;
+  const sat = Math.max(0, Math.min(1, s * fam.sat));
+  const [l0, l1] = fam.L[dark ? "dark" : "light"];
+  const n = Math.max(1, Math.min(16, count | 0 || 10));
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const t = n === 1 ? 0 : i / (n - 1);
+    let color = _fromHsl(h, sat, (l0 + (l1 - l0) * t) / 100);
     if (dark && _lum(color) < 0.28) color = _mix(color, "#ffffff", 0.35);
     if (!dark && _lum(color) > 0.72) color = _mix(color, "#000000", 0.35);
-    return { step, color };
-  });
+    const step = Math.round((50 + (900 - 50) * t) / 10) * 10;
+    out.push({ step, color });
+  }
+  return out;
 }
 
 function _hx(v, fb) {
@@ -397,6 +415,8 @@ function themeCfg() {
     mode: raw.mode,
     palette: raw.palette,
     locked: raw.locked || null,
+    rampKind: RAMP_KINDS.some((x) => x.id === raw.rampKind) ? raw.rampKind : "deep",
+    rampCount: RAMP_COUNTS.includes(raw.rampCount) ? raw.rampCount : 10,
     pureBlack: !!raw.pureBlack,
     eink: !!raw.eink,
     bindBg: raw.bindBg === undefined ? true : !!raw.bindBg,
@@ -415,6 +435,8 @@ function themeCfg() {
   cfg.dark.bg = _hx(cfg.dark.bg, THEME_DEFAULT.dark.bg);
   cfg.light.bg = _hx(cfg.light.bg, THEME_DEFAULT.light.bg);
   if (!PALETTES.some((x) => x.id === cfg.palette)) cfg.palette = "default";
+  if (!RAMP_KINDS.some((x) => x.id === cfg.rampKind)) cfg.rampKind = "deep";
+  if (!RAMP_COUNTS.includes(cfg.rampCount)) cfg.rampCount = 10;
   _themeState = cfg;
   return { ...cfg, dark: { ...cfg.dark }, light: { ...cfg.light } };
 }
@@ -502,7 +524,6 @@ function _themeVars(cfg) {
     "--on-primary-fill": onFill,
     "--scrim": dark ? "rgb(4 4 8 / 0.62)" : "rgb(24 24 34 / 0.28)",
   };
-  for (const { step, color } of accentRamp(accent, dark)) vars[`--accent-${step}`] = color;
   return { dark, vars };
 }
 
@@ -523,6 +544,8 @@ function applyThemeCfg(patch = {}, opts = {}) {
     mode: p.mode ?? base.mode,
     palette: p.palette !== undefined ? p.palette : base.palette,
     locked: p.locked !== undefined ? p.locked : base.locked,
+    rampKind: p.rampKind !== undefined ? p.rampKind : base.rampKind,
+    rampCount: p.rampCount !== undefined ? p.rampCount : base.rampCount,
     pureBlack: p.pureBlack !== undefined ? !!p.pureBlack : base.pureBlack,
     eink: p.eink !== undefined ? !!p.eink : base.eink,
     bindBg: p.bindBg !== undefined ? !!p.bindBg : base.bindBg,
@@ -1119,5 +1142,5 @@ async function refreshPluginState() {
 }
 
 export {
-  ACCENT_STEPS, ACCENT_SWATCHES, MOBILE_MORE, PALETTES, PRESETS, THEMES, accentRamp, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, refreshPluginState };
+  ACCENT_STEPS, ACCENT_SWATCHES, MOBILE_MORE, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, THEMES, accentRamp, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, refreshPluginState };
 export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl };
