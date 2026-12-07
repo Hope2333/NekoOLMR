@@ -1,14 +1,8 @@
 /* wsprobe 插件页：本地 LLM 与 GPU（T1 阶梯 / 选档历史 / 本地后端）。 */
-import { $, esc, jsonFetch, toast } from "../core.js";
+import { $, esc, jsonFetch, pill, toast } from "../core.js";
+import { statTile } from "../../ui.js";
 import { renderLadder, renderTierHistory } from "./overview.js";
 
-function tile(label, value, foot) {
-  return `<div class="stat">
-    <div class="label">${esc(label)}</div>
-    <div class="value">${esc(value)}</div>
-    <div class="foot">${esc(foot)}</div>
-  </div>`;
-}
 
 async function refreshWsprobe() {
   try {
@@ -22,10 +16,10 @@ async function refreshWsprobe() {
     const gt = $("#ws-gpu");
     if (gt) {
       gt.innerHTML = [
-        tile("GPU 空闲显存", g.available ? `${g.free_mib} MiB` : "—", g.available ? `${g.name} · ${g.util_pct}% util` : "nvidia-smi 不可用"),
-        tile("GPU 总显存", g.total_mib ? `${g.total_mib} MiB` : "—", g.used_mib != null ? `已用 ${g.used_mib} MiB` : ""),
-        tile("当前档位", (ov.t1?.decision?.tier || "—").replace("bonsai-", ""), `ctx ${ov.t1?.decision?.ctx ?? "—"}`),
-        tile("本地后端", String((ov.probes?.local || []).length), "wsprobe 插件提供"),
+        statTile({ label: "GPU 空闲显存", value: g.available ? `${g.free_mib} MiB` : "—", foot: g.available ? `${g.name} · ${g.util_pct}% util` : "nvidia-smi 不可用" }),
+        statTile({ label: "GPU 总显存", value: g.total_mib ? `${g.total_mib} MiB` : "—", foot: g.used_mib != null ? `已用 ${g.used_mib} MiB` : "" }),
+        statTile({ label: "当前档位", value: (ov.t1?.decision?.tier || "—").replace("bonsai-", ""), foot: `ctx ${ov.t1?.decision?.ctx ?? "—"}` }),
+        statTile({ label: "本地后端", value: String((ov.probes?.local || []).length), foot: "wsprobe 插件提供" }),
       ].join("");
     }
     const lb = $("#ws-local-body");
@@ -37,7 +31,7 @@ async function refreshWsprobe() {
         ? localNames.map((n) => {
             const p = probes[n] || {};
             const ok = Boolean(p.ok);
-            return `<tr><td class="mono-sm">${esc(n)}</td><td>${ok ? '<span class="pill ok">ok</span>' : '<span class="pill err">失败</span>'}</td><td class="num">${esc(p.ms ?? "—")}</td></tr>`;
+            return `<tr><td class="mono-sm">${esc(n)}</td><td>${ok ? pill("ok", "ok") : pill("失败", "err")}</td><td class="num">${esc(p.ms ?? "—")}</td></tr>`;
           }).join("")
         : '<tr><td colspan="3" class="empty">无本地后端</td></tr>';
     }

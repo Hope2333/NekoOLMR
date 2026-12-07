@@ -1,5 +1,5 @@
 /* NekoRouter 插件页：启停、状态、Zen 反代配置、上游模型。 */
-import { $, esc, jsonFetch, toast } from "../core.js";
+import { $, esc, jsonFetch, toast, pill } from "../core.js";
 import { emptyRow, statTile } from "../../ui.js";
 
 let pluginOn = false;
@@ -10,7 +10,7 @@ function pluginCard(p) {
   return `<div class="plugin-card" data-plugin-card="${esc(p.id)}">
     <div class="plugin-head">
       <div>
-        <div class="plugin-name">${esc(p.name)} <span class="pill muted">v${esc(p.version)}</span></div>
+        <div class="plugin-name">${esc(p.name)} ${pill(`v${p.version}`, "muted")}</div>
         <div class="hint">${esc(p.description)}</div>
       </div>
       <label class="switch" title="${p.enabled ? "停用" : "启用"}"><input type="checkbox" data-plugin-switch="${esc(p.id)}"${p.enabled ? " checked" : ""}><i></i><span>${p.enabled ? "启用" : "停用"}</span></label>
@@ -83,7 +83,7 @@ function renderNrModels(list) {
   body.innerHTML = pluginModels
     .map(
       (m) => `<tr><td class="mono-sm">${esc(m.id)}</td><td>${esc(m.owned_by || "—")}</td>
-      <td>${m.free ? '<span class="pill ok">免费</span>' : '<span class="pill muted">付费</span>'}</td>
+      <td>${m.free ? pill("免费", "ok") : pill("付费", "muted")}</td>
       <td class="num">${m.ctx ? esc(m.ctx) : "—"}</td></tr>`,
     )
     .join("");

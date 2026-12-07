@@ -510,9 +510,9 @@ function bpListHtml(items, current) {
         chips.push(`应用于 ${applied.length}：${names}${applied.length > 2 ? ` 等 ${applied.length} 项` : ""}`);
       }
       return `<button type="button" class="bp-item${b.id === current ? " is-active" : ""}" data-bp="${esc(b.id)}">
-        <span class="bp-item-head"><strong>${esc(b.label)}</strong>${b.builtin ? '<span class="pill mute">内置</span>' : ""}</span>
+        <span class="bp-item-head"><strong>${esc(b.label)}</strong>${b.builtin ? pill("内置", "mute") : ""}</span>
         <span class="bp-item-hint">${esc(b.hint || "")}</span>
-        <span class="bp-item-chips">${chips.map((c) => `<span class="pill">${esc(c)}</span>`).join("")}</span>
+        <span class="bp-item-chips">${chips.map((c) => pill(c)).join("")}</span>
       </button>`;
     })
     .join("");

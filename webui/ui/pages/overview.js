@@ -404,7 +404,7 @@ function renderTierHistory(overview) {
     const moved = row.from ? `${String(row.from).replace("bonsai-", "")} → ${String(row.tier).replace("bonsai-", "")}` : String(row.tier).replace("bonsai-", "");
     return `<tr>
       <td class="mono">${esc(clockLabel(row.ts))}</td>
-      <td><span class="pill accent">${esc(moved)}</span></td>
+      <td>${pill(moved, "accent")}</td>
       <td class="mono">${fmtInt(row.free_mib)} MiB</td>
       <td class="mono">${esc(String(row.running ?? "—"))}</td>
       <td class="reason">${esc((row.reasons || []).slice(-1)[0] || "—")}</td>

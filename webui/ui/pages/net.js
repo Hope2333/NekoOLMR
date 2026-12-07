@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/net.js — 网络层：状态 / 节点 / 代理组 / 订阅 / 绑定 / 日志。 */
-import { $, clockLabel, esc, fmtInt, toast } from "../core.js";
+import { $, clockLabel, esc, fmtInt, toast, pill } from "../core.js";
 
 /* --------------------------------------------------------------- net */
 
@@ -48,7 +48,7 @@ function renderNodeTable(list, available) {
     const budget = node.budget_until ? clockLabel(node.budget_until) : "—";
     const isSelected = Boolean(node.selected);
     return `<tr>`
-      + `<td>${esc(name)}${isSelected ? ' <span class="pill accent">选中</span>' : ""}</td>`
+      + `<td>${esc(name)}${isSelected ? " " + pill("选中", "accent") : ""}</td>`
       + `<td>${esc(String(node.type || "—"))}</td>`
       + `<td>${Number.isFinite(delay) && delay > 0 ? Math.round(delay) + "ms" : "—"}</td>`
       + `<td>${isAlive ? "✔" : "✘"}</td>`

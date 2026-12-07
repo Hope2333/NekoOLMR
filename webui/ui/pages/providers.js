@@ -107,7 +107,7 @@ function regRow(name, cfg, runtime) {
   if (isRouter) desc = `tiers ${Array.isArray(cfg.tiers) ? cfg.tiers.join(",") : "—"}${Array.isArray(cfg.prefer) && cfg.prefer.length ? " · prefer " + cfg.prefer.join(",") : ""}`;
   return `<tr>
     <td class="chk"><input type="checkbox" data-sel="${esc(name)}"${stateApis.sel.has(name) ? " checked" : ""}></td>
-    <td class="mono">${esc(name)}${name === regDefault() ? ' <span class="pill accent">default</span>' : ""}</td>
+    <td class="mono">${esc(name)}${name === regDefault() ? " " + pill("default", "accent") : ""}</td>
     <td>${isRouter ? "router" : esc(cfg.backend || "?")}</td>
     <td>${cfg.ctx ? esc(fmtCtx(cfg.ctx)) : "—"}</td>
     <td class="hint"><span class="apis-desc" title="${esc(desc || "")}">${esc(desc || "—")}</span>${accChip(name)}</td>
@@ -535,7 +535,7 @@ export async function refreshKeys() {
       <td>${esc(k.provider)}</td>
       <td>${esc(k.account)}</td>
       <td class="mono-sm">${esc(k.key_path || "—")}</td>
-      <td>${k.exists ? '<span class="pill ok">在</span>' : '<span class="pill err">缺</span>'}</td>
+      <td>${k.exists ? pill("在", "ok") : pill("缺", "err")}</td>
       <td>${k.models}</td>
       <td class="ta-r">
         <button class="mini" data-ktest="${esc(k.provider)}|${esc(k.account)}">测试</button>

@@ -117,7 +117,7 @@ function modelRow(model, meta, onlineRow) {
         <td class="mono provider-cell">${model.plugin ? `<span class="pill plugin" title="由 NekoRouter 插件侧载">${esc(model.provider_label || "插件")}</span>` : esc(provider)}</td>
         <td class="mono ctx-cell">${esc(fmtCtx(model.cfg.ctx || model.context_length))}</td>
         <td class="mods-cell">${mods.length ? esc(mods.map((m) => MODALITY_LABEL[m] || m).join(" / ")) : "—"}</td>
-        <td>${reasoning ? '<span class="pill accent">推理</span>' : '<span class="muted">—</span>'}</td>
+        <td>${reasoning ? pill("推理", "accent") : '<span class="muted">—</span>'}</td>
         <td class="ov-cell">${meta
           ? `<button type="button" class="pill accent ov-btn" data-act="edit" data-name="${esc(model.id)}" title="${esc(ov.length ? "覆盖：" + ov.join(", ") : "查看继承来源与逐字段编辑")}">${ov.length ? `覆盖 ${ov.length}` : "继承"}</button>`
           : '<span class="muted">—</span>'}</td>
@@ -174,7 +174,7 @@ function meField(key, label, control, hint) {
   const st = state.modelEdit;
   const ov = st.ov.has(key);
   return `<label class="me-row${ov ? " is-ov" : ""}">
-    <span class="me-label">${esc(label)}${ov ? '<i class="pill accent me-badge">覆盖</i>' : ""}</span>
+    <span class="me-label">${esc(label)}${ov ? pill("覆盖", "accent me-badge") : ""}</span>
     <span class="me-ctl">${control}</span>
     <span class="me-actions">${ov ? `<button type="button" class="mini" data-me-restore="${esc(key)}" title="移除该字段覆盖，回退到 provider 基座">恢复继承</button>` : '<span class="hint">继承</span>'}</span>
     ${hint ? `<span class="me-hint hint">${esc(hint)}</span>` : ""}
@@ -224,7 +224,7 @@ function renderModelEditor() {
     </section>
     <section class="drawer-sec">
       <h4>覆盖了什么</h4>
-      <div class="hint" id="me-ov-list">${st.ov.size ? [...st.ov].map((k) => `<span class="pill mono">${esc(k)}</span>`).join(" ") : "无覆盖，全部继承 provider 基座"}</div>
+      <div class="hint" id="me-ov-list">${st.ov.size ? [...st.ov].map((k) => pill(k, "mono")).join(" ") : "无覆盖，全部继承 provider 基座"}</div>
     </section>`;
   body.querySelectorAll("[data-me]").forEach((el) => {
     el.addEventListener("change", () => {

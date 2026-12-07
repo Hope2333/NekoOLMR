@@ -24,7 +24,7 @@
 
 ## Todos
 
-- [ ] 1. 基元收敛：pill/statTile 单一入口 + 表格渲染器 + 图表路径工具去重
+- [x] 1. 基元收敛：pill/statTile 单一入口 + 表格渲染器 + 图表路径工具去重
   - 现状证据：`webui/ui.js` 52 行 8 个基元；`pill()` 被 7 页 import 但 **0 调用**，页面手写 `class="pill` 32 处；`statTile` 仅 nr.js 4 处，手写 `.stat` 20 处；`renderChart` 仅 metrics.js 一份（overview 用 trendSpark，investigate 自绘 svg）。
   - 做：① 字面量 pill 模板替换为 `pill()`（动态 class 保留模板）；② overview/teams/wsprobe 动态磁贴改 `statTile()`（index.html 首屏静态磁贴保留）；③ 新增 `renderTable({cols,rows,empty})` 到 ui.js，迁移 net.js 与 investigate.js；④ 抽取 `chartPath/smoothPath` 到 ui.js 供 metrics/investigate/overview 复用。
   - 不许：改视觉样式、改信息结构、动 index.html 首屏静态骨架。
@@ -80,3 +80,14 @@
 - 不引入 React/Vue/构建链、不加 npm 依赖。
 - 不改 Prism 视觉契约（禁彩色侧条/禁阴影/禁弹跳/reduced-motion 保留）。
 - 不做（本轮范围外）：完整表格渲染器迁移到所有页面、i18n、SSR、组件库打包。
+
+## 执行记录
+
+### T1 基元收敛（完成，含三项受控偏差）
+- ✓ `pill()` 接管字面量徽标：手写模板 32→20，调用点 15 处（每条替换均断言命中，模板保持动态 class 的 6 处不动）。
+- ✓ `statTile()` 接管简单磁贴：nr(4) + wsprobe(4) + teams(2) = 10 处；wsprobe 原本地 `tile()` 定义删除。
+- ✓ `smoothPath` 上移 `webui/ui.js`；metrics 改为 import+转发（兼容），investigate 改从 ui.js 引入（消除 page→page 依赖）。
+- ⚠ 偏差 1：overview 磁贴不并入 statTile —— 它带 spark/折叠/管理菜单，属另一组件；合并会丢功能。
+- ⚠ 偏差 2：index.html 11 个静态 `.stat` 保留 —— 首帧骨架，改 JS 渲染会让首屏闪空。
+- ⚠ 偏差 3：未引入 `renderTable` —— 表壳（thead）在 HTML 中属首帧骨架，行构建各页差异大；通用化会复制壳而无净收益（已实现后撤销，避免死代码）。
+- 验证：13 页矩阵 console 0/溢出 0；6 个改动页 DOM 徽标计数正常；pytest 952 passed。

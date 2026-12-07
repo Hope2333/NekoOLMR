@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/teams.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, act, esc, fmtCtx, jsonFetch, pill, skeleton } from "../core.js";
+import { $, act, esc, fmtCtx, jsonFetch, pill, skeleton, statTile } from "../core.js";
 /* --------------------------------------------------------------- teams */
 
 async function refreshTeams() {
@@ -10,7 +10,7 @@ async function refreshTeams() {
   try {
     data = await jsonFetch("/api/ui/teams");
   } catch (err) {
-    grid.innerHTML = `<div class="stat"><span class="label">团组</span><span class="value">加载失败</span><span class="foot">${esc(err.message)}</span></div>`;
+    grid.innerHTML = statTile({ label: "团组", value: "加载失败", foot: String(err.message) });
     return;
   }
   const teams = Object.values(data.teams || {}).sort((a, b) => {
@@ -18,7 +18,7 @@ async function refreshTeams() {
     return ag - bg || String(a.id).localeCompare(String(b.id));
   });
   if (!teams.length) {
-    grid.innerHTML = `<div class="stat"><span class="label">团组</span><span class="value">暂无</span><span class="foot">用上方 GP 编组提议创建</span></div>`;
+    grid.innerHTML = statTile({ label: "团组", value: "暂无", foot: "用上方 GP 编组提议创建" });
     return;
   }
   grid.innerHTML = teams.map(teamCard).join("");

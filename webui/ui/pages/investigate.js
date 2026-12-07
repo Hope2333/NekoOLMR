@@ -1,6 +1,6 @@
 /* NekoOLMR WebUI · pages/investigate.js — 调查：表单 / 折线 / A-B 对比 / 明细。 */
 import { $, esc, fmtInt, jsonFetch, toast, wireSeg } from "../core.js";
-import { smoothPath } from "./metrics.js";
+import { smoothPath } from "../../ui.js";
 
 const S = { kind: "rollup", cmp: false };
 
