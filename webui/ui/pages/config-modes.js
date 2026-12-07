@@ -225,12 +225,22 @@ function highlight(json) {
 let cfgDiagTimer = null;
 let cfgHoveredKey = "";
 let cfgCompItems = [];
+let cfgCompTimer = 0;
 let cfgCompIndex = 0;
+
+function textSpec() {
+  // 文本模式只暴露「配置」：graph/retry/limits/notify/ctx_range。
+  // label、hint、id、$schema、$ui 等属于蓝图/积木的外观与元信息，由编辑器生成，不进文本。
+  const s = collectSpec();
+  delete s.label;
+  delete s.hint;
+  return s;
+}
 
 function syncTextFromGraph() {
   const ta = $("#cfg-textarea");
   if (!ta || !state.cfgTextDirty) {
-    if (ta) ta.value = JSON.stringify(collectSpec(), null, 2);
+    if (ta) ta.value = JSON.stringify(textSpec(), null, 2);
   }
   refreshHighlight();
   refreshGutter();
@@ -323,7 +333,8 @@ async function showCompletion() {
     cfgCompIndex = 0;
     if (!cfgCompItems.length) { pop.hidden = true; return; }
     renderCompletion();
-    positionPopup(pop, ta);
+    const p2 = caretPos(ta), pre2 = ta.value.slice(0, p2);
+    positionPopup(pop, ta, { line: pre2.split("\n").length - 1, col: p2 - (pre2.lastIndexOf("\n") + 1) });
     pop.hidden = false;
   } catch (_) { pop.hidden = true; }
 }
@@ -338,12 +349,57 @@ function renderCompletion() {
   ).join("");
 }
 
-function positionPopup(el, ta) {
-  // 简易定位：文本区右上偏移，避免遮挡光标行
-  const wrap = ta.parentElement;
-  if (!wrap) return;
-  el.style.left = "24px";
-  el.style.top = Math.min(ta.selectionStart ? 40 : 12, 160) + "px";
+function caretXY(ta) {
+  // 等宽字体：用行号 × 行高 + 列 × 字宽 计算光标位置，避免镜像层在某些浏览器下偏移
+  const cs = getComputedStyle(ta);
+  const lh = parseFloat(cs.lineHeight) || 20;
+  const canvas = caretXY._c || (caretXY._c = document.createElement("canvas"));
+  const ctx = canvas.getContext("2d");
+  ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const cw = ctx.measureText("0000000000").width / 10 || 7.8;
+  const pos = caretPos(ta);
+  const pre = ta.value.slice(0, pos);
+  const line = pre.split("\n").length - 1;
+  const col = pos - (pre.lastIndexOf("\n") + 1);
+  const padT = parseFloat(cs.paddingTop) || 0;
+  const padL = parseFloat(cs.paddingLeft) || 0;
+  return { x: padL + col * cw - ta.scrollLeft, y: padT + line * lh - ta.scrollTop, lh };
+}
+
+function positionPopup(el, ta, opts = {}) {
+  // 调用方给定行/列（行号从 0 起）；这里只做像素换算，避免各处算法不一致
+  const cs = getComputedStyle(ta);
+  const lh = parseFloat(cs.lineHeight) || 20;
+  const padT = parseFloat(cs.paddingTop) || 0;
+  const padL = parseFloat(cs.paddingLeft) || 0;
+  const canvas = caretXY._c || (caretXY._c = document.createElement("canvas"));
+  const ctx = canvas.getContext("2d");
+  ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const cw = ctx.measureText("0000000000").width / 10 || 7.8;
+  const line = Math.max(0, opts.line || 0);
+  const col = Math.max(0, opts.col || 0);
+  const tr = ta.getBoundingClientRect();
+  const lineTop = tr.top + padT + line * lh - ta.scrollTop;
+  const lineBot = lineTop + lh;
+  let left = tr.left + padL + col * cw - ta.scrollLeft;
+  const w = Math.min(el.offsetWidth || 260, Math.min(460, window.innerWidth - 24));
+  left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+  const h = el.offsetHeight || (opts.handbook ? 96 : 160);
+  let top;
+  if (opts.handbook) {
+    top = lineTop - h - 10;                 // 与当前行留 10px 间距，避免遮字
+    if (top < 8) top = lineBot + 10;
+  } else {
+    top = lineBot + 4;
+    if (top + h > window.innerHeight - 8) top = lineTop - h - 4;
+  }
+  top = Math.max(8, Math.min(top, window.innerHeight - h - 8));   // 始终落在视口内
+  const set = (k, v) => el.style.setProperty(k, v, "important");
+  set("position", "fixed");
+  set("left", Math.round(left) + "px");
+  set("top", Math.round(top) + "px");
+  set("max-width", w + "px");
+  set("z-index", "80");
 }
 
 function applyCompletion(idx) {
@@ -366,7 +422,7 @@ function applyCompletion(idx) {
   ta.focus();
 }
 
-async function showHandbook(key) {
+async function showHandbook(key, line) {
   const box = $("#cfg-hover");
   const ta = $("#cfg-textarea");
   if (!box || !ta || !key) { if (box) box.hidden = true; return; }
@@ -375,7 +431,7 @@ async function showHandbook(key) {
     if (!hb.found) { box.hidden = true; return; }
     box.innerHTML = `<div class="hv-title">${esc(hb.title)} <span class="hv-type">${esc(hb.type)}</span></div>
       <div class="hv-doc">${esc(hb.doc)}</div>`;
-    positionPopup(box, ta);
+    positionPopup(box, ta, { handbook: true, line: Math.max(0, line | 0), col: 0 });
     box.hidden = false;
   } catch (_) { box.hidden = true; }
 }
@@ -388,6 +444,9 @@ function wireText() {
     refreshHighlight(); refreshGutter();
     clearTimeout(cfgDiagTimer);
     cfgDiagTimer = setTimeout(cfgLint, 350);
+    // 编辑中实时给备选：刚输入 " 或 { 或 , 时自动弹出
+    const ch = ta.value[caretPos(ta) - 1];
+    if (ch === '"' || ch === "{" || ch === ",") { clearTimeout(cfgCompTimer); cfgCompTimer = setTimeout(showCompletion, 120); }
   });
   ta.addEventListener("scroll", () => {
     const pre = $("#cfg-highlight");
@@ -413,7 +472,9 @@ function wireText() {
       if (ev.key === "Enter") { ev.preventDefault(); applyCompletion(cfgCompIndex); return; }
       if (ev.key === "Escape") { pop.hidden = true; return; }
     }
-    if (ev.key === " " && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); showCompletion(); return; }
+    // 补全触发：Alt+/（Ctrl+Space 会被输入法/系统截获）；Ctrl+Shift+Space 兼容保留
+    if (ev.key === "/" && ev.altKey) { ev.preventDefault(); showCompletion(); return; }
+    if (ev.key === " " && (ev.ctrlKey || ev.metaKey) && ev.shiftKey) { ev.preventDefault(); showCompletion(); return; }
     if (ev.key === "." && caretPos(ta) > 0) setTimeout(showCompletion, 10);
   });
   $("#cfg-complete")?.addEventListener("mousedown", ev => {
@@ -427,7 +488,7 @@ function wireText() {
     const lines = ta.value.split("\n");
     if (line < 0 || line >= lines.length) return;
     const key = keyAtPoint(ta, line);
-    if (key && key !== cfgHoveredKey) { cfgHoveredKey = key; showHandbook(key); }
+    if (key && key !== cfgHoveredKey) { cfgHoveredKey = key; showHandbook(key, line); }
   });
   $("#cfg-text-format")?.addEventListener("click", () => {
     try { ta.value = JSON.stringify(JSON.parse(ta.value), null, 2); state.cfgTextDirty = true; refreshHighlight(); refreshGutter(); cfgLint(); }

@@ -2681,7 +2681,7 @@ input[type="range"] { accent-color: var(--primary-fill); }
 /* 文本模式：编辑器 */
 .cfg-text-bar { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: 10px; }
 .cfg-text-bar .hint { margin-left: auto; }
-.cfg-editor {
+.cfg-editor { position: relative;
   display: grid; grid-template-columns: 46px 1fr; grid-template-rows: minmax(0, 1fr);
   height: clamp(360px, 62vh, 540px);
   background: var(--surface-container-low);
@@ -3246,17 +3246,8 @@ td.mono > .pill { margin-left: 8px; }
 /* 配置三模式：说明在药丸外；选中丸=主题浅色 + 蜂窝节点纹（轻微漂移） */
 .cfg-hint { margin: 6px 0 10px; }
 #cfg-modes { margin-bottom: 0; }
-#cfg-modes .mtab-hl { background: var(--primary-container); overflow: hidden; }
-#cfg-modes .mtab.is-on { color: var(--on-primary-container); }
-#cfg-modes .mtab-hl::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit;
-  background: var(--primary); opacity: .15; pointer-events: none;
-  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='28' viewBox='0 0 24 28'><path d='M12 1 22 7v14L12 27 2 21V7z' fill='none' stroke='white' stroke-width='1'/></svg>") 0 0 / 24px 28px;
-  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='28' viewBox='0 0 24 28'><path d='M12 1 22 7v14L12 27 2 21V7z' fill='none' stroke='white' stroke-width='1'/></svg>") 0 0 / 24px 28px;
-  animation: cfgHexDrift 22s linear infinite;
-}
-@keyframes cfgHexDrift { to { -webkit-mask-position: 24px 28px; mask-position: 24px 28px; } }
-@media (prefers-reduced-motion: reduce) { #cfg-modes .mtab-hl::after { animation: none; } }
+#cfg-modes .mtab-hl { background: var(--primary-fill); }
+#cfg-modes .mtab.is-on { color: var(--on-primary-fill); }
 
 .cfg-gutter, .cfg-code-wrap { height: 100%; min-height: 0; overflow: hidden; }
 
@@ -3268,3 +3259,16 @@ td.mono > .pill { margin-left: 8px; }
   background: color-mix(in srgb, var(--on-surface-variant) 45%, transparent); border-radius: 99px;
 }
 .cfg-textarea::-webkit-scrollbar-track { background: transparent; }
+
+/* 选中蓝图卡：石墨烯蜂窝底纹，背景向左漂移 */
+.bp-item.is-active { position: relative; overflow: hidden; background: var(--primary-container); }
+.bp-item.is-active > * { position: relative; z-index: 1; }
+.bp-item.is-active::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background: var(--on-primary-container); opacity: .13;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='30' viewBox='0 0 26 30'><g fill='none' stroke='white' stroke-width='1.1'><path d='M13 1 24 7.5v15L13 29 2 22.5v-15z'/><path d='M13 16 24 22.5M13 16 2 22.5M0 7.5h1M25 7.5h1'/></g></svg>") 0 0 / 26px 30px;
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='30' viewBox='0 0 26 30'><g fill='none' stroke='white' stroke-width='1.1'><path d='M13 1 24 7.5v15L13 29 2 22.5v-15z'/><path d='M13 16 24 22.5M13 16 2 22.5M0 7.5h1M25 7.5h1'/></g></svg>") 0 0 / 26px 30px;
+  animation: grapheneDrift 16s linear infinite;
+}
+@keyframes grapheneDrift { to { -webkit-mask-position: -26px 0; mask-position: -26px 0; } }
+@media (prefers-reduced-motion: reduce) { .bp-item.is-active::after { animation: none; } }
