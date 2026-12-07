@@ -2798,7 +2798,9 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .set-pane[hidden] { display:none; }
 .set-sec { border:1px solid var(--outline-variant); border-radius:12px; padding:14px 16px; background: var(--surface-container-low); margin-bottom:12px; }
 .set-sec h4 { margin:0 0 10px; font-size:13px; letter-spacing:.02em; color: var(--primary); }
-.set-row { display:grid; grid-template-columns: minmax(140px,220px) 140px minmax(0,1fr); gap:12px; align-items:center; padding:8px 0; border-top:1px solid var(--outline-variant); }
+/* 设置行：两列（键 / 控件）。多列场景用 .set-row.cols3 */
+.set-row { display:grid; grid-template-columns: minmax(140px,220px) minmax(0,1fr); gap:12px; align-items:center; padding:8px 0; border-top:1px solid var(--outline-variant); }
+.set-row.cols3 { grid-template-columns: minmax(140px,220px) minmax(0,1fr) auto; }
 .set-row:first-of-type { border-top:0; }
 .set-key { display:flex; flex-direction:column; gap:2px; }
 .set-key small { color:var(--on-surface-variant); font-size:11px; }
@@ -2923,15 +2925,58 @@ body.no-local #gpu-meter { display: none; }
 }
 
 /* 通用分段药丸（设置 / 分析维度等；与 mtabs 同一视觉与滑动动画） */
+/* 药丸系统规范（丸中丸）
+   外层：.seg / .pills —— 胶囊容器（padding 3px + 1px outline-variant + surface-container-low）
+   内层：.seg > button / .pill —— 子丸（radius:full，激活由 .seg-hl 或 .is-on 填充）
+   规则：内层一律全圆角；禁止彩色描边与阴影；选项多时横向滚动而不换行（保持单行药丸） */
 .seg {
   position: relative;
   display: inline-flex;
+  align-items: center;
   gap: 2px;
   padding: 3px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   border-radius: var(--r-full);
   background: color-mix(in srgb, var(--surface-container-low) 92%, transparent);
   border: 1px solid var(--outline-variant);
 }
+.seg::-webkit-scrollbar { display: none; }
+.seg > button { flex: 0 0 auto; white-space: nowrap; }
+.pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--surface-container-low) 92%, transparent);
+  border: 1px solid var(--outline-variant);
+}
+.pills::-webkit-scrollbar { display: none; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  border: 0;
+  border-radius: var(--r-full);
+  background: transparent;
+  color: var(--on-surface-variant);
+  font: 600 11.5px/1 var(--font-ui);
+  padding: 6px 11px;
+  cursor: pointer;
+  transition: background 160ms var(--ease-standard), color 160ms var(--ease-standard);
+}
+.pill:hover { background: var(--surface-container-high); color: var(--on-surface); }
+.pill.is-on { background: var(--primary-container); color: var(--on-primary-container); }
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--primary)); }
+.ramp { display: flex; height: 22px; max-width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid var(--outline-variant); }
+.ramp span { flex: 1 1 0; }
 .seg button {
   position: relative;
   z-index: 1;
@@ -3091,4 +3136,4 @@ body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; orde
 .sw { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--outline-variant); cursor: pointer; padding: 0; }
 .sw:hover { transform: scale(1.08); }
 .sw.is-on { outline: 2px solid var(--primary); outline-offset: 2px; }
-.seg-wrap { flex-wrap: wrap; }
+.seg-wrap { flex-wrap: nowrap; }

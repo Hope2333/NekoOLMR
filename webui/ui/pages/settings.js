@@ -1,5 +1,5 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
-import { $, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, syncSeg, themeCfg, toast, wireSeg } from "../core.js";
+import { $, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp } from "../core.js";
 
 let settingsCache = null;
 
@@ -145,6 +145,24 @@ function syncAppearance() {
   syncSeg($("#rail-seg"), localStorage.getItem("olmr.railmode") || "both");
   syncSeg($("#nav-seg"), localStorage.getItem("olmr.navmode") || "both");
   syncSeg($("#brand-seg"), localStorage.getItem("olmr.brandpos") || "left");
+  renderPresets(cfg);
+  renderRamp(cfg.accent);
+}
+
+function renderPresets(cfg) {
+  const host = $("#theme-presets");
+  if (!host) return;
+  host.innerHTML = PRESETS.map((p) => {
+    const on = p.accent === cfg.accent && p.bgDark === cfg.bgDark && p.bgLight === cfg.bgLight && p.palette === cfg.palette;
+    return `<button type="button" class="pill${on ? " is-on" : ""}" data-preset="${p.id}"
+      title="${p.name}"><span class="dot" style="--c:${p.accent}"></span>${p.name}</button>`;
+  }).join("");
+}
+
+function renderRamp(accent) {
+  const host = $("#accent-ramp");
+  if (!host) return;
+  host.innerHTML = accentRamp(accent).map((s) => `<span style="background:${s.color}" title="${s.step} · ${s.color}"></span>`).join("");
 }
 
 function wireAppearance() {
@@ -173,6 +191,16 @@ function wireAppearance() {
     });
     toast("主题已应用");
     syncAppearance();
+  });
+  $("#theme-presets")?.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-preset]");
+    if (!b) return;
+    const p = PRESETS.find((x) => x.id === b.dataset.preset);
+    if (!p) return;
+    const { id, name, ...rest } = p;
+    applyThemeCfg(rest, { persist: true });
+    syncAppearance();
+    toast(`已应用预设：${name}`);
   });
   $("#theme-reset")?.addEventListener("click", () => {
     resetThemeCfg();

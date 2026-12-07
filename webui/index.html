@@ -894,16 +894,25 @@
               <div class="set-row">
                 <span class="set-key"><b>主题</b><small>亮色 / 暗色</small></span>
                 <div class="seg" id="theme-seg" role="tablist" aria-label="主题"><span class="seg-hl" aria-hidden="true"></span>
-                  <button type="button" data-val="dark">暗色</button>
                   <button type="button" data-val="light">亮色</button>
+                  <button type="button" data-val="dark">暗色</button>
+                  <button type="button" data-val="auto">跟随系统</button>
                 </div>
                 <span class="hint" id="theme-hint">即时生效 · 随浏览器记住</span>
               </div>
               <details class="set-acc" id="theme-acc">
-                <summary><span>主题细节 · 背景色 / 主题色 / 配色模式</span>
+                <summary><span>主题细节 · 预设 / 背景色 / 主题色 / 配色模式</span>
                   <svg class="acc-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                 </summary>
                 <div class="set-acc-body">
+                  <div class="set-row">
+                    <span class="set-key"><b>预设主题</b><small>旧配色保留 · 可继续微调</small></span>
+                    <div class="pills" id="theme-presets" role="group" aria-label="预设主题"></div>
+                  </div>
+                  <div class="set-row">
+                    <span class="set-key"><b>主题色阶</b><small>由主题色生成 50 → 900</small></span>
+                    <div class="ramp" id="accent-ramp" aria-hidden="true"></div>
+                  </div>
                   <div class="set-row">
                     <span class="set-key"><b>背景色</b><small>亮色 / 暗色分别指定</small></span>
                     <span class="color-pair">

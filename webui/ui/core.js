@@ -255,8 +255,9 @@ async function jsonFetch(url, options) {
 /* --------------------------------------------------------------- theme */
 
 const THEMES = [
-  { id: "dark", label: "暗色" },
   { id: "light", label: "亮色" },
+  { id: "dark", label: "暗色" },
+  { id: "auto", label: "跟随系统" },
 ];
 
 const THEME_KEY = "olmr.themecfg";
@@ -276,6 +277,27 @@ const PALETTES = [
   { id: "grayC", label: "高级灰 C" },
 ];
 const ACCENT_SWATCHES = ["#9ec5ff", "#b48cff", "#4ec47a", "#ffc46b", "#ff8fa3", "#7fd3e8", "#c8c8d4"];
+
+/* 预设主题（保留旧「纯黑 / 高对比 / 灰度」配色习惯） */
+const PRESETS = [
+  { id: "prism", name: "棱镜", accent: "#9ec5ff", bgDark: "#0f0f13", bgLight: "#f6f6f9", palette: "default" },
+  { id: "deepsea", name: "深海", accent: "#63b3ff", bgDark: "#08131c", bgLight: "#eef6fb", palette: "default" },
+  { id: "forest", name: "森林", accent: "#5cc98b", bgDark: "#0b1410", bgLight: "#f1f8f4", palette: "default" },
+  { id: "sunset", name: "日落", accent: "#ff9d76", bgDark: "#160f0d", bgLight: "#fdf3ef", palette: "default" },
+  { id: "violet", name: "紫罗兰", accent: "#b48cff", bgDark: "#0f0c17", bgLight: "#f6f3fd", palette: "default" },
+  { id: "amoled", name: "纯黑 AMOLED", accent: "#9ec5ff", bgDark: "#000000", bgLight: "#f6f6f9", palette: "default" },
+  { id: "contrast", name: "高对比", accent: "#9ec5ff", bgDark: "#000000", bgLight: "#ffffff", palette: "contrast" },
+  { id: "mono", name: "灰调", accent: "#c8c8d4", bgDark: "#101014", bgLight: "#f5f5f7", palette: "grayA" },
+];
+const ACCENT_STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
+/* 多阶主题色：由基准色生成 50→900 色阶（饱和度沿用，明度按阶位映射） */
+function accentRamp(hex) {
+  const c = _hx(hex, THEME_DEFAULT.accent);
+  const { h, s } = _toHsl(c);
+  const sat = Math.max(0.12, Math.min(1, s));
+  const L = { 50: 95, 100: 90, 200: 80, 300: 70, 400: 62, 500: 54, 600: 46, 700: 38, 800: 30, 900: 23 };
+  return ACCENT_STEPS.map((step) => ({ step, color: _fromHsl(h, sat, L[step] / 100) }));
+}
 
 function _hx(v, fb) {
   const m = /^#?([0-9a-fA-F]{6})$/.exec(String(v || "").trim());
@@ -334,7 +356,7 @@ function themeCfg() {
   const cfg = { ...THEME_DEFAULT, ...raw };
   if (legacy === "light") cfg.mode = "light";
   if (legacy === "amoled") { cfg.mode = "dark"; cfg.bgDark = "#000000"; }
-  cfg.mode = cfg.mode === "light" ? "light" : "dark";
+  cfg.mode = ["light", "dark", "auto"].includes(cfg.mode) ? cfg.mode : "dark";
   cfg.accent = _hx(cfg.accent, THEME_DEFAULT.accent);
   cfg.bgDark = _hx(cfg.bgDark, THEME_DEFAULT.bgDark);
   cfg.bgLight = _hx(cfg.bgLight, THEME_DEFAULT.bgLight);
@@ -343,8 +365,13 @@ function themeCfg() {
   return { ...cfg };
 }
 
+function _effectiveTheme(cfg) {
+  if (cfg.mode === "auto") return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return cfg.mode === "light" ? "light" : "dark";
+}
+
 function _themeVars(cfg) {
-  const dark = cfg.mode !== "light";
+  const dark = _effectiveTheme(cfg) !== "light";
   const bg = dark ? cfg.bgDark : cfg.bgLight;
   const toward = dark ? "#ffffff" : "#000000";
   const on = _mix(bg, toward, dark ? 0.92 : 0.90);
@@ -381,25 +408,39 @@ function _themeVars(cfg) {
     "--on-primary-container": dark ? _mix(accent, "#ffffff", 0.55) : _mix(accent, "#000000", 0.55),
     "--scrim": dark ? "rgb(4 4 8 / 0.62)" : "rgb(24 24 34 / 0.28)",
   };
+  for (const { step, color } of accentRamp(accent)) vars[`--accent-${step}`] = color;
   return { dark, vars };
+}
+
+let _schemeWatched = false;
+function _watchScheme() {
+  if (_schemeWatched) return;
+  _schemeWatched = true;
+  const mq = window.matchMedia("(prefers-color-scheme: dark)");
+  mq.addEventListener?.("change", () => {
+    if (themeCfg().mode === "auto") applyThemeCfg({}, { persist: false });
+  });
 }
 
 function applyThemeCfg(patch = {}, opts = {}) {
   const cfg = { ...themeCfg(), ...(patch || {}) };
-  cfg.mode = cfg.mode === "light" ? "light" : "dark";
+  cfg.mode = ["light", "dark", "auto"].includes(cfg.mode) ? cfg.mode : "dark";
   cfg.accent = _hx(cfg.accent, THEME_DEFAULT.accent);
   cfg.bgDark = _hx(cfg.bgDark, THEME_DEFAULT.bgDark);
   cfg.bgLight = _hx(cfg.bgLight, THEME_DEFAULT.bgLight);
   if (!PALETTES.some((x) => x.id === cfg.palette)) cfg.palette = "default";
   _themeState = cfg;
+  _watchScheme();
+  const eff = _effectiveTheme(cfg);
   const root = document.documentElement;
-  root.dataset.theme = cfg.mode;
+  root.dataset.theme = eff;
+  root.dataset.themeMode = cfg.mode;
   delete root.dataset.amoled;
   const { vars } = _themeVars(cfg);
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   const csm = document.querySelector('meta[name="color-scheme"]');
-  if (csm) csm.setAttribute("content", cfg.mode === "light" ? "light dark" : "dark light");
-  const label = cfg.mode === "light" ? "亮色" : "暗色";
+  if (csm) csm.setAttribute("content", eff === "light" ? "light dark" : "dark light");
+  const label = cfg.mode === "auto" ? "跟随系统" : eff === "light" ? "亮色" : "暗色";
   const l = $("#theme-label"); if (l) l.textContent = label;
   const tg = $("#theme-toggle"); if (tg) tg.setAttribute("aria-label", `切换主题（当前：${label}）`);
   if (opts.persist !== false) {
@@ -417,12 +458,15 @@ function resetThemeCfg() {
 }
 
 function applyTheme(id) {
-  const mode = id === "light" ? "light" : "dark";
-  return applyThemeCfg({ mode, ...(id === "amoled" ? { bgDark: "#000000" } : {}) });
+  if (id === "amoled") return applyThemeCfg({ mode: "dark", bgDark: "#000000" });
+  const mode = ["light", "dark", "auto"].includes(id) ? id : "dark";
+  return applyThemeCfg({ mode });
 }
 
 function cycleTheme() {
-  applyTheme(themeCfg().mode === "light" ? "dark" : "light");
+  const order = ["light", "dark", "auto"];
+  const cur = order.indexOf(themeCfg().mode);
+  applyTheme(order[(cur + 1) % order.length]);
 }
 
 /* ------------------------------------------------------------- dropdown */
@@ -962,5 +1006,5 @@ async function refreshPluginState() {
 }
 
 export {
-  ACCENT_SWATCHES, MOBILE_MORE, PALETTES, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, refreshPluginState };
+  ACCENT_STEPS, ACCENT_SWATCHES, MOBILE_MORE, PALETTES, PRESETS, THEMES, accentRamp, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, refreshPluginState };
 export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl };
