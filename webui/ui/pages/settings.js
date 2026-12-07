@@ -266,7 +266,7 @@ function wireSettings() {
     const b = ev.target.closest("[data-set]");
     if (b) showSetPane(b.dataset.set);
   });
-  wireSeg($("#theme-seg"), (val) => { applyThemeCfg({ mode: val }); syncAppearance(); });
+  wireSeg($("#theme-seg"), (val) => { applyThemeCfg({ mode: val }); editMode = document.documentElement.dataset.theme === "light" ? "light" : "dark"; syncAppearance(); });
   wireSeg($("#palette-seg"), (val) => { applyThemeCfg({ palette: val }); syncAppearance(); });
   wireAppearance();
   wireSeg($("#rail-seg"), (val) => applyRailMode(val));

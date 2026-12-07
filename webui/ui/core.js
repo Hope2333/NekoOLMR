@@ -311,7 +311,13 @@ function accentRamp(hex, dark = true) {
   const { h, s } = _toHsl(c);
   const sat = Math.max(0.12, Math.min(1, s));
   const L = ACCENT_RAMP_L[dark ? "dark" : "light"];
-  return ACCENT_STEPS.map((step, i) => ({ step, color: _fromHsl(h, sat, L[i] / 100) }));
+  return ACCENT_STEPS.map((step, i) => {
+    let color = _fromHsl(h, sat, L[i] / 100);
+    /* 与 _themeVars 的可读性保护一致，保证色块=实际生效色 */
+    if (dark && _lum(color) < 0.28) color = _mix(color, "#ffffff", 0.35);
+    if (!dark && _lum(color) > 0.72) color = _mix(color, "#000000", 0.35);
+    return { step, color };
+  });
 }
 
 function _hx(v, fb) {
