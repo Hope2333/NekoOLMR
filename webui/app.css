@@ -3167,3 +3167,6 @@ body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; orde
   .ramp-row .ramp { flex-basis: 100%; }
   .ramp-row .pills { margin-left: auto; }
 }
+
+/* 经典（锁定）预设：色阶冻结不可点 */
+.ramp.is-disabled { opacity: .45; pointer-events: none; filter: grayscale(.35); }

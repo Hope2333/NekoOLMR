@@ -14,3 +14,7 @@
 
 ## 4. 浅色系填充与文字
 - 浅色系下：`--primary-container` = 淡色填充（暗 #b1c7e6 / 亮 #b3d1fd），`--on-primary-container` = 深墨（#15181c / #15191e），对比 10.9 / 12.0；文本强调色仍由 baseAccent 生成（暗 10.8:1，亮沿用原主题）。
+
+## 选经典（锁定）时冻结主题色阶
+- `renderRamp` 对 `cfg.locked` 加 `.is-disabled`（opacity .45 + grayscale .35 + pointer-events:none）与 `aria-disabled=true`；点击处理器首行 `if (themeCfg().locked) return;`。
+- 实测：棱镜 opacity 1 → 经典 0.45/aria=true → 点击色块被忽略（--primary 不变）→ 切回棱镜恢复 1。

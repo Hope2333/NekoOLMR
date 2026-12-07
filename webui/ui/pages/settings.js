@@ -195,6 +195,9 @@ function renderRamp(accent, cfg, dark) {
   if (!host) return;
   const kind = cfg?.rampKind || "deep";
   const count = cfg?.rampCount || 10;
+  const locked = !!cfg?.locked;
+  host.classList.toggle("is-disabled", locked);
+  host.setAttribute("aria-disabled", locked ? "true" : "false");
   host.innerHTML = accentRamp(accent, dark, kind, count)
     .map((s) => `<span data-color="${s.color}" style="background:${s.color}" title="${s.step} · ${s.color}"></span>`)
     .join("");
@@ -237,6 +240,7 @@ function wireAppearance() {
     syncAppearance();
   });
   $("#accent-ramp")?.addEventListener("click", (ev) => {
+    if (themeCfg().locked) return;
     const sp = ev.target.closest("span[data-color]");
     if (!sp) return;
     applyThemeCfg({ [editMode]: { accent: sp.dataset.color } });
