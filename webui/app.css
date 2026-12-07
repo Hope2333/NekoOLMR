@@ -3153,3 +3153,6 @@ body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; orde
 .color-line input[type="color"] { width: 28px; height: 28px; }
 .sw { width: 20px; height: 20px; }
 .swatches { gap: 5px; }
+/* 临时「自定义」预设：选中但不可点 */
+.pill.is-custom { cursor: default; }
+.pill.is-custom[disabled] { opacity: 1; }

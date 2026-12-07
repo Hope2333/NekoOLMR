@@ -179,11 +179,15 @@ function renderPresets(cfg) {
     && p.light.accent === cfg.light.accent && p.light.bg === cfg.light.bg
     && p.palette === cfg.palette
     && !!p.locked === !!cfg.locked;
-  host.innerHTML = PRESETS.map((p) => {
+  const matched = PRESETS.some(same);
+  const html = PRESETS.map((p) => {
     const on = same(p);
     return `<button type="button" class="pill${on ? " is-on" : ""}" data-preset="${p.id}"
       title="${p.name}${p.locked ? "（不可变）" : ""}"><span class="dot" style="--c:${p.dark.accent}"></span>${p.name}</button>`;
   }).join("");
+  /* 非预设配色：末尾临时挂一个不可选的「自定义」并置为选中 */
+  host.innerHTML = matched ? html : `${html}<button type="button" class="pill is-on is-custom" disabled aria-disabled="true"
+      title="当前配色不属于任何预设"><span class="dot" style="--c:${cfg.dark.accent}"></span>自定义</button>`;
 }
 
 function renderRamp(accent) {
