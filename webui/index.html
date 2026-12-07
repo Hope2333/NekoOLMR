@@ -907,10 +907,10 @@
                 <div class="set-acc-body">
                   <div class="set-row">
                     <span class="set-key"><b>预设主题</b><small>旧配色保留 · 可继续微调</small></span>
-                    <div class="pills" id="theme-presets" role="group" aria-label="预设主题"></div>
+                    <div class="pills pills-wrap" id="theme-presets" role="group" aria-label="预设主题"></div>
                   </div>
                   <div class="set-row">
-                    <span class="set-key"><b>主题色阶</b><small>由主题色生成 50 → 900</small></span>
+                    <span class="set-key"><b>主题色阶</b><small>点击色阶可设为主题色</small></span>
                     <div class="ramp" id="accent-ramp" aria-hidden="true"></div>
                   </div>
                   <div class="set-row">
@@ -921,8 +921,20 @@
                     </div>
                   </div>
                   <div class="set-row">
+                    <span class="set-key"><b>背景跟随主题</b><small>关闭后可手动指定背景色</small></span>
+                    <button class="switch" id="opt-bindbg" type="button" role="switch" aria-checked="true" aria-label="背景跟随主题"><span></span></button>
+                  </div>
+                  <div class="set-row">
                     <span class="set-key"><b>背景色</b><small id="bg-mode-hint">当前编辑：亮色</small></span>
                     <label class="color-in"><input type="color" id="bg-color" value="#f6f6f9" aria-label="背景色"></label>
+                  </div>
+                  <div class="set-row">
+                    <span class="set-key"><b>纯黑背景</b><small>仅暗色模式 · 默认关</small></span>
+                    <button class="switch" id="opt-pureblack" type="button" role="switch" aria-checked="false" aria-label="纯黑背景"><span></span></button>
+                  </div>
+                  <div class="set-row">
+                    <span class="set-key"><b>墨水屏模式</b><small>仅亮色模式 · 灰阶 · 默认关</small></span>
+                    <button class="switch" id="opt-eink" type="button" role="switch" aria-checked="false" aria-label="墨水屏模式"><span></span></button>
                   </div>
                   <div class="set-row">
                     <span class="set-key"><b>主题色</b><small>强调色与交互色（按当前编辑对象）</small></span>

@@ -3142,3 +3142,14 @@ body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; orde
 .seg.is-locked, .swatches.is-locked, input[type="color"].is-locked { opacity: .48; cursor: not-allowed; }
 .seg.is-locked button { cursor: not-allowed; }
 #theme-locked-hint { color: var(--prism-amber); }
+
+/* 预设多行：容器改圆角矩形，药丸可换行 */
+.pills-wrap { flex-wrap: wrap; border-radius: 14px; row-gap: 4px; }
+.pills-wrap .pill { flex: 0 0 auto; }
+/* 色阶可点 + 分格 */
+.ramp span { cursor: pointer; }
+.ramp span + span { border-left: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent); }
+/* 主题色行紧凑 */
+.color-line input[type="color"] { width: 28px; height: 28px; }
+.sw { width: 20px; height: 20px; }
+.swatches { gap: 5px; }

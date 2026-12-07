@@ -144,9 +144,21 @@ function syncAppearance() {
   renderSwatches();
   const sw = $("#accent-swatches");
   if (sw) sw.querySelectorAll(".sw").forEach((b) => b.classList.toggle("is-on", b.dataset.color === sub.accent));
+  const effDark = document.documentElement.dataset.theme !== "light";
+  const mark = (el, on, dis) => {
+    if (!el) return;
+    el.classList.toggle("is-on", !!on);
+    el.setAttribute("aria-checked", on ? "true" : "false");
+    el.disabled = !!dis;
+  };
+  mark($("#opt-bindbg"), cfg.bindBg, !!cfg.locked);
+  mark($("#opt-pureblack"), cfg.pureBlack, !!cfg.locked || !effDark);
+  mark($("#opt-eink"), cfg.eink, !!cfg.locked || effDark);
+  const bgIn = $("#bg-color");
+  if (bgIn) bgIn.disabled = !!cfg.locked || cfg.bindBg;
   const locked = !!cfg.locked;
   const lk = $("#theme-locked-hint"); if (lk) lk.hidden = !locked;
-  for (const host of [$("#bg-color"), $("#accent-color"), $("#palette-seg"), $("#edit-seg")]) {
+  for (const host of [$("#accent-color"), $("#palette-seg"), $("#edit-seg")]) {
     if (!host) continue;
     host.disabled = locked;
     host.classList.toggle("is-locked", locked);
@@ -177,7 +189,7 @@ function renderPresets(cfg) {
 function renderRamp(accent) {
   const host = $("#accent-ramp");
   if (!host) return;
-  host.innerHTML = accentRamp(accent).map((s) => `<span style="background:${s.color}" title="${s.step} · ${s.color}"></span>`).join("");
+  host.innerHTML = accentRamp(accent).map((s) => `<span data-color="${s.color}" style="background:${s.color}" title="${s.step} · ${s.color}"></span>`).join("");
 }
 
 function wireAppearance() {
@@ -188,6 +200,27 @@ function wireAppearance() {
     el.addEventListener("change", () => { applyThemeCfg({ [editMode]: { [key]: el.value } }); syncAppearance(); });
   };
   live("bg-color", "bg");
+  $("#opt-bindbg")?.addEventListener("click", () => {
+    const cfg = themeCfg();
+    applyThemeCfg({ bindBg: !cfg.bindBg });
+    syncAppearance();
+  });
+  $("#opt-pureblack")?.addEventListener("click", () => {
+    const cfg = themeCfg();
+    applyThemeCfg({ pureBlack: !cfg.pureBlack });
+    syncAppearance();
+  });
+  $("#opt-eink")?.addEventListener("click", () => {
+    const cfg = themeCfg();
+    applyThemeCfg({ eink: !cfg.eink });
+    syncAppearance();
+  });
+  $("#accent-ramp")?.addEventListener("click", (ev) => {
+    const sp = ev.target.closest("span[data-color]");
+    if (!sp) return;
+    applyThemeCfg({ [editMode]: { accent: sp.dataset.color } });
+    syncAppearance();
+  });
   live("accent-color", "accent");
   $("#edit-seg")?.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-val]");
@@ -228,7 +261,7 @@ function wireSettings() {
     const b = ev.target.closest("[data-set]");
     if (b) showSetPane(b.dataset.set);
   });
-  wireSeg($("#theme-seg"), (val) => applyThemeCfg({ mode: val }));
+  wireSeg($("#theme-seg"), (val) => { applyThemeCfg({ mode: val }); syncAppearance(); });
   wireSeg($("#palette-seg"), (val) => { applyThemeCfg({ palette: val }); syncAppearance(); });
   wireAppearance();
   wireSeg($("#rail-seg"), (val) => applyRailMode(val));

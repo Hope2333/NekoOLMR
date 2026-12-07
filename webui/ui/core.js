@@ -265,6 +265,9 @@ const THEME_DEFAULT = {
   mode: "dark",
   palette: "default",
   locked: null,
+  pureBlack: false,
+  eink: false,
+  bindBg: true,
   dark: { accent: "#9ec5ff", bg: "#0f0f13" },
   light: { accent: "#3385ff", bg: "#f6f6f9" },
 };
@@ -292,8 +295,6 @@ const PRESETS = [
     dark: { accent: "#ff9d76", bg: "#160f0d" }, light: { accent: "#ff9d76", bg: "#fdf3ef" } },
   { id: "violet", name: "紫罗兰", palette: "default",
     dark: { accent: "#b48cff", bg: "#0f0c17" }, light: { accent: "#b48cff", bg: "#f6f3fd" } },
-  { id: "amoled", name: "纯黑 AMOLED", palette: "default",
-    dark: { accent: "#9ec5ff", bg: "#000000" }, light: { accent: "#3385ff", bg: "#f6f6f9" } },
   { id: "contrast", name: "高对比", palette: "contrast",
     dark: { accent: "#9ec5ff", bg: "#000000" }, light: { accent: "#3385ff", bg: "#ffffff" } },
   { id: "mono", name: "灰调", palette: "grayA",
@@ -386,6 +387,9 @@ function themeCfg() {
     mode: raw.mode,
     palette: raw.palette,
     locked: raw.locked || null,
+    pureBlack: !!raw.pureBlack,
+    eink: !!raw.eink,
+    bindBg: raw.bindBg === undefined ? true : !!raw.bindBg,
     dark: { ...THEME_DEFAULT.dark, ...(raw.dark || {}) },
     light: { ...THEME_DEFAULT.light, ...(raw.light || {}) },
   };
@@ -413,7 +417,9 @@ function _effectiveTheme(cfg) {
 function _themeVars(cfg) {
   const dark = _effectiveTheme(cfg) !== "light";
   const sub = dark ? cfg.dark : cfg.light;
-  const bg = sub.bg;
+  let bg = sub.bg;
+  if (dark && cfg.pureBlack) bg = "#000000";
+  if (!dark && cfg.eink) bg = "#ffffff";
   const toward = dark ? "#ffffff" : "#000000";
   const on = _mix(bg, toward, dark ? 0.92 : 0.90);
   const variant = _mix(bg, toward, dark ? 0.62 : 0.60);
@@ -422,6 +428,7 @@ function _themeVars(cfg) {
   const tint = (t) => _mix(bg, toward, t);
   const hsl = _toHsl(sub.accent);
   let sat = hsl.s; let li = hsl.l * 100;
+  if (!dark && cfg.eink) sat = 0; /* 墨水屏：全灰阶 */
   if (cfg.palette === "vivid") { sat = Math.min(1, sat * 1.35); li += dark ? 6 : -4; }
   else if (cfg.palette === "contrast") { sat = Math.min(1, sat * 1.15); li = dark ? 74 : 42; }
   else if (cfg.palette === "grayA") sat *= 0.45;
@@ -483,6 +490,9 @@ function applyThemeCfg(patch = {}, opts = {}) {
     mode: p.mode ?? base.mode,
     palette: p.palette !== undefined ? p.palette : base.palette,
     locked: p.locked !== undefined ? p.locked : base.locked,
+    pureBlack: p.pureBlack !== undefined ? !!p.pureBlack : base.pureBlack,
+    eink: p.eink !== undefined ? !!p.eink : base.eink,
+    bindBg: p.bindBg !== undefined ? !!p.bindBg : base.bindBg,
     dark: { ...base.dark, ...(p.dark || {}) },
     light: { ...base.light, ...(p.light || {}) },
   };
