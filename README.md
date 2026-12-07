@@ -173,3 +173,15 @@ opencode 侧 `provider.neko-olmr` + `mcp.ocr-tools` 已改指本仓（片段见 
 | `registry` schema 预留（accounts/exposure/priority/canonical_model_id） | **本仓新建** | 路由零触碰 |
 
 **迁移裁决**：aiohttp→httpx 1:1 换型（`1547c11`）；socks-port 弃用（`config/net.json` `socks_port:null`，listener 独占 7891+，见 t4 双 ValueError 实测）。
+
+## 开发工具（UI/质量）
+
+```bash
+node tools/ui-audit.mjs                 # 78 项 UI 审计（真实 Chromium）
+node tools/ui-visual-diff.mjs           # 视觉回归（对比 .omo/evidence/ui-audit）
+python3 tools/gen_tokens.py --check     # token 表是否最新
+scripts/smoke.sh --with-ui              # 端点冒烟 + UI 审计
+bun test tests/ui/                      # 主题纯函数单测
+```
+
+结构索引：`docs/UI-ASSETS.md`；设计规范：`docs/DESIGN-LANGUAGE.md`；token 表：`docs/TOKENS.md`。

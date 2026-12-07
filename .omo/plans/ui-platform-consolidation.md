@@ -43,7 +43,7 @@
   - 验收：`/ui?dev=1#ui` 打开；10 个分区 DOM 计数齐全；生产 `/ui` 无该入口；console 0。
   - 类别：visual-engineering
 
-- [ ] 4. token 文档生成：tools/gen_tokens.py → docs/TOKENS.md
+- [x] 4. token 文档生成：tools/gen_tokens.py → docs/TOKENS.md
   - 做：解析 `app.css` `:root` 变量与 `core.js::_themeVars` 动态键，生成表格（token｜默认值｜来源｜用途注释若有）；支持 `--check`（漂移则退出 1）。
   - 不许：改 CSS 值；覆盖手写 DESIGN-LANGUAGE。
   - 验收：生成 ≥79 token；`--check` 在现状 exit 0；重复运行字节一致（幂等）；DESIGN-LANGUAGE 顶部加指针一行。
@@ -67,11 +67,11 @@
   - 验收：基线 24 张入库；连续两次运行 diff=0.0%；人为改一个色值后 diff>阈值且退出 1。
   - 类别：deep-low
 
-- [ ] F1. 终验：全矩阵审计 + 单测/冒烟/视觉三绿 + pytest + token --check
+- [x] F1. 终验：全矩阵审计 + 单测/冒烟/视觉三绿 + pytest + token --check
   - 验收：`bun tools/ui-audit.mjs`、`bun tests_ui/smoke.mjs`、`bun test tests_ui`、`python3 tools/gen_tokens.py --check`、`python3 -m pytest`、`bun tools/ui-visual.mjs` 全部 exit 0；矩阵 console 0/溢出 0；证据写入 `.omo/evidence/ui-platform/`。
   - 类别：unspecified-high
 
-- [ ] F2. 文档收口：docs/UI-ASSETS.md + DESIGN-LANGUAGE 指针 + README 工具用法
+- [x] F2. 文档收口：docs/UI-ASSETS.md + DESIGN-LANGUAGE 指针 + README 工具用法
   - 验收：三处文档存在且互链；工具命令可在 README 复制执行；计划全部勾选。
   - 类别：writing
 

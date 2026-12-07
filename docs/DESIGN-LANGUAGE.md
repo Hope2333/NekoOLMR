@@ -429,3 +429,6 @@ FlClash 的核心手法：**层次靠色调，不靠阴影**。
 
 - 基线：`.omo/evidence/ui-audit/baseline.json` + 78 张 PNG。
 
+---
+
+Token 全表与自动校验：见 `docs/TOKENS.md`（`python3 tools/gen_tokens.py --check`）；平台化结构与工具索引见 `docs/UI-ASSETS.md`。
