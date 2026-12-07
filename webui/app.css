@@ -3242,3 +3242,18 @@ td.mono > .pill { margin-left: 8px; }
 .cfg-chain .arrow { font-family: var(--font-mono); color: var(--primary); }
 .cfg-block-props input, .cfg-block-props select { min-width: 120px; max-width: 100%; flex: 0 1 240px; }
 .cfg-block .cfg-blk-ops { align-self: center; }
+
+/* 配置三模式：说明在药丸外；选中丸=主题浅色 + 蜂窝节点纹（轻微漂移） */
+.cfg-hint { margin: 6px 0 10px; }
+#cfg-modes { margin-bottom: 0; }
+#cfg-modes .mtab-hl { background: var(--primary-container); overflow: hidden; }
+#cfg-modes .mtab.is-on { color: var(--on-primary-container); }
+#cfg-modes .mtab-hl::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: var(--primary); opacity: .15; pointer-events: none;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='28' viewBox='0 0 24 28'><path d='M12 1 22 7v14L12 27 2 21V7z' fill='none' stroke='white' stroke-width='1'/></svg>") 0 0 / 24px 28px;
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='28' viewBox='0 0 24 28'><path d='M12 1 22 7v14L12 27 2 21V7z' fill='none' stroke='white' stroke-width='1'/></svg>") 0 0 / 24px 28px;
+  animation: cfgHexDrift 22s linear infinite;
+}
+@keyframes cfgHexDrift { to { -webkit-mask-position: 24px 28px; mask-position: 24px 28px; } }
+@media (prefers-reduced-motion: reduce) { #cfg-modes .mtab-hl::after { animation: none; } }
