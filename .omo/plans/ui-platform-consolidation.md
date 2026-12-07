@@ -49,19 +49,19 @@
   - 验收：生成 ≥79 token；`--check` 在现状 exit 0；重复运行字节一致（幂等）；DESIGN-LANGUAGE 顶部加指针一行。
   - 类别：quick
 
-- [ ] 5. 前端冒烟测试：tests_ui/smoke.mjs
+- [x] 5. 前端冒烟测试：tests_ui/smoke.mjs
   - 做：bun + CDP 断言集：13 页可达（#page-<id> display）、关键选择器存在、console_errors=0、无横向溢出（sw==cw）、主题切换 3 模式生效、移动视口 390 无溢出；`--fail-fast`；集成 `tools/ui-audit.mjs --smoke`。
   - 不许：依赖测试框架/网络；不得写入仓库外路径。
   - 验收：全绿 exit 0；人为注入 `width:200vw` 到临时页面片段时脚本 exit 1（负向自测）。
   - 类别：deep-low
 
-- [ ] 6. 主题引擎纯函数抽取 + 单测
+- [x] 6. 主题引擎纯函数抽取 + 单测
   - 做：新建 `webui/ui/theme-math.js`（_hx/_mix/_lum/_contrast/_bestInk/_toHsl/_fromHsl/accentRamp/themeVars 纯计算）；core.js 改为 import + 转发导出；`tests_ui/theme.test.mjs`（bun test）覆盖：对比度矩阵 6 预设×6 配色×亮暗 ≥4.5、ink 极性（深填充→白、浅填充→深）、三族色阶单调/区间、语义灯固定与 ≥20° 色相距离、绑定背景禁用逻辑（纯函数层）。
   - 不许：改视觉结果（像素级前后一致，截图 diff 0）；改调用方签名。
   - 验收：`bun test tests_ui` 全绿；core.js 内数学函数定义归零（grep）；主题页截图与改动前 diff ≤0.1%。
   - 类别：ultrabrain
 
-- [ ] 7. 视觉回归：tools/ui-visual.mjs + tools/ui-diff.py + 基线
+- [x] 7. 视觉回归：tools/ui-visual.mjs + tools/ui-diff.py + 基线
   - 做：6 关键页（overview/models/providers/metrics/settings/teams）× 暗/亮 × 1440/390 截图；`--update` 写 `.omo/ui-baseline/`（PIL 压缩）；默认模式与基线逐像素比较（阈值 0.3%，输出 bbox 与差异图）。
   - 不许：把基线放 /tmp；不得忽略 console 错误。
   - 验收：基线 24 张入库；连续两次运行 diff=0.0%；人为改一个色值后 diff>阈值且退出 1。
