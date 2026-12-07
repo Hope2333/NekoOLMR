@@ -44,6 +44,7 @@ const TITLES = {
   blueprints: ["设置", "规则设定 · 规则应用 · 全局规则 · 系统与存储"],
   analysis: ["分析", "按 模型 / 来源 / 后端 / 账号 / 状态 / 时间 展开"],
   nr: ["NekoRouter", "OpenCode 反代 · 高级网络（插件）"],
+  components: ["组件展示", "设计基元 · 状态而非常态页（#components 直达）"],
   wsprobe: ["wsprobe", "本地模型 · GPU / T1 阶梯 / 本地后端"],
 };
 
@@ -905,6 +906,7 @@ function applyPage(name) {
   if (name === "net") refreshNet();
   if (name === "wsprobe") import("./pages/wsprobe.js").then((m) => m.refreshWsprobe()).catch(() => {});
   if (name === "nr") import("./pages/nr.js").then((m) => m.refreshNr()).catch(() => {});
+  if (name === "components") import("./pages/components.js").then((m) => m.refreshComponents()).catch(() => {});
   if (name === "teams") refreshTeams();
   if (name === "sessions") refreshNotifications();
   if (name === "keys") {

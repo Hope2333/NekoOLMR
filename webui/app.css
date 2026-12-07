@@ -3173,3 +3173,16 @@ body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; orde
 
 /* 设置行内的开关：复用团组/插件 switch，右对齐 */
 .set-row > .switch { justify-self: end; }
+
+/* ---------------------------------------------------- components showcase */
+.comp-sec { margin-bottom: 22px; }
+.comp-sec > h3 { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--on-surface-variant); margin: 0 0 10px; }
+.comp-card { padding: 16px; border: 1px solid var(--outline-variant); border-radius: var(--r-lg); background: var(--surface-container-low); }
+.comp-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.comp-row + .comp-row { margin-top: 12px; }
+.comp-note { font-size: 11px; color: var(--on-surface-variant); margin-top: 8px; }
+.swgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.sw { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sw i { display: block; height: 34px; border-radius: 8px; border: 1px solid var(--outline-variant); }
+.sw b { font: 600 11px/1.2 var(--font-mono); color: var(--on-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw small { font: 10px/1.2 var(--font-mono); color: var(--on-surface-variant); }

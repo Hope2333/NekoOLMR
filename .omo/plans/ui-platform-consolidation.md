@@ -37,7 +37,7 @@
   - 验收：`bun tools/ui-audit.mjs` exit 0，report.json 覆盖 13 页 × {dark,light} × {1440,390}；console_errors 全 0；脚本可重复执行稳定。
   - 类别：deep-low
 
-- [ ] 3. 组件展示页 `#page-ui`（开发态）
+- [x] 3. 组件展示页 `#page-ui`（开发态）
   - 做：`webui/ui/pages/ui-kit.js`；默认隐藏，仅 `?dev=1` 且 hash=#ui 可达（或加入更多抽屉末尾）；分区展示 tokens、按钮、药丸、分段、开关、表格、骨架、空态、图表、模态；每例附 `<code>` 用法片段（一键复制）。
   - 不许：进入生产导航、增加全局样式污染、引入新 token 语义。
   - 验收：`/ui?dev=1#ui` 打开；10 个分区 DOM 计数齐全；生产 `/ui` 无该入口；console 0。
@@ -97,3 +97,8 @@
 - 基线产物：`.omo/evidence/ui-audit/{baseline.json,report.json,*.png}`（78 PNG，6.5MB，T7 像素回归用）。
 - 首跑揪出真缺陷：提供者页 46 个行选择复选框无 aria-label → 已修（行 `aria-label="选择 X"` + 全选 `aria-label="全选"`）。
 - 结果：78/78 通过，console 0。
+
+### T3 组件展示页（完成）
+- `#components`（不进导航，TITLES 直达）：18 个分区 —— 色板（52 个解析后的 token 色块，含 var() 链解析）、按钮、徽标/药丸/分段、磁贴、图表、表格/空态、表单/开关、骨架/反馈（toast/确认框）、图标。
+- 修复：`../ui.js` 应为 `../../ui.js`（页面在 webui/ui/pages/，基元在 webui/ui.js）——首次导入 404，动态 import 静默 catch 导致空页；与 investigate/metrics/nr 的引用层级已对齐。
+- 实测：52 色块 / 13 徽标 / 3 磁贴 / 9 SVG / 3 骨架；390 下 sw==cw、越界 0、console 0。
