@@ -471,9 +471,10 @@ function _themeVars(cfg) {
   const outline = _mix(on, bg, 0.55);
   const outlineVar = _mix(on, bg, 0.80);
   const tint = (t) => _mix(bg, toward, t);
-  /* 文本用色以 baseAccent（原色）为锚；填充用色可为浅色系（accent 本身） */
-  const textBase = sub.baseAccent || sub.accent;
+  /* 深/灰族：色阶点击直接改主题色（文字+填充一起变）；
+     浅色族：文字用 baseAccent 锚（保可读），填充用 accent（淡彩） */
   const lightFamily = cfg.rampKind === "light";
+  const textBase = lightFamily ? (sub.baseAccent || sub.accent) : sub.accent;
   const hsl = _toHsl(textBase);
   let sat = hsl.s; let li = hsl.l * 100;
   if (!dark && cfg.eink) sat = 0; /* 墨水屏：全灰阶 */

@@ -3170,3 +3170,6 @@ body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; orde
 
 /* 经典（锁定）预设：色阶冻结不可点 */
 .ramp.is-disabled { opacity: .45; pointer-events: none; filter: grayscale(.35); }
+
+/* 设置行内的开关：复用团组/插件 switch，右对齐 */
+.set-row > .switch { justify-self: end; }

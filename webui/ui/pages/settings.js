@@ -151,9 +151,21 @@ function syncAppearance() {
     el.setAttribute("aria-checked", on ? "true" : "false");
     el.disabled = !!dis;
   };
-  mark($("#opt-bindbg"), cfg.bindBg, !!cfg.locked);
-  mark($("#opt-pureblack"), cfg.pureBlack, !!cfg.locked || !effDark);
-  mark($("#opt-eink"), cfg.eink, !!cfg.locked || effDark);
+  const bindOn = cfg.bindBg !== false;
+  const bindEl = $("#opt-bindbg");
+  if (bindEl) { bindEl.checked = bindOn; bindEl.disabled = !!cfg.locked; }
+  const bindLbl = $("#opt-bindbg-label");
+  if (bindLbl) bindLbl.textContent = bindOn ? "开" : "关";
+  /* 纯黑（暗）/ 墨水屏（亮）合并为一个开关：只显示当前主题对应的那个 */
+  const specialOn = effDark ? !!cfg.pureBlack : !!cfg.eink;
+  const spEl = $("#opt-special");
+  if (spEl) { spEl.checked = specialOn; spEl.disabled = !!cfg.locked; }
+  const spName = $("#opt-special-name");
+  if (spName) spName.textContent = effDark ? "纯黑背景" : "墨水屏模式";
+  const spHint = $("#opt-special-hint");
+  if (spHint) spHint.textContent = effDark ? "仅暗色模式 · 默认关" : "仅亮色模式 · 灰阶 · 默认关";
+  const spLbl = $("#opt-special-label");
+  if (spLbl) spLbl.textContent = specialOn ? "开" : "关";
   const bgIn = $("#bg-color");
   if (bgIn) bgIn.disabled = !!cfg.locked || cfg.bindBg;
   const locked = !!cfg.locked;
@@ -224,19 +236,13 @@ function wireAppearance() {
     el.addEventListener("change", () => { applyThemeCfg(patch(el.value)); syncAppearance(); });
   };
   live("bg-color", "bg");
-  $("#opt-bindbg")?.addEventListener("click", () => {
-    const cfg = themeCfg();
-    applyThemeCfg({ bindBg: !cfg.bindBg });
+  $("#opt-bindbg")?.addEventListener("change", () => {
+    applyThemeCfg({ bindBg: !!$("#opt-bindbg").checked });
     syncAppearance();
   });
-  $("#opt-pureblack")?.addEventListener("click", () => {
-    const cfg = themeCfg();
-    applyThemeCfg({ pureBlack: !cfg.pureBlack });
-    syncAppearance();
-  });
-  $("#opt-eink")?.addEventListener("click", () => {
-    const cfg = themeCfg();
-    applyThemeCfg({ eink: !cfg.eink });
+  $("#opt-special")?.addEventListener("change", () => {
+    const darkNow = document.documentElement.dataset.theme !== "light";
+    applyThemeCfg(darkNow ? { pureBlack: !!$("#opt-special").checked } : { eink: !!$("#opt-special").checked });
     syncAppearance();
   });
   $("#accent-ramp")?.addEventListener("click", (ev) => {
@@ -244,9 +250,8 @@ function wireAppearance() {
     if (cfg.locked) return;
     const sp = ev.target.closest("span[data-color]");
     if (!sp) return;
-    /* 浅色系 = 背景被主题色染色的深浅 → 点选写入背景色；深/灰系写入填充色 */
-    if (cfg.rampKind === "light") applyThemeCfg({ [editMode]: { bg: sp.dataset.color } });
-    else applyThemeCfg({ [editMode]: { accent: sp.dataset.color } });
+    /* 色阶 = 高亮填充色（背景另有设定） */
+    applyThemeCfg({ [editMode]: { accent: sp.dataset.color } });
     syncAppearance();
   });
   live("accent-color", "accent");

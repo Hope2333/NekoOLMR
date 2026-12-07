@@ -926,19 +926,15 @@
                   </div>
                   <div class="set-row">
                     <span class="set-key"><b>背景跟随主题</b><small>关闭后可手动指定背景色</small></span>
-                    <button class="switch" id="opt-bindbg" type="button" role="switch" aria-checked="true" aria-label="背景跟随主题"><span></span></button>
+                    <label class="switch"><input type="checkbox" id="opt-bindbg" checked><i></i><span id="opt-bindbg-label">开</span></label>
                   </div>
                   <div class="set-row">
                     <span class="set-key"><b>背景色</b><small id="bg-mode-hint">当前编辑：亮色</small></span>
                     <label class="color-in"><input type="color" id="bg-color" value="#f6f6f9" aria-label="背景色"></label>
                   </div>
                   <div class="set-row">
-                    <span class="set-key"><b>纯黑背景</b><small>仅暗色模式 · 默认关</small></span>
-                    <button class="switch" id="opt-pureblack" type="button" role="switch" aria-checked="false" aria-label="纯黑背景"><span></span></button>
-                  </div>
-                  <div class="set-row">
-                    <span class="set-key"><b>墨水屏模式</b><small>仅亮色模式 · 灰阶 · 默认关</small></span>
-                    <button class="switch" id="opt-eink" type="button" role="switch" aria-checked="false" aria-label="墨水屏模式"><span></span></button>
+                    <span class="set-key"><b id="opt-special-name">纯黑背景</b><small id="opt-special-hint">仅暗色模式 · 默认关</small></span>
+                    <label class="switch"><input type="checkbox" id="opt-special"><i></i><span id="opt-special-label">关</span></label>
                   </div>
                   <div class="set-row">
                     <span class="set-key"><b>主题色</b><small>强调色与交互色（按当前编辑对象）</small></span>
