@@ -228,3 +228,204 @@ FlClash 的核心手法：**层次靠色调，不靠阴影**。
   chips 用 24px pill；「应用于」chip 用 primary 文字（不用彩色底）。
 - **移动端 ≤840px**：单列（列表在上、编辑器在下），画布高降到 `clamp(260px, 38vh, 420px)`，
   图例隐藏。
+
+---
+
+## 11. 主题系统（2026-12 定型）
+
+### 11.1 主题模式与背景
+
+- 模式：**暗色 / 亮色 / 跟随系统**；`data-theme` 存生效值，`data-theme-mode` 存配置值，`prefers-color-scheme` 变化实时跟随。
+
+- 背景：可由「背景跟随主题」自动取预设背景，或手动指定；**纯黑背景**仅暗色可选（`pureBlack`），**墨水屏**仅亮色可选（`eink`，全灰阶）。两者合并为一个随主题切换显示的开关，但配置键独立。
+
+- 主题色：取色器 / 7 色色板 / 色阶 / 8 套预设（棱镜、深海、森林、日落、紫罗兰、高对比、灰调、经典=锁定）。
+
+- 色阶族：**深色系**=主题色自身深浅（写填充）；**浅色系**=背景被主题色染色的深浅；**灰色系**=低饱和灰润。阶数 5/8/10/12/16 可选；锁定的「经典」冻结整组色阶。
+
+- 配色模式（叠加于主题色）：默认 / 鲜艳（sat×1.35）/ 高对比（sat×1.15 + L 固定）/ 高级灰 A/B/C（sat×0.45 / 0.22 / 0.10）。
+
+
+### 11.2 填充与墨色（对比度自适应）
+
+- `--primary-fill` / `--on-primary-fill`：填充亮度 <0.42（深/饱和）→ 加深到白字对比 ≥4.5，墨色偏白；浅填充 → 深墨；兜底纯黑/纯白。选中态统一引用这组 token。
+
+- 浅色族：文字强调色用 `baseAccent` 锚（可读），填充用所选淡彩（`--primary-container` + 深墨）。
+
+
+### 11.3 语义指示灯
+
+- **成功/中性完全固定**，不随主题色变化（暗 `#4ec47a` / 亮 `#17743a`；中性走 `--on-surface-variant` 阶）。
+
+- **警告/错误** 仅保留 8% / 6% 主题倾向，并强制与主题色色相距离 ≥20°（暖色主题下自动绕开），且对 surface 与 14% 着色药丸底双重 ≥4.5 对比。
+
+
+### 11.4 药丸系统（丸中丸）
+
+- 外层容器 `.seg` / `.pills`：padding 3px + `--outline-variant` 描边 + `--surface-container-low` 底 + 全圆角；内层 `.seg>button` / `.pill` 全圆角。
+
+- 单选组用 `.seg-hl` 滑块（220ms）或 `.mtab-hl`（240ms）；多选项一律 `nowrap` + 横向滚动，**不要 wrap 后仍用绝对定位滑块**。
+
+- 选中填充与墨色只允许用 `--primary-fill` / `--on-primary-fill`；禁止自定义强调描边/侧条。
+
+
+### 11.5 Token 总表（自动导出：暗色 / 亮色计算值）
+
+> 由 `:root` 计算值导出；运行时可能随主题色变化。新增 token 必须同步本表（终验会比对）。
+
+
+#### `--sp*`（7）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--sp-1` | `#ececec` | `#191919` |
+| `--sp-2` | `#ececec` | `#191919` |
+| `--sp-3` | `#ececec` | `#191919` |
+| `--sp-4` | `#ececec` | `#191919` |
+| `--sp-5` | `#ececec` | `#191919` |
+| `--sp-6` | `#ececec` | `#191919` |
+| `--sp-7` | `#ececec` | `#191919` |
+
+#### `--r*`（6）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--r-full` | `#ececec` | `#191919` |
+| `--r-lg` | `#ececec` | `#191919` |
+| `--r-md` | `#ececec` | `#191919` |
+| `--r-sm` | `#ececec` | `#191919` |
+| `--r-xl` | `#ececec` | `#191919` |
+| `--r-xs` | `#ececec` | `#191919` |
+
+#### `--surface*`（6） — 表面层级（背景→容器→最高）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--surface` | `#0f0f13` | `#f6f6f9` |
+| `--surface-container` | `#1b1b1f` | `#eaeaed` |
+| `--surface-container-high` | `#222226` | `#e2e2e5` |
+| `--surface-container-low` | `#16161a` | `#efeff2` |
+| `--surface-high` | `#222226` | `#e2e2e5` |
+| `--surface-highest` | `#29292d` | `#dbdbde` |
+
+#### `--on*`（5） — 前景文字/图标
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--on-primary` | `#13181f` | `#06101f` |
+| `--on-primary-container` | `#ebedef` | `#0b131e` |
+| `--on-primary-fill` | `#13181f` | `#eff5ff` |
+| `--on-surface` | `#ececec` | `#191919` |
+| `--on-surface-variant` | `#a4a4a5` | `#626264` |
+
+#### `--font*`（4）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--font-display` | `#ececec` | `#191919` |
+| `--font-mono` | `#ececec` | `#191919` |
+| `--font-sans` | `#ececec` | `#191919` |
+| `--font-ui` | `#ececec` | `#191919` |
+
+#### `--z*`（4）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--z-modal` | `#ececec` | `#191919` |
+| `--z-rail` | `#ececec` | `#191919` |
+| `--z-toast` | `#ececec` | `#191919` |
+| `--z-topbar` | `#ececec` | `#191919` |
+
+#### `--dur*`（3）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--dur` | `#ececec` | `#191919` |
+| `--dur-fast` | `#ececec` | `#191919` |
+| `--dur-slow` | `#ececec` | `#191919` |
+
+#### `--ease*`（3）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--ease-decel` | `#ececec` | `#191919` |
+| `--ease-emph` | `#ececec` | `#191919` |
+| `--ease-standard` | `#ececec` | `#191919` |
+
+#### `--primary*`（3） — 强调色（文本/链接/主按钮）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--primary` | `#9ec5ff` | `#3385ff` |
+| `--primary-container` | `#3a465a` | `#5a9cfe` |
+| `--primary-fill` | `#9ec5ff` | `#296ccf` |
+
+#### `--outline*`（2） — 描边/分隔线
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--outline` | `#727275` | `#939394` |
+| `--outline-variant` | `#3b3b3e` | `#cacacc` |
+
+#### `--prism*`（2） — 品牌三色
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--prism-amber` | `#ffc46b` | `#9a6200` |
+| `--prism-violet` | `#b48cff` | `#6d3fd1` |
+
+#### `--error*`（1） — 错误（轻微主题倾向）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--error` | `#e76b74` | `#9c1b29` |
+
+#### `--gap*`（1）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--gap` | `#ececec` | `#191919` |
+
+#### `--rail*`（1）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--rail` | `#ececec` | `#191919` |
+
+#### `--scrim*`（1） — 遮罩
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--scrim` | `#040408 / 0.62` | `#181822 / 0.28` |
+
+#### `--success*`（1） — 成功（固定语义色）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--success` | `#4ec47a` | `#17743a` |
+
+#### `--topbar*`（1）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--topbar-h` | `#ececec` | `#191919` |
+
+#### `--warning*`（1） — 警告（轻微主题倾向）
+
+| Token | 暗色 | 亮色 |
+|---|---|---|
+| `--warning` | `#efcc84` | `#795918` |
+
+### 11.6 组件目录
+
+- 组件与基元实时展板：`/ui#components`（不进导航，TITLES 直达）。
+
+- 基元：`webui/ui.js`（`$`/`$$`/`esc`/`pill`/`statTile`/`emptyRow`/`skeleton`/`probeToast`/`smoothPath`）；主题引擎与布局在 `webui/ui/core.js`。
+
+
+### 11.7 审计与回归
+
+- `bun tools/ui-audit.mjs [--keep-shots] [--update-baseline]`：真实 Chromium，3 主题 × 2 视口 × 13 页 = 78 检查，违例退出码 1。
+
+- 基线：`.omo/evidence/ui-audit/baseline.json` + 78 张 PNG。
+
