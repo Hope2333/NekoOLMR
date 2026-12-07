@@ -106,7 +106,7 @@ function regRow(name, cfg, runtime) {
   let desc = cfg.note || (cfg.path ? String(cfg.path).replace(/^~\//, "~/") : (cfg.base_url ? String(cfg.base_url).replace(/^https?:\/\//, "") : ""));
   if (isRouter) desc = `tiers ${Array.isArray(cfg.tiers) ? cfg.tiers.join(",") : "—"}${Array.isArray(cfg.prefer) && cfg.prefer.length ? " · prefer " + cfg.prefer.join(",") : ""}`;
   return `<tr>
-    <td class="chk"><input type="checkbox" data-sel="${esc(name)}"${stateApis.sel.has(name) ? " checked" : ""}></td>
+    <td class="chk"><input type="checkbox" data-sel="${esc(name)}" aria-label="选择 ${esc(name)}"${stateApis.sel.has(name) ? " checked" : ""}></td>
     <td class="mono">${esc(name)}${name === regDefault() ? " " + pill("default", "accent") : ""}</td>
     <td>${isRouter ? "router" : esc(cfg.backend || "?")}</td>
     <td>${cfg.ctx ? esc(fmtCtx(cfg.ctx)) : "—"}</td>

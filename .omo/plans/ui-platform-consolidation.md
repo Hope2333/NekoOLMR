@@ -31,7 +31,7 @@
   - 验收：`grep -c 'class="pill' pages` 降至 ≤12；`pill(` 调用 ≥20；`statTile(` ≥10；`renderTable` 被 ≥2 页使用；CDP 13 页 console 0/溢出 0；pytest 952。
   - 类别：deep-high
 
-- [ ] 2. 审计工具入库：tools/ui-audit.mjs + 基线
+- [x] 2. 审计工具入库：tools/ui-audit.mjs + 基线
   - 做：把 /tmp/shot.mjs + /tmp/audit.mjs 合并为参数化脚本（--pages --themes --sizes --json --out --screenshot），输出 `.omo/ui-audit/report.json`（每组合：overflow/sw/cw、console_errors、空卡数、骨架残留、关键选择器计数）；`tools/ui-baseline.json` 存页面清单/期望选择器/阈值；README 用法。
   - 不许：引入 node 依赖（仅 bun + CDP + 系统 chromium）。
   - 验收：`bun tools/ui-audit.mjs` exit 0，report.json 覆盖 13 页 × {dark,light} × {1440,390}；console_errors 全 0；脚本可重复执行稳定。
@@ -91,3 +91,9 @@
 - ⚠ 偏差 2：index.html 11 个静态 `.stat` 保留 —— 首帧骨架，改 JS 渲染会让首屏闪空。
 - ⚠ 偏差 3：未引入 `renderTable` —— 表壳（thead）在 HTML 中属首帧骨架，行构建各页差异大；通用化会复制壳而无净收益（已实现后撤销，避免死代码）。
 - 验证：13 页矩阵 console 0/溢出 0；6 个改动页 DOM 徽标计数正常；pytest 952 passed。
+
+### T2 审计工具入库（完成）
+- `tools/ui-audit.mjs`：真实 Chromium（CDP）跑 3 主题 × 2 视口 × 13 页 = 78 检查，项含溢出/骨架/空卡/console/控件可访问名；支持 `--theme/--viewport/--pages/--base/--keep-shots/--update-baseline/--json/--timeout`；违例退出码 1。
+- 基线产物：`.omo/evidence/ui-audit/{baseline.json,report.json,*.png}`（78 PNG，6.5MB，T7 像素回归用）。
+- 首跑揪出真缺陷：提供者页 46 个行选择复选框无 aria-label → 已修（行 `aria-label="选择 X"` + 全选 `aria-label="全选"`）。
+- 结果：78/78 通过，console 0。
