@@ -193,7 +193,8 @@ function renderPresets(cfg) {
 function renderRamp(accent) {
   const host = $("#accent-ramp");
   if (!host) return;
-  host.innerHTML = accentRamp(accent).map((s) => `<span data-color="${s.color}" style="background:${s.color}" title="${s.step} · ${s.color}"></span>`).join("");
+  const dark = (document.documentElement.dataset.theme || "dark") !== "light";
+  host.innerHTML = accentRamp(accent, dark).map((s) => `<span data-color="${s.color}" style="background:${s.color}" title="${s.step} · ${s.color}"></span>`).join("");
 }
 
 function wireAppearance() {

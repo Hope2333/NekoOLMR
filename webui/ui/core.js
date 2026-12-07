@@ -301,13 +301,17 @@ const PRESETS = [
     dark: { accent: "#c8c8d4", bg: "#101014" }, light: { accent: "#c8c8d4", bg: "#f5f5f7" } },
 ];
 const ACCENT_STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900];
-/* 多阶主题色：由基准色生成 50→900 色阶（饱和度沿用，明度按阶位映射） */
-function accentRamp(hex) {
+/* 多阶主题色：按当前主题的可用明度区间映射（亮色 60→25、暗色 88→55），保证每一阶都可见可用 */
+const ACCENT_RAMP_L = {
+  dark: [88, 84, 80, 76, 72, 68, 64, 60, 57, 55],
+  light: [60, 56, 52, 48, 44, 40, 36, 32, 28, 25],
+};
+function accentRamp(hex, dark = true) {
   const c = _hx(hex, THEME_DEFAULT.dark.accent);
   const { h, s } = _toHsl(c);
   const sat = Math.max(0.12, Math.min(1, s));
-  const L = { 50: 95, 100: 90, 200: 80, 300: 70, 400: 62, 500: 54, 600: 46, 700: 38, 800: 30, 900: 23 };
-  return ACCENT_STEPS.map((step) => ({ step, color: _fromHsl(h, sat, L[step] / 100) }));
+  const L = ACCENT_RAMP_L[dark ? "dark" : "light"];
+  return ACCENT_STEPS.map((step, i) => ({ step, color: _fromHsl(h, sat, L[i] / 100) }));
 }
 
 function _hx(v, fb) {
@@ -469,7 +473,7 @@ function _themeVars(cfg) {
     "--on-primary-fill": onFill,
     "--scrim": dark ? "rgb(4 4 8 / 0.62)" : "rgb(24 24 34 / 0.28)",
   };
-  for (const { step, color } of accentRamp(accent)) vars[`--accent-${step}`] = color;
+  for (const { step, color } of accentRamp(accent, dark)) vars[`--accent-${step}`] = color;
   return { dark, vars };
 }
 
