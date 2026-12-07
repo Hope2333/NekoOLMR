@@ -322,6 +322,29 @@ function _lum(hex) {
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
+function _contrast(a, b) {
+  const l1 = _lum(a); const l2 = _lum(b);
+  const hi = Math.max(l1, l2); const lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+/* 填充色上的文字：原样若已达标（AA 4.5）则保留，否则在「偏色黑 / 偏色白」中取对比更高者 */
+function _bestInk(fill, keep) {
+  const dark = _mix(fill, "#000000", 0.88);
+  const light = _mix(fill, "#ffffff", 0.90);
+  let best = null;
+  for (const c of [dark, light]) {
+    if (!best || _contrast(fill, c) > _contrast(fill, best)) best = c;
+  }
+  if (keep && _contrast(fill, keep) >= 4.5 && _contrast(fill, best) - _contrast(fill, keep) < 1.2) return keep;
+  if (_contrast(fill, best) < 4.5) {
+    // 偏色墨仍不达 AA 时，退到纯黑/纯白中对比更高者
+    for (const c of ["#000000", "#ffffff", keep].filter(Boolean)) {
+      if (_contrast(fill, c) > _contrast(fill, best)) best = c;
+    }
+  }
+  return best;
+}
+
 function _toHsl(hex) {
   const [r0, g0, b0] = _rgb(hex).map((v) => v / 255);
   const mx = Math.max(r0, g0, b0); const mn = Math.min(r0, g0, b0);
@@ -390,7 +413,9 @@ function _themeVars(cfg) {
   let accent = _fromHsl(hsl.h, sat, li / 100);
   if (dark && _lum(accent) < 0.28) accent = _mix(accent, "#ffffff", 0.35);
   if (!dark && _lum(accent) > 0.72) accent = _mix(accent, "#000000", 0.35);
-  const onPrimary = _lum(accent) > 0.5 ? "#0a1622" : "#ffffff";
+  const onPrimary = _bestInk(accent, _lum(accent) > 0.5 ? "#0a1622" : "#ffffff");
+  const container = dark ? _mix(bg, accent, 0.30) : _mix(bg, accent, 0.80);
+  const onContainer = _bestInk(container, dark ? _mix(accent, "#ffffff", 0.55) : _mix(accent, "#000000", 0.55));
   const vars = {
     "--surface": bg,
     "--surface-container-low": tint(0.03),
@@ -404,8 +429,8 @@ function _themeVars(cfg) {
     "--outline-variant": cfg.palette === "contrast" ? _mix(on, bg, 0.66) : outlineVar,
     "--primary": accent,
     "--on-primary": onPrimary,
-    "--primary-container": dark ? _mix(bg, accent, 0.30) : _mix(bg, accent, 0.80),
-    "--on-primary-container": dark ? _mix(accent, "#ffffff", 0.55) : _mix(accent, "#000000", 0.55),
+    "--primary-container": container,
+    "--on-primary-container": onContainer,
     "--scrim": dark ? "rgb(4 4 8 / 0.62)" : "rgb(24 24 34 / 0.28)",
   };
   for (const { step, color } of accentRamp(accent)) vars[`--accent-${step}`] = color;
