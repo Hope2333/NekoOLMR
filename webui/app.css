@@ -3263,15 +3263,8 @@ td.mono > .pill { margin-left: 8px; }
 /* 选中蓝图卡：石墨烯蜂窝底纹，背景向左漂移 */
 .bp-item.is-active { position: relative; overflow: hidden; background: var(--primary-container); }
 .bp-item.is-active > * { position: relative; z-index: 1; }
-.bp-item.is-active::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
-  background: var(--on-primary-container); opacity: .13;
-  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='30' viewBox='0 0 26 30'><g fill='none' stroke='white' stroke-width='1.1'><path d='M13 1 24 7.5v15L13 29 2 22.5v-15z'/><path d='M13 16 24 22.5M13 16 2 22.5M0 7.5h1M25 7.5h1'/></g></svg>") 0 0 / 26px 30px;
-  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='30' viewBox='0 0 26 30'><g fill='none' stroke='white' stroke-width='1.1'><path d='M13 1 24 7.5v15L13 29 2 22.5v-15z'/><path d='M13 16 24 22.5M13 16 2 22.5M0 7.5h1M25 7.5h1'/></g></svg>") 0 0 / 26px 30px;
-  animation: grapheneDrift 16s linear infinite;
-}
-@keyframes grapheneDrift { to { -webkit-mask-position: -26px 0; mask-position: -26px 0; } }
-@media (prefers-reduced-motion: reduce) { .bp-item.is-active::after { animation: none; } }
+ }
+@media (prefers-reduced-motion: reduce) {  }
 
 /* 胶囊注释：贴在分段药丸下方的小号说明（可复用，ui.js capsuleNote()） */
 .capsule-note {
@@ -3286,3 +3279,31 @@ td.mono > .pill { margin-left: 8px; }
 .cfg-hint { margin: 6px 0 12px; }
 
 #cfg-mode-hint { margin-top: -4px; }  /* 父级 flex gap 12 → 实际间距 8px */
+
+/* 石墨烯蜂窝：矢量循环（无缝平移）+ 轻微渐变 */
+.bp-item.is-active { position: relative; overflow: hidden; }
+.bp-item.is-active::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(115deg,
+      color-mix(in srgb, var(--primary) 20%, transparent) 0%,
+      color-mix(in srgb, var(--primary) 8%, transparent) 38%,
+      transparent 68%);
+  opacity: .9;
+}
+.bp-item.is-active::after {
+  content: ""; position: absolute; top: 0; left: 0; height: 100%; width: calc(100% + 28px);
+  pointer-events: none; background: var(--primary); opacity: .13; will-change: transform;
+  -webkit-mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='32' viewBox='0 0 28 32'><g fill='none' stroke='white' stroke-width='1.1'><path d='M7 1.5 15 5.8v8.4L7 18.5 0 14.2V5.8z' transform='translate(7 0)'/><path d='M7 17.5 15 21.8v8.4L7 34.5 0 30.2v-8.4z' transform='translate(7 0)'/><path d='M7 9.5 15 13.8v8.4L7 26.5 0 22.2v-8.4z' transform='translate(-7 0)'/></g></svg>");
+  mask-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='32' viewBox='0 0 28 32'><g fill='none' stroke='white' stroke-width='1.1'><path d='M7 1.5 15 5.8v8.4L7 18.5 0 14.2V5.8z' transform='translate(7 0)'/><path d='M7 17.5 15 21.8v8.4L7 34.5 0 30.2v-8.4z' transform='translate(7 0)'/><path d='M7 9.5 15 13.8v8.4L7 26.5 0 22.2v-8.4z' transform='translate(-7 0)'/></g></svg>");
+  -webkit-mask-size: 28px 32px; mask-size: 28px 32px;
+  -webkit-mask-repeat: repeat; mask-repeat: repeat;
+  animation: grapheneLoop 7.5s linear infinite;
+}
+@keyframes grapheneLoop {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-28px, 0, 0); }
+}
+.bp-item.is-active > * { position: relative; z-index: 1; }
+.capsule-note { letter-spacing: .01em; line-height: 1.45; text-wrap: pretty; white-space: normal; }
+.capsule-note + .capsule-note { margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .bp-item.is-active::after { animation: none; } }
