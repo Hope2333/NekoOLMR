@@ -159,7 +159,7 @@ function renderApis() {
     const keyState = cfg.key_path ? "自带 key" : (cfg.use_provider_key ? "借 provider" : "无 key");
     return `<tr>
       <td class="mono">${esc(name)}</td>
-      <td>${esc(String(provider))}</td>
+      <td>${esc(typeof provider === "string" ? providerDisplayName(provider) : String(provider))}</td>
       <td class="hint">${esc(cfg.note || "—")}</td>
       <td>${esc(keyState)}</td>
       <td class="row-acts">
@@ -254,7 +254,7 @@ function openRegModal(kind, name, img) {
         <label>提供者</label>
         <select id="reg-provider-quick">
           <option value="">— 自定义（手填 base_url） —</option>
-          ${prots.map((pid) => `<option value="${esc(pid)}">${esc(pid)}</option>`).join("")}
+          ${prots.map((pid) => `<option value="${esc(pid)}">${esc(providerDisplayName(pid))}</option>`).join("")}
           ${nrOn ? '<option value="__nr__">NekoRouter · OpenCode Free（插件）</option>' : ""}
         </select>
         <span class="hint" id="reg-provider-note"></span>
@@ -533,7 +533,7 @@ export async function refreshKeys() {
     if (pids.includes(cur)) sel.value = cur;
   }
   body.innerHTML = rows.map((k) => `<tr>
-      <td>${esc(k.provider)}</td>
+      <td>${esc(providerDisplayName(k.provider))}</td>
       <td>${esc(k.account)}</td>
       <td class="mono-sm">${esc(k.key_path || "—")}</td>
       <td>${k.exists ? pill("在", "ok") : pill("缺", "err")}</td>
@@ -543,6 +543,12 @@ export async function refreshKeys() {
         <button class="mini danger" data-kdel="${esc(k.provider)}|${esc(k.account)}">删除</button>
       </td>
     </tr>`).join("") || emptyRow(6, "无钥匙");
+}
+
+export function providerDisplayName(pid) {
+  const p = (state.providers && state.providers.providers) || {};
+  const row = p[pid];
+  return (row && (row.provider_display_name || row.display_name)) || pid;
 }
 
 export function wireKeys() {

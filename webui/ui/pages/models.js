@@ -1,6 +1,6 @@
 /* NekoOLMR WebUI · pages/models.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, act, askConfirm, closeOverlay, esc, fmtCtx, fmtInt, jsonFetch, openOverlay, pill, refreshOverview, skeleton, state, toast } from "../core.js";
-import { refreshRegistry, renderApis } from "./providers.js";
+import { providerDisplayName, refreshRegistry, renderApis } from "./providers.js";
 /* --------------------------------------------------------------- models */
 
 const MODALITY_LABEL = { text: "文本", image: "图像", video: "视频", audio: "音频", pdf: "PDF" };
@@ -97,8 +97,9 @@ function modelRow(model, meta, onlineRow) {
   const st = tableStatus(model, onlineRow);
   const mods = modelModalities(model, meta);
   const ov = meta?.overrides || [];
+  const rawPid = meta?.provider || model.cfg.provider;
   const provider = model.cfg.backend === "online"
-    ? (meta?.provider || model.cfg.provider || "—")
+    ? (rawPid ? providerDisplayName(rawPid) : "—")
     : model.cfg.backend === "router" ? "router" : "—";
   const reasoning = meta?.cfg?.reasoning === true;
   const canStart = !model.runtime.online && !model.runtime.static && !model.runtime.running;
@@ -199,6 +200,8 @@ function renderModelEditor() {
         (m) => `<label class="chk"><input type="checkbox" data-me-mod="${side}" value="${m}"${(d.modalities[side] || []).includes(m) ? " checked" : ""}> ${MODALITY_LABEL[m] || m}</label>`,
       ).join("")}
     </div>`;
+  const textCtl = (key, placeholder = "") =>
+    `<input type="text" data-me-text="${key}" value="${esc(d[key] ?? "")}" placeholder="${esc(placeholder ? "继承 " + placeholder : "")}">`;
   const numCtl = (key, step = 1024) =>
     `<input type="number" min="0" step="${step}" data-me="${key}" value="${d[key] ?? ""}" placeholder="继承 ${b[key] ?? "—"}">`;
   const swCtl = (key, label) =>
