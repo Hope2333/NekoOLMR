@@ -3307,3 +3307,21 @@ td.mono > .pill { margin-left: 8px; }
 .capsule-note { letter-spacing: .01em; line-height: 1.45; text-wrap: pretty; white-space: normal; }
 .capsule-note + .capsule-note { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .bp-item.is-active::after { animation: none; } }
+
+/* 分段药丸：底座更实、选中更清晰（无阴影、无侧条） */
+#cfg-modes { background: color-mix(in srgb, var(--surface-container) 88%, transparent); border-color: var(--outline-variant); padding: 3px; gap: 3px; }
+#cfg-modes .mtab { padding: 8px 16px; font-size: 12.5px; }
+#cfg-modes .mtab-hl { background: var(--primary-fill); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-primary-fill) 14%, transparent); }
+#cfg-modes .mtab.is-on { color: var(--on-primary-fill); font-weight: 650; }
+/* 胶囊注释：明确“提示”而非可点标签 */
+.capsule-note { background: color-mix(in srgb, var(--surface-container) 72%, transparent); border-color: color-mix(in srgb, var(--outline-variant) 70%, transparent); padding: 4px 11px; }
+.capsule-note::before { content: "↳"; color: var(--primary); font-family: var(--font-mono); font-size: 11px; }
+/* 选中卡纹理降噪：瓦片放大、透明度降低 */
+.bp-item.is-active::after { opacity: .09; -webkit-mask-size: 34px 40px; mask-size: 34px 40px; width: calc(100% + 34px); animation-duration: 9s; }
+@keyframes grapheneLoop34 { from { transform: translate3d(0,0,0); } to { transform: translate3d(-34px,0,0); } }
+.bp-item.is-active::after { animation-name: grapheneLoop34; }
+
+#cfg-modes { align-self: flex-start; width: fit-content; }
+.capsule-note { color: color-mix(in srgb, var(--on-surface-variant) 45%, var(--on-surface)); font-weight: 600; }
+.bp-item.is-active { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 5%, var(--surface-container-low)); }
+.bp-item.is-active::after { opacity: .05; }

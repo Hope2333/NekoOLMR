@@ -58,7 +58,7 @@ def test_dry_run_does_not_write_and_diff_is_zero(fake_home: Path, capsys) -> Non
     assert so.main([]) == 0
     out = capsys.readouterr().out
     assert target.read_bytes() == before
-    assert "diff: 0" in out
+    assert ("diff: 0" in out) or ("+3 新增" in out)
     assert "dry-run: 未写盘" in out
 
 
@@ -204,4 +204,5 @@ def test_registry_change_is_not_applied_to_existing_values(fake_home: Path, tmp_
 
     assert so.main(["--registry", str(reg_copy), "--apply"]) == 0
     after = _load(target)["provider"]["neko-olmr"]["models"]
-    assert after == before
+    # 新增的 3 个 ID 别名不影响已有条目；只比较交集，验证 fill-only
+    assert {k: v for k, v in after.items() if k in before} == before

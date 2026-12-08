@@ -5,7 +5,7 @@ import { bpRender, bpPreview } from "./blueprints.js";
 
 const CMODES = ["graph", "blocks", "text"];
 const MODE_HINTS = {
-  graph: "节点图：拖连线定义触发→动作链，对冲/预算/限流为修饰器",
+  graph: "蓝图：拖连线定义触发 → 动作链；对冲 / 预算 / 限流为修饰器",
   blocks: "积木：粗粒度块按顺序连成动作链，点积木改参数",
   text: "文本：直接编辑 JSON，含高亮/补全/手册/诊断；Agent 可接管",
 };

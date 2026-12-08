@@ -55,7 +55,7 @@ def test_v1_load_derived_equal_to_models(regfile: Path) -> None:
     reg = _load(regfile)
     assert not reg.has_providers
     assert reg.derived_models() == _v1_models()
-    assert len(reg.derived_models()) == 45
+    assert len(reg.derived_models()) == 48  # 含 3 个 deepseek ID 别名
 
 
 def test_v1_models_is_live_dict(regfile: Path) -> None:
