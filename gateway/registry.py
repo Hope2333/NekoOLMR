@@ -549,6 +549,17 @@ class Registry:
             self._check_override(child, override or {})
         self._rebuild_mirror()
 
+    def set_provider_display_name(self, pid: str, display_name: str | None) -> None:
+        providers = self._ensure_providers()
+        if pid not in providers:
+            raise RegistryMissing(pid)
+        name = (display_name or "").strip()
+        if name:
+            providers[pid]["provider_display_name"] = name
+        else:
+            providers[pid].pop("provider_display_name", None)
+        self._rebuild_mirror()
+
     def remove_provider(self, pid: str, cascade: bool = False) -> None:
         providers = self._ensure_providers()
         provider = providers.get(pid)

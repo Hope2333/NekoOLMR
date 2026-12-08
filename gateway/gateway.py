@@ -3078,6 +3078,7 @@ def model_card(name: str) -> dict[str, Any]:
     owned = "online" if is_online else "local"
     return {
         "id": name,
+        "name": cfg.get("display_name") or cfg.get("name") or name,
         "object": "model",
         "created": 0,
         "owned_by": f"{GATEWAY_NAME}/{owned}" if not is_online else f"{GATEWAY_NAME}/{cfg.get('provider', owned)}",
@@ -8025,6 +8026,24 @@ async def ui_providers_edit(request: Request):
                 _stop_backend_process(old)
         return {"ok": True, "op": op, "model": model,
                 "removed": sorted(removed), "backup": backup}
+    if op == "set-provider-display":
+        pid = str(body.get("name") or body.get("id") or "").strip()
+        if not pid:
+            return JSONResponse({"error": "provider name 必填"}, status_code=400)
+        try:
+            REG.set_provider_display_name(pid, str(body.get("display_name") or ""))
+        except _RegistryMissing as exc:
+            return JSONResponse({"error": f"{exc}"}, status_code=404)
+        try:
+            backup = _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        # 模型卡片上的 provider 展示名随之更新
+        for mid, cfg in list(MODELS.items()):
+            if str(cfg.get("provider") or "") == pid:
+                if isinstance(MODELS.get(mid), dict):
+                    MODELS[mid]["provider_display"] = (REG.providers_view().get(pid) or {}).get("provider_display_name") or pid
+        return {"ok": True, "op": op, "name": pid, "backup": backup}
     if op not in ("add", "update", "remove"):
         return JSONResponse({"error": f"unknown op {op!r}"}, status_code=400)
     pid = str(body.get("name") or body.get("id") or "").strip()

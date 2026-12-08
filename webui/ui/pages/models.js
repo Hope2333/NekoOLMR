@@ -113,7 +113,7 @@ function modelRow(model, meta, onlineRow) {
   return `
       <tr data-model="${esc(model.id)}">
         <td class="chk"><input type="checkbox" data-models-sel="${esc(model.id)}"${stateModels.sel.has(model.id) ? " checked" : ""} aria-label="选择 ${esc(model.id)}"></td>
-        <td class="mono model-name" title="${esc(model.id)}">${esc(model.id)}</td>
+        <td class="mono model-name" title="${esc(model.id)}">${esc(model.display_name || model.name || model.id)}${(model.display_name || model.name) ? `<small class="dim">${esc(model.id)}</small>` : ""}</td>
         <td class="mono provider-cell">${model.plugin ? `<span class="pill plugin" title="由 NekoRouter 插件侧载">${esc(model.provider_label || "插件")}</span>` : esc(provider)}</td>
         <td class="mono ctx-cell">${esc(fmtCtx(model.cfg.ctx || model.context_length))}</td>
         <td class="mods-cell">${mods.length ? esc(mods.map((m) => MODALITY_LABEL[m] || m).join(" / ")) : "—"}</td>
@@ -223,6 +223,10 @@ function renderModelEditor() {
       ${meField("attachment", "附件", swCtl("attachment", "允许"), "允许图片/文件输入")}
     </section>
     <section class="drawer-sec">
+      <h4>显示</h4>
+      ${meField("display_name", "主显示名", textCtl("display_name", d.id), "仅影响界面与 /v1/models 的 name；不改 ID、不影响路由")}
+    </section>
+    <section class="drawer-sec">
       <h4>成本（每百万 token）</h4>
       <div class="me-row"><span class="me-label">价格</span><span class="me-ctl me-cost">${costCtl("input", "输入")}${costCtl("output", "输出")}</span><span class="me-actions"></span></div>
     </section>
@@ -238,6 +242,13 @@ function renderModelEditor() {
       <h4>覆盖了什么</h4>
       <div class="hint" id="me-ov-list">${st.ov.size ? [...st.ov].map((k) => pill(k, "mono")).join(" ") : "无覆盖，全部继承 provider 基座"}</div>
     </section>`;
+  body.querySelectorAll("[data-me-text]").forEach((el) => {
+    el.addEventListener("change", () => {
+      const v = el.value.trim();
+      if (v) state.modelEdit.draft[el.dataset.meText] = v;
+      else delete state.modelEdit.draft[el.dataset.meText];
+    });
+  });
   body.querySelectorAll("[data-me]").forEach((el) => {
     el.addEventListener("change", () => {
       const key = el.dataset.me;

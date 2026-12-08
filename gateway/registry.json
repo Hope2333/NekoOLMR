@@ -18,7 +18,8 @@
         "bonsai-27b",
         "bonsai-27b-long"
       ],
-      "ctx_source": "local"
+      "ctx_source": "local",
+      "display_name": "Bonsai2 T1（资源路由）"
     },
     "bonsai-2b": {
       "backend": "llama",
@@ -344,6 +345,7 @@
           "key_path": "~/.secrets/sensenova-cat2333-api-key"
         }
       ],
+      "display_name": "SenseNova 6.8 Flash",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
@@ -402,6 +404,7 @@
           "key_path": "~/.secrets/sensenova-cat2333-api-key"
         }
       ],
+      "display_name": "SenseNova 6.8 Flash Lite",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 262144,
@@ -478,6 +481,7 @@
           "key_path": "~/.secrets/sensenova-cat2333-api-key"
         }
       ],
+      "display_name": "DeepSeek V4.1 Flash",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
@@ -570,6 +574,7 @@
           "key_path": "~/.secrets/sensenova-cat2333-api-key"
         }
       ],
+      "display_name": "Kimi K3",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
@@ -649,6 +654,7 @@
           "key_path": "~/.secrets/sensenova-cat2333-api-key"
         }
       ],
+      "display_name": "GLM 5.3",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1000000,
@@ -726,6 +732,7 @@
           "key_path": "~/.secrets/agnes-2-api-key"
         }
       ],
+      "display_name": "Agnes 3.0 Flash",
       "provider": "agnes",
       "kind": "text",
       "ctx": 512000,
@@ -802,6 +809,7 @@
           "key_path": "~/.secrets/agnes-2-api-key"
         }
       ],
+      "display_name": "Agnes AI",
       "provider": "agnes",
       "kind": "text",
       "ctx": 1048576,
@@ -860,6 +868,7 @@
           "key_path": "~/.secrets/agnes-2-api-key"
         }
       ],
+      "display_name": "Agnes AI",
       "provider": "agnes",
       "kind": "text",
       "ctx": 512000,
@@ -935,6 +944,7 @@
           "key_path": "~/.secrets/agnes-2-api-key"
         }
       ],
+      "display_name": "Agnes AI",
       "provider": "agnes",
       "kind": "text",
       "ctx": 1000000,
@@ -1011,6 +1021,7 @@
           "key_path": "~/.secrets/agnes-2-api-key"
         }
       ],
+      "display_name": "Agnes AI",
       "provider": "agnes",
       "kind": "text",
       "ctx": 1048576,
@@ -1023,6 +1034,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1038,6 +1050,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1073,6 +1086,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1107,6 +1121,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1157,6 +1172,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1191,6 +1207,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1225,6 +1242,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1259,6 +1277,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1294,6 +1313,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1329,6 +1349,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1364,6 +1385,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1398,6 +1420,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1431,6 +1454,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1481,6 +1505,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 131072,
@@ -1514,6 +1539,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 131072,
@@ -1547,6 +1573,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1000000,
@@ -1580,6 +1607,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 262144,
@@ -1609,6 +1637,7 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "display_name": "Google AI Studio",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 262144,
@@ -1881,7 +1910,8 @@
           "ctx": 1048576,
           "upstream_model": "sensenova-6.8-flash",
           "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
-          "ctx_source": "local"
+          "ctx_source": "local",
+          "display_name": "SenseNova 6.8 Flash"
         },
         "sensenova-6.8-flash-lite": {
           "provider": "sensenova",
@@ -1907,7 +1937,8 @@
             "input": 0,
             "output": 0,
             "cache_read": 0
-          }
+          },
+          "display_name": "SenseNova 6.8 Flash Lite"
         },
         "deepseek-flash": {
           "provider": "sensenova",
@@ -1949,7 +1980,8 @@
               "id": "deepseek-v4.1-flash-1017",
               "name": "DeepSeek V4.1 Flash (1017)"
             }
-          ]
+          ],
+          "display_name": "DeepSeek V4.1 Flash"
         },
         "kimi-k3": {
           "provider": "sensenova",
@@ -1978,7 +2010,8 @@
             "output": 15,
             "cache_read": 0.3,
             "cache_write": 3
-          }
+          },
+          "display_name": "Kimi K3"
         },
         "glm-5.3": {
           "provider": "sensenova",
@@ -2005,7 +2038,8 @@
             "output": 4.18306,
             "cache_read": 0.29879,
             "cache_write": 0
-          }
+          },
+          "display_name": "GLM 5.3"
         }
       },
       "retry": {
@@ -2054,7 +2088,8 @@
           "name": "Cat2333",
           "key_path": "~/.secrets/sensenova-cat2333-api-key"
         }
-      ]
+      ],
+      "provider_display_name": "SenseNova · Token Plan"
     },
     "apihub-agnes-ai-com": {
       "id": "apihub-agnes-ai-com",
@@ -2086,7 +2121,8 @@
             "input": 0,
             "output": 0
           },
-          "group": "主力"
+          "group": "主力",
+          "display_name": "Agnes 3.0 Flash"
         },
         "agnes-3.0-pro": {
           "provider": "agnes",
@@ -2202,7 +2238,8 @@
           "name": "GH:DLL2333",
           "key_path": "~/.secrets/agnes-2-api-key"
         }
-      ]
+      ],
+      "provider_display_name": "Agnes AI"
     },
     "generativelanguage-googleapis-com": {
       "id": "generativelanguage-googleapis-com",
@@ -2754,7 +2791,8 @@
             "output": 0
           }
         }
-      }
+      },
+      "provider_display_name": "Google AI Studio"
     }
   },
   "teams": {
