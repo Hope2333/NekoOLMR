@@ -27,6 +27,10 @@ export function statTile({ label, value, unit = "", foot = "" }) {
 }
 
 /** 表格空态占一行：emptyRow(5, "暂无调用") */
+export function capsuleNote(text, id = "", extra = "") {
+  return `<p class="capsule-note${extra ? " " + extra : ""}"${id ? ` id="${id}"` : ""}>${esc(text)}</p>`;
+}
+
 export function emptyRow(cols, text) {
   return `<tr><td colspan="${Number(cols) || 1}" class="empty">${esc(text)}</td></tr>`;
 }

@@ -3272,3 +3272,17 @@ td.mono > .pill { margin-left: 8px; }
 }
 @keyframes grapheneDrift { to { -webkit-mask-position: -26px 0; mask-position: -26px 0; } }
 @media (prefers-reduced-motion: reduce) { .bp-item.is-active::after { animation: none; } }
+
+/* 胶囊注释：贴在分段药丸下方的小号说明（可复用，ui.js capsuleNote()） */
+.capsule-note {
+  display: flex; align-items: center; gap: 6px;
+  margin: 8px 0 12px; padding: 3px 10px;
+  max-width: 100%; width: fit-content;
+  border: 1px solid var(--outline-variant); border-radius: var(--r-full);
+  background: var(--surface-container-low);
+  color: var(--on-surface-variant);
+  font: 500 11px/1.5 var(--font-sans, system-ui);
+}
+.cfg-hint { margin: 6px 0 12px; }
+
+#cfg-mode-hint { margin-top: -4px; }  /* 父级 flex gap 12 → 实际间距 8px */
