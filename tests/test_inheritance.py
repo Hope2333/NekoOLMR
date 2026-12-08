@@ -164,7 +164,7 @@ def test_real_v2_resolve_matches_mirror() -> None:
     reg = load(REAL)
     assert reg.has_providers
     children = [n for p in reg.data["providers"].values() for n in p["models"]]
-    assert len(children) == 31          # sensenova 8(含3别名) + agnes 5 + google 18
+    assert len(children) == 28          # 5 + 5 + 18
     mirror = reg.models()
     for name in children:
         assert reg.resolve_model(name) == mirror[name], name

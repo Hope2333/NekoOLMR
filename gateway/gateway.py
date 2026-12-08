@@ -745,9 +745,7 @@ def resolve(name: str | None, ctx_hint: int = 0, vision: bool = False) -> str | 
         # 用户可配置别名：cfg.alias（字符串或列表），精确匹配优先于模糊路径匹配
         alias_hit = None
         for key, cfg in MODELS.items():
-            als = cfg.get("alias") or []
-            als = [als] if isinstance(als, str) else (als if isinstance(als, list) else [])
-            if any(str(a).lower() == low for a in als):
+            if any(a["id"].lower() == low for a in _alias_entries(cfg)):
                 alias_hit = key
                 break
         if alias_hit is not None:
@@ -910,8 +908,8 @@ async def route(
         return local, upstream, sid
     if local is not None:
         provider_name = local
-        # registry 键是网关侧的别名时，用 upstream_model 映射到真实上游模型名
-        upstream = (MODELS.get(str(raw_model)) or {}).get("upstream_model") or raw_model
+        # 别名（下游 ID）→ 本模型；mount 的 upstream_model 才是真实上游模型名
+        upstream = (MODELS.get(provider_name) or {}).get("upstream_model") or raw_model
         if sid:
             session_affinity_set(sid, provider_name, raw_model)
             print(f"[route] sid={sid} -> {provider_name} (online registry, new)")
@@ -3132,6 +3130,11 @@ async def openai_models():
         return {"object": "list", "data": _gp_scope.model_cards(REG, MODELS)}
     # 整体面：45 成员 + passthrough=True 的 GP 透传别名（t15；默认全关 → 45 不变）
     data = [model_card(name) for name in _visible_models()]
+    for name, cfg in _visible_models().items():
+        for a in _alias_entries(cfg):
+            card = model_card(name)
+            card = dict(card, id=a["id"], name=a["name"], alias_of=name)
+            data.append(card)
     data.extend(_gp_scope.passthrough_alias_cards(REG, MODELS))
     return {"object": "list", "data": data}
 
@@ -4407,6 +4410,33 @@ def _modality_tool_specs() -> list[dict[str, Any]]:
             },
         },
     ]
+
+
+def _alias_entries(cfg: Any) -> list[dict[str, str]]:
+    """模型 cfg 里的下游 ID 别名：[{id, name}]；兼容旧 alias(str|list[str])。"""
+    if not isinstance(cfg, dict):
+        return []
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    raw = cfg.get("aliases")
+    items = raw if isinstance(raw, list) else []
+    for it in items:
+        if isinstance(it, dict):
+            aid = str(it.get("id") or "").strip()
+            name = str(it.get("name") or "").strip()
+        else:
+            aid, name = str(it or "").strip(), ""
+        if aid and aid not in seen:
+            seen.add(aid)
+            out.append({"id": aid, "name": name or aid})
+    legacy = cfg.get("alias")
+    legacy = [legacy] if isinstance(legacy, str) else (legacy if isinstance(legacy, list) else [])
+    for a in legacy:
+        aid = str(a or "").strip()
+        if aid and aid not in seen:
+            seen.add(aid)
+            out.append({"id": aid, "name": aid})
+    return out
 
 
 def _model_is_online(model: Any) -> bool:

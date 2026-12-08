@@ -187,6 +187,10 @@ function renderModelEditor() {
   if (!st || !body) return;
   const d = st.draft;
   const b = st.base || {};
+  if (!Array.isArray(d.aliases)) {
+    const src = Array.isArray(b.aliases) ? b.aliases : [];
+    d.aliases = src.map((x) => ({ id: String(x.id || ""), name: String(x.name || "") }));
+  }
   $("#model-editor-title").textContent = st.model;
   $("#model-editor-sub").textContent = `${st.pid} · ${b.backend || "online"}${b.upstream_model && b.upstream_model !== st.model ? ` · 上游 ${b.upstream_model}` : ""}`;
   const modsRow = (side, label) => `
@@ -223,6 +227,14 @@ function renderModelEditor() {
       <div class="me-row"><span class="me-label">价格</span><span class="me-ctl me-cost">${costCtl("input", "输入")}${costCtl("output", "输出")}</span><span class="me-actions"></span></div>
     </section>
     <section class="drawer-sec">
+      <h4>ID 别名</h4>
+      <div class="me-alias-head">
+        <span class="hint">别名 = 本模型的其它可用 ID（下游 ID → 本模型）；name 仅用于显示，可不唯一。</span>
+        <button type="button" class="btn mini" id="me-alias-add">+ 添加别名</button>
+      </div>
+      <div class="me-alias-list" id="me-alias-list"></div>
+    </section>
+    <section class="drawer-sec">
       <h4>覆盖了什么</h4>
       <div class="hint" id="me-ov-list">${st.ov.size ? [...st.ov].map((k) => pill(k, "mono")).join(" ") : "无覆盖，全部继承 provider 基座"}</div>
     </section>`;
@@ -248,6 +260,34 @@ function renderModelEditor() {
       if (v === undefined) delete state.modelEdit.draft.cost[key];
       else state.modelEdit.draft.cost[key] = v;
     });
+  });
+  const renderAliasRows = () => {
+    const host = $("#me-alias-list");
+    if (!host) return;
+    host.innerHTML = (d.aliases || []).map((a, i) => `
+      <div class="me-alias-row" data-alias-row="${i}">
+        <label class="ctrl mini-ctl"><span>ID</span><input data-alias-id data-i="${i}" value="${esc(a.id)}" placeholder="deepseek-v4-flash"></label>
+        <label class="ctrl mini-ctl"><span>显示名</span><input data-alias-name data-i="${i}" value="${esc(a.name)}" placeholder="DeepSeek V4.1 Flash"></label>
+        <button type="button" class="btn mini" data-alias-del="${i}" aria-label="删除别名">删除</button>
+      </div>`).join("") || `<p class="hint">暂无别名</p>`;
+  };
+  renderAliasRows();
+  $("#me-alias-add")?.addEventListener("click", () => {
+    d.aliases.push({ id: "", name: "" });
+    renderAliasRows();
+    $("#me-alias-list [data-alias-id]")?.focus();
+  });
+  body.addEventListener("input", (ev) => {
+    const idEl = ev.target.closest("[data-alias-id]");
+    const nmEl = ev.target.closest("[data-alias-name]");
+    if (idEl) d.aliases[Number(idEl.dataset.i)].id = idEl.value;
+    if (nmEl) d.aliases[Number(nmEl.dataset.i)].name = nmEl.value;
+  });
+  body.addEventListener("click", (ev) => {
+    const del = ev.target.closest("[data-alias-del]");
+    if (!del) return;
+    d.aliases.splice(Number(del.dataset.aliasDel), 1);
+    renderAliasRows();
   });
   body.querySelectorAll("[data-me-restore]").forEach((el) => {
     el.addEventListener("click", () => restoreModelField(el.dataset.meRestore));
@@ -289,6 +329,11 @@ async function saveModelEditor() {
   cfg.tool_call = !!d.tool_call;
   cfg.attachment = !!d.attachment;
   cfg.modalities = { input: d.modalities.input, output: d.modalities.output };
+  const aliases = (d.aliases || [])
+    .map((a) => ({ id: String(a.id || "").trim(), name: String(a.name || "").trim() }))
+    .filter((a) => a.id);
+  if (aliases.length) cfg.aliases = aliases;
+  else delete cfg.aliases;
   const cost = {};
   for (const [k, v] of Object.entries(d.cost || {})) if (v !== undefined && v !== null) cost[k] = v;
   cfg.cost = cost;
