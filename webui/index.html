@@ -891,9 +891,19 @@
           </section>
           <section class="set-pane" data-setpane="appearance" hidden>
             <div class="set-sec">
-              <h4>外观</h4>
+              <h4>预设主题</h4>
+              <p class="hint">颜色 + 细节 + 壳层的组合包（35 套，原「设计语言」）</p>
               <div class="set-row">
-                <span class="set-key"><b>主题</b><small>亮色 / 暗色</small></span>
+                <span class="set-key"><b>预设主题</b><small>选择即整套换装</small></span>
+                <select class="sel" id="design-sel" aria-label="预设主题"></select>
+                <span class="hint" id="design-desc">—</span>
+              </div>
+            </div>
+            <div class="set-sec">
+              <h4>预设颜色主题</h4>
+              <p class="hint">纯颜色（8 套）：accent / 背景 / 语义色 · 不改结构与细节</p>
+              <div class="set-row">
+                <span class="set-key"><b>主题</b><small>亮色 / 暗色 / 跟随系统</small></span>
                 <div class="seg" id="theme-seg" role="tablist" aria-label="主题"><span class="seg-hl" aria-hidden="true"></span>
                   <button type="button" data-val="light">亮色</button>
                   <button type="button" data-val="dark">暗色</button>
@@ -902,72 +912,60 @@
                 <span class="hint" id="theme-hint">即时生效 · 随浏览器记住</span>
               </div>
               <div class="set-row">
-                <span class="set-key"><b>设计语言</b><small>排版 / 圆角 / 密度</small></span>
-                <select class="sel" id="design-sel" aria-label="设计语言"></select>
-                <span class="hint" id="design-desc">—</span>
+                <span class="set-key"><b>颜色预设</b><small>旧配色保留 · 可继续微调</small></span>
+                <div class="pills pills-wrap" id="theme-presets" role="group" aria-label="预设颜色主题"></div>
               </div>
-              <details class="set-acc" id="theme-acc">
-                <summary><span>主题细节 · 预设 / 背景色 / 主题色 / 配色模式</span>
-                  <svg class="acc-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                </summary>
-                <div class="set-acc-body">
-                  <div class="set-row">
-                    <span class="set-key"><b>预设主题</b><small>旧配色保留 · 可继续微调</small></span>
-                    <div class="pills pills-wrap" id="theme-presets" role="group" aria-label="预设主题"></div>
-                  </div>
-                  <div class="set-row">
-                    <span class="set-key"><b>主题色阶</b><small>色阶族 / 阶数 / 点击设色</small></span>
-                    <div class="ramp-row">
-                      <div class="ramp" id="accent-ramp" aria-hidden="true"></div>
-                      <select id="ramp-count" class="ramp-count" aria-label="色阶数量"></select>
-                      <div class="pills" id="ramp-kind" role="group" aria-label="色阶族"></div>
-                    </div>
-                  </div>
-                  <div class="set-row">
-                    <span class="set-key"><b>编辑对象</b><small>亮色 / 暗色各自独立设定</small></span>
-                    <div class="seg" id="edit-seg" role="tablist" aria-label="编辑对象"><span class="seg-hl" aria-hidden="true"></span>
-                      <button type="button" data-val="light">亮色设定</button>
-                      <button type="button" data-val="dark">暗色设定</button>
-                    </div>
-                  </div>
-                  <div class="set-row">
-                    <span class="set-key"><b>背景跟随主题</b><small>关闭后可手动指定背景色</small></span>
-                    <label class="switch"><input type="checkbox" id="opt-bindbg" checked><i></i><span id="opt-bindbg-label">开</span></label>
-                  </div>
-                  <div class="set-row">
-                    <span class="set-key"><b>背景色</b><small id="bg-mode-hint">当前编辑：亮色</small></span>
-                    <label class="color-in"><input type="color" id="bg-color" value="#f6f6f9" aria-label="背景色"></label>
-                  </div>
-                  <div class="set-row">
-                    <span class="set-key"><b id="opt-special-name">纯黑背景</b><small id="opt-special-hint">仅暗色模式 · 默认关</small></span>
-                    <label class="switch"><input type="checkbox" id="opt-special"><i></i><span id="opt-special-label">关</span></label>
-                  </div>
-                  <div class="set-row">
-                    <span class="set-key"><b>主题色</b><small>强调色与交互色（按当前编辑对象）</small></span>
-                    <span class="color-line">
-                      <input type="color" id="accent-color" value="#9ec5ff" aria-label="主题色">
-                      <span class="swatches" id="accent-swatches" role="group" aria-label="主题色预设"></span>
-                    </span>
-                  </div>
-                  <div class="set-row">
-                    <span class="set-key"><b>配色模式</b><small>按主题色叠加计算</small></span>
-                    <div class="seg seg-wrap" id="palette-seg" role="tablist" aria-label="配色模式"><span class="seg-hl" aria-hidden="true"></span>
-                      <button type="button" data-val="default">默认</button>
-                      <button type="button" data-val="vivid">鲜艳</button>
-                      <button type="button" data-val="contrast">高对比</button>
-                      <button type="button" data-val="grayA">高级灰 A</button>
-                      <button type="button" data-val="grayB">高级灰 B</button>
-                      <button type="button" data-val="grayC">高级灰 C</button>
-                    </div>
-                  </div>
-                  <div class="set-acc-actions">
-                    <button class="btn primary" type="button" id="theme-apply">应用</button>
-                    <button class="btn" type="button" id="theme-reset">重置</button>
-                    <span class="hint" id="theme-acc-hint">改动实时预览；「应用」后写入记忆</span>
-                    <span class="hint" id="theme-locked-hint" hidden>不可变主题（经典）· 选择其他预设或修改颜色即转为可变</span>
-                  </div>
+              <div class="set-row">
+                <span class="set-key"><b>编辑对象</b><small>亮色 / 暗色各自独立设定</small></span>
+                <div class="seg" id="edit-seg" role="tablist" aria-label="编辑对象"><span class="seg-hl" aria-hidden="true"></span>
+                  <button type="button" data-val="light">亮色设定</button>
+                  <button type="button" data-val="dark">暗色设定</button>
                 </div>
-              </details>
+              </div>
+              <div class="set-row">
+                <span class="set-key"><b>主题色</b><small>强调色与交互色（按当前编辑对象）</small></span>
+                <span class="color-line">
+                  <input type="color" id="accent-color" value="#9ec5ff" aria-label="主题色">
+                  <span class="swatches" id="accent-swatches" role="group" aria-label="主题色预设"></span>
+                </span>
+              </div>
+              <div class="set-row">
+                <span class="set-key"><b>主题色阶</b><small>色阶族 / 阶数 / 点击设色</small></span>
+                <div class="ramp-row">
+                  <div class="ramp" id="accent-ramp" aria-hidden="true"></div>
+                  <select id="ramp-count" class="ramp-count" aria-label="色阶数量"></select>
+                  <div class="pills" id="ramp-kind" role="group" aria-label="色阶族"></div>
+                </div>
+              </div>
+              <div class="set-row">
+                <span class="set-key"><b>配色模式</b><small>按主题色叠加计算</small></span>
+                <div class="seg seg-wrap" id="palette-seg" role="tablist" aria-label="配色模式"><span class="seg-hl" aria-hidden="true"></span>
+                  <button type="button" data-val="default">默认</button>
+                  <button type="button" data-val="vivid">鲜艳</button>
+                  <button type="button" data-val="contrast">高对比</button>
+                  <button type="button" data-val="grayA">高级灰 A</button>
+                  <button type="button" data-val="grayB">高级灰 B</button>
+                  <button type="button" data-val="grayC">高级灰 C</button>
+                </div>
+              </div>
+              <div class="set-row">
+                <span class="set-key"><b>背景跟随主题</b><small>关闭后可手动指定背景色</small></span>
+                <label class="switch"><input type="checkbox" id="opt-bindbg" checked><i></i><span id="opt-bindbg-label">开</span></label>
+              </div>
+              <div class="set-row">
+                <span class="set-key"><b>背景色</b><small id="bg-mode-hint">当前编辑：亮色</small></span>
+                <label class="color-in"><input type="color" id="bg-color" value="#f6f6f9" aria-label="背景色"></label>
+              </div>
+              <div class="set-acc-actions">
+                <button class="btn primary" type="button" id="theme-apply">应用</button>
+                <button class="btn" type="button" id="theme-reset">重置</button>
+                <span class="hint" id="theme-acc-hint">改动实时预览；「应用」后写入记忆</span>
+                <span class="hint" id="theme-locked-hint" hidden>不可变主题（经典）· 选择其他预设或修改颜色即转为可变</span>
+              </div>
+            </div>
+            <div class="set-sec">
+              <h4>主题细节</h4>
+              <p class="hint">排版 / 圆角 / 密度 / 描边 / 动效 / 字体 · 与颜色主题正交</p>
               <div class="set-row">
                 <span class="set-key"><b>导航显示</b><small>左/底导航按钮</small></span>
                 <div class="seg" id="rail-seg" role="tablist" aria-label="导航显示"><span class="seg-hl" aria-hidden="true"></span>
@@ -994,6 +992,27 @@
                   <button type="button" data-val="right">右边</button>
                 </div>
                 <span class="hint">「仅图标」模式下才显示该 Logo 图形</span>
+              </div>
+              <div id="detail-body"></div>
+            </div>
+            <div class="set-sec">
+              <h4>特殊模式</h4>
+              <p class="hint">仅特定主题模式下可用</p>
+              <div class="set-row">
+                <span class="set-key"><b id="opt-special-name">纯黑背景</b><small id="opt-special-hint">仅暗色模式 · 默认关</small></span>
+                <label class="switch"><input type="checkbox" id="opt-special"><i></i><span id="opt-special-label">关</span></label>
+              </div>
+            </div>
+            <div class="set-sec">
+              <h4>交互模式</h4>
+              <p class="hint">面向不同使用人群的界面分支</p>
+              <div class="set-row">
+                <span class="set-key"><b>界面模式</b><small>专家=全功能 · 新手=精简安全</small></span>
+                <div class="seg" id="audience-seg" role="tablist" aria-label="交互模式"><span class="seg-hl" aria-hidden="true"></span>
+                  <button type="button" data-val="expert">专家（当前）</button>
+                  <button type="button" data-val="novice">新手</button>
+                </div>
+                <span class="hint" id="audience-hint">专家=现状基线</span>
               </div>
             </div>
           </section>

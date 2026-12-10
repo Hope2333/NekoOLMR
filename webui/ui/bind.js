@@ -517,6 +517,7 @@ function wire() {
 function boot() {
   const requested = new URLSearchParams(location.search).get("theme");
   applyThemeCfg(THEMES.some((t) => t.id === requested) ? { mode: requested } : themeCfg());
+  document.body.dataset.audience = localStorage.getItem("olmr.audience") || "expert";
   applyRailMode(localStorage.getItem("olmr.railmode") || "both");
   applyNavMode(localStorage.getItem("olmr.navmode") || "both");
   applyBrandPos(localStorage.getItem("olmr.brandpos") || "left");

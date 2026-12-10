@@ -196,6 +196,7 @@ function syncAppearance() {
   syncSeg($("#rail-seg"), localStorage.getItem("olmr.railmode") || "both");
   syncSeg($("#nav-seg"), localStorage.getItem("olmr.navmode") || "both");
   syncSeg($("#brand-seg"), localStorage.getItem("olmr.brandpos") || "left");
+  syncSeg($("#audience-seg"), localStorage.getItem("olmr.audience") || "expert");
   renderPresets(cfg);
   renderRamp(sub.baseAccent || sub.accent, cfg, document.documentElement.dataset.theme !== "light");
 }
@@ -298,6 +299,14 @@ function wireAppearance() {
   $("#theme-apply")?.addEventListener("click", () => {
     applyThemeCfg({});
     toast("主题已应用");
+    syncAppearance();
+  });
+  /* 交互模式（专家/新手）——T16 完整实现，此为基础接线 */
+  $("#audience-seg")?.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-val]");
+    if (!b || b.disabled) return;
+    document.body.dataset.audience = b.dataset.val === "novice" ? "novice" : "expert";
+    try { localStorage.setItem("olmr.audience", document.body.dataset.audience); } catch {}
     syncAppearance();
   });
   $("#theme-presets")?.addEventListener("click", (ev) => {
