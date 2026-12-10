@@ -464,10 +464,6 @@
       </section>
 
       <section class="page" id="page-providers">
-        <div class="card" id="prov-name-card">
-          <div class="section-title"><h2>提供者显示名</h2><span class="hint">仅影响界面展示，不改 provider ID</span></div>
-          <div class="prov-name-rows" id="prov-name-rows"></div>
-        </div>
         <div class="section-title">
           <h2>后端模型</h2>
           <div class="row-actions">
@@ -1087,11 +1083,18 @@
 <!-- 全局规则设定（t18）：右侧抽屉，走既有 overlay 栈 -->
 
 
-<div class="overlay" id="prov-name-modal" hidden>
-  <div class="modal" role="dialog" aria-modal="true" aria-label="提供者显示名">
-    <div class="modal-head"><h3>提供者显示名</h3><button class="icon-btn" id="pnm-close" type="button" aria-label="关闭">×</button></div>
-    <div class="modal-body"><p class="hint">仅影响界面展示，不改 PROVIDER ID；留空回落 ID。</p><div id="pnm-rows" class="pn-rows"></div></div>
-    <div class="modal-foot"><button class="btn" id="pnm-done" type="button">完成</button></div>
+<div class="drawer" id="prov-name-modal" hidden>
+  <div class="drawer-card" role="dialog" aria-modal="true" aria-labelledby="pnm-title">
+    <div class="drawer-head">
+      <h3 id="pnm-title">提供者显示名</h3>
+      <span class="hint">只影响展示，不改 PROVIDER ID</span>
+      <span class="spacer"></span>
+      <button type="button" class="modal-x" data-pnm-close aria-label="关闭">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body"><div id="pnm-rows" class="pn-rows"></div></div>
+    <div class="drawer-foot"><span class="hint">留空 = 回落 PROVIDER ID</span><span class="spacer"></span><button class="btn" data-pnm-close type="button">完成</button></div>
   </div>
 </div>
 

@@ -203,7 +203,6 @@ async function refreshRegistry() {
   } catch {
     /* 保留旧数据 */
   }
-  renderProviderNames();
 }
 
 const REG_FIELD_HTML5 = {
@@ -565,7 +564,7 @@ export function wireProviderNameModal() {
   const ov = $("#prov-name-modal");
   if (!ov) return;
   ov.addEventListener("click", async (event) => {
-    if (event.target === ov || event.target.closest("#pnm-close") || event.target.closest("#pnm-done")) { ov.hidden = true; return; }
+    if (event.target === ov || event.target.closest("[data-pnm-close]")) { ov.hidden = true; return; }
     const btn = event.target.closest("[data-pnm-save]");
     if (!btn) return;
     const pid = btn.dataset.pnmSave;
@@ -615,42 +614,7 @@ export function wireKeys() {
   });
 }
 
-export { renderProviderNames, wireProviderNames, REG_FIELD_DEFS, REG_FIELD_HTML5, REG_GROUP_TITLE, delReg, openRegModal, refreshRegistry, regDefault, regFieldHtml, regGroupOf, regMeta, regRow, regSectionOf, renderApis, renderBulkBar, renderGroupsChips, stateApis };
+export { REG_FIELD_DEFS, REG_FIELD_HTML5, REG_GROUP_TITLE, delReg, openRegModal, refreshRegistry, regDefault, regFieldHtml, regGroupOf, regMeta, regRow, regSectionOf, renderApis, renderBulkBar, renderGroupsChips, stateApis };
 
 /* 提供者显示名（仅展示层，不改 ID） */
-function renderProviderNames() {
-  const host = $("#prov-name-rows");
-  if (!host) return;
-  const prots = state.registry?.registry?.providers || {};
-  const ids = Object.keys(prots);
-  host.innerHTML = ids.length ? ids.map((pid) => {
-    const dn = prots[pid]?.provider_display_name || "";
-    return `<div class="pn-row" data-pn-row="${esc(pid)}">
-      <code class="mono">${esc(pid)}</code>
-      <input class="inp" type="text" data-pn="${esc(pid)}" value="${esc(dn)}" placeholder="默认显示 ${esc(pid)}">
-      <button type="button" class="btn mini" data-pn-save="${esc(pid)}">保存</button>
-    </div>`;
-  }).join("") : `<div class="hint">暂无在线提供者</div>`;
-}
 
-async function saveProviderName(pid) {
-  const inp = document.querySelector(`[data-pn="${CSS.escape(pid)}"]`);
-  const dn = (inp?.value || "").trim();
-  try {
-    await jsonFetch("/api/ui/providers", {
-      method: "POST",
-      body: JSON.stringify({ op: "set-provider-display", name: pid, display_name: dn }),
-    });
-    toast(`提供者显示名已更新：${dn || pid}`);
-    await refreshProvidersData?.().catch?.(() => {});
-  } catch (exc) {
-    toast(`更新失败：${exc.message || exc}`, "err");
-  }
-}
-
-function wireProviderNames() {
-  $("#prov-name-rows")?.addEventListener("click", (event) => {
-    const btn = event.target.closest("[data-pn-save]");
-    if (btn) saveProviderName(btn.dataset.pnSave);
-  });
-}

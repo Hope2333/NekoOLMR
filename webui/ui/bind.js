@@ -9,7 +9,7 @@ import { netAct, toggleNodesAll } from "./pages/net.js";
 import { wireAnalysis } from "./pages/analysis.js";
 import { renderStats } from "./pages/overview.js";
 import { wireNotifications } from "./pages/sessions.js";
-import { delReg, openProviderNames, openRegModal, refreshRegistry, regMeta, renderApis, renderBulkBar, renderProviderNames, stateApis, wireKeys, wireProviderNameModal, wireProviderNames} from "./pages/providers.js";
+import { delReg, openProviderNames, openRegModal, refreshRegistry, regMeta, renderApis, renderBulkBar, stateApis, wireKeys, wireProviderNameModal} from "./pages/providers.js";
 import { wireRules } from "./pages/rules.js";
 import { wireSettings } from "./pages/settings.js";
 import { syncPluginNav, wireNr } from "./pages/nr.js";
@@ -64,7 +64,6 @@ function wireMoreSheet() {
 function wire() {
   import("./pages/metrics.js").then((m) => m.wireHist()).catch(() => {});
   wireKeys();
-  wireProviderNames();
   $$(".rail-btn[data-nav]").forEach((btn) => {
     btn.addEventListener("click", () => showPage(btn.dataset.nav));
   });
