@@ -1,6 +1,6 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { wireInvestigate } from "./pages/investigate.js";
-import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, initDropdowns, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg } from "./core.js";
+import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyBrandPos, applyDesign, applyNavMode, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, initDropdowns, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/metrics.js";
@@ -546,5 +546,9 @@ function boot() {
 }
 
 boot();
+
+/* CDP / 截图脚本用的调试钩子：applyDesign 与 applyThemeCfg 是模块内函数，
+   不在 window 上，外部（ui-audit / 证据截图）无法直接驱动壳层切换。只读暴露，不落存储。 */
+window.__neko = { applyDesign, applyThemeCfg };
 
 export { boot, wire };
