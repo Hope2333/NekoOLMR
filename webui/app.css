@@ -3337,3 +3337,12 @@ td.mono > .pill { margin-left: 8px; }
 .prov-name-rows { display: flex; flex-direction: column; gap: 6px; }
 .pn-row { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(0, 2fr) auto; gap: 8px; align-items: center; }
 .pn-row code { color: var(--on-surface-variant); font-size: 12px; }
+
+/* 带内嵌前缀的输入（替代无标签空框） */
+.ctrl-group { display: inline-flex; align-items: center; gap: 0; height: 32px; border: 1px solid var(--outline-variant); border-radius: var(--r-md); background: var(--surface-container-low); overflow: hidden; }
+.ctrl-group .inp-prefix { padding: 0 8px 0 10px; font-size: 11px; color: var(--on-surface-variant); white-space: nowrap; border-right: 1px solid var(--outline-variant); height: 100%; display: inline-flex; align-items: center; background: color-mix(in srgb, var(--surface-container) 70%, transparent); }
+.ctrl-group input { border: 0; background: transparent; height: 100%; padding: 0 10px; color: var(--on-surface); font: inherit; font-size: 12px; min-width: 120px; }
+.ctrl-group input:focus-visible { outline: none; }
+.ctrl-group:focus-within { border-color: var(--primary); }
+/* 选中蓝图卡的 chip 对比度 */
+.bp-item.is-active .bp-item-chips .pill { background: color-mix(in srgb, var(--on-primary-container) 12%, transparent); color: var(--on-primary-container); }

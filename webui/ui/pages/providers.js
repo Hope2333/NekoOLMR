@@ -140,7 +140,7 @@ function renderApis() {
   const order = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   const rows = order.map((g) => {
     let title = g.startsWith("online-group") ? "在线组 · " + g.slice("online-group|".length)
-      : g.startsWith("online|") ? "在线 · " + g.slice(7) : "本地 · " + g.slice(6);
+      : g.startsWith("online|") ? "在线 · " + hostDisplayName(g.slice(7)) : "本地 · " + g.slice(6);
     const named = g.startsWith("online-group");
     const gname = g.slice("online-group|".length);
     // 整条左侧（三角 + 文字 + 计数）可点击展开/收起

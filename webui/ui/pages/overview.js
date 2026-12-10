@@ -451,6 +451,7 @@ function renderOnline(overview) {
     return;
   }
   grid.innerHTML = list.map((o) => {
+    const dispName = o.display_name || o.name;
     const tone = o.state === "ok" ? "ok" : o.state === "degraded" ? "err" : o.state === "cooling" ? "warn" : "idle";
     const label = o.state === "ok" ? "正常"
       : o.state === "degraded" ? "降级"
@@ -466,8 +467,8 @@ function renderOnline(overview) {
         <div class="head">
           <span class="status-dot ${tone}"></span>
           <div style="min-width:0;flex:1">
-            <div class="title" title="${esc(o.name)}">${esc(o.name)}</div>
-            <div class="host" title="${esc(o.host || "")}">${esc(o.host || "—")}</div>
+            <div class="title" title="${esc(o.name)}">${esc(dispName)}</div>
+            <div class="host" title="${esc(o.host || "")}">${esc(o.provider_label || o.host || "—")}</div>
           </div>
           <span class="pill ${tone === "idle" ? "mute" : tone}"><span class="dot"></span>${esc(label)}</span>
         </div>

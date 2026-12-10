@@ -494,7 +494,7 @@ function bpListHtml(items, current) {
       const bud = r.budget || {};
       const chips = [];
       if (b.graph) chips.push("节点图");
-      if (b.preset) chips.push(BP_PRESET_LABELS[b.preset] || b.preset);
+      if (b.preset && (BP_PRESET_LABELS[b.preset] || b.preset) !== b.label) chips.push(BP_PRESET_LABELS[b.preset] || b.preset);
       if (h.n >= 2) chips.push(`对冲×${h.n}${h.adaptive ? " 自适应" : ""}`);
       if (bud.max_wall_s) chips.push(`预算 ${bud.max_wall_s}s`);
       if (b.limits && (b.limits.rpm || b.limits.tpm || b.limits.concurrency)) {

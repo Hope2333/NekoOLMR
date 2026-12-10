@@ -5202,6 +5202,24 @@ def _online_rollup(window: int = 3600) -> dict[str, dict[str, Any]]:
     return acc
 
 
+def _provider_label(host: str | None) -> str | None:
+    """按 base_url 主机名 → 注册表提供者的显示名；找不到返回 None。"""
+    host = (host or "").strip().lower()
+    if not host:
+        return None
+    try:
+        for cfg in ((REG.data.get("providers") or {}).values()):
+            if not isinstance(cfg, dict):
+                continue
+            base = str(cfg.get("base_url") or "")
+            ph = base.split("//")[-1].split("/")[0].strip().lower()
+            if ph and ph == host:
+                return cfg.get("provider_display_name") or cfg.get("display_name")
+    except Exception:
+        return None
+    return None
+
+
 def _online_snapshot() -> list[dict[str, Any]]:
     """在线后端的熔断/健康快照。只用真实流量与显式探活的结果，绝不主动打上游。"""
     acc = _online_rollup()
@@ -5227,7 +5245,9 @@ def _online_snapshot() -> list[dict[str, Any]]:
         out.append(
             {
                 "name": name,
+                "display_name": cfg.get("display_name") or name,
                 "provider": cfg.get("provider"),
+                "provider_label": _provider_label(_online_host(cfg)),
                 "host": _online_host(cfg),
                 "has_key": (bool(backend.api_key()) if cfg.get("key_path") else None),
                 "cooldown_seconds": round(cooldown, 1),
