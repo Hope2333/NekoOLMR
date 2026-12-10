@@ -4,6 +4,48 @@
  * core.js 负责 DOM 应用（applyThemeCfg/_themeVars 包装），本模块只算颜色。
  */
 
+const DETAIL_DEFAULT = { font: "system", scale: 13, lh: 1.6, radius: 20, density: "comfort", stroke: 1, motion: 1 };
+
+const DENSITY_SCALE = { compact: 0.75, comfort: 1, cozy: 1.25 };
+const FONT_STACKS = {
+  system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  serif: 'Georgia, "Noto Serif SC", serif',
+  mono: '"JetBrains Mono", "Fira Code", ui-monospace, monospace',
+  rounded: '"SF Pro Rounded", "Nunito", "Quicksand", system-ui, sans-serif',
+};
+
+function detailVars(d = {}) {
+  const c = { ...DETAIL_DEFAULT, ...d };
+  const ds = DENSITY_SCALE[c.density] ?? 1;
+  const r = Math.max(0, Math.min(20, Number(c.radius) || 0));
+  const font = FONT_STACKS[c.font] ?? FONT_STACKS.system;
+  const fs = Math.max(11, Math.min(16, Number(c.scale) || 13));
+  const lh = Math.max(1.3, Math.min(2.0, Number(c.lh) || 1.6));
+  const motion = Math.max(0, Math.min(2, Number(c.motion) ?? 1));
+  const pagePads = { compact: "18px 20px 84px", comfort: "28px 32px 96px", cozy: "40px 46px 116px" };
+  return {
+    "--font-sans": font,
+    "--font-display": font,
+    "--font-ui": font,
+    "--base-size": fs + "px",
+    "--line-height": String(lh),
+    "--r-xs": (r * 0.2).toFixed(1) + "px",
+    "--r-sm": (r * 0.4).toFixed(1) + "px",
+    "--r-md": (r * 0.7).toFixed(1) + "px",
+    "--r-lg": r + "px",
+    "--r-xl": (r * 1.3).toFixed(1) + "px",
+    "--r-full": r === 0 ? "2px" : "999px",
+    "--page-pad": pagePads[c.density] ?? pagePads.comfort,
+    "--gap": Math.round(16 * ds) + "px",
+    "--gap-s": Math.round(8 * ds) + "px",
+    "--gap-xs": Math.round(4 * ds) + "px",
+    "--ctl-h": Math.round(34 * ds) + "px",
+    "--row-h": Math.round(44 * ds) + "px",
+    "--stroke-w": c.stroke === 0 ? "0px" : c.stroke === 2 ? "2px" : "1px",
+    "--motion-ms": Math.round(200 * motion) + "ms",
+  };
+}
+
 const THEME_DEFAULT = {
   mode: "dark",
   palette: "default",
@@ -279,6 +321,8 @@ function accentRamp(hex, dark = true, kind = "deep", count = 10) {
 
 export {
   THEME_DEFAULT,
+  DETAIL_DEFAULT,
+  detailVars,
   ACCENT_SWATCHES,
   PALETTES,
   PRESETS,

@@ -1,5 +1,5 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
-import { $, positionMtabInd, DESIGNS, applyDesign, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS } from "../core.js";
+import { $, $$, positionMtabInd, DESIGNS, applyDesign, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS , detailVars, DETAIL_DEFAULT } from "../core.js";
 
 let settingsCache = null;
 
@@ -197,6 +197,33 @@ function syncAppearance() {
   syncSeg($("#nav-seg"), localStorage.getItem("olmr.navmode") || "both");
   syncSeg($("#brand-seg"), localStorage.getItem("olmr.brandpos") || "left");
   syncSeg($("#audience-seg"), localStorage.getItem("olmr.audience") || "expert");
+  /* 主题细节控件 */
+  const db = $("#detail-body");
+  if (db && !db.children.length) {
+    const DET = [
+      ["font", "字体族", "system|系统·无衬线,serif|衬线·serif,mono|等宽·mono,rounded|圆润·rounded", "select"],
+      ["scale", "字号", "12|12px,13|13px,14|14px,15|15px", "select"],
+      ["lh", "行高", "1.4|1.4,1.5|1.5,1.6|1.6,1.7|1.7,1.8|1.8", "select"],
+      ["radius", "圆角", "0|直角,4|极小,8|小,12|中,16|较大,20|大（默认）", "select"],
+      ["density", "密度", "compact|紧凑,comfort|舒适（默认）,cozy|宽松", "select"],
+      ["stroke", "描边", "0|无边框,1|发丝线（默认）,2|加强", "select"],
+      ["motion", "动效", "0|关闭,1|正常（默认）,2|表现", "select"],
+    ];
+    db.innerHTML = DET.map(([key, label, opts, kind]) => `
+      <div class="set-row">
+        <span class="set-key"><b>${label}</b><small>与颜色主题正交</small></span>
+        <select class="sel" data-detail="${key}" aria-label="${label}">${opts.split(",").map(o => {
+          const [v, t] = o.split("|");
+          return `<option value="${v}">${t}</option>`;
+        }).join("")}</select>
+        <span class="hint">${label}即时生效</span>
+      </div>`).join("");
+  }
+  /* 回填当前值 */
+  const det = { ...DETAIL_DEFAULT, ...(themeCfg().details || {}) };
+  $$("#detail-body [data-detail]").forEach(sel => {
+    sel.value = String(det[sel.dataset.detail] ?? "");
+  });
   renderPresets(cfg);
   renderRamp(sub.baseAccent || sub.accent, cfg, document.documentElement.dataset.theme !== "light");
 }
@@ -300,6 +327,17 @@ function wireAppearance() {
     applyThemeCfg({});
     toast("主题已应用");
     syncAppearance();
+  });
+  // 委托到 #detail-body 容器：detail 的 select 由 syncAppearance() 在外观 pane 首次
+  // 展示时才填充，而本函数在启动期（bind.js）即执行、此时 select 尚不存在，逐个绑定会
+  // 全部落空（值改后不生效）。委托到常驻容器则绑定一次即可，重填后依然有效。
+  $("#detail-body")?.addEventListener("change", (ev) => {
+    const sel = ev.target.closest("[data-detail]");
+    if (!sel) return;
+    const k = sel.dataset.detail;
+    let v = sel.value;
+    if (["scale", "lh", "radius"].includes(k)) v = parseFloat(v);
+    applyThemeCfg({ details: { [k]: v } });
   });
   /* 交互模式（专家/新手）——T16 完整实现，此为基础接线 */
   $("#audience-seg")?.addEventListener("click", (ev) => {

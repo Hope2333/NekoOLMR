@@ -9,7 +9,7 @@ import { openRegModal, refreshRegistry } from "./pages/providers.js";
 import { renderSessions, refreshNotifications } from "./pages/sessions.js";
 import { refreshTeams } from "./pages/teams.js";
 import { DESIGNS, DESIGN_DEFAULT, designById, designVars } from "./designs.js";
-import { THEME_DEFAULT, ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp, themeVars, _hx } from "./theme-math.js";
+import { THEME_DEFAULT, DETAIL_DEFAULT, detailVars, ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp, themeVars, _hx } from "./theme-math.js";
 
 const TILE_DEFAULTS = ["gpu", "tier", "calls", "cache", "sess", "p95", "probes", "trend"];
 
@@ -290,6 +290,7 @@ function themeCfg() {
     eink: !!raw.eink,
     bindBg: raw.bindBg === undefined ? true : !!raw.bindBg,
     design: DESIGNS.some((d) => d.id === raw.design) ? raw.design : DESIGN_DEFAULT,
+    details: raw.details && typeof raw.details === "object" ? raw.details : {},
     dark: { ...THEME_DEFAULT.dark, ...(raw.dark || {}) },
     light: { ...THEME_DEFAULT.light, ...(raw.light || {}) },
   };
@@ -346,6 +347,7 @@ function applyThemeCfg(patch = {}, opts = {}) {
     eink: p.eink !== undefined ? !!p.eink : base.eink,
     bindBg: p.bindBg !== undefined ? !!p.bindBg : base.bindBg,
     design: p.design !== undefined ? p.design : base.design,
+    details: { ...base.details, ...(p.details || {}) },
     dark: { ...base.dark, ...(p.dark || {}) },
     light: { ...base.light, ...(p.light || {}) },
   };
@@ -382,9 +384,14 @@ function applyThemeCfg(patch = {}, opts = {}) {
   delete root.dataset.amoled;
   const { vars } = _themeVars(cfg);
   const dsn = designById(cfg.design);
+  /* 设计语言先铺底，主题细节后覆盖：用户在「主题细节」的显式选择（圆角/密度/字体等）
+     必须赢过设计语言的同名 token，否则改了不生效 */
   Object.assign(vars, designVars(dsn));
+  Object.assign(vars, detailVars(cfg.details || {}));
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.dataset.design = dsn.id;
+  const det = cfg.details || {};
+  root.dataset.nav = det.nav || "inherit";
   root.dataset.shell = dsn.shell;
   root.dataset.skin = dsn.skin;
   root.dataset.card = dsn.card || "solid";
@@ -961,7 +968,7 @@ async function refreshPluginState() {
   document.body.classList.toggle("no-local", state.plugins.wsprobe === false);
 }
 
-export {
+export { detailVars, DETAIL_DEFAULT,
   MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, refreshPluginState };
 export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl };
 export { ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp };
