@@ -8,6 +8,7 @@ import { renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, rend
 import { openRegModal, refreshRegistry } from "./pages/providers.js";
 import { renderSessions, refreshNotifications } from "./pages/sessions.js";
 import { refreshTeams } from "./pages/teams.js";
+import { DESIGNS, DESIGN_DEFAULT, designById, designVars } from "./designs.js";
 import { THEME_DEFAULT, ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp, themeVars, _hx } from "./theme-math.js";
 
 const TILE_DEFAULTS = ["gpu", "tier", "calls", "cache", "sess", "p95", "probes", "trend"];
@@ -288,6 +289,7 @@ function themeCfg() {
     pureBlack: !!raw.pureBlack,
     eink: !!raw.eink,
     bindBg: raw.bindBg === undefined ? true : !!raw.bindBg,
+    design: DESIGNS.some((d) => d.id === raw.design) ? raw.design : DESIGN_DEFAULT,
     dark: { ...THEME_DEFAULT.dark, ...(raw.dark || {}) },
     light: { ...THEME_DEFAULT.light, ...(raw.light || {}) },
   };
@@ -343,9 +345,19 @@ function applyThemeCfg(patch = {}, opts = {}) {
     pureBlack: p.pureBlack !== undefined ? !!p.pureBlack : base.pureBlack,
     eink: p.eink !== undefined ? !!p.eink : base.eink,
     bindBg: p.bindBg !== undefined ? !!p.bindBg : base.bindBg,
+    design: p.design !== undefined ? p.design : base.design,
     dark: { ...base.dark, ...(p.dark || {}) },
     light: { ...base.light, ...(p.light || {}) },
   };
+  if (!DESIGNS.some((d) => d.id === cfg.design)) cfg.design = DESIGN_DEFAULT;
+  /* 切换设计语言：带入该设计的强调色与底色，并退出特殊模式叠加 */
+  if (p.design && p.design !== base.design) {
+    const d = designById(cfg.design);
+    cfg.dark.accent = d.accentDark; cfg.dark.baseAccent = d.accentDark;
+    cfg.light.accent = d.accentLight; cfg.light.baseAccent = d.accentLight;
+    if (cfg.bindBg) { cfg.dark.bg = d.bgDark; cfg.light.bg = d.bgLight; }
+    cfg.pureBlack = false; cfg.eink = false;
+  }
   /* 旧格式兼容 */
   if (p.accent) { cfg.dark.accent = p.accent; cfg.light.accent = p.accent; }
   if (p.bgDark) cfg.dark.bg = p.bgDark;
@@ -369,7 +381,14 @@ function applyThemeCfg(patch = {}, opts = {}) {
   root.dataset.themeMode = cfg.mode;
   delete root.dataset.amoled;
   const { vars } = _themeVars(cfg);
+  const dsn = designById(cfg.design);
+  Object.assign(vars, designVars(dsn));
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  root.dataset.design = dsn.id;
+  root.dataset.shell = dsn.shell;
+  root.dataset.skin = dsn.skin;
+  root.dataset.card = dsn.card || "solid";
+  root.dataset.head = dsn.head || "normal";
   const csm = document.querySelector('meta[name="color-scheme"]');
   if (csm) csm.setAttribute("content", eff === "light" ? "light dark" : "dark light");
   const label = cfg.mode === "auto" ? "跟随系统" : eff === "light" ? "亮色" : "暗色";
@@ -380,6 +399,10 @@ function applyThemeCfg(patch = {}, opts = {}) {
     localStorage.setItem("neko-theme", cfg.mode);
   }
   return cfg;
+}
+
+function applyDesign(id) {
+  return applyThemeCfg({ design: id });
 }
 
 function resetThemeCfg() {
@@ -942,3 +965,4 @@ export {
   MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, refreshPluginState };
 export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl };
 export { ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp };
+export { DESIGNS, applyDesign };
