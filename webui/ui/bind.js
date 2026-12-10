@@ -9,7 +9,7 @@ import { netAct, toggleNodesAll } from "./pages/net.js";
 import { wireAnalysis } from "./pages/analysis.js";
 import { renderStats } from "./pages/overview.js";
 import { wireNotifications } from "./pages/sessions.js";
-import { delReg, openRegModal, refreshRegistry, regMeta, renderApis, renderBulkBar, renderProviderNames, stateApis, wireKeys, wireProviderNames} from "./pages/providers.js";
+import { delReg, openProviderNames, openRegModal, refreshRegistry, regMeta, renderApis, renderBulkBar, renderProviderNames, stateApis, wireKeys, wireProviderNameModal, wireProviderNames} from "./pages/providers.js";
 import { wireRules } from "./pages/rules.js";
 import { wireSettings } from "./pages/settings.js";
 import { syncPluginNav, wireNr } from "./pages/nr.js";
@@ -176,6 +176,8 @@ function wire() {
   wireAnalysis();
   wireInvestigate();
   $("#apis-add").addEventListener("click", () => openRegModal("add", "", false));
+  $("#prov-name-open")?.addEventListener("click", () => openProviderNames());
+  wireProviderNameModal();
   $("#net-refresh").addEventListener("click", () => netAct("subscribe"));
   $("#net-ip").addEventListener("click", () => netAct("ip"));
   $("#net-probe").addEventListener("click", () => netAct("probe"));

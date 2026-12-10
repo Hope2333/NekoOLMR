@@ -545,8 +545,40 @@ export async function refreshKeys() {
     </tr>`).join("") || emptyRow(6, "无钥匙");
 }
 
+export function openProviderNames() {
+  const ov = $("#prov-name-modal"), host = $("#pnm-rows");
+  if (!ov || !host) return;
+  const provs = (state.registry && state.registry.registry && state.registry.registry.providers) || {};
+  const ids = Object.keys(provs);
+  host.innerHTML = ids.map((pid) => {
+    const cfg = provs[pid] || {};
+    return `<div class="pn-row">
+      <code class="mono">${esc(pid)}</code>
+      <input class="inp" type="text" data-pnm="${esc(pid)}" value="${esc(cfg.provider_display_name || "")}" placeholder="默认显示 ${esc(pid)}">
+      <button type="button" class="btn mini" data-pnm-save="${esc(pid)}">保存</button>
+    </div>`;
+  }).join("");
+  ov.hidden = false;
+}
+
+export function wireProviderNameModal() {
+  const ov = $("#prov-name-modal");
+  if (!ov) return;
+  ov.addEventListener("click", async (event) => {
+    if (event.target === ov || event.target.closest("#pnm-close") || event.target.closest("#pnm-done")) { ov.hidden = true; return; }
+    const btn = event.target.closest("[data-pnm-save]");
+    if (!btn) return;
+    const pid = btn.dataset.pnmSave;
+    const input = ov.querySelector(`[data-pnm="${CSS.escape(pid)}"]`);
+    const r = await jsonFetch("/api/ui/providers", { method: "POST", body: JSON.stringify({ op: "set-provider-display", name: pid, display_name: (input?.value || "").trim() }) });
+    if (r && r.ok === false) { toast("保存失败"); return; }
+    await refreshProvidersData(); openProviderNames(); toast("已保存");
+  });
+}
+
 export function providerDisplayName(pid) {
-  const p = (state.providers && state.providers.providers) || {};
+  const p = (state.registry && state.registry.registry && state.registry.registry.providers)
+    || (state.providers && state.providers.providers) || {};
   const row = p[pid];
   return (row && (row.provider_display_name || row.display_name)) || pid;
 }

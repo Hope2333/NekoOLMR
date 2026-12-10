@@ -482,6 +482,7 @@
             </label>
             <input type="text" id="apis-filter" class="ctrl" placeholder="搜索 名称 / 类型 / 说明 / 在线组" size="24"/>
             <button class="btn primary" id="apis-add">＋ 添加 API</button>
+            <button class="btn" id="prov-name-open" type="button" title="编辑提供者显示名（弹窗）">提供者显示名</button>
           </div>
         </div>
         <div class="group-chips" id="groups-row">
@@ -1085,6 +1086,14 @@
 
 <!-- 全局规则设定（t18）：右侧抽屉，走既有 overlay 栈 -->
 
+
+<div class="overlay" id="prov-name-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="提供者显示名">
+    <div class="modal-head"><h3>提供者显示名</h3><button class="icon-btn" id="pnm-close" type="button" aria-label="关闭">×</button></div>
+    <div class="modal-body"><p class="hint">仅影响界面展示，不改 PROVIDER ID；留空回落 ID。</p><div id="pnm-rows" class="pn-rows"></div></div>
+    <div class="modal-foot"><button class="btn" id="pnm-done" type="button">完成</button></div>
+  </div>
+</div>
 
 <div class="drawer" id="model-editor" hidden>
   <div class="drawer-card" role="dialog" aria-modal="true" aria-labelledby="model-editor-title">
