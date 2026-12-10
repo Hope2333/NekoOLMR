@@ -12,6 +12,11 @@
 | 页面 | `webui/ui/pages/*.js` | 15 个页面模块（overview/models/providers/keys/teams/sessions/metrics/analysis/investigate/blueprints/net/nr/wsprobe/components/…） |
 | 样式 | `webui/app.css` | 设计 token（`:root` / `[data-theme]`）+ 组件类；禁止 box-shadow、彩色侧条 |
 
+## 设计语言包（独立项目）
+
+- 位置：`~/Projects/neko-ui-design`（README / SPEC.md=Simple v1 契约 / themes=35 套 JSON / reference=壳层截图）。
+- 代码侧：`webui/ui/designs.js`（SHELLS×SKINS×PRESETS）→ 外观页「设计语言」下拉切换。
+
 ## 约定
 
 - 新 token 只加在 `app.css` 的 token 段 → 运行 `python3 tools/gen_tokens.py` → `docs/TOKENS.md` 同步更新（`--check` 失败即 CI 红）。
