@@ -83,12 +83,15 @@ def _data_url(path: str, cfg: dict | None = None) -> str:
         from PIL import Image
         img = Image.open(io.BytesIO(raw))
         fmt = (img.format or "").upper()
-        if max(img.size) > side or fmt not in ("JPEG", "PNG", "WEBP"):
+        mime = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp", "GIF": "image/gif"}.get(fmt)
+        if max(img.size) > side or not mime:
             img = img.convert("RGB")
             img.thumbnail((side, side), Image.LANCZOS)
             buf = io.BytesIO()
             img.save(buf, "JPEG", quality=quality, optimize=True)
             return f"data:image/jpeg;base64,{base64.b64encode(buf.getvalue()).decode('ascii')}"
+        # 无扩展名/未知后缀但确实是 PNG/JPEG/WEBP：按真实格式标注 MIME
+        return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
     except Exception:
         pass  # 无 PIL / 解码失败 → 原样上传
     return f"data:{_mime(path)};base64,{base64.b64encode(raw).decode('ascii')}"

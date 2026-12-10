@@ -1,5 +1,5 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
-import { $, positionMtabInd, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS } from "../core.js";
+import { $, positionMtabInd, DESIGNS, applyDesign, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS } from "../core.js";
 
 let settingsCache = null;
 
@@ -135,6 +135,21 @@ let editMode = "light";
 
 function syncAppearance() {
   const cfg = themeCfg();
+  const dsel = $("#design-sel");
+  if (dsel) {
+    if (!dsel.options.length) {
+      const groups = [...new Set(DESIGNS.map((d) => d.group))];
+      dsel.innerHTML = groups
+        .map((g) => `<optgroup label="${g}">${DESIGNS.filter((d) => d.group === g)
+          .map((d) => `<option value="${d.id}">${d.name}</option>`).join("")}</optgroup>`)
+        .join("");
+    }
+    dsel.value = cfg.design;
+    const dd = $("#design-desc");
+    const cur = DESIGNS.find((d) => d.id === cfg.design);
+    if (dd && cur) dd.textContent = cur.desc;
+    dsel.title = (cur && cur.desc) || "";
+  }
   syncSeg($("#theme-seg"), cfg.mode);
   syncSeg($("#palette-seg"), cfg.palette);
   syncSeg($("#edit-seg"), editMode);
@@ -307,6 +322,10 @@ function wireSettings() {
   document.querySelector(".set-nav")?.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-set]");
     if (b) showSetPane(b.dataset.set);
+  });
+  $("#design-sel")?.addEventListener("change", (e) => {
+    applyDesign(e.target.value);
+    syncAppearance();
   });
   wireSeg($("#theme-seg"), (val) => { applyThemeCfg({ mode: val }); editMode = document.documentElement.dataset.theme === "light" ? "light" : "dark"; syncAppearance(); });
   wireSeg($("#palette-seg"), (val) => { applyThemeCfg({ palette: val }); syncAppearance(); });
