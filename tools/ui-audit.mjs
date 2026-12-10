@@ -41,6 +41,7 @@ const timeoutMs = Number(arg("timeout", 20000));
 
 const VIEWPORTS = [
   { w: 1440, h: 1000, mobile: false },
+  { w: 834, h: 1180, mobile: false },
   { w: 390, h: 820, mobile: true },
 ].filter((v) => !onlyViewport || v.w === onlyViewport);
 const themes = Object.entries(THEMES).filter(([k]) => !onlyTheme || k === onlyTheme);
