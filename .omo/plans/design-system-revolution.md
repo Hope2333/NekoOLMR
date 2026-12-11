@@ -102,7 +102,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
 ## Todos
 > Implementation + Test = ONE todo. Never separate.
 <!-- APPEND TASK BATCHES BELOW THIS LINE WITH edit/apply_patch - never rewrite the headers above. -->
-- [ ] 1. 外观「五分区」重组
+- [x] 1. 外观「五分区」重组
   What to do / Must NOT do: index.html 外观 pane 重排为五分区——①预设主题（现 design-sel 35 套移入 + 更名）②预设颜色主题（theme-presets 8 套）③主题细节（新占位区，T2 填充）④特殊模式（纯黑/墨水屏，保留）⑤交互模式（新占位区，T16 填充）。settings.js `showSetPane('appearance')` 渲染逻辑同步。不改后端；所有现有控件保留功能。
   Closes: GAP-1
   Parallelization: Wave 1 | Blocked by: — | Blocks: 2, 3, 16
@@ -112,7 +112,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(ui): 外观五分区重组（预设主题/颜色主题/主题细节/特殊模式/交互模式）
   Recommended task executor category: deep-low
 
-- [ ] 2. 主题细节引擎（排版/圆角/密度/描边/动效/字体）
+- [x] 2. 主题细节引擎（排版/圆角/密度/描边/动效/字体）
   What to do / Must NOT do: core.js `THEME_DEFAULT.details={font,scale(12-15px),lh(1.4-1.8),radius(0-20),density(comfort/compact/cozy),stroke,motion}`；`detailVars(cfg)` 输出 `--fs-base/--lh/--r-sm|md|lg|xl/--gap-*`（4/8/12/16/20/24 随密度缩放）/`--ctl-h/--row-h/--stroke-w/--motion-ms`；app.css 将卡片/按钮/表格/输入/磁贴的硬编码圆角间距替换为 token 消费；UI 在「主题细节」区加字体族四选（system-ui/serif/mono/rounded）、字号/行高/圆角滑块、密度三档药丸、描边/动效强度。细节不与颜色主题耦合（正交）。
   Closes: GAP-2
   Parallelization: Wave 2 | Blocked by: 1 | Blocks: 3, 15
@@ -132,7 +132,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(designs): 35 套预设主题捆绑细节设定
   Recommended task executor category: deep-low
 
-- [ ] 4. 审计工具平板视口（834×1180）
+- [x] 4. 审计工具平板视口（834×1180）
   What to do / Must NOT do: tools/ui-audit.mjs VIEWPORTS 加 `{w:834,h:1180,mobile:false}`；矩阵变 3 主题×3 视口×13 页=117；重冻基线（--update-baseline）。
   Closes: GAP-4
   Parallelization: Wave 1 | Blocked by: — | Blocks: 5, 6, 7, 9–14, 18
@@ -142,7 +142,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(audit): 平板视口 834×1180（矩阵 117 项）
   Recommended task executor category: quick
 
-- [ ] 5. 八壳 × 三端设计补全
+- [x] 5. 八壳 × 三端设计补全
   What to do / Must NOT do: 断点 768–1023（平板）/ <768（手机）。rail：平板窄图标 56px、手机底栏（现状已有）复核；top：平板横滚、手机汉堡+抽屉；dock：平板右坞窄 56、手机底栏；float：平板浮岛、手机 FAB+sheet；editorial：单列衬线；terminal：手机精简等宽；canvas 见 T7；magazine 见 T6。每壳三端做结构断言。
   Closes: GAP-5
   Parallelization: Wave 3 | Blocked by: 4 | Blocks: 6, 7, 9–14
