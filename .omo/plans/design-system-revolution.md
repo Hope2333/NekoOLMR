@@ -162,7 +162,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(shell): magazine 重建为 atlas（两级导航+内容地图）
   Recommended task executor category: visual-engineering
 
-- [ ] 7. canvas 真·可停靠悬浮面板
+- [x] 7. canvas 真·可停靠悬浮面板
   What to do / Must NOT do: `cfg.canvas={dock:top/right/bottom/left/float,size,thick,collapsed}`；停靠四边（nav 吸附为工具条，厚度=thick px）、自由悬浮（可拖、圆角浮岛、size px）、折叠为把手（42px）；拖拽/停靠持久化 localStorage；手机自动退化 FAB。仅改 canvas 壳的 CSS+JS，不动其他壳。
   Closes: GAP-7
   Parallelization: Wave 3 | Blocked by: 5 | Blocks: —
