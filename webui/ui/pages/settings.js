@@ -1,5 +1,5 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
-import { $, $$, positionMtabInd, DESIGNS, applyDesign, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS , detailVars, DETAIL_DEFAULT } from "../core.js";
+import { $, $$, positionMtabInd, DESIGNS, applyAudience, applyDesign, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, state, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS , detailVars, DETAIL_DEFAULT } from "../core.js";
 import { SKINS, SKIN_IDS, skinById } from "../skins.js";
 
 let settingsCache = null;
@@ -355,12 +355,12 @@ function wireAppearance() {
     if (["scale", "lh", "radius"].includes(k)) v = parseFloat(v);
     applyThemeCfg({ details: { [k]: v } });
   });
-  /* 交互模式（专家/新手）——T16 完整实现，此为基础接线 */
+  /* 交互模式（专家/新手）——T16：seg 切换即时生效并持久化，无需刷新 */
   $("#audience-seg")?.addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-val]");
     if (!b || b.disabled) return;
-    document.body.dataset.audience = b.dataset.val === "novice" ? "novice" : "expert";
-    try { localStorage.setItem("olmr.audience", document.body.dataset.audience); } catch {}
+    syncSeg($("#audience-seg"), b.dataset.val);
+    applyAudience(b.dataset.val, state.nav);
     syncAppearance();
   });
   $("#theme-presets")?.addEventListener("click", (ev) => {

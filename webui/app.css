@@ -4323,3 +4323,29 @@ body.focus-zen .focus-zone { display: block; }
 @media (prefers-reduced-motion: reduce) {
   .skin-motion { animation: none !important; }
 }
+
+/* ===== 交互模式 · 新手（T16）——body[data-audience="novice"]；专家模式不命中，零变化 =====
+   5 页收敛：rail 只留 总览 / 模型（含提供者·钥匙标签）/ 设置，加 rail-more·主题两枚固定按钮 = 5。
+   会话·团组·网络·插件·调查·资源等 rail 入口隐藏（display:none，DOM 不删）。
+   providers / keys 在 UI 里是 page-models 的 data-mtab 标签，导航仍走 #page-models，故二者皆新手可达。 */
+body[data-audience="novice"] .rail-btn[data-nav]:not([data-nav="overview"]):not([data-nav="models"]):not([data-nav="blueprints"]) { display: none; }
+/* 新手桌面 rail 补「更多」入口（默认仅移动端显示），使可见 rail 按钮 = 总览/模型/设置/更多/主题 = 5，
+   隐藏页（会话/指标/网络/插件…）仍可经 more-sheet 到达。 */
+body[data-audience="novice"] .rail-more { display: flex; }
+
+/* 大触控：按钮最小 44px 触控区、控件加高、字号 +1px、行高更松 */
+body[data-audience="novice"] { --ctl-h: 44px; --row-h: 44px; }
+body[data-audience="novice"] .rail-btn { min-height: 44px; }
+body[data-audience="novice"] .rail-btn span { font-size: 11px; line-height: 1.2; }
+body[data-audience="novice"] .toolbar,
+body[data-audience="novice"] .group-row,
+body[data-audience="novice"] .set-row { --ctl-h: 44px; }
+body[data-audience="novice"] .toolbar :is(input:not([type="checkbox"]), select, .dd-btn, .btn),
+body[data-audience="novice"] .group-row :is(input:not([type="checkbox"]), select, .dd-btn, .btn),
+body[data-audience="novice"] .set-row :is(.dd-btn, select, input:not([type="checkbox"])),
+body[data-audience="novice"] #page-settings .btn,
+body[data-audience="novice"] #page-settings .mini { min-height: 44px; }
+body[data-audience="novice"] .btn { font-size: 13px; line-height: 1.35; }
+body[data-audience="novice"] .set-row { min-height: 44px; }
+body[data-audience="novice"] .set-row .hint,
+body[data-audience="novice"] #page-settings .hint { line-height: 1.5; }

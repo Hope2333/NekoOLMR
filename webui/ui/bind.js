@@ -1,6 +1,6 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { wireInvestigate } from "./pages/investigate.js";
-import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyBrandPos, applyDesign, applyNavMode, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, initDropdowns, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg } from "./core.js";
+import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyBrandPos, applyDesign, applyNavMode, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, initDropdowns, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/metrics.js";
@@ -526,7 +526,12 @@ function boot() {
   syncPluginNav();
   const initial = location.hash.replace("#", "").split("&")[0];
   const initialKey = initial === "apis" ? "providers" : initial;
-  refreshPluginState().then(() => showPage(TITLES[initialKey] ? initialKey : "overview"));
+  refreshPluginState().then(() => {
+    const initial = TITLES[initialKey] ? initialKey : "overview";
+    showPage(initial);
+    // 新手模式安全默认：落在隐藏页（会话/指标/分析/网络等）则回总览
+    applyAudience(document.body.dataset.audience, initial);
+  });
   const statsHost = $("#stats");
   if (!state.overview && statsHost) {
     statsHost.dataset.skel = "1";

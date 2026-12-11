@@ -8,6 +8,7 @@ import { renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, rend
 import { openRegModal, refreshRegistry } from "./pages/providers.js";
 import { renderSessions, refreshNotifications } from "./pages/sessions.js";
 import { refreshTeams } from "./pages/teams.js";
+import { AUDIENCE_KEY, audienceGate, normalizeAudience, NOVICE_PAGES } from "./audience.js";
 import { DESIGNS, DESIGN_DEFAULT, designById, designVars, resolveShell, shellVars, SHELLS } from "./designs.js";
 import { buildSkin, SKIN_IDS, SKIN_DEFAULT, skinById } from "./skins.js";
 import { isZen, mountFocus, toggleZen } from "./focus.js";
@@ -882,6 +883,18 @@ function renderAtlasToc(pageEl) {
   crumb.after(toc);
 }
 
+/* 交互模式（专家/新手）——T16。设置 dataset + 持久化；新手落在隐藏页则回总览。
+ * 纯逻辑在 audience.js（NOVICE_PAGES / isNovicePage / audienceGate），此处只做 DOM 副作用。 */
+function applyAudience(mode, curPage) {
+  const m = normalizeAudience(mode);
+  document.body.dataset.audience = m;
+  try { localStorage.setItem(AUDIENCE_KEY, m); } catch {}
+  const page = curPage ?? state.nav ?? "overview";
+  const target = audienceGate(m, page);
+  if (target !== page) showPage(target);
+  return target;
+}
+
 function applyPage(name) {
   const bootHash = location.hash; // replaceState 前捕获，深链 #providers&new 才生效
   if (name === "apis") name = "providers"; // 旧深链兼容
@@ -1235,7 +1248,8 @@ async function refreshPluginState() {
 }
 
 export { detailVars, DETAIL_DEFAULT,
-  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, refreshPluginState, rel, renderAtlasToc, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys };
+  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, refreshPluginState, rel, renderAtlasToc, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys };
 export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl };
+export { NOVICE_PAGES, isNovicePage, audienceGate, normalizeAudience } from "./audience.js";
 export { ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp };
 export { DESIGNS, applyDesign };
