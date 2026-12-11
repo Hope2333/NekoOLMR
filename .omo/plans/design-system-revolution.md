@@ -202,7 +202,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(framework): palette 命令面板优先框架
   Recommended task executor category: visual-engineering
 
-- [ ] 11. 新框架 bento（便当格拖拽磁贴）
+- [x] 11. 新框架 bento（便当格拖拽磁贴）
   What to do / Must NOT do: 首页磁贴可拖拽重排（HTML5 DnD 或 pointer 事件），grid 布局，顺序持久化；其他页保持标准布局。
   Closes: GAP-9（部分）
   Parallelization: Wave 4 | Blocked by: 8, 4 | Blocks: 17
