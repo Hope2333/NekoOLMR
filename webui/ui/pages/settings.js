@@ -1,5 +1,6 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
 import { $, $$, positionMtabInd, DESIGNS, applyDesign, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS , detailVars, DETAIL_DEFAULT } from "../core.js";
+import { SKINS, SKIN_IDS, skinById } from "../skins.js";
 
 let settingsCache = null;
 
@@ -149,6 +150,21 @@ function syncAppearance() {
     const cur = DESIGNS.find((d) => d.id === cfg.design);
     if (dd && cur) dd.textContent = cur.desc;
     dsel.title = (cur && cur.desc) || "";
+  }
+  /* 皮肤：none + 6 套示范，持久化到 themecfg.skin */
+  const ssel = $("#skin-sel");
+  if (ssel) {
+    if (!ssel.options.length) {
+      ssel.innerHTML = SKIN_IDS.map((id) => {
+        const s = skinById(id);
+        return `<option value="${id}">${id === "none" ? "关闭（none）" : esc(s.name)}</option>`;
+      }).join("");
+    }
+    ssel.value = cfg.skin || "none";
+    const sd = $("#skin-desc");
+    const cur = skinById(cfg.skin);
+    if (sd) sd.textContent = cur ? `${cur.name} · ${cur.cfg.pattern}/${cur.cfg.material}/${cur.cfg.motion}` : "无纹理";
+    ssel.title = sd ? sd.textContent : "";
   }
   syncSeg($("#theme-seg"), cfg.mode);
   syncSeg($("#palette-seg"), cfg.palette);
@@ -372,6 +388,9 @@ function wireSettings() {
   });
   $("#design-sel")?.addEventListener("change", (e) => {
     applyDesign(e.target.value);
+  });
+  $("#skin-sel")?.addEventListener("change", (e) => {
+    applyThemeCfg({ skin: e.target.value });
     syncAppearance();
   });
   wireSeg($("#theme-seg"), (val) => { applyThemeCfg({ mode: val }); editMode = document.documentElement.dataset.theme === "light" ? "light" : "dark"; syncAppearance(); });

@@ -9,6 +9,7 @@ import { openRegModal, refreshRegistry } from "./pages/providers.js";
 import { renderSessions, refreshNotifications } from "./pages/sessions.js";
 import { refreshTeams } from "./pages/teams.js";
 import { DESIGNS, DESIGN_DEFAULT, designById, designVars, resolveShell, shellVars, SHELLS } from "./designs.js";
+import { buildSkin, SKIN_IDS, SKIN_DEFAULT, skinById } from "./skins.js";
 import { isZen, mountFocus, toggleZen } from "./focus.js";
 import { THEME_DEFAULT, DETAIL_DEFAULT, detailVars, ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp, themeVars, _hx } from "./theme-math.js";
 import { applyCanvasDock, bindCanvasDock, normalizeCanvasCfg } from "./canvas-dock.js";
@@ -300,6 +301,7 @@ function themeCfg() {
     eink: !!raw.eink,
     bindBg: raw.bindBg === undefined ? true : !!raw.bindBg,
     design: DESIGNS.some((d) => d.id === raw.design) ? raw.design : DESIGN_DEFAULT,
+    skin: SKIN_IDS.includes(raw.skin) ? raw.skin : SKIN_DEFAULT,
     details: raw.details && typeof raw.details === "object" ? raw.details : {},
     canvas: normalizeCanvasCfg(raw.canvas),
     dark: { ...THEME_DEFAULT.dark, ...(raw.dark || {}) },
@@ -491,6 +493,37 @@ function applyShell(shell) {
   return id;
 }
 
+/* T15 皮肤三层节点（创建一次，aria-hidden）：fixed inset:0 z-index:0，位于内容之下。
+ * data-skin 挂 <html> 承载纹理皮肤 id；'none' 时 CSS 隐藏三层。
+ * 仅写 4 个 --skin-* 变量与 data-motion，不读任何颜色主题变量（图案用 currentColor 着色）。 */
+function _ensureSkinNodes() {
+  let box = document.getElementById("skin-layers");
+  if (box) return box;
+  box = document.createElement("div");
+  box.id = "skin-layers";
+  box.setAttribute("aria-hidden", "true");
+  const mk = (cls) => {
+    const el = document.createElement("div");
+    el.className = cls;
+    return el;
+  };
+  box.appendChild(mk("skin-layer"));
+  box.appendChild(mk("skin-noise"));
+  box.appendChild(mk("skin-motion"));
+  document.body.prepend(box);
+  return box;
+}
+
+function _applySkin(root, cfg) {
+  const skin = skinById(cfg.skin);
+  const vars = buildSkin(skin ? skin.cfg : { pattern: "none", material: "none" });
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  root.dataset.skin = cfg.skin;
+  const box = _ensureSkinNodes();
+  const motion = box.querySelector(".skin-motion");
+  if (motion) motion.dataset.motion = skin?.cfg?.motion || "none";
+}
+
 function applyThemeCfg(patch = {}, opts = {}) {
   const base = themeCfg();
   const p = patch || {};
@@ -504,12 +537,14 @@ function applyThemeCfg(patch = {}, opts = {}) {
     eink: p.eink !== undefined ? !!p.eink : base.eink,
     bindBg: p.bindBg !== undefined ? !!p.bindBg : base.bindBg,
     design: p.design !== undefined ? p.design : base.design,
+    skin: p.skin !== undefined ? p.skin : base.skin,
     details: { ...base.details, ...(p.details || {}) },
     canvas: normalizeCanvasCfg({ ...base.canvas, ...(p.canvas || {}) }),
     dark: { ...base.dark, ...(p.dark || {}) },
     light: { ...base.light, ...(p.light || {}) },
   };
   if (!DESIGNS.some((d) => d.id === cfg.design)) cfg.design = DESIGN_DEFAULT;
+  if (!SKIN_IDS.includes(cfg.skin)) cfg.skin = SKIN_DEFAULT;
   /* 切换设计语言：带入该设计的强调色与底色，并退出特殊模式叠加 */
   if (p.design && p.design !== base.design) {
     const d = designById(cfg.design);
@@ -551,7 +586,7 @@ function applyThemeCfg(patch = {}, opts = {}) {
   const det = cfg.details || {};
   root.dataset.nav = det.nav || "inherit";
   applyShell(dsn.shell);
-  root.dataset.skin = dsn.skin;
+  _applySkin(root, cfg);
   root.dataset.card = dsn.card || "solid";
   root.dataset.head = dsn.head || "normal";
   const csm = document.querySelector('meta[name="color-scheme"]');

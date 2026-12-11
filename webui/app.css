@@ -4263,3 +4263,63 @@ body.focus-zen .focus-zone { display: block; }
   }
   [data-shell="focus"] .page { padding: 24px 16px 80px; }
 }
+
+/* ===== T15 参数化矢量皮肤层（零位图）=====
+ * 三层正交：图案(.skin-layer, SVG data URI repeat) / 材质(.skin-noise, feTurbulence 烤瓦) /
+ * 动效(.skin-motion, 仅 transform/opacity)。均 position:fixed 全屏合成层，z-index:0 位于内容之下。
+ * currentColor 着色：图案用 var(--on-surface-variant)，与颜色主题正交（不读具体色值）。
+ * data-skin 挂在 <html>；为 'none' 时三层一并隐藏。 */
+.skin-layer,
+.skin-noise,
+.skin-motion {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  display: none;
+}
+:root[data-skin]:not([data-skin="none"]) .skin-layer,
+:root[data-skin]:not([data-skin="none"]) .skin-noise,
+:root[data-skin]:not([data-skin="none"]) .skin-motion { display: block; }
+
+/* 图案层：SVG 瓦 repeat；color 注入 currentColor 着色；opacity 由 --skin-opacity 控制 */
+.skin-layer {
+  background: var(--skin-pattern) repeat;
+  color: var(--on-surface-variant);
+  opacity: var(--skin-opacity, 0.5);
+}
+/* 材质层：feTurbulence 烤瓦 repeat，独立低透明叠加 */
+.skin-noise {
+  background: var(--skin-material) repeat;
+  color: var(--on-surface-variant);
+  opacity: 0.5;
+  mix-blend-mode: soft-light;
+}
+/* 动效层：柔和光晕，仅 transform/opacity 合成动画（不碰 background-position） */
+.skin-motion {
+  background:
+    radial-gradient(60% 50% at 30% 20%, color-mix(in srgb, var(--on-surface-variant) 12%, transparent), transparent 70%),
+    linear-gradient(180deg, transparent 40%, color-mix(in srgb, var(--on-surface-variant) 8%, transparent) 50%, transparent 60%);
+  will-change: transform, opacity;
+}
+.skin-motion[data-motion="drift"]   { animation: skin-drift   calc(var(--skin-speed, 0) * 1s) ease-in-out infinite; }
+.skin-motion[data-motion="breathe"] { animation: skin-breathe calc(var(--skin-speed, 0) * 1s) ease-in-out infinite; }
+.skin-motion[data-motion="scan"]    { animation: skin-scan    calc(var(--skin-speed, 0) * 1s) linear infinite; }
+
+@keyframes skin-drift {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50%      { transform: translate3d(2.5%, -2%, 0); }
+}
+@keyframes skin-breathe {
+  0%, 100% { opacity: 0.25; transform: scale(1); }
+  50%      { opacity: 0.7;  transform: scale(1.04); }
+}
+@keyframes skin-scan {
+  0%   { transform: translateY(-60%); }
+  100% { transform: translateY(60%); }
+}
+
+/* reduced-motion：只关运动，不关纹理（静态图案/材质保留）；--skin-speed=0 同样静止 */
+@media (prefers-reduced-motion: reduce) {
+  .skin-motion { animation: none !important; }
+}
