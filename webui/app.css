@@ -3424,6 +3424,13 @@ body { font-size: var(--base-size, 13px); line-height: var(--line-height, 1.55);
   [data-shell="canvas"] .rail .brand { display: none; }
   [data-shell="canvas"] .rail-btn span { display: none; }
   [data-shell="canvas"] .page { max-width: none; padding: 40px 48px 140px; }
+
+  /* 槽位变量驱动：新壳仅补一条拓扑表即可成型；8 个既有壳的专属规则是更高特异性的微调 */
+  .shell { grid-template-columns: var(--slot-grid, var(--rail) 1fr); grid-template-rows: var(--slot-rows, none); }
+  .rail { position: var(--slot-nav-pos, sticky); width: var(--slot-nav-size, auto);
+    flex-direction: var(--slot-nav-flow, column); order: var(--slot-nav-order, 0); display: var(--slot-nav-display, flex); }
+  main { padding-bottom: var(--slot-main-pad, 0); }
+  .page { max-width: var(--slot-content-max, none); }
 }
 
 /* 卡片/标题形态修饰（由设计语言包驱动） */
@@ -3505,6 +3512,13 @@ body { font-size: var(--base-size, 13px); line-height: var(--line-height, 1.55);
   [data-shell="canvas"] .rail nav { flex-direction: row; overflow-x: auto; }
   [data-shell="canvas"] .rail-btn span { display: none; }
   [data-shell="canvas"] .page { padding: 32px 32px 120px; }
+
+  /* 平板槽位变体（媒体查询选变量族，无需 JS 监听视口） */
+  .shell { grid-template-columns: var(--slot-tablet-grid, var(--slot-grid, var(--rail) 1fr)); grid-template-rows: var(--slot-tablet-rows, none); }
+  .rail { position: var(--slot-tablet-nav-pos, sticky); width: var(--slot-tablet-nav-size, auto);
+    flex-direction: var(--slot-tablet-nav-flow, column); display: var(--slot-tablet-nav-display, flex); }
+  main { padding-bottom: var(--slot-tablet-main-pad, 0); }
+  .page { max-width: var(--slot-tablet-content-max, none); }
 }
 
 /* ============ 壳层 · 手机 <768px（底部标签栏 / 汉堡抽屉 / FAB+全屏面板 / 单栏） ============ */
@@ -3605,4 +3619,11 @@ body { font-size: var(--base-size, 13px); line-height: var(--line-height, 1.55);
   [data-shell="canvas"] .rail-btn span { display: none; }
   [data-shell="canvas"] .rail-foot { flex-direction: column; }
   [data-shell="canvas"] .page { max-width: none; padding: 28px 18px 116px; }
+
+  /* 手机槽位变体：折叠为底栏 / 顶栏 / 抽屉 / FAB */
+  .shell { grid-template-columns: var(--slot-phone-grid, 1fr); grid-template-rows: var(--slot-phone-rows, none); }
+  .rail { position: var(--slot-phone-nav-pos, fixed); width: var(--slot-phone-nav-size, 100%);
+    flex-direction: var(--slot-phone-nav-flow, row); display: var(--slot-phone-nav-display, flex); }
+  main { padding-bottom: var(--slot-phone-main-pad, 0); }
+  .page { max-width: var(--slot-phone-content-max, none); }
 }

@@ -1,0 +1,12 @@
+T8 布局槽位系统 — 实测（CDP，动态 import core.js 走真实 applyShell）
+rail      display=flex  w=76px   pos=sticky  grid=76px 1fr
+top       display=flex  w=1440px pos=sticky  grid=1fr (nav 顶部横条)
+dock      display=flex  w=76px   pos=sticky  grid=1fr 76px (nav 右列)
+editorial display=none  w=0px    pos=static  page.maxWidth=980px
+terminal  display=flex  w=56px   pos=sticky  grid=56px 1fr
+magazine  display=flex  w=236px  pos=sticky
+canvas    display=flex  w=42px   pos=fixed
+fallback  applyShell('bogus') → 'rail'，dataset.shell=rail，rail w=76px，console.warn 触发
+console_errors = 0
+bun test tests/ui/ = 48 tests / 1204 expects / 0 fail
+AUDIT OK（117 检查）；pytest 955 passed / 5 skipped

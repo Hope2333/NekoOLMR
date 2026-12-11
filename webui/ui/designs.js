@@ -148,3 +148,152 @@ export function designVars(d) {
     "--card-border": `${d.border}px`,
   };
 }
+
+/* ---------------- 槽位拓扑：五槽模型（nav / toolbar / content / aside / overlay） ----------------
+ * 每壳注册一张拓扑表，applyShell() 把它压成 CSS 变量，app.css 统一消费；
+ * 后续新框架只需补一条表即可成型，不再堆 `[data-shell=...]` if-else。
+ *
+ * nav     导航槽：anchor 停靠语义 / pos 实际 position / size 主轴尺寸 / flow 主轴方向 / order 网格顺序
+ * toolbar 工具槽：pos
+ * content 内容槽：cols 网格列 / rows 网格行 / max 内容限宽 / mainPad 主体底部留白
+ * aside   侧坞槽（预留：DOM 出现 .aside 即生效）
+ * overlay 浮层槽：sheet / dialog / full
+ *
+ * 桌面为基准；tablet（768–1023）与 phone（<768）各覆盖差异，
+ * 三端均只靠拓扑数据即可成型（移动端折叠为「底栏 / 顶栏 / 抽屉」槽位变体）。
+ */
+export const SLOT_NAMES = ["nav", "toolbar", "content", "aside", "overlay"];
+
+const NAV = (nav) => ({ anchor: "left", pos: "sticky", size: "76px", flow: "column", order: "0", display: "flex", ...nav });const CONTENT = (content) => ({ cols: "76px 1fr", rows: "none", max: "none", mainPad: "0px", ...content });
+const TOPO = (nav, content, extra = {}) => ({
+  nav: NAV(nav),
+  toolbar: { pos: "sticky-top", ...(extra.toolbar || {}) },
+  content: CONTENT(content),
+  aside: { pos: "none", size: "0px", ...(extra.aside || {}) },
+  overlay: { mode: "sheet", ...(extra.overlay || {}) },
+  tablet: {
+    nav: NAV({ size: "56px", ...(extra.tablet?.nav || {}) }),
+    content: CONTENT({ cols: "56px 1fr", ...(extra.tablet?.content || {}) }),
+  },
+  phone: {
+    nav: NAV({ anchor: "bottom", pos: "fixed", size: "100%", flow: "row", ...(extra.phone?.nav || {}) }),
+    content: CONTENT({ cols: "1fr", ...(extra.phone?.content || {}) }),
+  },
+  ...(extra.reserved ? { reserved: true } : {}),
+});
+
+export const SHELL_TOPOLOGY = {
+  /* 8 个既有壳：桌面值对齐当前 app.css，三端变体即折叠行为 */
+  rail: TOPO(
+    { anchor: "left", pos: "sticky", size: "76px", flow: "column" },
+    { cols: "76px 1fr" },
+  ),
+  top: TOPO(
+    { anchor: "top", pos: "sticky", size: "100%", flow: "row" },
+    { cols: "1fr", rows: "auto 1fr" },
+    {
+      tablet: { nav: { anchor: "top", pos: "sticky", size: "100%", flow: "row" }, content: { cols: "1fr", rows: "auto 1fr" } },
+      phone: { nav: { anchor: "top", pos: "sticky", size: "100%", flow: "row" }, content: { cols: "1fr", rows: "auto 1fr" } },
+    },
+  ),
+  dock: TOPO(
+    { anchor: "right", pos: "sticky", size: "76px", flow: "column", order: "2" },
+    { cols: "1fr 76px" },
+    { tablet: { nav: { anchor: "right", pos: "sticky", size: "56px", order: "2" }, content: { cols: "1fr 56px" } } },
+  ),
+  float: TOPO(
+    { anchor: "bottom", pos: "fixed", size: "auto", flow: "row" },
+    { cols: "1fr", mainPad: "110px" },
+    {
+      tablet: { nav: { anchor: "bottom", pos: "fixed", size: "auto", flow: "row" }, content: { cols: "1fr", mainPad: "118px" } },
+      phone: { nav: { anchor: "float", pos: "fixed", size: "60px", flow: "column" }, content: { cols: "1fr", mainPad: "0px" } },
+    },
+  ),
+  editorial: TOPO(
+    { anchor: "none", pos: "static", size: "0px", display: "none" },
+    { cols: "1fr", max: "980px" },
+    {
+      tablet: { nav: { display: "none", pos: "static", size: "0px" }, content: { cols: "1fr", max: "760px" } },
+      phone: { nav: { display: "none", pos: "static", size: "0px" }, content: { cols: "1fr", max: "none" } },
+    },
+  ),
+  terminal: TOPO(
+    { anchor: "left", pos: "sticky", size: "56px", flow: "column" },
+    { cols: "56px 1fr" },
+    {
+      tablet: { nav: { size: "48px" }, content: { cols: "48px 1fr" } },
+      phone: { nav: { anchor: "top", pos: "sticky", size: "100%", flow: "row" }, content: { cols: "1fr", rows: "auto 1fr" } },
+    },
+  ),
+  magazine: TOPO(
+    { anchor: "left", pos: "sticky", size: "236px", flow: "column" },
+    { cols: "236px 1fr", max: "1120px" },
+    {
+      tablet: { nav: { size: "200px" }, content: { cols: "200px 1fr" } },
+      phone: { nav: { anchor: "top", pos: "static", size: "100%", flow: "row" }, content: { cols: "1fr", max: "none" } },
+    },
+  ),
+  canvas: TOPO(
+    { anchor: "float", pos: "fixed", size: "auto", flow: "column" },
+    { cols: "1fr" },
+    {
+      tablet: { nav: { anchor: "float", pos: "fixed", size: "auto", flow: "row" } },
+      phone: { nav: { anchor: "float", pos: "fixed", size: "56px", flow: "column" } },
+    },
+  ),
+
+  /* 6 个预留框架位：先把拓扑补齐，后续实现只需接 DOM / 微调，不再改槽位机制 */
+  bento: TOPO({ anchor: "top", pos: "sticky", size: "100%", flow: "row" }, { cols: "1fr", max: "1320px" }, { reserved: true }),
+  split: TOPO({ anchor: "left", pos: "sticky", size: "72px", flow: "column" }, { cols: "72px 1fr" }, { reserved: true }),
+  sidebar: TOPO({ anchor: "left", pos: "sticky", size: "240px", flow: "column" }, { cols: "240px 1fr" }, { reserved: true }),
+  focus: TOPO({ anchor: "none", pos: "static", size: "0px", display: "none" }, { cols: "1fr", max: "720px" }, { reserved: true }),
+  command: TOPO({ anchor: "top", pos: "sticky", size: "100%", flow: "row" }, { cols: "1fr" }, { reserved: true }),
+  workbench: TOPO({ anchor: "left", pos: "sticky", size: "64px", flow: "column" }, { cols: "64px 1fr" }, { reserved: true }),
+};
+
+/** 非法壳名 → rail 回退纯逻辑（applyShell 负责落 DOM 与告警）。 */
+export function resolveShell(id) {
+  return typeof id === "string" && Object.hasOwn(SHELL_TOPOLOGY, id)
+    ? { id, fallback: false }
+    : { id: "rail", fallback: true };
+}
+
+/** 拓扑表 → CSS 变量（纯函数）。桌面 + 平板 + 手机三套变量一次产出，
+ * app.css 用媒体查询各取所需（无需 JS 监听视口）。 */
+export function shellVars(id) {
+  const t = (typeof id === "string" && Object.hasOwn(SHELL_TOPOLOGY, id)) ? SHELL_TOPOLOGY[id] : SHELL_TOPOLOGY.rail;
+  const tb = t.tablet;
+  const ph = t.phone;
+  return {
+    "--slot-grid": t.content.cols,
+    "--slot-rows": t.content.rows,
+    "--slot-nav-anchor": t.nav.anchor,
+    "--slot-nav-pos": t.nav.pos,
+    "--slot-nav-size": t.nav.size,
+    "--slot-nav-flow": t.nav.flow,
+    "--slot-nav-order": t.nav.order,
+    "--slot-nav-display": t.nav.display,
+    "--slot-toolbar-pos": t.toolbar.pos,
+    "--slot-content-max": t.content.max,
+    "--slot-main-pad": t.content.mainPad,
+    "--slot-aside-pos": t.aside.pos,
+    "--slot-aside-size": t.aside.size,
+    "--slot-overlay-mode": t.overlay.mode,
+    "--slot-tablet-grid": tb.content.cols,
+    "--slot-tablet-rows": tb.content.rows,
+    "--slot-tablet-nav-pos": tb.nav.pos,
+    "--slot-tablet-nav-size": tb.nav.size,
+    "--slot-tablet-nav-flow": tb.nav.flow,
+    "--slot-tablet-nav-display": tb.nav.display,
+    "--slot-tablet-content-max": tb.content.max,
+    "--slot-tablet-main-pad": tb.content.mainPad,
+    "--slot-phone-grid": ph.content.cols,
+    "--slot-phone-rows": ph.content.rows,
+    "--slot-phone-nav-pos": ph.nav.pos,
+    "--slot-phone-nav-size": ph.nav.size,
+    "--slot-phone-nav-flow": ph.nav.flow,
+    "--slot-phone-nav-display": ph.nav.display,
+    "--slot-phone-content-max": ph.content.max,
+    "--slot-phone-main-pad": ph.content.mainPad,
+  };
+}

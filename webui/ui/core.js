@@ -8,7 +8,7 @@ import { renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, rend
 import { openRegModal, refreshRegistry } from "./pages/providers.js";
 import { renderSessions, refreshNotifications } from "./pages/sessions.js";
 import { refreshTeams } from "./pages/teams.js";
-import { DESIGNS, DESIGN_DEFAULT, designById, designVars } from "./designs.js";
+import { DESIGNS, DESIGN_DEFAULT, designById, designVars, resolveShell, shellVars } from "./designs.js";
 import { THEME_DEFAULT, DETAIL_DEFAULT, detailVars, ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp, themeVars, _hx } from "./theme-math.js";
 
 const TILE_DEFAULTS = ["gpu", "tier", "calls", "cache", "sess", "p95", "probes", "trend"];
@@ -334,6 +334,17 @@ function _watchScheme() {
   });
 }
 
+/* 壳层切换枢纽：五槽拓扑 → CSS 变量 + data-shell。非法壳名回退 rail 并告警。 */
+function applyShell(shell) {
+  const { id, fallback } = resolveShell(shell);
+  if (fallback) console.warn(`[shell] 未知壳名 ${JSON.stringify(shell)}，已回退 rail`);
+  const root = document.documentElement;
+  root.dataset.shell = id;
+  const vars = shellVars(id);
+  for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  return id;
+}
+
 function applyThemeCfg(patch = {}, opts = {}) {
   const base = themeCfg();
   const p = patch || {};
@@ -392,7 +403,7 @@ function applyThemeCfg(patch = {}, opts = {}) {
   root.dataset.design = dsn.id;
   const det = cfg.details || {};
   root.dataset.nav = det.nav || "inherit";
-  root.dataset.shell = dsn.shell;
+  applyShell(dsn.shell);
   root.dataset.skin = dsn.skin;
   root.dataset.card = dsn.card || "solid";
   root.dataset.head = dsn.head || "normal";
@@ -969,7 +980,7 @@ async function refreshPluginState() {
 }
 
 export { detailVars, DETAIL_DEFAULT,
-  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, refreshPluginState };
+  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, refreshPluginState };
 export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl };
 export { ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp };
 export { DESIGNS, applyDesign };
