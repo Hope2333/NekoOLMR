@@ -8,7 +8,7 @@ import { renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, rend
 import { openRegModal, refreshRegistry } from "./pages/providers.js";
 import { renderSessions, refreshNotifications } from "./pages/sessions.js";
 import { refreshTeams } from "./pages/teams.js";
-import { DESIGNS, DESIGN_DEFAULT, designById, designVars, resolveShell, shellVars } from "./designs.js";
+import { DESIGNS, DESIGN_DEFAULT, designById, designVars, resolveShell, shellVars, SHELLS } from "./designs.js";
 import { THEME_DEFAULT, DETAIL_DEFAULT, detailVars, ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp, themeVars, _hx } from "./theme-math.js";
 
 const TILE_DEFAULTS = ["gpu", "tier", "calls", "cache", "sess", "p95", "probes", "trend"];
@@ -342,6 +342,8 @@ function applyShell(shell) {
   root.dataset.shell = id;
   const vars = shellVars(id);
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  // 壳切换即同步两级导航：atlas 重建 TOC/面包屑，切走自动清理（renderAtlasToc 幂等清旧节点）
+  renderAtlasToc(document.querySelector('.page[data-active="1"]'));
   return id;
 }
 
@@ -628,6 +630,78 @@ function showPage(name) {
 
 const PAGE_PLUGIN = { nr: "nekorouter", wsprobe: "wsprobe" };
 
+/* ------------------------------------------- atlas 壳：两级导航（内容地图 TOC + 面包屑） */
+
+/** 幂等清掉旧 TOC / 面包屑节点（切走壳时也靠这步清理）。 */
+function clearAtlasNav() {
+  $$(".atlas-toc, .atlas-crumb").forEach((el) => el.remove());
+}
+
+/** 从页面标题/卡片头派生目录条目，给无 id 的目标补一个稳定 id。 */
+function atlasSections(pageEl) {
+  const targets = pageEl ? [...pageEl.querySelectorAll("h2, .card-head h3, .section-title h2")] : [];
+  return targets.map((el, i) => {
+    if (!el.id) el.id = `atlas-sec-${i}`;
+    return { id: el.id, text: (el.textContent || "").trim() || `区块 ${i + 1}`, el };
+  });
+}
+
+function scrollAtlasTo(id) {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/** atlas 壳的两级导航：内容地图（TOC）+ 面包屑。仅在 atlas 壳注入，切走即清。
+ * 壳名取 SHELLS 里的中文名「目录」——面包屑面向用户，与导航按钮文案一致。 */
+function renderAtlasToc(pageEl) {
+  clearAtlasNav();
+  if (document.documentElement.dataset.shell !== "atlas") return; // 非 atlas：旧节点已清，直接返回
+  const sections = atlasSections(pageEl);
+  const shellName = SHELLS.find((s) => s.id === "atlas")?.name || "atlas";
+  const pageName = (TITLES[state.nav] || TITLES.overview)[0];
+
+  // 面包屑：壳名 · 页名 · 首个区块名（每个条目可点回对应层级）
+  const crumb = document.createElement("nav");
+  crumb.className = "atlas-crumb";
+  crumb.setAttribute("aria-label", "面包屑");
+  const mk = (label, targetId) => {
+    const a = document.createElement(targetId ? "a" : "span");
+    a.textContent = label;
+    a.className = "atlas-crumb-item";
+    if (targetId) {
+      a.href = `#${targetId}`;
+      a.addEventListener("click", (e) => { e.preventDefault(); scrollAtlasTo(targetId); });
+    }
+    return a;
+  };
+  crumb.append(mk(shellName));
+  crumb.append(mk(pageName));
+  if (sections[0]) crumb.append(mk(sections[0].text, sections[0].id));
+  pageEl?.prepend(crumb);
+
+  // 内容地图：可折叠目录（手机端折叠为顶栏下拉，靠 <details> 原生行为）
+  const toc = document.createElement("nav");
+  toc.className = "atlas-toc";
+  toc.setAttribute("aria-label", "内容地图");
+  const det = document.createElement("details");
+  const sum = document.createElement("summary");
+  sum.textContent = "目录";
+  det.append(sum);
+  const list = document.createElement("ul");
+  sections.forEach((s) => {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = `#${s.id}`;
+    a.textContent = s.text;
+    a.addEventListener("click", (e) => { e.preventDefault(); scrollAtlasTo(s.id); det.open = false; });
+    li.append(a);
+    list.append(li);
+  });
+  det.append(list);
+  toc.append(det);
+  crumb.after(toc);
+}
+
 function applyPage(name) {
   const bootHash = location.hash; // replaceState 前捕获，深链 #providers&new 才生效
   if (name === "apis") name = "providers"; // 旧深链兼容
@@ -737,6 +811,7 @@ function applyPage(name) {
   }
   syncModelsTabs();
   positionMtabInd();
+  renderAtlasToc(document.querySelector('.page[data-active="1"]'));
 }
 
 /* ------------------------------------------- 模型 / 提供者切换器滚动联动 */
@@ -980,7 +1055,7 @@ async function refreshPluginState() {
 }
 
 export { detailVars, DETAIL_DEFAULT,
-  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, rel, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, refreshPluginState };
+  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, refreshPluginState, rel, renderAtlasToc, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys };
 export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl };
 export { ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp };
 export { DESIGNS, applyDesign };

@@ -2003,6 +2003,17 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
   .rail-btn { flex: 1; height: 100%; padding: 3px 2px; }
   .rail #theme-toggle { flex: 0 0 48px; }
 
+  /* atlas：窄屏回到底栏（桌面目录侧栏仅在 ≥841px 生效，此处覆盖其 width）
+     —— 否则 [data-shell=atlas] .rail 的 236px 会撑出视口。 */
+  [data-shell="atlas"] .rail {
+    width: auto;
+    align-items: center;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  }
+  [data-shell="atlas"] .rail-btn { justify-content: center; }
+  [data-shell="atlas"] .rail-btn span { font-size: 10px; letter-spacing: 0; }
+  [data-shell="atlas"] .atlas-crumb { margin-bottom: 12px; }
+
   .topbar-inner { padding: 10px 16px; min-height: 58px; gap: 10px; }
   .main { padding-bottom: 0; }
   .page { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
@@ -3406,13 +3417,30 @@ body { font-size: var(--base-size, 13px); line-height: var(--line-height, 1.55);
   [data-shell="terminal"] .card { border-radius: 0; }
 
   /* 目录：左侧文字目录 */
-  [data-shell="magazine"] .shell { grid-template-columns: 236px 1fr; }
-  [data-shell="magazine"] .rail { width: 236px; align-items: stretch; padding: 24px 18px; }
-  [data-shell="magazine"] .rail-btn { justify-content: flex-start; }
-  [data-shell="magazine"] .rail-btn svg { display: none; }
-  [data-shell="magazine"] .rail-btn span { font-size: 13px; letter-spacing: .02em; }
-  [data-shell="magazine"] .page { max-width: 1120px; padding: 44px 40px 120px; }
-  [data-shell="magazine"] #page-title { font-size: 2rem; }
+  [data-shell="atlas"] .shell { grid-template-columns: 236px 1fr; }
+  [data-shell="atlas"] .rail { width: 236px; align-items: stretch; padding: 24px 18px; }
+  [data-shell="atlas"] .rail-btn { justify-content: flex-start; }
+  [data-shell="atlas"] .rail-btn svg { display: none; }
+  [data-shell="atlas"] .rail-btn span { font-size: 13px; letter-spacing: .02em; }
+  [data-shell="atlas"] .page { max-width: 1120px; padding: 44px 40px 120px; }
+  [data-shell="atlas"] #page-title { font-size: 2rem; }
+  /* atlas 两级导航：面包屑 + 内容地图（TOC）置于内容列顶部 */
+  [data-shell="atlas"] .atlas-crumb { display: flex; flex-wrap: wrap; gap: 8px;
+    align-items: center; font-size: 13px; color: var(--outline-variant);
+    margin-bottom: 18px; }
+  [data-shell="atlas"] .atlas-crumb-item { color: inherit; text-decoration: none; }
+  [data-shell="atlas"] .atlas-crumb-item + .atlas-crumb-item::before { content: "·"; margin-right: 8px; }
+  [data-shell="atlas"] a.atlas-crumb-item { color: var(--on-surface); }
+  [data-shell="atlas"] a.atlas-crumb-item:hover { text-decoration: underline; }
+  [data-shell="atlas"] .atlas-toc { margin-bottom: 24px;
+    border: 1px solid var(--outline-variant); border-radius: 8px;
+    background: color-mix(in srgb, var(--surface-container) 60%, transparent); }
+  [data-shell="atlas"] .atlas-toc summary { cursor: pointer; padding: 12px 18px;
+    font-size: 13px; letter-spacing: .04em; color: var(--on-surface); }
+  [data-shell="atlas"] .atlas-toc ul { list-style: none; margin: 0; padding: 0 18px 12px; }
+  [data-shell="atlas"] .atlas-toc li a { display: block; padding: 5px 0;
+    font-size: 13px; color: var(--outline-variant); text-decoration: none; }
+  [data-shell="atlas"] .atlas-toc li a:hover { color: var(--on-surface); text-decoration: underline; }
 
   /* 画布：浮动工具岛 */
   [data-shell="canvas"] .shell { grid-template-columns: 1fr; }
@@ -3496,10 +3524,14 @@ body { font-size: var(--base-size, 13px); line-height: var(--line-height, 1.55);
   [data-shell="terminal"] .rail-btn span { display: none; }
   [data-shell="terminal"] .page { padding: 16px 20px 88px; }
 
-  /* magazine：保持双栏，目录收窄到 200px */
-  [data-shell="magazine"] .shell { grid-template-columns: 200px 1fr; }
-  [data-shell="magazine"] .rail { width: 200px; padding: 20px 14px; }
-  [data-shell="magazine"] .page { padding: 36px 28px 120px; }
+  /* atlas：保持双栏，目录收窄到 200px */
+  [data-shell="atlas"] .shell { grid-template-columns: 200px 1fr; }
+  [data-shell="atlas"] .rail { width: 200px; padding: 20px 14px; }
+  [data-shell="atlas"] .page { padding: 36px 28px 120px; }
+  [data-shell="atlas"] .atlas-crumb { margin-bottom: 14px; }
+  [data-shell="atlas"] .atlas-toc { margin-bottom: 20px; }
+  [data-shell="atlas"] .atlas-toc summary,
+  [data-shell="atlas"] .atlas-toc li a { font-size: 12px; }
 
   /* canvas：右下悬浮工具岛 */
   [data-shell="canvas"] .shell { grid-template-columns: 1fr; }
@@ -3593,18 +3625,22 @@ body { font-size: var(--base-size, 13px); line-height: var(--line-height, 1.55);
   [data-shell="terminal"] .card { border-radius: 0; }
   [data-shell="terminal"] main { padding-bottom: 0; }
 
-  /* magazine：单栏，目录折叠为顶部下拉条（无 JS，靠 sticky 横滚） */
-  [data-shell="magazine"] .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  [data-shell="magazine"] .rail { position: static; width: 100%; height: 52px; flex-direction: row;
+  /* atlas：单栏，目录折叠为顶部下拉条（无 JS，靠 sticky 横滚） */
+  [data-shell="atlas"] .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  [data-shell="atlas"] .rail { position: static; width: 100%; height: 52px; flex-direction: row;
     align-items: center; flex-wrap: nowrap; gap: 4px; padding: 6px 12px;
     border-right: 0; border-bottom: 1px solid var(--outline-variant); }
-  [data-shell="magazine"] .rail .brand { display: flex; flex: 0 0 auto; }
-  [data-shell="magazine"] .rail nav { flex-direction: row; flex: 1 1 auto; overflow-x: auto; gap: 2px; }
-  [data-shell="magazine"] .rail-btn { justify-content: center; height: 38px; padding: 0 10px; }
-  [data-shell="magazine"] .rail-btn svg { display: none; }
-  [data-shell="magazine"] .rail-btn span { font-size: 13px; letter-spacing: .02em; }
-  [data-shell="magazine"] .page { max-width: none; padding: 28px 18px 96px; }
-  [data-shell="magazine"] main { padding-bottom: 0; }
+  [data-shell="atlas"] .rail .brand { display: flex; flex: 0 0 auto; }
+  [data-shell="atlas"] .rail nav { flex-direction: row; flex: 1 1 auto; overflow-x: auto; gap: 2px; }
+  [data-shell="atlas"] .rail-btn { justify-content: center; height: 38px; padding: 0 10px; }
+  [data-shell="atlas"] .rail-btn svg { display: none; }
+  [data-shell="atlas"] .rail-btn span { font-size: 13px; letter-spacing: .02em; }
+  [data-shell="atlas"] .page { max-width: none; padding: 28px 18px 96px; }
+  [data-shell="atlas"] main { padding-bottom: 0; }
+  /* atlas：目录折叠为顶栏下拉（<details> 原生折叠），面包屑精简 */
+  [data-shell="atlas"] .atlas-crumb { margin-bottom: 12px; font-size: 12px; }
+  [data-shell="atlas"] .atlas-toc { margin-bottom: 16px; }
+  [data-shell="atlas"] .atlas-toc summary { padding: 10px 14px; }
 
   /* canvas：右下 FAB + 全屏面板空间 */
   [data-shell="canvas"] .shell { grid-template-columns: 1fr; }

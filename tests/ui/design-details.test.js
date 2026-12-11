@@ -2,7 +2,7 @@
  *
  * 覆盖：
  *   1. 35 套预设每套都带 details 对象；
- *   2. 各壳系细节基表按语义取值（terminal / editorial / magazine）；
+ *   2. 各壳系细节基表按语义取值（terminal / editorial / atlas）；
  *   3. 合并优先级：用户手调（patch.details）赢过预设 details，预设单独时生效。
  */
 import { describe, expect, test } from "bun:test";
@@ -32,8 +32,8 @@ describe("预设捆绑主题细节", () => {
     expect(e.details.radius).toBe(20);
   });
 
-  test("magazine 系：serif 字体 + 圆角 8", () => {
-    const m = designById(DESIGNS.find((x) => x.shell === "magazine").id);
+  test("atlas 系：serif 字体 + 圆角 8", () => {
+    const m = designById(DESIGNS.find((x) => x.shell === "atlas").id);
     expect(m.details.font).toBe("serif");
     expect(m.details.radius).toBe(8);
   });

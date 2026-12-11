@@ -152,7 +152,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(shells): 八壳三端（平板/手机）设计补全
   Recommended task executor category: visual-engineering
 
-- [ ] 6. magazine → atlas 重建
+- [x] 6. magazine → atlas 重建
   What to do / Must NOT do: atlas = 两级导航（一级 rail 保留分组页签 + 二级页内目录导航）+ 内容地图卡（当前位置在层级中的位置面包屑）；三端设计；删除旧 magazine 样式（designs.js 杂志壳改 atlas 语义）。不动业务页面内容结构。
   Closes: GAP-6
   Parallelization: Wave 3 | Blocked by: 5 | Blocks: —

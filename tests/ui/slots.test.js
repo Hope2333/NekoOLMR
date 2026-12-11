@@ -50,11 +50,11 @@ describe("槽位拓扑表完整性", () => {
     expect(SHELL_TOPOLOGY.float.content.cols).toBe("1fr");
     expect(SHELL_TOPOLOGY.editorial.content.max).toBe("980px");
     expect(SHELL_TOPOLOGY.terminal.content.cols).toBe("56px 1fr");
-    expect(SHELL_TOPOLOGY.magazine.content.cols).toBe("236px 1fr");
+    expect(SHELL_TOPOLOGY.atlas.content.cols).toBe("236px 1fr");
     expect(SHELL_TOPOLOGY.canvas.content.cols).toBe("1fr");
     // 平板 / 手机差异
     expect(SHELL_TOPOLOGY.rail.tablet.nav.size).toBe("56px");
-    expect(SHELL_TOPOLOGY.magazine.tablet.content.cols).toBe("200px 1fr");
+    expect(SHELL_TOPOLOGY.atlas.tablet.content.cols).toBe("200px 1fr");
     expect(SHELL_TOPOLOGY.terminal.tablet.nav.size).toBe("48px");
     expect(SHELL_TOPOLOGY.editorial.phone.nav.display).toBe("none");
     expect(SHELL_TOPOLOGY.float.phone.nav.anchor).toBe("float");
@@ -66,6 +66,9 @@ describe("回退逻辑", () => {
     expect(resolveShell("top")).toEqual({ id: "top", fallback: false });
     expect(resolveShell("canvas")).toEqual({ id: "canvas", fallback: false });
     for (const id of SHELL_IDS) expect(resolveShell(id)).toEqual({ id, fallback: false });
+  });
+  test("旧存储兼容：magazine → atlas（不回退）", () => {
+    expect(resolveShell("magazine")).toEqual({ id: "atlas", fallback: false });
   });
   test("非法 / 缺失 / 非字符串 → rail + fallback", () => {
     for (const bad of ["nope", "", null, undefined, 0, {}, "constructor", "__proto__"]) {

@@ -18,7 +18,7 @@ export const SHELLS = [
   { id: "float", name: "浮岛", desc: "底部悬浮胶囊导航，页面满幅" },
   { id: "editorial", name: "杂志", desc: "隐藏侧栏，窄栏居中，衬线大标题" },
   { id: "terminal", name: "终端", desc: "窄等宽侧条 + 全幅表格，零圆角" },
-  { id: "magazine", name: "目录", desc: "左侧文字目录（无图标），大标题版式" },
+  { id: "atlas", name: "地图", desc: "两级导航：左侧分组页签 + 页内目录 + 内容地图" },
   { id: "canvas", name: "画布", desc: "无固定导航，浮动工具岛，内容满幅" },
 ];
 
@@ -90,20 +90,20 @@ const PRESETS = [
   ["rail", "prism", "solid", "normal"], ["top", "paper", "solid", "normal"],
   ["dock", "noir", "outline", "normal"], ["float", "neon", "solid", "wide"],
   ["editorial", "paper", "solid", "normal"], ["terminal", "mint", "band", "wide"],
-  ["magazine", "ocean", "solid", "underline"], ["canvas", "forest", "outline", "normal"],
+  ["atlas", "ocean", "solid", "underline"], ["canvas", "forest", "outline", "normal"],
   ["editorial", "slate", "solid", "underline"], ["top", "ice", "outline", "normal"],
-  ["dock", "plum", "solid", "wide"], ["magazine", "rose", "band", "normal"],
+  ["dock", "plum", "solid", "wide"], ["atlas", "rose", "band", "normal"],
   ["terminal", "amber", "solid", "wide"], ["canvas", "noir", "solid", "underline"],
   ["float", "ocean", "solid", "normal"], ["top", "prism", "outline", "wide"],
   ["rail", "paper", "band", "normal"], ["editorial", "forest", "solid", "normal"],
-  ["magazine", "prism", "band", "underline"], ["terminal", "plum", "band", "normal"],
+  ["atlas", "prism", "band", "underline"], ["terminal", "plum", "band", "normal"],
   ["canvas", "rose", "outline", "wide"], ["dock", "mint", "outline", "underline"],
   ["top", "slate", "band", "normal"], ["float", "paper", "solid", "underline"],
-  ["rail", "neon", "band", "wide"], ["magazine", "ice", "solid", "normal"],
+  ["rail", "neon", "band", "wide"], ["atlas", "ice", "solid", "normal"],
   ["editorial", "amber", "outline", "wide"], ["dock", "ice", "band", "underline"],
   ["terminal", "slate", "solid", "underline"], ["canvas", "mint", "band", "normal"],
   ["top", "forest", "solid", "underline"], ["float", "rose", "band", "wide"],
-  ["dock", "paper", "solid", "underline"], ["magazine", "neon", "outline", "wide"],
+  ["dock", "paper", "solid", "underline"], ["atlas", "neon", "outline", "wide"],
   ["canvas", "ice", "solid", "normal"],
 ];
 
@@ -118,7 +118,7 @@ const SHELL_DETAILS = {
   float:     { font: "rounded", radius: 18, density: "cozy",    lh: 1.68, motion: 2, stroke: 1 },
   editorial: { font: "serif",   radius: 20, density: "comfort", lh: 1.75, motion: 1, stroke: 1 },
   terminal:  { font: "mono",    radius: 0,  density: "compact", lh: 1.5,  motion: 0, stroke: 0 },
-  magazine:  { font: "serif",   radius: 8,  density: "comfort", lh: 1.65, motion: 1, stroke: 1 },
+  atlas:     { font: "serif",   radius: 8,  density: "comfort", lh: 1.65, motion: 1, stroke: 1 },
   canvas:    { font: "rounded", radius: 16, density: "cozy",    lh: 1.66, motion: 2, stroke: 1 },
 };
 
@@ -241,7 +241,7 @@ export const SHELL_TOPOLOGY = {
       phone: { nav: { anchor: "top", pos: "sticky", size: "100%", flow: "row" }, content: { cols: "1fr", rows: "auto 1fr" } },
     },
   ),
-  magazine: TOPO(
+  atlas: TOPO(
     { anchor: "left", pos: "sticky", size: "236px", flow: "column" },
     { cols: "236px 1fr", max: "1120px" },
     {
@@ -267,8 +267,10 @@ export const SHELL_TOPOLOGY = {
   workbench: TOPO({ anchor: "left", pos: "sticky", size: "64px", flow: "column" }, { cols: "64px 1fr" }, { reserved: true }),
 };
 
-/** 非法壳名 → rail 回退纯逻辑（applyShell 负责落 DOM 与告警）。 */
+/** 非法壳名 → rail 回退纯逻辑（applyShell 负责落 DOM 与告警）。
+ * magazine → atlas：旧 localStorage 存的是 magazine，迁移后仍能解析，不触发回退告警。 */
 export function resolveShell(id) {
+  if (id === "magazine") return { id: "atlas", fallback: false }; // 旧存储兼容
   return typeof id === "string" && Object.hasOwn(SHELL_TOPOLOGY, id)
     ? { id, fallback: false }
     : { id: "rail", fallback: true };

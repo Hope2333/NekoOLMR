@@ -132,10 +132,10 @@ const SPEC = {
     tablet: { sel: '[data-shell="terminal"] .rail', pos: "sticky" },
     phone: { sel: '[data-shell="terminal"] .rail', pos: "sticky" },
   },
-  magazine: {
-    desktop: { sel: '[data-shell="magazine"] .shell', cols: "236px 1fr" },
-    tablet: { sel: '[data-shell="magazine"] .shell', cols: "200px 1fr" },
-    phone: { sel: '[data-shell="magazine"] .rail', pos: "static" },
+  atlas: {
+    desktop: { sel: '[data-shell="atlas"] .shell', cols: "236px 1fr" },
+    tablet: { sel: '[data-shell="atlas"] .shell', cols: "200px 1fr" },
+    phone: { sel: '[data-shell="atlas"] .rail', pos: "static" },
   },
   canvas: {
     desktop: { sel: '[data-shell="canvas"] .rail', pos: "fixed" },
@@ -174,7 +174,7 @@ describe("媒体块存在性", () => {
     const { SHELLS } = await import("../../webui/ui/designs.js");
     expect(SHELLS.length).toBe(8);
     expect(SHELLS.map((s) => s.id)).toEqual([
-      "rail", "top", "dock", "float", "editorial", "terminal", "magazine", "canvas",
+      "rail", "top", "dock", "float", "editorial", "terminal", "atlas", "canvas",
     ]);
   });
 });
