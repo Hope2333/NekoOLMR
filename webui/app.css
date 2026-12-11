@@ -4123,3 +4123,99 @@ html.cd-drag-root *,
   [data-shell="hud"] .hud-num { font-size: 36px; }
   [data-shell="hud"] .hud-wall { grid-template-columns: 1fr; }
 }
+
+/* ============ T13 broadsheet 报版：居中 masthead + CSS 多栏正文 ============ */
+/* masthead 由既有 .rail 结构升格：brand → 衬线 wordmark，nav → 小 caps 页签；
+ * wordmark 与日期行均用 ::before/::after 生成，不新增 DOM。 */
+[data-shell="broadsheet"] .rail {
+  position: sticky; top: 0; height: auto; width: 100%;
+  flex-direction: column; align-items: center; gap: 0;
+  padding: 5px 20px 4px;
+  background: var(--surface);
+  border-top: 3px double var(--outline);
+  border-bottom: var(--rule);
+  z-index: var(--z-rail, 30);
+}
+[data-shell="broadsheet"] .rail .brand {
+  width: auto; height: auto; display: flex; place-items: initial;
+  flex-direction: row; align-items: baseline; justify-content: center; gap: 12px;
+  margin: 0; padding: 0;
+  background: none; border-radius: 0;
+}
+[data-shell="broadsheet"] .rail .brand svg { display: none; }
+[data-shell="broadsheet"] .rail .brand::before {
+  content: "NekoOLMR"; /* wordmark */
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 20px; font-weight: 600; line-height: 1.15;
+  letter-spacing: .04em; color: var(--on-surface);
+}
+[data-shell="broadsheet"] .rail .brand::after {
+  content: "MCMXCVIII · 报版"; /* 日期/刊号行，上下双细线夹 */
+  font-family: var(--font-sans); font-size: 11px; font-weight: 500;
+  line-height: 1.2; letter-spacing: .18em; text-transform: uppercase;
+  color: var(--on-surface-variant, var(--outline));
+  border-top: 1px solid var(--outline-variant);
+  border-bottom: 1px solid var(--outline-variant);
+  padding: 1px 0;
+}
+/* 页签：masthead 下方一行小 caps 链接（复用 rail nav，不改 DOM） */
+[data-shell="broadsheet"] .rail nav {
+  flex-direction: row; flex-wrap: wrap; justify-content: center;
+  gap: 2px 18px; margin-top: 4px;
+}
+[data-shell="broadsheet"] .rail-btn {
+  height: auto; padding: 2px 0; background: none; border: 0; border-radius: 0;
+  color: var(--on-surface-variant, var(--outline));
+  font-size: 11px; font-weight: 600;
+  letter-spacing: .14em; text-transform: uppercase;
+}
+[data-shell="broadsheet"] .rail-btn span { display: inline; font-size: inherit; letter-spacing: inherit; text-transform: inherit; }
+[data-shell="broadsheet"] .rail-btn svg { display: none; }
+[data-shell="broadsheet"] .rail-btn:hover { color: var(--on-surface); text-decoration: underline; text-underline-offset: 3px; }
+[data-shell="broadsheet"] .rail-btn[aria-current="page"] { color: var(--on-surface); text-decoration: underline; text-underline-offset: 3px; }
+[data-shell="broadsheet"] .rail-active { display: none; }
+[data-shell="broadsheet"] .rail-foot { display: none; }
+
+/* 正文：CSS multi-column（真实生效，非仅声明） */
+[data-shell="broadsheet"] .page {
+  max-width: 1440px; padding: 22px 40px 96px;
+  column-count: 3; column-gap: 32px; column-rule: var(--rule);
+}
+[data-shell="broadsheet"] #page-title {
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 26px; line-height: 1.15; letter-spacing: -.01em;
+  margin-bottom: 14px;
+}
+[data-shell="broadsheet"] h2 { font-family: var(--font-display, Georgia, serif); }
+/* 首段首字下沉 */
+[data-shell="broadsheet"] .page > p:first-of-type::first-letter,
+[data-shell="broadsheet"] .card > p:first-of-type::first-letter {
+  float: left; font-family: var(--font-display, Georgia, serif);
+  font-size: 3.4em; line-height: .86; font-weight: 600;
+  padding: 2px 6px 0 0; color: var(--on-surface);
+}
+/* 表格/图片在多栏中整体不撕裂 */
+[data-shell="broadsheet"] .page table,
+[data-shell="broadsheet"] .page img,
+[data-shell="broadsheet"] .page figure { break-inside: avoid; }
+[data-shell="broadsheet"] .page table { font-size: 12px; }
+
+/* 平板 ≤1023：两栏 */
+@media (max-width: 1023px) {
+  [data-shell="broadsheet"] .page { column-count: 2; column-gap: 28px; padding: 20px 28px 88px; }
+}
+
+/* 手机 ≤600：单栏 + masthead 左对齐 + 字号降 15% */
+@media (max-width: 600px) {
+  [data-shell="broadsheet"] .rail { align-items: flex-start; padding: 5px 16px 4px; }
+  [data-shell="broadsheet"] .rail .brand { flex-direction: column; align-items: flex-start; gap: 3px; }
+  [data-shell="broadsheet"] .rail nav { justify-content: flex-start; gap: 2px 14px; }
+  [data-shell="broadsheet"] .rail .brand::before { font-size: 17px; }
+  [data-shell="broadsheet"] .rail .brand::after { font-size: 9.5px; }
+  [data-shell="broadsheet"] .rail-btn { font-size: 9.5px; }
+  [data-shell="broadsheet"] .page {
+    column-count: 1; column-gap: 0; column-rule: none;
+    padding: 16px 18px 80px;
+  }
+  [data-shell="broadsheet"] #page-title { font-size: 22px; }
+}

@@ -24,6 +24,7 @@ export const SHELLS = [
   { id: "palette", name: "命令台", desc: "顶部搜索条 + 居中内容，无侧栏" },
   { id: "bento", name: "便当格", desc: "左窄栏 + 12 列便当网格，卡片可拖拽重排" },
   { id: "hud", name: "监控台", desc: "顶部 40px 导航 + 大数字卡 + 状态灯墙，仪表盘范式" },
+  { id: "broadsheet", name: "报版", desc: "居中 masthead + CSS 多栏正文，报纸范式" },
 ];
 
 /* ---------------- 皮肤：字体/圆角/密度/色彩 ---------------- */
@@ -113,6 +114,7 @@ const PRESETS = [
   ["palette", "paper", "solid", "normal"], ["palette", "ocean", "outline", "wide"],
   ["bento", "prism", "outline", "normal"], ["bento", "noir", "solid", "wide"],
   ["hud", "prism", "solid", "normal"], ["hud", "noir", "solid", "wide"],
+  ["broadsheet", "paper", "solid", "normal"], ["broadsheet", "slate", "solid", "underline"],
 ];
 
 /* ---------------- 细节基表：按壳层 id 给每套预设一个「主题细节」默认组合 ----------------
@@ -132,6 +134,7 @@ const SHELL_DETAILS = {
   palette:   { font: "system",  radius: 12, density: "comfort",  lh: 1.6,  motion: 1, stroke: 1 },
   bento:     { font: "rounded", radius: 14, density: "cozy",    lh: 1.62, motion: 2, stroke: 1 },
   hud:       { font: "mono",    radius: 6,  density: "compact", lh: 1.5,  motion: 1, stroke: 1 },
+  broadsheet:{ font: "serif",   radius: 2,  density: "comfort", lh: 1.62, motion: 0, stroke: 1 },
 };
 
 const CARD_NAME = { solid: "", outline: " · 描边卡", band: " · 通栏卡" };
@@ -332,6 +335,16 @@ export const SHELL_TOPOLOGY = {
     {
       tablet: { nav: { anchor: "top", pos: "sticky", size: "100%", flow: "row" }, content: { cols: "1fr", rows: "auto 1fr" } },
       phone: { nav: { anchor: "top", pos: "sticky", size: "100%", flow: "row" }, content: { cols: "1fr", rows: "auto 1fr" } },
+    },
+  ),
+
+  /* T13 报版：顶部居中 masthead（52px）+ CSS 多栏正文 */
+  broadsheet: TOPO(
+    { anchor: "top", pos: "sticky", size: "100%", flow: "row" },
+    { cols: "1fr", rows: "auto 1fr", max: "1440px" },
+    {
+      tablet: { nav: { anchor: "top", pos: "sticky", size: "100%", flow: "row" }, content: { cols: "1fr", rows: "auto 1fr", max: "1440px" } },
+      phone: { nav: { anchor: "top", pos: "sticky", size: "100%", flow: "row" }, content: { cols: "1fr", rows: "auto 1fr", max: "none" } },
     },
   ),
 };

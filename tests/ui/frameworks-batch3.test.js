@@ -93,3 +93,40 @@ describe("D. app.css 三段断点 + hud 组件", () => {
     expect(CSS.includes('[data-shell="hud"] .hud-wall { grid-template-columns: 1fr; }')).toBe(true);
   });
 });
+
+/* T13 broadsheet（报版 · 多栏） —— 追加批次 */
+describe("E. broadsheet 壳拓扑 + 预设", () => {
+  test("resolveShell(broadsheet) 不回退；nav=top + content 多栏语义", () => {
+    expect(resolveShell("broadsheet")).toEqual({ id: "broadsheet", fallback: false });
+    const t = SHELL_TOPOLOGY.broadsheet;
+    expect(t.nav.anchor).toBe("top");
+    expect(t.nav.pos).toBe("sticky");
+    expect(t.content.cols).toBe("1fr");
+  });
+  test("broadsheet-paper-44 / broadsheet-slate-45 存在", () => {
+    const ids = DESIGNS.filter((d) => d.shell === "broadsheet").map((d) => d.id);
+    expect(ids.length).toBeGreaterThanOrEqual(2);
+    expect(ids).toContain("broadsheet-paper-44");
+    expect(ids).toContain("broadsheet-slate-45");
+  });
+});
+
+describe("F. app.css broadsheet 多栏 + masthead", () => {
+  test("桌面 3 栏 + 列分隔线（column-count / column-rule）", () => {
+    expect(CSS.includes('[data-shell="broadsheet"] .page {')).toBe(true);
+    expect(CSS.includes("column-count: 3; column-gap: 32px; column-rule: var(--rule);")).toBe(true);
+  });
+  test("表格/图片 break-inside: avoid 防撕裂", () => {
+    expect(CSS.includes("break-inside: avoid;")).toBe(true);
+    expect(CSS.includes('[data-shell="broadsheet"] .page table,')).toBe(true);
+  });
+  test("首字下沉 ::first-letter + 衬线 26px 标题", () => {
+    expect(CSS.includes("::first-letter")).toBe(true);
+    expect(CSS.includes("font-size: 26px; line-height: 1.15;")).toBe(true);
+  });
+  test("三端断点：≤1023 两栏、≤600 单栏 + masthead 左对齐", () => {
+    expect(CSS.includes('[data-shell="broadsheet"] .page { column-count: 2;')).toBe(true);
+    expect(CSS.includes("column-count: 1; column-gap: 0; column-rule: none;")).toBe(true);
+    expect(CSS.includes('[data-shell="broadsheet"] .rail { align-items: flex-start;')).toBe(true);
+  });
+});

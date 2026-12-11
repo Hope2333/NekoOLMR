@@ -14,10 +14,10 @@ const SHELL_IDS = SHELLS.map((s) => s.id);
 const RESERVED_IDS = ["split", "sidebar", "focus", "command", "workbench"];
 
 describe("槽位拓扑表完整性", () => {
-  test("17 个框架：8 既有 + 2 批次一 + bento + hud + 5 预留，id 唯一", () => {
+  test("18 个框架：8 既有 + 2 批次一 + bento + hud + broadsheet + 5 预留，id 唯一", () => {
     const ids = Object.keys(SHELL_TOPOLOGY);
-    expect(ids.length).toBe(17);
-    expect(new Set(ids).size).toBe(17);
+    expect(ids.length).toBe(18);
+    expect(new Set(ids).size).toBe(18);
     for (const id of SHELL_IDS) expect(ids).toContain(id);
     for (const id of RESERVED_IDS) expect(ids).toContain(id);
     // bento 已从预留转入实现（T11），不再是 reserved
