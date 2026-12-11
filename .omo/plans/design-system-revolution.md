@@ -172,7 +172,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(shell): canvas 可停靠悬浮面板（四边/拖拽/粗细/大小/折叠）
   Recommended task executor category: visual-engineering
 
-- [ ] 8. 布局槽位系统
+- [x] 8. 布局槽位系统
   What to do / Must NOT do: core.js `applyShell(shell)`：nav/toolbar/content/aside/overlay 五槽位，data-shell 语义标记 + 槽位排列函数（grid-template/position 由 JS 注入 inline style 或 CSS attr 选择器统一驱动）；业务 DOM 不动；每壳注册槽位拓扑表；`tests/ui/slots.test.js` 断言每壳拓扑。这是框架级切换的枢纽，后续框架全部基于它。
   Closes: GAP-8
   Parallelization: Wave 4 | Blocked by: 1 | Blocks: 9–14
