@@ -398,7 +398,7 @@ function applyThemeCfg(patch = {}, opts = {}) {
   /* 设计语言先铺底，主题细节后覆盖：用户在「主题细节」的显式选择（圆角/密度/字体等）
      必须赢过设计语言的同名 token，否则改了不生效 */
   Object.assign(vars, designVars(dsn));
-  Object.assign(vars, detailVars(cfg.details || {}));
+  Object.assign(vars, detailVars({ ...(dsn.details || {}), ...(cfg.details || {}) }));
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   root.dataset.design = dsn.id;
   const det = cfg.details || {};

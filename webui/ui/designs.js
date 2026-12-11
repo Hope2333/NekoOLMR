@@ -107,6 +107,21 @@ const PRESETS = [
   ["canvas", "ice", "solid", "normal"],
 ];
 
+/* ---------------- 细节基表：按壳层 id 给每套预设一个「主题细节」默认组合 ----------------
+ * 切预设主题 = 颜色 + 细节 + 壳层一起换。细节只按壳层区分（8 套互异），
+ * 不再按 card/head 加变体；用户手调（cfg.details / patch.details）在 core.js 合并时覆盖本表。
+ */
+const SHELL_DETAILS = {
+  rail:      { font: "system",  radius: 12, density: "comfort", lh: 1.6,  motion: 1, stroke: 1 },
+  top:       { font: "system",  radius: 10, density: "comfort", lh: 1.58, motion: 1, stroke: 1 },
+  dock:      { font: "system",  radius: 10, density: "comfort", lh: 1.6,  motion: 1, stroke: 1 },
+  float:     { font: "rounded", radius: 18, density: "cozy",    lh: 1.68, motion: 2, stroke: 1 },
+  editorial: { font: "serif",   radius: 20, density: "comfort", lh: 1.75, motion: 1, stroke: 1 },
+  terminal:  { font: "mono",    radius: 0,  density: "compact", lh: 1.5,  motion: 0, stroke: 0 },
+  magazine:  { font: "serif",   radius: 8,  density: "comfort", lh: 1.65, motion: 1, stroke: 1 },
+  canvas:    { font: "rounded", radius: 16, density: "cozy",    lh: 1.66, motion: 2, stroke: 1 },
+};
+
 const CARD_NAME = { solid: "", outline: " · 描边卡", band: " · 通栏卡" };
 const HEAD_NAME = { normal: "", wide: " · 宽字标题", underline: " · 底栏标题" };
 
@@ -120,6 +135,7 @@ export const DESIGNS = PRESETS.map(([shellId, skinId, card, head], i) => {
     shell: shellId, shellName: sh.name,
     skin: skinId, skinName: sk.name,
     card, head,
+    details: SHELL_DETAILS[shellId] || SHELL_DETAILS.rail,
     group: sh.name,
     desc: `${sh.desc}；${sk.desc}`,
   };
