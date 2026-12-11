@@ -182,7 +182,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(core): 布局槽位系统（五槽拓扑，业务 DOM 不动）
   Recommended task executor category: deep-high
 
-- [ ] 9. 新框架 terminal-dense（等宽高密度键盘优先）
+- [x] 9. 新框架 terminal-dense（等宽高密度键盘优先）
   What to do / Must NOT do: designs.js 注册 + 槽位拓扑（top 导航等宽 + content 全宽高密度）；⌘K 命令面板提示；mono 字体强制、行密 compact、圆角 0。
   Closes: GAP-9（部分）
   Parallelization: Wave 4 | Blocked by: 8, 4 | Blocks: 17
@@ -192,7 +192,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(framework): terminal-dense 等宽高密度框架
   Recommended task executor category: visual-engineering
 
-- [ ] 10. 新框架 palette（命令面板优先）
+- [x] 10. 新框架 palette（命令面板优先）
   What to do / Must NOT do: chrome 极简（无侧栏，页面只留标题+内容）；⌘K 打开命令面板直达一切页面/操作（搜索导航+动作）；键盘优先。
   Closes: GAP-9（部分）
   Parallelization: Wave 4 | Blocked by: 8, 4 | Blocks: 17
