@@ -13,6 +13,21 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { DESIGNS, SHELL_TOPOLOGY, resolveShell } from "../../webui/ui/designs.js";
 import { hudLampState } from "../../webui/ui/hud.js";
+import { isZen, toggleZen } from "../../webui/ui/focus.js";
+
+/** 假 body/classList：验证 toggleZen 纯函数只动这一个类。 */
+function fakeBody() {
+  const set = new Set();
+  return {
+    classList: {
+      contains: (c) => set.has(c),
+      add: (c) => set.add(c),
+      remove: (c) => set.delete(c),
+      toggle: (c, on) => { if (on === undefined) { set.has(c) ? set.delete(c) : set.add(c); } else if (on) set.add(c); else set.delete(c); return set.has(c); },
+    },
+    get _set() { return set; },
+  };
+}
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CSS_RAW = readFileSync(join(HERE, "../../webui/app.css"), "utf8");
@@ -128,5 +143,71 @@ describe("F. app.css broadsheet 多栏 + masthead", () => {
     expect(CSS.includes('[data-shell="broadsheet"] .page { column-count: 2;')).toBe(true);
     expect(CSS.includes("column-count: 1; column-gap: 0; column-rule: none;")).toBe(true);
     expect(CSS.includes('[data-shell="broadsheet"] .rail { align-items: flex-start;')).toBe(true);
+  });
+});
+
+/* T14 focus（单内容居中 · 专注模式） —— 追加批次 */
+describe("G. focus 壳拓扑 + 预设", () => {
+  test("resolveShell(focus) 不回退；nav=left 200 + 内容 max 720", () => {
+    expect(resolveShell("focus")).toEqual({ id: "focus", fallback: false });
+    const t = SHELL_TOPOLOGY.focus;
+    expect(t.nav.anchor).toBe("left");
+    expect(t.nav.size).toBe("200px");
+    expect(t.content.max).toBe("720px");
+    expect(t.content.cols).toBe("200px 1fr");
+  });
+  test("focus-paper-46 / focus-mint-47 存在", () => {
+    const ids = DESIGNS.filter((d) => d.shell === "focus").map((d) => d.id);
+    expect(ids).toContain("focus-paper-46");
+    expect(ids).toContain("focus-mint-47");
+    expect(DESIGNS.length).toBe(47);
+  });
+});
+
+describe("H. app.css focus 单内容居中 + 专注模式", () => {
+  test("内容列 max-width 720 + padding-inline 24 + 纯 --surface 无卡片边框", () => {
+    expect(CSS.includes('[data-shell="focus"] .page { max-width: 720px;')).toBe(true);
+    expect(CSS.includes("padding: 40px 24px 96px;")).toBe(true);
+    expect(CSS.includes("background: var(--surface);")).toBe(true);
+    expect(CSS.includes("border: 0;")).toBe(true);
+  });
+  test("标题 28px + 正文 15px/1.7", () => {
+    expect(CSS.includes('[data-shell="focus"] h1,')).toBe(true);
+    expect(CSS.includes("font-size: 28px;")).toBe(true);
+    expect(CSS.includes("font-size: 15px; line-height: 1.7;")).toBe(true);
+  });
+  test("专注模式：nav display:none + 左上 24px 热区", () => {
+    expect(CSS.includes("body.focus-zen .rail { display: none; }")).toBe(true);
+    expect(CSS.includes(".focus-zone {")).toBe(true);
+    expect(CSS.includes("width: 24px; height: 24px;")).toBe(true);
+    expect(CSS.includes("body.focus-zen .focus-zone { display: block; }")).toBe(true);
+  });
+  test("≤600 nav 默认收起 + 内容 padding 16", () => {
+    expect(CSS.includes('@media (max-width: 600px)')).toBe(true);
+    expect(CSS.includes('[data-shell="focus"] .page { padding: 24px 16px 80px; }')).toBe(true);
+  });
+});
+
+describe("I. toggleZen 纯函数", () => {
+  test("toggle 开 → 关，返回布尔", () => {
+    const body = fakeBody();
+    expect(toggleZen(body)).toBe(true);
+    expect(isZen(body)).toBe(true);
+    expect(toggleZen(body)).toBe(false);
+    expect(isZen(body)).toBe(false);
+  });
+  test("只动 focus-zen 一个类，不改其它类", () => {
+    const body = fakeBody();
+    body.classList.add("persisted");
+    toggleZen(body);
+    expect(body.classList.contains("focus-zen")).toBe(true);
+    expect(body.classList.contains("persisted")).toBe(true);
+    toggleZen(body);
+    expect(body.classList.contains("focus-zen")).toBe(false);
+    expect(body._set.size).toBe(1);
+  });
+  test("无入参 / null 不抛错", () => {
+    expect(() => toggleZen(null)).not.toThrow();
+    expect(isZen(null)).toBe(false);
   });
 });

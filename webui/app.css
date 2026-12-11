@@ -4219,3 +4219,47 @@ html.cd-drag-root *,
   }
   [data-shell="broadsheet"] #page-title { font-size: 22px; }
 }
+
+/* focus：单内容居中 · 专注模式（T14） */
+[data-shell="focus"] .shell { grid-template-columns: 200px 1fr; }
+[data-shell="focus"] .rail { width: 200px; }
+[data-shell="focus"] .page {
+  max-width: 720px;
+  padding: 40px 24px 96px;
+  background: var(--surface);
+  border: 0;
+  box-shadow: none;
+}
+[data-shell="focus"] h1,
+[data-shell="focus"] h2 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; }
+[data-shell="focus"] .sub { font-size: 15px; line-height: 1.7; color: var(--on-surface-variant); }
+[data-shell="focus"] .page p,
+[data-shell="focus"] .page li,
+[data-shell="focus"] .focus-prose { font-size: 15px; line-height: 1.7; }
+[data-shell="focus"] .topbar { background: var(--surface); }
+[data-shell="focus"] .focus-crumb {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; color: var(--on-surface-variant);
+  min-width: 0; white-space: nowrap; overflow: hidden;
+}
+[data-shell="focus"] .focus-crumb:empty { display: none; }
+[data-shell="focus"] .focus-crumb strong { color: var(--on-surface); font-weight: 600; }
+body.focus-zen [data-shell="focus"] .rail,
+body.focus-zen .rail { display: none; }
+body.focus-zen [data-shell="focus"] .shell { grid-template-columns: 1fr; }
+body.focus-zen [data-shell="focus"] .focus-crumb { display: none; }
+body.focus-zen .focus-zone { display: block; }
+.focus-zone {
+  display: none; position: fixed; top: 0; left: 0;
+  width: 24px; height: 24px; z-index: calc(var(--z-rail, 40) + 5);
+  background: transparent; border: 0; padding: 0; cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  [data-shell="focus"] .shell { grid-template-columns: 1fr; }
+  [data-shell="focus"] .rail {
+    position: fixed; inset: 0 auto 0 0; width: 200px;
+    box-shadow: var(--shadow-3);
+  }
+  [data-shell="focus"] .page { padding: 24px 16px 80px; }
+}

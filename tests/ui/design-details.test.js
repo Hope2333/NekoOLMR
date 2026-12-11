@@ -11,7 +11,7 @@ import { detailVars } from "../../webui/ui/theme-math.js";
 
 describe("预设捆绑主题细节", () => {
   test("45 套预设每套都有 details 对象", () => {
-    expect(DESIGNS.length).toBe(45);
+    expect(DESIGNS.length).toBe(47);
     for (const d of DESIGNS) {
       expect(d.details).toBeInstanceOf(Object);
       expect(typeof d.details.radius).toBe("number");

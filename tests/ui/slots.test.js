@@ -11,7 +11,7 @@ import {
 } from "../../webui/ui/designs.js";
 
 const SHELL_IDS = SHELLS.map((s) => s.id);
-const RESERVED_IDS = ["split", "sidebar", "focus", "command", "workbench"];
+const RESERVED_IDS = ["split", "sidebar", "command", "workbench"];
 
 describe("槽位拓扑表完整性", () => {
   test("18 个框架：8 既有 + 2 批次一 + bento + hud + broadsheet + 5 预留，id 唯一", () => {
@@ -23,6 +23,9 @@ describe("槽位拓扑表完整性", () => {
     // bento 已从预留转入实现（T11），不再是 reserved
     expect(ids).toContain("bento");
     expect(SHELL_TOPOLOGY.bento.reserved).toBeUndefined();
+    // focus 已从预留转入实现（T14），不再是 reserved
+    expect(ids).toContain("focus");
+    expect(SHELL_TOPOLOGY.focus.reserved).toBeUndefined();
   });
   test("五槽齐全（nav/toolbar/content/aside/overlay）", () => {
     expect(SLOT_NAMES).toEqual(["nav", "toolbar", "content", "aside", "overlay"]);

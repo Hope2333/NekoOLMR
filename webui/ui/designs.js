@@ -25,6 +25,7 @@ export const SHELLS = [
   { id: "bento", name: "便当格", desc: "左窄栏 + 12 列便当网格，卡片可拖拽重排" },
   { id: "hud", name: "监控台", desc: "顶部 40px 导航 + 大数字卡 + 状态灯墙，仪表盘范式" },
   { id: "broadsheet", name: "报版", desc: "居中 masthead + CSS 多栏正文，报纸范式" },
+  { id: "focus", name: "专注", desc: "单内容 720 居中 + 专注模式（⌘. 隐藏导航）" },
 ];
 
 /* ---------------- 皮肤：字体/圆角/密度/色彩 ---------------- */
@@ -115,6 +116,7 @@ const PRESETS = [
   ["bento", "prism", "outline", "normal"], ["bento", "noir", "solid", "wide"],
   ["hud", "prism", "solid", "normal"], ["hud", "noir", "solid", "wide"],
   ["broadsheet", "paper", "solid", "normal"], ["broadsheet", "slate", "solid", "underline"],
+  ["focus", "paper", "solid", "normal"], ["focus", "mint", "outline", "normal"],
 ];
 
 /* ---------------- 细节基表：按壳层 id 给每套预设一个「主题细节」默认组合 ----------------
@@ -135,6 +137,7 @@ const SHELL_DETAILS = {
   bento:     { font: "rounded", radius: 14, density: "cozy",    lh: 1.62, motion: 2, stroke: 1 },
   hud:       { font: "mono",    radius: 6,  density: "compact", lh: 1.5,  motion: 1, stroke: 1 },
   broadsheet:{ font: "serif",   radius: 2,  density: "comfort", lh: 1.62, motion: 0, stroke: 1 },
+  focus:     { font: "serif",   radius: 4,  density: "comfort", lh: 1.7,  motion: 0, stroke: 0 },
 };
 
 const CARD_NAME = { solid: "", outline: " · 描边卡", band: " · 通栏卡" };
@@ -291,7 +294,7 @@ export const SHELL_TOPOLOGY = {
   ),
   split: TOPO({ anchor: "left", pos: "sticky", size: "72px", flow: "column" }, { cols: "72px 1fr" }, { reserved: true }),
   sidebar: TOPO({ anchor: "left", pos: "sticky", size: "240px", flow: "column" }, { cols: "240px 1fr" }, { reserved: true }),
-  focus: TOPO({ anchor: "none", pos: "static", size: "0px", display: "none" }, { cols: "1fr", max: "720px" }, { reserved: true }),
+  focus: TOPO({ anchor: "left", pos: "static", size: "200px", display: "flex" }, { cols: "200px 1fr", max: "720px" }, { detail: { "content-max": "720px", "content-pad": "24px", "crumb-size": "12px" } }),
   command: TOPO({ anchor: "top", pos: "sticky", size: "100%", flow: "row" }, { cols: "1fr" }, { reserved: true }),
   workbench: TOPO({ anchor: "left", pos: "sticky", size: "64px", flow: "column" }, { cols: "64px 1fr" }, { reserved: true }),
 

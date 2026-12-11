@@ -9,6 +9,7 @@ import { openRegModal, refreshRegistry } from "./pages/providers.js";
 import { renderSessions, refreshNotifications } from "./pages/sessions.js";
 import { refreshTeams } from "./pages/teams.js";
 import { DESIGNS, DESIGN_DEFAULT, designById, designVars, resolveShell, shellVars, SHELLS } from "./designs.js";
+import { isZen, mountFocus, toggleZen } from "./focus.js";
 import { THEME_DEFAULT, DETAIL_DEFAULT, detailVars, ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp, themeVars, _hx } from "./theme-math.js";
 import { applyCanvasDock, bindCanvasDock, normalizeCanvasCfg } from "./canvas-dock.js";
 import { createPalette, mountCommandPalette } from "./command-palette.js";
@@ -444,6 +445,17 @@ function mountShellChrome() {
       return;
     }
     if (shell === "palette" && e.key === "Escape") { hideBar(); barInput.blur(); }
+    if (shell === "focus") {
+      if (mod && (e.key === "." || e.code === "Period")) {
+        e.preventDefault();
+        toggleZen();
+        return;
+      }
+      if (e.key === "Escape" && isZen() && !_isTyping(e.target)) {
+        e.preventDefault();
+        toggleZen();
+      }
+    }
   });
 
   _shellChrome = { statusline, paletteBar, keyhint, inspector, modal, barInput, barPal };
@@ -466,6 +478,8 @@ function applyShell(shell) {
   enableBentoDrag(document.getElementById("page-overview"));
   // 壳专属 chrome（statusline / keyhint / 搜索条 / 命令面板 / 检查器）一次注入、按壳显隐
   mountShellChrome();
+  // focus 壳：极简 breadcrumb + 左上热区（仅 focus 壳注入，切壳自动不生效）
+  mountFocus({ titles: TITLES });
 
   // 检查器读数随壳切换/页面刷新（terminal-dense 才可见）
   const _inspPage = document.getElementById("insp-page");
