@@ -4071,3 +4071,55 @@ html.cd-drag-root *,
   .bento-card[draggable="true"] { cursor: default; }
   #page-overview.bento-grid .bento-move { display: flex; }
 }
+
+/* ============ T12 hud 监控台：大数字卡 + 状态灯墙 ============ */
+/* 顶部 40px 文字导航（同 top 壳的横条范式，更矮更克制） */
+[data-shell="hud"] .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+[data-shell="hud"] .rail { position: sticky; top: 0; height: 40px; width: 100%;
+  flex-direction: row; align-items: center; flex-wrap: nowrap; padding: 4px 12px; overflow: hidden; }
+[data-shell="hud"] .rail .brand { display: none; }
+[data-shell="hud"] .rail-btn { height: 30px; padding: 0 10px; }
+[data-shell="hud"] .rail nav { overflow-x: auto; }
+[data-shell="hud"] .page { max-width: none; }
+
+/* 顶部 4 个大数字卡 */
+[data-shell="hud"] .hud-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 22px; }
+[data-shell="hud"] .hud-kpi { padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+[data-shell="hud"] .hud-label { font-size: 12px; letter-spacing: .02em; color: var(--on-surface-variant, var(--outline)); }
+[data-shell="hud"] .hud-num { font-size: 48px; font-weight: 700; line-height: 1;
+  font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; color: var(--on-surface); }
+[data-shell="hud"] .hud-num small { font-size: 14px; font-weight: 600; margin-left: 4px; color: var(--on-surface-variant, var(--outline)); }
+[data-shell="hud"] .hud-spark { width: 120px; height: 28px; display: block; margin-top: 2px; }
+[data-shell="hud"] .hud-spark-line { stroke: var(--primary); stroke-width: 1.6; }
+
+/* 下方 2 列状态灯墙 */
+[data-shell="hud"] .hud-wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
+[data-shell="hud"] .hud-lamp { display: flex; align-items: center; gap: 10px; min-width: 0;
+  padding: 8px 10px; border-radius: var(--r-sm, 6px); background: color-mix(in srgb, var(--surface-container) 60%, transparent); }
+[data-shell="hud"] .lamp-dot { width: 8px; height: 8px; border-radius: 2px; flex: 0 0 auto; background: var(--outline-variant); }
+[data-shell="hud"] .lamp-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+[data-shell="hud"] .lamp-ms { flex: 0 0 auto; font-size: 12px; color: var(--on-surface-variant, var(--outline)); font-variant-numeric: tabular-nums; }
+[data-shell="hud"] .lamp-state { flex: 0 0 auto; font-size: 11px; font-weight: 650; letter-spacing: .02em; }
+
+/* 状态机：灯色 + 同义文本状态（AA 不靠颜色） */
+[data-shell="hud"] .hud-lamp.is-ok .lamp-dot { background: var(--success); }
+[data-shell="hud"] .hud-lamp.is-ok .lamp-state { color: var(--success); }
+[data-shell="hud"] .hud-lamp.is-slow .lamp-dot { background: var(--warning); }
+[data-shell="hud"] .hud-lamp.is-slow .lamp-state { color: var(--warning); }
+[data-shell="hud"] .hud-lamp.is-fail .lamp-dot { background: var(--error); }
+[data-shell="hud"] .hud-lamp.is-fail .lamp-state { color: var(--error); }
+[data-shell="hud"] .hud-lamp.is-idle .lamp-dot { background: var(--outline-variant); }
+[data-shell="hud"] .hud-lamp.is-idle .lamp-state { color: var(--on-surface-variant, var(--outline)); }
+
+/* 平板 768–1023：灯墙保持两列 */
+@media (min-width: 768px) and (max-width: 1023px) {
+  [data-shell="hud"] .hud-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-shell="hud"] .hud-kpis { gap: 12px; }
+}
+
+/* 手机 ≤600：灯墙单列，数字卡 2×2 */
+@media (max-width: 600px) {
+  [data-shell="hud"] .hud-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  [data-shell="hud"] .hud-num { font-size: 36px; }
+  [data-shell="hud"] .hud-wall { grid-template-columns: 1fr; }
+}

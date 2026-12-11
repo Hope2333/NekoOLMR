@@ -23,6 +23,7 @@ export const SHELLS = [
   { id: "terminal-dense", name: "高密度终端", desc: "等宽小字 + 状态行 + 键盘优先命令面板" },
   { id: "palette", name: "命令台", desc: "顶部搜索条 + 居中内容，无侧栏" },
   { id: "bento", name: "便当格", desc: "左窄栏 + 12 列便当网格，卡片可拖拽重排" },
+  { id: "hud", name: "监控台", desc: "顶部 40px 导航 + 大数字卡 + 状态灯墙，仪表盘范式" },
 ];
 
 /* ---------------- 皮肤：字体/圆角/密度/色彩 ---------------- */
@@ -111,6 +112,7 @@ const PRESETS = [
   ["terminal-dense", "mint", "solid", "wide"], ["terminal-dense", "slate", "band", "normal"],
   ["palette", "paper", "solid", "normal"], ["palette", "ocean", "outline", "wide"],
   ["bento", "prism", "outline", "normal"], ["bento", "noir", "solid", "wide"],
+  ["hud", "prism", "solid", "normal"], ["hud", "noir", "solid", "wide"],
 ];
 
 /* ---------------- 细节基表：按壳层 id 给每套预设一个「主题细节」默认组合 ----------------
@@ -129,6 +131,7 @@ const SHELL_DETAILS = {
   "terminal-dense": { font: "mono", radius: 0, density: "compact", lh: 1.45, motion: 0, stroke: 0 },
   palette:   { font: "system",  radius: 12, density: "comfort",  lh: 1.6,  motion: 1, stroke: 1 },
   bento:     { font: "rounded", radius: 14, density: "cozy",    lh: 1.62, motion: 2, stroke: 1 },
+  hud:       { font: "mono",    radius: 6,  density: "compact", lh: 1.5,  motion: 1, stroke: 1 },
 };
 
 const CARD_NAME = { solid: "", outline: " · 描边卡", band: " · 通栏卡" };
@@ -319,6 +322,16 @@ export const SHELL_TOPOLOGY = {
         nav: { display: "none", pos: "static", size: "0px" },
         content: { cols: "1fr", max: "none" },
       },
+    },
+  ),
+
+  /* T12 监控台：顶部 40px 文字导航 + 满幅内容（大数字卡 + 状态灯墙） */
+  hud: TOPO(
+    { anchor: "top", pos: "sticky", size: "100%", flow: "row" },
+    { cols: "1fr", rows: "auto 1fr", max: "none" },
+    {
+      tablet: { nav: { anchor: "top", pos: "sticky", size: "100%", flow: "row" }, content: { cols: "1fr", rows: "auto 1fr" } },
+      phone: { nav: { anchor: "top", pos: "sticky", size: "100%", flow: "row" }, content: { cols: "1fr", rows: "auto 1fr" } },
     },
   ),
 };

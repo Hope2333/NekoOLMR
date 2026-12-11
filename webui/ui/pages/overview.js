@@ -1,5 +1,6 @@
 /* NekoOLMR WebUI · pages/overview.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, act, clockLabel, emptyRow, esc, fmtCtx, fmtInt, pill, reduceMotion, rel, state } from "../core.js";
+import { hudLampState } from "../hud.js";
 /* --------------------------------------------------------------- overview */
 
 function renderGpu(gpu) {
@@ -332,8 +333,87 @@ function updateTileEl(el, k, d, defs) {
   syncTileEl(el, k, d, defs);
 }
 
+/* ---------------- T12 hud 监控台：大数字卡 + 状态灯墙 ----------------
+ * 仅在 hud 壳生效（renderStats 顶部按 data-shell 分流），其他壳的磁贴渲染不受影响。
+ * 灯色必须伴随文本状态（AA 不靠颜色）：is-ok/is-slow/is-fail/is-idle 各带文字。
+ */
+
+/** 纯函数：单个在线后端/节点 → 灯状态 { cls, label }。
+ * 绿=ok / 琥珀=slow / 红=fail / 灰=未探(idle)。实现见 hud.js（无 DOM、可单测）。 */
+
+/** 迷你 sparkline svg（120×28），复用 24h 趋势桶数据。 */
+function hudSparkSvg(vals, w = 120, h = 28) {
+  const clean = (vals || []).map((v) => (v == null ? 0 : v));
+  const max = Math.max(1, ...clean);
+  const n = clean.length;
+  const pts = n > 1
+    ? clean.map((v, i) => [(i / (n - 1)) * w, h - 2 - (v / max) * (h - 6)])
+    : [[0, h - 2], [w, h - 2]];
+  const d = sparkPath(pts, true);
+  return `<svg class="hud-spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="none" role="img" aria-label="24 小时趋势"><path class="hud-spark-line" d="${d}" fill="none"/></svg>`;
+}
+
+/** hud 版式：4 个大数字卡（48px tabular + 12px 标签 + sparkline）+ 2 列状态灯墙。 */
+function renderHud(overview) {
+  const host = $("#stats");
+  if (!host) return;
+  if (host.dataset.skel) { host.innerHTML = ""; delete host.dataset.skel; }
+  const b = sparkBuckets();
+  const online = overview.online || [];
+  const okCount = online.filter((o) => o.state === "ok").length;
+  const errTotal = b.errs.reduce((a, c) => a + c, 0);
+  const p95Peak = Math.max(0, ...b.p95.filter((v) => v != null));
+  const kpis = [
+    { label: "24h 调用", value: fmtInt(b.total), spark: hudSparkSvg(b.counts) },
+    { label: "P95 峰值", value: fmtInt(Math.round(p95Peak)) , unit: "ms", spark: hudSparkSvg(b.p95) },
+    { label: "24h 错误", value: fmtInt(errTotal), spark: hudSparkSvg(b.errs) },
+    { label: "在线后端", value: `${okCount}/${online.length}`, spark: hudSparkSvg(b.counts) },
+  ];
+  const kpiHtml = kpis.map((k) => `
+      <div class="hud-kpi card">
+        <div class="hud-label">${esc(k.label)}</div>
+        <div class="hud-num">${esc(k.value)}${k.unit ? `<small>${esc(k.unit)}</small>` : ""}</div>
+        ${k.spark}
+      </div>`).join("");
+
+  // 灯墙：在线后端 + 探活目标（去重，按名）
+  const lamps = [];
+  const seen = new Set();
+  for (const o of online) {
+    const name = o.display_name || o.name;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    lamps.push({ name, probe: o.probe, state: o.state, raw: o });
+  }
+  for (const [name, probe] of Object.entries(overview.probes || {})) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    lamps.push({ name, probe, state: probe.ok ? "ok" : "fail", raw: { probe, state: probe.ok ? "ok" : "fail" } });
+  }
+  const wallHtml = lamps.map((l) => {
+    const s = hudLampState(l.raw);
+    const ms = l.probe && typeof l.probe.ms === "number" ? `${fmtInt(l.probe.ms)}ms` : "—";
+    const status = l.probe && l.probe.status ? `HTTP ${l.probe.status}` : "";
+    const title = `${l.name} · ${s.label}${l.probe ? ` · ${ms}${status ? " · " + status : ""}` : " · 未探活"}`;
+    return `
+      <div class="hud-lamp ${s.cls}" title="${esc(title)}">
+        <span class="lamp-dot" aria-hidden="true"></span>
+        <span class="lamp-name">${esc(l.name)}</span>
+        <span class="lamp-ms">${esc(ms)}</span>
+        <span class="lamp-state">${esc(s.label)}</span>
+      </div>`;
+  }).join("");
+  const wall = lamps.length
+    ? `<div class="hud-wall">${wallHtml}</div>`
+    : '<div class="empty">无可展示的后端 / 节点</div>';
+
+  host.innerHTML = `<div class="hud-kpis">${kpiHtml}</div>${wall}`;
+}
+
 /* keyed diff：只更新文案与类名，不重建 DOM —— 4s 轮询重渲染不会毁掉 hover 的 ⋯ 菜单 */
 function renderStats(overview) {
+  // hud 监控台：改走大数字 + 灯墙版式（仅 hud 壳；其他壳照走磁贴逻辑）
+  if (document.documentElement.dataset.shell === "hud") { renderHud(overview); return; }
   const defs = tileDefs(overview);
   const t = state.tiles;
   const host = $("#stats");
@@ -509,4 +589,4 @@ function renderRecent(metrics) {
   }).join("");
 }
 
-export { animateNumber, buildTileEl, renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, renderStats, renderTierHistory, syncTileEl, tileCollapsed, tileDefs, trendSpark, updateTileEl };
+export { animateNumber, buildTileEl, renderGpu, renderHud, hudLampState, renderLadder, renderOnline, renderProbes, renderRecent, renderStats, renderTierHistory, syncTileEl, tileCollapsed, tileDefs, trendSpark, updateTileEl };
