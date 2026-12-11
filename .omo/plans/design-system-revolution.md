@@ -122,7 +122,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(theme): 主题细节引擎（排版/圆角/密度/描边/动效/字体六轴）
   Recommended task executor category: visual-engineering
 
-- [ ] 3. 35 套预设主题捆绑 details
+- [x] 3. 35 套预设主题捆绑 details
   What to do / Must NOT do: designs.js 每套加 `details` 覆盖（terminal=mono+0 圆角+compact；editorial=serif+大行高+大圆角等），designVars() 合并 details；切预设主题 = 颜色+细节+壳层一起换；用户后续微调细节不回写预设。
   Closes: GAP-3
   Parallelization: Wave 2 | Blocked by: 2 | Blocks: —
