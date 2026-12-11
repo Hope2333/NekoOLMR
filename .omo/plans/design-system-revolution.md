@@ -222,7 +222,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(framework): hud 监控台框架
   Recommended task executor category: visual-engineering
 
-- [ ] 13. 新框架 broadsheet（报版多栏）
+- [x] 13. 新框架 broadsheet（报版多栏）
   What to do / Must NOT do: 多栏报纸式：桌面 3 栏/平板 2 栏/手机 1 栏（CSS columns 或 grid）；标题层级+分栏规则（栏间距、分隔线）。
   Closes: GAP-9（部分）
   Parallelization: Wave 4 | Blocked by: 8, 4 | Blocks: 17
