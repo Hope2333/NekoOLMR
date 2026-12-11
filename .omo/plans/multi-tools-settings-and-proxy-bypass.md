@@ -56,6 +56,17 @@ Your next move: 用户已要求「插入拟订新计划（执行中计划不受�
 - **D4 视频压缩降级**：有 ffmpeg 则用（容器/编码器/码率）；无则抽帧 JPEG 序列（复用图像压制参数），UI 标注「无 ffmpeg 时降级」。
 - **D5 绕行 UI 位置**：网络页新增「提供者绕行」卡（列表 = registry 在线后端 + 全局默认），提供者编辑器内亦有同字段（两处同源）。
 
+### 安全与健壮性补丁（绑定约束，优先级高于各任务正文）
+
+- **P1 白名单枚举（防注入）**：格式/容器/编码器/绕行模式一律服务端枚举校验（JPEG/PNG/WEBP；mp4/webm/mkv；h264/h265/vp9/av1；inherit/direct/always/on_error）。**不接受任何自由文本**拼进 ffmpeg/HTTP 路径；数值键全部 min/max 夹紧（现有 `_apply_settings` 越界拒绝语义）。
+- **P2 重试幂等边界**：`on_error` 只在「请求未达上游」的连接级失败（ConnectError/ConnectTimeout/DNS）重试一次；**ReadTimeout/流中断不重试**（可能已计费/已创建任务）；重试失败归因原直连错误（不吞换代理后的新错误）；新增计数指标 `net_bypass_retries`（provider 维度）供指标页观察。
+- **P3 原图模式硬上限**：`img_mode=original` 仍设绝对上限（默认 20 MiB，可配 `img_original_max_mib` 4–64）；超限返回明确错误（不静默降级、不 413 撞网关）。保护上传链路与上游体积限制。
+- **P4 registry 读容错**：MCP 每调用读 registry.json 须容错——JSON 解析失败/读到半写文件 → 回退 `ocr/config.json` → 再回退内置 `_DEFAULTS`（三层降级链）；网关写 registry 已是临时文件+rename 原子写，读侧不假设。
+- **P5 ffmpeg 探测缓存**：`shutil.which("ffmpeg")` + 版本探测结果进程内缓存一次；不存在时容器/编码器 UI 标注降级（抽帧 JPEG）且服务端同样拒绝显式要求视频转码的值（回退抽帧并注明）。
+- **P6 proxy 值复用校验**：绕行设置保存与 `always` 模式启用时复用现有 `_validate_provider` 的 http(s)/socks5 URL 校验；UI 回显 proxy 含凭据时脱敏（`user:***@host`）。
+- **P7 大视频资源保护**：抽帧/转码前探测文件大小与时长，超过 `vid_source_max_mib`（默认 256，可配）或时长上限直接拒绝并给明确提示；处理全程带超时（复用 `paddle_timeout_s` 模式新增 `vid_process_timeout_s`），防 MCP 卡死。
+- **P8 并发写边界**：绕行模式两处编辑（网络页/提供者编辑器）共用同一保存端点（`set-proxy-mode`），单一写入者语义；UI 端打开时刷新读取，保存前重读防覆盖。
+
 ### Must-NOT-Have
 
 - 不加新依赖（ffmpeg 已有则用，没有不装）
@@ -63,6 +74,8 @@ Your next move: 用户已要求「插入拟订新计划（执行中计划不受�
 - 不改中文档无关的现有设置项语义
 - 不实现视频转码以外的编辑能力（剪辑/字幕等）
 - 不动 design-system-revolution 计划的任何文件
+- 不引入任何自由文本可拼接进子进程参数/URL 的设置项（P1 全枚举）
+- `on_error` 不重试任何可能已到达上游的请求（P2）
 
 ## Todos
 
@@ -144,7 +157,7 @@ Your next move: 用户已要求「插入拟订新计划（执行中计划不受�
 
 ## Final verification wave
 
-- [ ] F1. 后端门禁：pytest 全量（含新增 proxy_mode/mc 单测）0 failed；`py_compile` 全绿。
+- [ ] F1. 后端门禁：pytest 全量（含新增 proxy_mode/mc 单测）0 failed；`py_compile` 全绿；**P1–P8 补丁逐项入测**（注入枚举拒绝 / ReadTimeout 不重试 / 原图超限明确报错 / 三层降级链 / always 缺 proxy 400 / 大视频拒绝）。
 - [ ] F2. 实机绕行验证：把 Agnes 后端临时设 on_error + 错误代理值，发起一次生成 → 日志显示直连→代理重试→成功/或清晰失败；恢复配置。Evidence task-F2.txt
 - [ ] F3. UI 矩阵：设置→扩展 六模态块、网络页绕行卡在 1440/834/390 三视口无溢出、console 0；audit 117 OK。Evidence task-F3-*.png
 - [ ] F4. 回归：旧设置项/旧端点/旧 MCP 工具行为 diff=0（look 端到端、pytest、bun test）。
