@@ -242,7 +242,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(framework): focus 专注框架
   Recommended task executor category: visual-engineering
 
-- [ ] 15. 皮肤引擎 v1（矢量图案+材质+动效）
+- [x] 15. 皮肤引擎 v1（矢量图案+材质+动效）
   What to do / Must NOT do: `webui/ui/skins.js`：参数化 SVG 生成器（hex/grid/wave/dots/contour/circuit 图案）→ data URI；材质层（噪点/纸纹，CSS 合成 feTurbulence 或渐变叠加）；动效层（漂移/呼吸/扫描，transform/opacity only，`--skin-speed` 控制，reduced-motion 强制 none）；`data-skin` + `--skin-pattern/--skin-opacity/--skin-speed`；「主题细节」区加图案选择+强度滑块；皮肤与颜色主题正交（叠加不覆盖）。示范皮肤 4–6 套。
   Closes: GAP-10
   Parallelization: Wave 5 | Blocked by: 2 | Blocks: 17
