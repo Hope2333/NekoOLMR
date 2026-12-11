@@ -232,7 +232,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(framework): broadsheet 报版多栏框架
   Recommended task executor category: visual-engineering
 
-- [ ] 14. 新框架 focus（专注单内容）
+- [x] 14. 新框架 focus（专注单内容）
   What to do / Must NOT do: 一次一事：隐藏其余导航（仅留面包屑+快捷键切换），单内容居中窄栏（720px）；页面间 Cmd+数字 或面包屑切换。
   Closes: GAP-9（部分）
   Parallelization: Wave 4 | Blocked by: 8, 4 | Blocks: 17
