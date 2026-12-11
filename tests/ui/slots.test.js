@@ -11,15 +11,18 @@ import {
 } from "../../webui/ui/designs.js";
 
 const SHELL_IDS = SHELLS.map((s) => s.id);
-const RESERVED_IDS = ["bento", "split", "sidebar", "focus", "command", "workbench"];
+const RESERVED_IDS = ["split", "sidebar", "focus", "command", "workbench"];
 
 describe("槽位拓扑表完整性", () => {
-  test("16 个框架：8 既有 + 6 预留 + 2 新壳，id 唯一", () => {
+  test("16 个框架：8 既有 + 2 批次一 + bento + 5 预留，id 唯一", () => {
     const ids = Object.keys(SHELL_TOPOLOGY);
     expect(ids.length).toBe(16);
     expect(new Set(ids).size).toBe(16);
     for (const id of SHELL_IDS) expect(ids).toContain(id);
     for (const id of RESERVED_IDS) expect(ids).toContain(id);
+    // bento 已从预留转入实现（T11），不再是 reserved
+    expect(ids).toContain("bento");
+    expect(SHELL_TOPOLOGY.bento.reserved).toBeUndefined();
   });
   test("五槽齐全（nav/toolbar/content/aside/overlay）", () => {
     expect(SLOT_NAMES).toEqual(["nav", "toolbar", "content", "aside", "overlay"]);

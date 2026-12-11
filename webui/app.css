@@ -3997,3 +3997,77 @@ html.cd-drag-root *,
   border-bottom: var(--rule);
 }
 [data-shell="palette"] .page { max-width: 1100px; margin-inline: auto; }
+
+/* ============================================================================
+   T11 bento 壳（便当格）：12 列网格 + 卡片跨度 + 拖拽重排。
+   仅总览页启用 bento 排列（其他页保持普通列表）。触屏禁拖拽，改上下移按钮。
+   拖拽态 .bento-dragging 半透明；drop 后仅重排 DOM，内容 keyed diff 不重建。
+   ============================================================================ */
+[data-shell="bento"] .shell { grid-template-columns: 64px 1fr; }
+[data-shell="bento"] .rail { width: 64px; padding: 10px 4px; }
+[data-shell="bento"] .rail-btn { justify-content: center; }
+[data-shell="bento"] .rail-btn span { display: none; }
+[data-shell="bento"] .rail .brand { transform: scale(.78); margin-bottom: 6px; }
+[data-shell="bento"] .page { max-width: 1320px; }
+
+/* 总览页 12 列便当网格（其他页不受影响，保持普通列表） */
+[data-shell="bento"] #page-overview.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--gap-s, var(--gap));
+  align-content: start;
+}
+/* 卡片跨度：默认通栏，跨度类按需覆盖 */
+#page-overview.bento-grid > .bento-card { grid-column: span 12; min-height: 120px; }
+#page-overview.bento-grid > .bento-span-3 { grid-column: span 3; }
+#page-overview.bento-grid > .bento-span-4 { grid-column: span 4; }
+#page-overview.bento-grid > .bento-span-6 { grid-column: span 6; }
+#page-overview.bento-grid > .bento-span-8 { grid-column: span 8; }
+#page-overview.bento-grid > .bento-span-12 { grid-column: span 12; }
+/* 分区小标题不占卡片位，压成通栏细行 */
+#page-overview.bento-grid > .section-title { grid-column: 1 / -1; min-height: 0; }
+
+/* 拖拽态 */
+.bento-card { transition: opacity var(--dur, 160ms) var(--ease-standard, ease); }
+.bento-card.bento-dragging { opacity: .5; }
+.bento-card[draggable="true"] { cursor: grab; }
+.bento-card.bento-dragging[draggable="true"] { cursor: grabbing; }
+
+/* 触屏排序按钮（≤600 显示；桌面隐藏） */
+.bento-move {
+  display: none; gap: 4px; margin-left: auto;
+}
+.bento-move button {
+  min-width: 30px; height: 30px; padding: 0 8px;
+  border: var(--rule); border-radius: var(--r-sm);
+  background: var(--surface-container); color: var(--on-surface);
+  font-size: 12px; line-height: 1; cursor: pointer;
+}
+.bento-move button:hover { background: var(--surface-high); }
+
+/* 768–1023：6 列 */
+@media (min-width: 768px) and (max-width: 1023px) {
+  [data-shell="bento"] .shell { grid-template-columns: 56px 1fr; }
+  [data-shell="bento"] .rail { width: 56px; }
+  [data-shell="bento"] #page-overview.bento-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #page-overview.bento-grid > .bento-span-3,
+  #page-overview.bento-grid > .bento-span-4 { grid-column: span 6; }
+  #page-overview.bento-grid > .bento-span-8 { grid-column: span 6; }
+}
+
+/* ≤600：单列 span-12，禁用拖拽，显示上下移按钮 */
+@media (max-width: 600px) {
+  [data-shell="bento"] .shell { grid-template-columns: 1fr; }
+  [data-shell="bento"] .rail {
+    width: 100%; height: auto; flex-direction: row; position: sticky; top: 0;
+  }
+  [data-shell="bento"] #page-overview.bento-grid { grid-template-columns: 1fr; }
+  #page-overview.bento-grid > .bento-card { grid-column: span 12; }
+  #page-overview.bento-grid > .bento-span-3,
+  #page-overview.bento-grid > .bento-span-4,
+  #page-overview.bento-grid > .bento-span-6,
+  #page-overview.bento-grid > .bento-span-8,
+  #page-overview.bento-grid > .bento-span-12 { grid-column: span 12; }
+  .bento-card[draggable="true"] { cursor: default; }
+  #page-overview.bento-grid .bento-move { display: flex; }
+}

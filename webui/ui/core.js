@@ -12,6 +12,7 @@ import { DESIGNS, DESIGN_DEFAULT, designById, designVars, resolveShell, shellVar
 import { THEME_DEFAULT, DETAIL_DEFAULT, detailVars, ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp, themeVars, _hx } from "./theme-math.js";
 import { applyCanvasDock, bindCanvasDock, normalizeCanvasCfg } from "./canvas-dock.js";
 import { createPalette, mountCommandPalette } from "./command-palette.js";
+import { enableBentoDrag } from "./bento-grid.js";
 
 /* canvas 停靠面板：注入 cfg 读取与持久化（需在全模块求值后调用，函数声明已提升） */
 bindCanvasDock({
@@ -461,6 +462,8 @@ function applyShell(shell) {
   renderAtlasToc(document.querySelector('.page[data-active="1"]'));
   // canvas 停靠状态跟随壳切换（非 canvas 时清掉专属类与内联样式）
   applyCanvasDock();
+  // bento 便当格：仅总览页启用（函数内部校验 shell 与页签，非 bento 壳 / 其他页自动忽略）
+  enableBentoDrag(document.getElementById("page-overview"));
   // 壳专属 chrome（statusline / keyhint / 搜索条 / 命令面板 / 检查器）一次注入、按壳显隐
   mountShellChrome();
 
