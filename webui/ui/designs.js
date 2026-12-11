@@ -20,6 +20,8 @@ export const SHELLS = [
   { id: "terminal", name: "终端", desc: "窄等宽侧条 + 全幅表格，零圆角" },
   { id: "atlas", name: "地图", desc: "两级导航：左侧分组页签 + 页内目录 + 内容地图" },
   { id: "canvas", name: "画布", desc: "无固定导航，浮动工具岛，内容满幅" },
+  { id: "terminal-dense", name: "高密度终端", desc: "等宽小字 + 状态行 + 键盘优先命令面板" },
+  { id: "palette", name: "命令台", desc: "顶部搜索条 + 居中内容，无侧栏" },
 ];
 
 /* ---------------- 皮肤：字体/圆角/密度/色彩 ---------------- */
@@ -105,6 +107,8 @@ const PRESETS = [
   ["top", "forest", "solid", "underline"], ["float", "rose", "band", "wide"],
   ["dock", "paper", "solid", "underline"], ["atlas", "neon", "outline", "wide"],
   ["canvas", "ice", "solid", "normal"],
+  ["terminal-dense", "mint", "solid", "wide"], ["terminal-dense", "slate", "band", "normal"],
+  ["palette", "paper", "solid", "normal"], ["palette", "ocean", "outline", "wide"],
 ];
 
 /* ---------------- 细节基表：按壳层 id 给每套预设一个「主题细节」默认组合 ----------------
@@ -120,6 +124,8 @@ const SHELL_DETAILS = {
   terminal:  { font: "mono",    radius: 0,  density: "compact", lh: 1.5,  motion: 0, stroke: 0 },
   atlas:     { font: "serif",   radius: 8,  density: "comfort", lh: 1.65, motion: 1, stroke: 1 },
   canvas:    { font: "rounded", radius: 16, density: "cozy",    lh: 1.66, motion: 2, stroke: 1 },
+  "terminal-dense": { font: "mono", radius: 0, density: "compact", lh: 1.45, motion: 0, stroke: 0 },
+  palette:   { font: "system",  radius: 12, density: "comfort",  lh: 1.6,  motion: 1, stroke: 1 },
 };
 
 const CARD_NAME = { solid: "", outline: " · 描边卡", band: " · 通栏卡" };
@@ -265,6 +271,39 @@ export const SHELL_TOPOLOGY = {
   focus: TOPO({ anchor: "none", pos: "static", size: "0px", display: "none" }, { cols: "1fr", max: "720px" }, { reserved: true }),
   command: TOPO({ anchor: "top", pos: "sticky", size: "100%", flow: "row" }, { cols: "1fr" }, { reserved: true }),
   workbench: TOPO({ anchor: "left", pos: "sticky", size: "64px", flow: "column" }, { cols: "64px 1fr" }, { reserved: true }),
+
+  /* 批次一实现：高密度终端（T9）+ 命令台（T10），完整拓扑、非预留 */
+  "terminal-dense": TOPO(
+    { anchor: "left", pos: "sticky", size: "48px", flow: "column" },
+    { cols: "48px 1fr" },
+    {
+      aside: { pos: "sticky", size: "280px" },
+      overlay: { mode: "modal" },
+      tablet: {
+        nav: { anchor: "left", pos: "sticky", size: "48px", flow: "column" },
+        content: { cols: "48px 1fr" },
+      },
+      phone: {
+        nav: { anchor: "bottom", pos: "fixed", size: "100%", flow: "row" },
+        content: { cols: "1fr" },
+      },
+    },
+  ),
+  palette: TOPO(
+    { anchor: "none", pos: "static", size: "0px", display: "none" },
+    { cols: "1fr", max: "1100px" },
+    {
+      overlay: { mode: "modal" },
+      tablet: {
+        nav: { display: "none", pos: "static", size: "0px" },
+        content: { cols: "1fr", max: "1100px" },
+      },
+      phone: {
+        nav: { display: "none", pos: "static", size: "0px" },
+        content: { cols: "1fr", max: "none" },
+      },
+    },
+  ),
 };
 
 /** 非法壳名 → rail 回退纯逻辑（applyShell 负责落 DOM 与告警）。

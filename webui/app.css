@@ -56,6 +56,11 @@
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono", monospace;
   --font-display: var(--font-ui);
 
+  /* 新框架通用 token（T9 terminal-dense / T10 palette） */
+  --dense-gap: 8px;      --dense-row: 28px;    --dense-font: 12px;
+  --mono: var(--font-mono);                    --eyebrow: 10.5px/1 letter-spacing .08em uppercase;
+  --rule: 1px solid var(--outline-variant);    --panel-bg: var(--surface-container-low);
+
   --z-rail: 10;
   --z-topbar: 20;
   --z-modal: 100;
@@ -3820,3 +3825,175 @@ html.cd-drag-root *,
   }
   [data-shell="canvas"] .cd-sheet-btn svg { flex: 0 0 auto; }
 }
+
+/* ============================================================================
+ * 新框架 T9 terminal-dense / T10 palette —— 壳专属 chrome
+ * statusline / keyhint / inspector / palette-bar 由 core.js mountShellChrome()
+ * 一次性注入到 .main，默认隐藏，按 [data-shell] 选择器显隐。
+ * 命令面板 overlay 两壳共用，z-index 高于 drawer(--z-modal)。
+ * ============================================================================ */
+
+/* 默认：chrome 全部隐藏（仅对应壳显示） */
+.statusline, .keyhint, .inspector, .palette-bar { display: none; }
+
+/* ---- 命令面板：全屏 overlay（⌘K，两壳共用） ---- */
+.cmd-modal[hidden] { display: none; }
+.cmd-modal {
+  position: fixed; inset: 0; z-index: calc(var(--z-modal) + 10);
+  display: grid; place-items: start center;
+}
+.cmd-modal-backdrop { position: absolute; inset: 0; background: color-mix(in srgb, #000 48%, transparent); }
+.cmd-modal-panel {
+  position: relative; margin-top: 12vh; width: min(560px, calc(100vw - 32px));
+  background: var(--panel-bg, var(--surface-container-low));
+  border: var(--rule, 1px solid var(--outline-variant)); border-radius: 12px;
+  box-shadow: 0 24px 64px color-mix(in srgb, #000 46%, transparent); overflow: hidden;
+}
+.cmd-modal-input, .palette-input {
+  width: 100%; border: 0; outline: none; background: transparent;
+  color: var(--on-surface); font-family: var(--mono); font-size: 14px;
+  padding: 14px 16px;
+}
+.cmd-modal-input:focus-visible, .palette-input:focus-visible {
+  outline: 2px solid var(--primary); outline-offset: -2px;
+}
+.cmd-modal-results, .palette-results {
+  max-height: min(420px, 60vh); overflow-y: auto; border-top: var(--rule);
+}
+.palette-group, .cmd-group {
+  padding: 8px 16px 4px; font: var(--eyebrow, 600 10.5px/1 var(--font-ui));
+  letter-spacing: .08em; text-transform: uppercase; color: var(--on-surface-variant);
+  font-size: 10.5px;
+}
+.palette-item, .cmd-item {
+  display: flex; align-items: center; gap: 10px; padding: 9px 16px; cursor: pointer;
+  font-family: var(--mono); font-size: 13px; color: var(--on-surface);
+}
+.palette-item.is-on, .cmd-item.is-on,
+.palette-item:hover, .cmd-item:hover { background: var(--surface-container); }
+.palette-label, .cmd-label { flex: 1 1 auto; }
+.palette-tag, .cmd-key {
+  font-size: 10.5px; color: var(--on-surface-variant); letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.palette-empty, .cmd-empty { padding: 20px 16px; color: var(--on-surface-variant); font-family: var(--mono); font-size: 12px; }
+
+/* ============================================================================
+ * T9 terminal-dense
+ * ============================================================================ */
+/* 基础（桌面 ≥1024）：左窄栏 48 图标 only + 主区 + 右 inspector 280 */
+[data-shell="terminal-dense"] { --dense-gap-h: 8px; }
+[data-shell="terminal-dense"] .shell { grid-template-columns: 48px 1fr; }
+[data-shell="terminal-dense"] .rail { width: 48px; padding: 8px 4px; }
+[data-shell="terminal-dense"] .rail-btn { justify-content: center; }
+[data-shell="terminal-dense"] .rail-btn span { display: none; }
+[data-shell="terminal-dense"] .rail .brand { transform: scale(.72); margin-bottom: 4px; }
+
+/* statusline：顶 26 mono 11 */
+[data-shell="terminal-dense"] .statusline {
+  display: flex; align-items: center; gap: 6px;
+  position: fixed; top: 0; left: 48px; right: 0; height: 26px; padding: 0 12px;
+  font-family: var(--mono); font-size: 11px; line-height: 26px;
+  color: var(--on-surface-variant); background: var(--surface-container-low);
+  border-bottom: var(--rule); z-index: calc(var(--z-topbar) - 1);
+}
+[data-shell="terminal-dense"] .statusline .sl-brand { color: var(--primary); font-weight: 700; }
+[data-shell="terminal-dense"] .statusline .sl-sep { opacity: .5; }
+[data-shell="terminal-dense"] .statusline .sl-up { margin-left: auto; }
+
+/* keyhint：底 24 */
+[data-shell="terminal-dense"] .keyhint {
+  display: flex; align-items: center; gap: 16px;
+  position: fixed; bottom: 0; left: 48px; right: 0; height: 24px; padding: 0 12px;
+  font-family: var(--mono); font-size: 11px; line-height: 24px;
+  color: var(--on-surface-variant); background: var(--surface-container-low);
+  border-top: var(--rule); z-index: calc(var(--z-topbar) - 1);
+}
+[data-shell="terminal-dense"] .keyhint kbd {
+  font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radius: 4px;
+  background: var(--surface-container); border: var(--rule); color: var(--on-surface);
+}
+
+/* inspector：右 280 固定 */
+[data-shell="terminal-dense"] .inspector {
+  display: block; position: fixed; top: 26px; bottom: 24px; right: 0; width: 280px;
+  background: var(--panel-bg, var(--surface-container-low));
+  border-left: var(--rule); overflow-y: auto; z-index: calc(var(--z-topbar) - 1);
+}
+[data-shell="terminal-dense"] .insp-head {
+  font: 600 10.5px/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase;
+  color: var(--on-surface-variant); padding: 12px 14px 8px;
+}
+[data-shell="terminal-dense"] .insp-body { padding: 0 14px; }
+[data-shell="terminal-dense"] .insp-row {
+  display: flex; justify-content: space-between; gap: 10px; padding: 7px 0;
+  font-family: var(--mono); font-size: 11.5px; border-bottom: var(--rule);
+}
+[data-shell="terminal-dense"] .insp-k { color: var(--on-surface-variant); }
+[data-shell="terminal-dense"] .insp-v { color: var(--on-surface); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 主区让出顶部/底部/右侧 */
+[data-shell="terminal-dense"] .main { padding-top: 26px; padding-bottom: 24px; padding-right: 280px; }
+[data-shell="terminal-dense"] .topbar { padding-top: 4px; padding-bottom: 4px; }
+[data-shell="terminal-dense"] .page { max-width: none; padding: 12px 16px 28px; }
+[data-shell="terminal-dense"] #page-title { font-size: 1.15rem; }
+[data-shell="terminal-dense"] h2 { font-size: .95rem; }
+
+/* 表格：行高 28 / 12px mono / 斑马纹 40% / hover 仅背景 */
+[data-shell="terminal-dense"] .data th,
+[data-shell="terminal-dense"] .data td {
+  font-family: var(--mono); font-size: var(--dense-font, 12px);
+  height: var(--dense-row, 28px); padding-top: 0; padding-bottom: 0; line-height: 28px;
+}
+[data-shell="terminal-dense"] .data tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--surface-container) 40%, transparent);
+}
+[data-shell="terminal-dense"] .data tbody tr:hover { background: var(--surface-container); }
+
+/* ≤1023：inspector 折叠（收起，主区让出） */
+@media (min-width: 768px) and (max-width: 1023px) {
+  [data-shell="terminal-dense"] .inspector { display: none; }
+  [data-shell="terminal-dense"] .main { padding-right: 0; }
+  [data-shell="terminal-dense"] .shell { grid-template-columns: 48px 1fr; }
+  [data-shell="terminal-dense"] .rail { width: 48px; }
+}
+
+/* ≤600：隐藏 statusline/keyhint；nav 变底栏 48；主区留出底栏 */
+@media (max-width: 600px) {
+  [data-shell="terminal-dense"] .statusline,
+  [data-shell="terminal-dense"] .keyhint { display: none; }
+  [data-shell="terminal-dense"] .inspector { display: none; }
+  [data-shell="terminal-dense"] .shell { grid-template-columns: 1fr; }
+  [data-shell="terminal-dense"] .rail {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: 100%; height: 48px;
+    flex-direction: row; justify-content: space-around; align-items: center; padding: 0 8px;
+    border-top: var(--rule); border-right: 0; z-index: var(--z-rail);
+  }
+  [data-shell="terminal-dense"] .rail nav { flex-direction: row; overflow-x: auto; }
+  [data-shell="terminal-dense"] .rail .brand { display: none; }
+  [data-shell="terminal-dense"] .main { padding-top: 0; padding-bottom: 56px; padding-right: 0; }
+  [data-shell="terminal-dense"] .page { padding: 8px 10px 20px; }
+}
+
+/* ============================================================================
+ * T10 palette（本批仅基础骨架；顶部居中枢 + 无侧栏）
+ * ============================================================================ */
+[data-shell="palette"] .shell { grid-template-columns: 1fr; }
+[data-shell="palette"] .rail { display: none; }
+[data-shell="palette"] .main { padding-top: 0; }
+[data-shell="palette"] .palette-bar {
+  display: block; position: sticky; top: 0; z-index: var(--z-topbar);
+  background: var(--surface); border-bottom: var(--rule);
+  padding: 0; height: 44px;
+}
+[data-shell="palette"] .palette-search {
+  display: flex; align-items: center; gap: 8px; max-width: 640px; margin: 0 auto;
+  height: 44px; padding: 0 14px;
+}
+[data-shell="palette"] .palette-icon { color: var(--on-surface-variant); flex: 0 0 auto; }
+[data-shell="palette"] .palette-input { height: 44px; padding: 0; }
+[data-shell="palette"] .palette-results {
+  max-width: 640px; margin: 0 auto; background: var(--surface);
+  border-bottom: var(--rule);
+}
+[data-shell="palette"] .page { max-width: 1100px; margin-inline: auto; }

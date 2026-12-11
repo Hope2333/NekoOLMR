@@ -170,11 +170,12 @@ describe("媒体块存在性", () => {
   test("三个视口块都在 app.css 中", () => {
     for (const v of Object.values(VIEWPORTS)) expect(CSS.includes(v.media)).toBe(true);
   });
-  test("SHELLS 定义齐全（8 种）", async () => {
+  test("SHELLS 定义齐全（10 种：8 既有 + 2 新壳）", async () => {
     const { SHELLS } = await import("../../webui/ui/designs.js");
-    expect(SHELLS.length).toBe(8);
+    expect(SHELLS.length).toBe(10);
     expect(SHELLS.map((s) => s.id)).toEqual([
       "rail", "top", "dock", "float", "editorial", "terminal", "atlas", "canvas",
+      "terminal-dense", "palette",
     ]);
   });
 });

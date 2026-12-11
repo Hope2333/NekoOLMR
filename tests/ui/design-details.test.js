@@ -10,8 +10,8 @@ import { DESIGNS, designById } from "../../webui/ui/designs.js";
 import { detailVars } from "../../webui/ui/theme-math.js";
 
 describe("预设捆绑主题细节", () => {
-  test("35 套预设每套都有 details 对象", () => {
-    expect(DESIGNS.length).toBe(35);
+  test("39 套预设每套都有 details 对象", () => {
+    expect(DESIGNS.length).toBe(39);
     for (const d of DESIGNS) {
       expect(d.details).toBeInstanceOf(Object);
       expect(typeof d.details.radius).toBe("number");

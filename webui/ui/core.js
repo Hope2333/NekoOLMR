@@ -11,6 +11,7 @@ import { refreshTeams } from "./pages/teams.js";
 import { DESIGNS, DESIGN_DEFAULT, designById, designVars, resolveShell, shellVars, SHELLS } from "./designs.js";
 import { THEME_DEFAULT, DETAIL_DEFAULT, detailVars, ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp, themeVars, _hx } from "./theme-math.js";
 import { applyCanvasDock, bindCanvasDock, normalizeCanvasCfg } from "./canvas-dock.js";
+import { createPalette, mountCommandPalette } from "./command-palette.js";
 
 /* canvas 停靠面板：注入 cfg 读取与持久化（需在全模块求值后调用，函数声明已提升） */
 bindCanvasDock({
@@ -342,6 +343,112 @@ function _watchScheme() {
   });
 }
 
+/* 壳层专属 chrome（T9 terminal-dense / T10 palette）：statusline / keyhint / 搜索条 / 命令面板。
+ * 一次注入按壳显隐（CSS [data-shell] 选择器控制），命令面板两壳共用一份实例。 */
+let _shellChrome = null;
+
+function _isTyping(el) {
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+
+function _commandList() {
+  const nav = Object.keys(TITLES).map((id) => ({
+    id: `nav:${id}`, label: TITLES[id][0], group: "页面",
+    action: () => showPage(id),
+  }));
+  return [
+    ...nav,
+    { id: "action:theme", label: "切换主题", group: "动作", action: () => cycleTheme() },
+    { id: "action:probe", label: "刷新探活", group: "动作", action: () => refreshOverview() },
+  ];
+}
+
+function mountShellChrome() {
+  if (_shellChrome) return _shellChrome;
+  const main = document.querySelector(".main");
+  if (!main) return null;
+
+  const statusline = document.createElement("div");
+  statusline.className = "statusline";
+  statusline.id = "statusline";
+  statusline.setAttribute("role", "status");
+  statusline.innerHTML =
+    `<span class="sl-brand">olmr</span><span class="sl-sep">~</span><span class="sl-port">8100</span>` +
+    `<span class="sl-sep">·</span><span class="sl-models">45 models</span>` +
+    `<span class="sl-sep">·</span><span class="sl-up">up 2h</span>`;
+
+  const paletteBar = document.createElement("div");
+  paletteBar.className = "palette-bar";
+  paletteBar.innerHTML =
+    `<div class="palette-search">` +
+      `<svg class="palette-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>` +
+      `<input class="palette-input" type="text" placeholder="搜索模型 / 页面 / 动作…" aria-label="搜索模型 / 页面 / 动作" autocomplete="off" spellcheck="false" />` +
+    `</div>` +
+    `<div class="palette-results" role="listbox" aria-label="搜索结果" hidden></div>`;
+
+  const keyhint = document.createElement("div");
+  keyhint.className = "keyhint";
+  keyhint.innerHTML =
+    `<span><kbd>⌘K</kbd> 命令</span><span><kbd>g</kbd> 跳转</span><span><kbd>?</kbd> 帮助</span>`;
+
+  const inspector = document.createElement("aside");
+  inspector.className = "inspector";
+  inspector.id = "inspector";
+  inspector.setAttribute("aria-label", "检查器");
+  inspector.innerHTML =
+    `<div class="insp-head">INSPECTOR</div>` +
+    `<div class="insp-body">` +
+      `<div class="insp-row"><span class="insp-k">页面</span><span class="insp-v" id="insp-page">—</span></div>` +
+      `<div class="insp-row"><span class="insp-k">连接</span><span class="insp-v" id="insp-link">—</span></div>` +
+      `<div class="insp-row"><span class="insp-k">GPU</span><span class="insp-v" id="insp-gpu">—</span></div>` +
+    `</div>`;
+
+  main.prepend(statusline);
+  main.prepend(paletteBar);
+  main.append(keyhint);
+  main.append(inspector);
+
+  const modal = mountCommandPalette({ commands: _commandList(), onRun: (c) => c.action?.() });
+
+  const barInput = paletteBar.querySelector(".palette-input");
+  const barResults = paletteBar.querySelector(".palette-results");
+  const hideBar = () => { barResults.hidden = true; };
+  const showBar = () => { barResults.hidden = false; barPal.render(); };
+  const barPal = createPalette({
+    input: barInput, results: barResults, list: _commandList(), grouped: true,
+    onRun: (c) => { hideBar(); barInput.blur(); c.action?.(); },
+    onEscape: () => { hideBar(); barInput.blur(); },
+  });
+  barInput.addEventListener("focus", () => { if (barInput.value.trim()) showBar(); });
+  barInput.addEventListener("input", showBar);
+  document.addEventListener("pointerdown", (e) => {
+    if (!paletteBar.contains(e.target)) hideBar();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    const shell = document.documentElement.dataset.shell;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && (e.key === "k" || e.key === "K")) {
+      e.preventDefault();
+      if (shell === "palette") { barInput.focus(); showBar(); }
+      else modal.toggle();
+      return;
+    }
+    if (shell === "palette" && e.key === "/" && !_isTyping(e.target)) {
+      e.preventDefault();
+      barInput.focus();
+      showBar();
+      return;
+    }
+    if (shell === "palette" && e.key === "Escape") { hideBar(); barInput.blur(); }
+  });
+
+  _shellChrome = { statusline, paletteBar, keyhint, inspector, modal, barInput, barPal };
+  return _shellChrome;
+}
+
 /* 壳层切换枢纽：五槽拓扑 → CSS 变量 + data-shell。非法壳名回退 rail 并告警。 */
 function applyShell(shell) {
   const { id, fallback } = resolveShell(shell);
@@ -354,6 +461,16 @@ function applyShell(shell) {
   renderAtlasToc(document.querySelector('.page[data-active="1"]'));
   // canvas 停靠状态跟随壳切换（非 canvas 时清掉专属类与内联样式）
   applyCanvasDock();
+  // 壳专属 chrome（statusline / keyhint / 搜索条 / 命令面板 / 检查器）一次注入、按壳显隐
+  mountShellChrome();
+
+  // 检查器读数随壳切换/页面刷新（terminal-dense 才可见）
+  const _inspPage = document.getElementById("insp-page");
+  if (_inspPage) _inspPage.textContent = (TITLES[state.nav] || TITLES.overview)[0];
+  const _inspLink = document.getElementById("insp-link");
+  if (_inspLink) _inspLink.textContent = document.getElementById("link-txt")?.textContent || "—";
+  const _inspGpu = document.getElementById("insp-gpu");
+  if (_inspGpu) _inspGpu.textContent = document.getElementById("gpu-txt")?.textContent || "—";
   return id;
 }
 
