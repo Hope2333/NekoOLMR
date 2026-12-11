@@ -2158,6 +2158,18 @@ def _transport_error(name: str, backend: Any, exc: Exception) -> str:
     return f"{name} 不可达（{where}）：{type(exc).__name__}: {exc}"
 
 
+# 连接层瞬时失败（代理抖动/握手/拨号失败）同后端有限重试。
+# 只认「请求确定未发出」的异常类型：ConnectError/ConnectTimeout/ProxyError。
+# ReadTimeout 不重试（请求可能已达上游、可能已计费）。
+_TRANSPORT_RETRY_MAX = 3
+_TRANSPORT_RETRY_WALL_S = 20.0
+_TRANSPORT_RETRY_TYPES = (httpx.ConnectError, httpx.ConnectTimeout, httpx.ProxyError)
+
+
+def _transport_retryable(exc: Exception, n: int, wall_s: float) -> bool:
+    return isinstance(exc, _TRANSPORT_RETRY_TYPES) and n <= _TRANSPORT_RETRY_MAX and wall_s < _TRANSPORT_RETRY_WALL_S
+
+
 def _transport_failover(raw_model: str | None, name: str, backend: Any) -> bool:
     """网络层失败是否该换后端：仅当该模型不是被 registry 精确/前缀钉到这个后端时。"""
     return bool(backend.online and FAILOVER_ENABLED and resolve(raw_model) != name)
@@ -2838,6 +2850,7 @@ async def _post_json_with_retry(
     p0 = dict(payload)
     t0 = time.monotonic()
     waves = 0
+    transport_n = 0
     last_cls, last_text, last_name = "server", "", ""
     want_vision = _needs_vision(p0)
     while True:
@@ -2873,6 +2886,12 @@ async def _post_json_with_retry(
             except httpx.HTTPError as exc:
                 _release_lease(bucket, lease, ctx_hint or 0)
                 detail = _transport_error(name, backend, exc)
+                transport_n += 1
+                if _transport_retryable(exc, transport_n, time.monotonic() - t0):
+                    _bump_retry("transport")
+                    print(f"[route] {detail} -> transport retry {transport_n}/{_TRANSPORT_RETRY_MAX}")
+                    await asyncio.sleep(0.15 * transport_n)
+                    continue
                 if _transport_failover(raw_model, name, backend):
                     attempted.add(name)
                     chain += 1
@@ -3393,6 +3412,7 @@ async def _open_stream_with_retry(
     p0 = dict(payload)
     t0 = time.monotonic()
     waves = 0
+    transport_n = 0
     last_cls, last_text, last_name = "server", "", ""
     dead_client: httpx.AsyncClient | None = None  # 自撰响应路径的占位 client（route 异常时新建）
     want_vision = _needs_vision(p0)
@@ -3435,6 +3455,12 @@ async def _open_stream_with_retry(
             backend.active -= 1
             backend.last_used = time.monotonic()
             detail = _transport_error(name, backend, exc)
+            transport_n += 1
+            if _transport_retryable(exc, transport_n, time.monotonic() - t0):
+                _bump_retry("transport")
+                print(f"[route] {detail} -> transport retry {transport_n}/{_TRANSPORT_RETRY_MAX}")
+                await asyncio.sleep(0.15 * transport_n)
+                continue
             if _transport_failover(raw_model, name, backend):
                 attempted.add(name)
                 chain += 1
