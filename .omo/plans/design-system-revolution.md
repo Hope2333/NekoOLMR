@@ -212,7 +212,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(framework): bento 便当格拖拽磁贴框架
   Recommended task executor category: visual-engineering
 
-- [ ] 12. 新框架 hud（监控台）
+- [x] 12. 新框架 hud（监控台）
   What to do / Must NOT do: 遥测优先：总览大数字+迷你图+状态灯墙满屏仪表盘；页面即仪表盘（model 页等保持可用但从 hud 首屏直达遥测）。
   Closes: GAP-9（部分）
   Parallelization: Wave 4 | Blocked by: 8, 4 | Blocks: 17
