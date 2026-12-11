@@ -10,6 +10,13 @@ import { renderSessions, refreshNotifications } from "./pages/sessions.js";
 import { refreshTeams } from "./pages/teams.js";
 import { DESIGNS, DESIGN_DEFAULT, designById, designVars, resolveShell, shellVars, SHELLS } from "./designs.js";
 import { THEME_DEFAULT, DETAIL_DEFAULT, detailVars, ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp, themeVars, _hx } from "./theme-math.js";
+import { applyCanvasDock, bindCanvasDock, normalizeCanvasCfg } from "./canvas-dock.js";
+
+/* canvas 停靠面板：注入 cfg 读取与持久化（需在全模块求值后调用，函数声明已提升） */
+bindCanvasDock({
+  getCfg: () => themeCfg().canvas,
+  persist: (patch) => applyThemeCfg({ canvas: patch }, { persist: true }),
+});
 
 const TILE_DEFAULTS = ["gpu", "tier", "calls", "cache", "sess", "p95", "probes", "trend"];
 
@@ -276,7 +283,7 @@ const ACCENT_RAMP_L = {
 let _themeState = null;
 
 function themeCfg() {
-  if (_themeState) return { ..._themeState, dark: { ..._themeState.dark }, light: { ..._themeState.light } };
+  if (_themeState) return { ..._themeState, dark: { ..._themeState.dark }, light: { ..._themeState.light }, canvas: { ..._themeState.canvas } };
   let raw = {};
   try { raw = JSON.parse(localStorage.getItem(THEME_KEY) || "{}") || {}; } catch { raw = {}; }
   const legacy = localStorage.getItem("neko-theme");
@@ -291,6 +298,7 @@ function themeCfg() {
     bindBg: raw.bindBg === undefined ? true : !!raw.bindBg,
     design: DESIGNS.some((d) => d.id === raw.design) ? raw.design : DESIGN_DEFAULT,
     details: raw.details && typeof raw.details === "object" ? raw.details : {},
+    canvas: normalizeCanvasCfg(raw.canvas),
     dark: { ...THEME_DEFAULT.dark, ...(raw.dark || {}) },
     light: { ...THEME_DEFAULT.light, ...(raw.light || {}) },
   };
@@ -344,6 +352,8 @@ function applyShell(shell) {
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   // 壳切换即同步两级导航：atlas 重建 TOC/面包屑，切走自动清理（renderAtlasToc 幂等清旧节点）
   renderAtlasToc(document.querySelector('.page[data-active="1"]'));
+  // canvas 停靠状态跟随壳切换（非 canvas 时清掉专属类与内联样式）
+  applyCanvasDock();
   return id;
 }
 
@@ -361,6 +371,7 @@ function applyThemeCfg(patch = {}, opts = {}) {
     bindBg: p.bindBg !== undefined ? !!p.bindBg : base.bindBg,
     design: p.design !== undefined ? p.design : base.design,
     details: { ...base.details, ...(p.details || {}) },
+    canvas: normalizeCanvasCfg({ ...base.canvas, ...(p.canvas || {}) }),
     dark: { ...base.dark, ...(p.dark || {}) },
     light: { ...base.light, ...(p.light || {}) },
   };

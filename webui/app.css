@@ -3663,3 +3663,160 @@ body { font-size: var(--base-size, 13px); line-height: var(--line-height, 1.55);
   main { padding-bottom: var(--slot-phone-main-pad, 0); }
   .page { max-width: var(--slot-phone-content-max, none); }
 }
+
+/* ============ canvas：真·可停靠悬浮面板（.cd-*，仅 canvas 壳） ============ */
+[data-shell="canvas"] .rail[data-cd-dock] {
+  position: fixed;
+  z-index: 60;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--surface-container-high) 94%, transparent);
+  border: 1px solid var(--outline-variant);
+  backdrop-filter: blur(10px);
+  transition: left .18s ease, top .18s ease, width .18s ease, height .18s ease, border-radius .18s ease;
+}
+[data-shell="canvas"] .rail[data-cd-dock] .brand,
+[data-shell="canvas"] .rail[data-cd-dock] .rail-btn span { display: none; }
+[data-shell="canvas"] .rail[data-cd-dock] .rail-active { display: none; }
+[data-shell="canvas"] .rail[data-cd-dock] .rail-btn[aria-current="page"],
+[data-shell="canvas"] .rail[data-cd-dock] .rail-btn[aria-current="page"]:hover {
+  background: var(--primary-fill);
+  color: var(--on-primary-fill);
+  border-radius: var(--r-md);
+}
+
+/* 左侧竖条 */
+[data-shell="canvas"] .rail[data-cd-dock="left"] {
+  left: 0; top: 0; right: auto; bottom: auto;
+  width: var(--cd-thick); height: 100vh; height: 100dvh;
+  flex-direction: column; padding: 8px 6px; gap: 4px;
+  border-left: 0; border-radius: 0 14px 14px 0;
+}
+[data-shell="canvas"] .rail[data-cd-dock="left"] nav,
+[data-shell="canvas"] .rail[data-cd-dock="right"] nav { width: 100%; }
+[data-shell="canvas"] .rail[data-cd-dock="left"] .rail-btn,
+[data-shell="canvas"] .rail[data-cd-dock="right"] .rail-btn { width: 100%; height: 48px; }
+[data-shell="canvas"] .rail[data-cd-dock="left"] .rail-spacer,
+[data-shell="canvas"] .rail[data-cd-dock="right"] .rail-spacer { display: none; }
+[data-shell="canvas"] .rail[data-cd-dock="left"] #theme-toggle,
+[data-shell="canvas"] .rail[data-cd-dock="right"] #theme-toggle { width: 100%; height: 44px; }
+
+/* 右侧竖条 */
+[data-shell="canvas"] .rail[data-cd-dock="right"] {
+  right: 0; top: 0; left: auto; bottom: auto;
+  width: var(--cd-thick); height: 100vh; height: 100dvh;
+  flex-direction: column; padding: 8px 6px; gap: 4px;
+  border-right: 0; border-radius: 14px 0 0 14px;
+}
+
+/* 顶部 / 底部横向工具条 */
+[data-shell="canvas"] .rail[data-cd-dock="top"] {
+  left: 0; top: 0; right: auto; bottom: auto;
+  width: 100%; height: var(--cd-thick);
+  flex-direction: row; align-items: center; padding: 6px 10px; gap: 4px;
+  border-top: 0; border-radius: 0 0 14px 14px;
+}
+[data-shell="canvas"] .rail[data-cd-dock="bottom"] {
+  left: 0; bottom: 0; top: auto; right: auto;
+  width: 100%; height: var(--cd-thick);
+  flex-direction: row; align-items: center; padding: 6px 10px; gap: 4px;
+  border-bottom: 0; border-radius: 14px 14px 0 0;
+}
+[data-shell="canvas"] .rail[data-cd-dock="top"] nav,
+[data-shell="canvas"] .rail[data-cd-dock="bottom"] nav { flex-direction: row; flex: 1 1 auto; width: auto; gap: 2px; overflow-x: auto; }
+[data-shell="canvas"] .rail[data-cd-dock="top"] .rail-btn,
+[data-shell="canvas"] .rail[data-cd-dock="bottom"] .rail-btn { width: 44px; height: 100%; flex: 0 0 auto; }
+[data-shell="canvas"] .rail[data-cd-dock="top"] .rail-spacer,
+[data-shell="canvas"] .rail[data-cd-dock="bottom"] .rail-spacer { display: none; }
+[data-shell="canvas"] .rail[data-cd-dock="top"] #theme-toggle,
+[data-shell="canvas"] .rail[data-cd-dock="bottom"] #theme-toggle { width: 44px; height: 100%; flex: 0 0 auto; }
+
+/* 浮岛：宽 size，按钮三列网格，left/top 由 JS 内联 */
+[data-shell="canvas"] .rail[data-cd-dock="float"] {
+  left: auto; top: auto; right: auto; bottom: auto;
+  width: var(--cd-size); height: auto; max-height: calc(100vh - 16px);
+  flex-direction: column; align-items: stretch; padding: 10px; gap: 6px;
+  border-radius: 16px;
+  box-shadow: 0 12px 34px color-mix(in srgb, #000 30%, transparent);
+  cursor: grab;
+}
+[data-shell="canvas"] .rail[data-cd-dock="float"] nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; width: 100%; }
+[data-shell="canvas"] .rail[data-cd-dock="float"] .rail-btn { width: 100%; height: 48px; }
+[data-shell="canvas"] .rail[data-cd-dock="float"] .rail-spacer { display: none; }
+[data-shell="canvas"] .rail[data-cd-dock="float"] #theme-toggle { width: 100%; height: 40px; }
+
+/* 折叠：42px 把手，贴边停靠时居中贴边 */
+[data-shell="canvas"] .rail.cd-collapsed {
+  width: 42px; height: 42px; padding: 0; gap: 0; overflow: hidden;
+  border-radius: 12px; cursor: default;
+}
+[data-shell="canvas"] .rail.cd-collapsed > *:not(.cd-handle) { display: none; }
+[data-shell="canvas"] .rail[data-cd-dock="left"].cd-collapsed {
+  left: 0; top: 50%; right: auto; bottom: auto; transform: translateY(-50%);
+  border-radius: 0 12px 12px 0;
+}
+[data-shell="canvas"] .rail[data-cd-dock="right"].cd-collapsed {
+  right: 0; top: 50%; left: auto; bottom: auto; transform: translateY(-50%);
+  border-radius: 12px 0 0 12px;
+}
+[data-shell="canvas"] .rail[data-cd-dock="top"].cd-collapsed {
+  top: 0; left: 50%; bottom: auto; right: auto; transform: translateX(-50%);
+  border-radius: 0 0 12px 12px;
+}
+[data-shell="canvas"] .rail[data-cd-dock="bottom"].cd-collapsed {
+  bottom: 0; left: 50%; top: auto; right: auto; transform: translateX(-50%);
+  border-radius: 12px 12px 0 0;
+}
+[data-shell="canvas"] .rail[data-cd-dock="float"].cd-collapsed { transform: none; }
+
+/* 折叠把手（JS 创建，不改 index.html） */
+[data-shell="canvas"] .cd-handle {
+  display: none;
+  position: absolute; inset: 0; width: 42px; height: 42px; margin: 0; padding: 0;
+  border: 0; border-radius: 12px;
+  background: var(--surface-container-high); color: var(--on-surface);
+  place-items: center; cursor: pointer;
+}
+[data-shell="canvas"] .rail.cd-collapsed .cd-handle { display: grid; }
+[data-shell="canvas"] .cd-handle:hover { background: var(--surface-container); }
+
+/* 拖拽：禁用 view-transition，避免 fixed 面板拖影 */
+[data-shell="canvas"] .rail.cd-dragging { transition: none; cursor: grabbing; }
+html.cd-drag-root *,
+[data-shell="canvas"] .rail.cd-dragging * { view-transition-name: none !important; }
+
+/* 手机：忽略 dock，右下圆形 FAB + 全屏底部 sheet（JS 创建） */
+@media (max-width: 600px) {
+  [data-shell="canvas"] .cd-fab {
+    position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
+    width: 56px; height: 56px; display: grid; place-items: center;
+    border-radius: 999px; border: 1px solid var(--outline-variant);
+    background: color-mix(in srgb, var(--surface-container-high) 94%, transparent);
+    color: var(--on-surface); z-index: 80; cursor: pointer;
+    box-shadow: 0 12px 32px color-mix(in srgb, #000 32%, transparent);
+  }
+  [data-shell="canvas"] .cd-fab[hidden] { display: none; }
+  [data-shell="canvas"] .cd-sheet {
+    position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end;
+    background: color-mix(in srgb, #000 44%, transparent);
+  }
+  [data-shell="canvas"] .cd-sheet[hidden] { display: none; }
+  [data-shell="canvas"] .cd-sheet-panel {
+    width: 100%; max-height: 78vh; overflow: auto;
+    padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
+    background: var(--surface-container-high);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -12px 40px color-mix(in srgb, #000 36%, transparent);
+  }
+  [data-shell="canvas"] .cd-sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-weight: 600; }
+  [data-shell="canvas"] .cd-sheet-close {
+    display: grid; place-items: center; width: 34px; height: 34px;
+    border: 0; border-radius: 10px; background: var(--surface-container); color: var(--on-surface); cursor: pointer;
+  }
+  [data-shell="canvas"] .cd-sheet-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  [data-shell="canvas"] .cd-sheet-btn {
+    display: flex; align-items: center; gap: 10px; padding: 14px;
+    border: 1px solid var(--outline-variant); border-radius: 12px;
+    background: var(--surface-container-low); color: var(--on-surface); cursor: pointer;
+  }
+  [data-shell="canvas"] .cd-sheet-btn svg { flex: 0 0 auto; }
+}
