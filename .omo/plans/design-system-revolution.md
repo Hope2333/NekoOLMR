@@ -284,13 +284,13 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
 
 ## Final verification wave
 > Runs in parallel after ALL todos. ALL must APPROVE. Surface results and wait for the user's explicit okay before declaring complete.
-- [ ] F1. Plan compliance audit
+- [x] F1. Plan compliance audit
   - 18/18 勾选 + 证据在盘 + 无 scope creep（Must NOT have 逐条核）+ git log 与 todo 对齐
-- [ ] F2. Code quality review
+- [x] F2. Code quality review
   - pytest 0 fail；bun 0 fail；audit 117/117；smoke OK；零 console 错误；gen_tokens --check
-- [ ] F3. Real manual QA（CDP 实操）
+- [x] F3. Real manual QA（CDP 实操）
   - 五分区 UI 逐区操作；14 框架切换三端截图抽验；canvas 停靠/拖拽/折叠实操；皮肤×颜色×细节三重组合；新手模式 5 页+重定向；每项 console 0
-- [ ] F4. Ideal-state fidelity
+- [x] F4. Ideal-state fidelity
   - IS-1..IS-6 逐行对拍（成功标准表）；缺口 → 新增 todo 不许记笔记了事
 
 ## Commit strategy
