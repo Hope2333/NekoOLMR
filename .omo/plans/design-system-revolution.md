@@ -252,7 +252,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(skins): 参数化矢量皮肤引擎（图案/材质/动效，零位图）
   Recommended task executor category: visual-engineering
 
-- [ ] 16. 交互模式（专家/新手）
+- [x] 16. 交互模式（专家/新手）
   What to do / Must NOT do: `body[data-audience]`；新手=导航收敛 5 页（总览/模型/提供者/钥匙/设置，其余 hidden）+ 批量/危险操作隐藏（.bulk-bar/.danger）+ 触控目标 ≥44px + 安全默认；专家=现状零变化；设置「交互模式」药丸；持久化。路由守卫：新手直接输 URL 访问隐藏页 → 重定向总览+toast。
   Closes: GAP-11
   Parallelization: Wave 6 | Blocked by: 1 | Blocks: 17
@@ -262,7 +262,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | feat(audience): 交互模式（专家/新手）
   Recommended task executor category: deep-low
 
-- [ ] 17. 文档三件套
+- [x] 17. 文档三件套
   What to do / Must NOT do: `docs/VISUAL-FRAMEWORKS.md`（20 框架清单：14 已交付+6 待续 stream/gallery/split/wizard/console/kiosk（radial 让位），每框架一句不可替代理念+参照+状态+验收口径）；DESIGN-LANGUAGE.md 加框架/皮肤/交互模式章；UI-ASSETS.md 分层更新（+skins.js）；`tools/gen_tokens.py --check` 过；~/Projects/neko-ui-design SPEC 同步。
   Closes: GAP-12
   Parallelization: Wave 7 | Blocked by: 9–14, 15, 16 | Blocks: 18
