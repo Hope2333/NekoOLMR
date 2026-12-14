@@ -272,7 +272,7 @@ Your next move: 已批准（按推荐）。直接执行。Full execution detail 
   Commit: Y | docs: 20 框架大计划 + 皮肤/交互模式文档
   Recommended task executor category: writing
 
-- [ ] 18. 终验收口
+- [x] 18. 终验收口
   What to do / Must NOT do: 全量 pytest（≥955）/ bun（含新增）/ scripts/smoke.sh / audit 117 项 0 违例 / 证据 README+截图；推送远端（密钥扫描 0）。
   Closes: 全部 GAP 的最终证明
   Parallelization: Wave 7 | Blocked by: 全部 | Blocks: F
