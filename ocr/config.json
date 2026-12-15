@@ -12,7 +12,7 @@
   "image_edit_model": "sensenova-u1.6-lite",
   "look_model": "gemini-2.5-flash",
   "fallback_model": "gemini-2.5-flash",
-  "nl_model": "sensenova-6.8-flash",
+  "nl_model": "sensenova-6.9-flash",
   "look_backend": "oxr",
   "look_oxr_timeout_s": 25,
   "look_gateway_timeout_s": 40,

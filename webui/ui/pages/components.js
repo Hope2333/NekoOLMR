@@ -130,7 +130,7 @@ function render() {
         <div class="table-wrap"><table class="data">
           <thead><tr><th scope="col">名称</th><th scope="col">状态</th><th scope="col" class="ta-r">延迟</th></tr></thead>
           <tbody>
-            <tr><td>sensenova-6.8-flash</td><td>${pill("在线", "ok")}</td><td class="ta-r mono">797ms</td></tr>
+            <tr><td>sensenova-6.9-flash</td><td>${pill("在线", "ok")}</td><td class="ta-r mono">797ms</td></tr>
             <tr><td>agnes-3.0-flash</td><td>${pill("警告", "warn")}</td><td class="ta-r mono">1.4s</td></tr>
             <tr><td>gemini-2.5-flash</td><td>${pill("错误", "err")}</td><td class="ta-r mono">—</td></tr>
           </tbody>

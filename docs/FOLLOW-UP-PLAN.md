@@ -70,7 +70,7 @@
 - **视频余额**：agnes 余额 $0.0996 < 720P 12s 最低 $0.125 → 充值或换 4s 档才能实测视频生成
 - **`ocr/mcp_server.py` 工作树改动**：非本次会话产物，需确认是否保留/回退
 - **T1 VRAM→ctx**：当前无 VRAM 计算 ctx 的逻辑（仅 VRAM 选档）；若后续需要"按显存估算可用 ctx"，在 `_tier_decision`（gateway.py:170）补
-- **模型 ctx 真值**：sensenova-6.8-flash 上游报 262144 但用户确认 1M；其他在线模型 ctx 仍需逐一与 opencode.json 真值核对
+- **模型 ctx 真值**：sensenova-6.9-flash（原 6.8，已于 2026-12-28 下线）上游报 262144 但用户确认 1M；其他在线模型 ctx 仍需逐一与 opencode.json 真值核对
 
 ---
 

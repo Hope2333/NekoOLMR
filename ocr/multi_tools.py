@@ -65,7 +65,7 @@ def _timeout(cfg: dict | None, key: str) -> float:
 
 
 DEFAULT_LOOK_BACKEND = "oxr"  # local OXR VLM first (free, fast)
-DEFAULT_NL_MODEL = "sensenova-6.8-flash"
+DEFAULT_NL_MODEL = "sensenova-6.9-flash"
 
 
 def _look_fallback_model(cfg: dict) -> str:

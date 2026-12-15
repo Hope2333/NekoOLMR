@@ -114,7 +114,7 @@ POST 最新一条）。
 | 客户端 provider | baseURL | 模型面 | 说明 |
 |---|---|---|---|
 | `neko-olmr` | `http://127.0.0.1:8100/v1` | 49（本地 + 在线 + 团组别名） | 唯一完整入口 |
-| `sensenova` | `http://127.0.0.1:8100/v1` | 2（`deepseek-flash`、`sensenova-6.8-flash`） | 仅为兼容既有绑定保留，仍经网关 |
+| `sensenova` | `http://127.0.0.1:8100/v1` | 2（`deepseek-flash`、`sensenova-6.9-flash`） | 仅为兼容既有绑定保留，仍经网关 |
 | `agnes` | `https://apihub.agnes-ai.com/v1` | 5（image / video） | 仅直连图像视频；聊天模型走 `neko-olmr` |
 | 其它（bailing / openrouter / modelscope …） | 各自上游 | — | 不经本网关，不适用本仓规则 |
 

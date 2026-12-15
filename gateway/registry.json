@@ -294,66 +294,6 @@
       "estimate": "0.5G 权重；局部三值实验产品, 40x512 PPL≈未测",
       "ctx_source": "local"
     },
-    "sensenova-6.8-flash": {
-      "backend": "online",
-      "base_url": "https://token.sensenova.cn/v1",
-      "key_path": "~/.secrets/sensenova-api-key",
-      "retry": {
-        "max": -1,
-        "ignore_retry_after": true,
-        "no_cooldown": true,
-        "on": {
-          "rate_limit": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "server": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "timeout": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ]
-        },
-        "hedge": {
-          "n": 4,
-          "delay_ms": 320,
-          "adaptive": false,
-          "max_parallel": 4
-        },
-        "budget": {
-          "max_wall_s": 120,
-          "max_waves": 120,
-          "max_parallel": 4
-        }
-      },
-      "blueprint": "accelerate",
-      "accounts": [
-        {
-          "name": "主",
-          "key_path": "~/.secrets/sensenova-api-key"
-        },
-        {
-          "name": "Cat2333",
-          "key_path": "~/.secrets/sensenova-cat2333-api-key"
-        }
-      ],
-      "provider_display_name": "SenseNova · Token Plan",
-      "provider": "sensenova",
-      "kind": "text",
-      "ctx": 1048576,
-      "upstream_model": "sensenova-6.8-flash",
-      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
-      "ctx_source": "local",
-      "display_name": "SenseNova 6.8 Flash"
-    },
     "sensenova-6.8-flash-lite": {
       "backend": "online",
       "base_url": "https://token.sensenova.cn/v1",
@@ -685,6 +625,126 @@
         "cache_write": 0
       },
       "display_name": "GLM 5.3"
+    },
+    "sensenova-6.9-flash": {
+      "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 4,
+          "delay_ms": 320,
+          "adaptive": false,
+          "max_parallel": 4
+        },
+        "budget": {
+          "max_wall_s": 120,
+          "max_waves": 120,
+          "max_parallel": 4
+        }
+      },
+      "blueprint": "accelerate",
+      "accounts": [
+        {
+          "name": "主",
+          "key_path": "~/.secrets/sensenova-api-key"
+        },
+        {
+          "name": "Cat2333",
+          "key_path": "~/.secrets/sensenova-cat2333-api-key"
+        }
+      ],
+      "provider_display_name": "SenseNova · Token Plan",
+      "provider": "sensenova",
+      "kind": "text",
+      "ctx": 1048576,
+      "upstream_model": "sensenova-6.9-flash",
+      "note": "SenseNova TokenHub（OpenAI 兼容）· 新一代多模态智能体模型",
+      "ctx_source": "local",
+      "display_name": "SenseNova 6.9 Flash"
+    },
+    "sensenova-6.8-flash": {
+      "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 4,
+          "delay_ms": 320,
+          "adaptive": false,
+          "max_parallel": 4
+        },
+        "budget": {
+          "max_wall_s": 120,
+          "max_waves": 120,
+          "max_parallel": 4
+        }
+      },
+      "blueprint": "accelerate",
+      "accounts": [
+        {
+          "name": "主",
+          "key_path": "~/.secrets/sensenova-api-key"
+        },
+        {
+          "name": "Cat2333",
+          "key_path": "~/.secrets/sensenova-cat2333-api-key"
+        }
+      ],
+      "provider_display_name": "SenseNova · Token Plan",
+      "provider": "sensenova",
+      "kind": "text",
+      "ctx": 1048576,
+      "upstream_model": "sensenova-6.9-flash",
+      "note": "兼容条目：上游已由平台重定向至 sensenova-6.9-flash；下线后失效",
+      "ctx_source": "local",
+      "display_name": "SenseNova 6.8 Flash（兼容至 2026-12-28）"
     },
     "agnes-3.0-flash": {
       "backend": "online",
@@ -1914,15 +1974,6 @@
       "base_url": "https://token.sensenova.cn/v1",
       "key_path": "~/.secrets/sensenova-api-key",
       "models": {
-        "sensenova-6.8-flash": {
-          "provider": "sensenova",
-          "kind": "text",
-          "ctx": 1048576,
-          "upstream_model": "sensenova-6.8-flash",
-          "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
-          "ctx_source": "local",
-          "display_name": "SenseNova 6.8 Flash"
-        },
         "sensenova-6.8-flash-lite": {
           "provider": "sensenova",
           "kind": "text",
@@ -2050,6 +2101,24 @@
             "cache_write": 0
           },
           "display_name": "GLM 5.3"
+        },
+        "sensenova-6.9-flash": {
+          "provider": "sensenova",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "sensenova-6.9-flash",
+          "note": "SenseNova TokenHub（OpenAI 兼容）· 新一代多模态智能体模型",
+          "ctx_source": "local",
+          "display_name": "SenseNova 6.9 Flash"
+        },
+        "sensenova-6.8-flash": {
+          "provider": "sensenova",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "sensenova-6.9-flash",
+          "note": "兼容条目：上游已由平台重定向至 sensenova-6.9-flash；下线后失效",
+          "ctx_source": "local",
+          "display_name": "SenseNova 6.8 Flash（兼容至 2026-12-28）"
         }
       },
       "retry": {
@@ -3064,24 +3133,24 @@
         }
       ]
     },
-    "sensenova-6.8": {
-      "kind": "gp",
-      "passthrough": false,
-      "members": [
-        {
-          "ref": "model:sensenova-6.8-flash"
-        },
-        {
-          "ref": "model:sensenova-6.8-flash-lite"
-        }
-      ]
-    },
     "zhipuai/glm-5.3": {
       "kind": "gp",
       "passthrough": false,
       "members": [
         {
           "ref": "model:glm-5.3"
+        }
+      ]
+    },
+    "sensenova-6.9": {
+      "kind": "gp",
+      "passthrough": false,
+      "members": [
+        {
+          "ref": "model:sensenova-6.9-flash"
+        },
+        {
+          "ref": "model:sensenova-6.8-flash-lite"
         }
       ]
     }
