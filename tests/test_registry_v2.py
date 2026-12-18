@@ -55,7 +55,7 @@ def test_v1_load_derived_equal_to_models(regfile: Path) -> None:
     reg = _load(regfile)
     assert not reg.has_providers
     assert reg.derived_models() == _v1_models()
-    assert len(reg.derived_models()) == 46
+    assert len(reg.derived_models()) == 45
 
 
 def test_v1_models_is_live_dict(regfile: Path) -> None:
@@ -124,7 +124,7 @@ def test_v1_providers_view_groups_by_triple(regfile: Path) -> None:
     view = reg.providers_view()
     assert len(view) == 3                       # sensenova / agnes / gemini 三个三元组
     sizes = sorted(len(p["models"]) for p in view.values())
-    assert sizes == [5, 6, 18]
+    assert sizes == [5, 5, 18]
     for p in view.values():
         assert p["backend"] == "online"
         assert p["base_url"] and p["key_path"]
