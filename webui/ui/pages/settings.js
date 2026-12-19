@@ -20,10 +20,17 @@ function showSetPane(name) {
   }
   if (name === "system") refreshSettings();
   if (name === "plugins") import("./nr.js").then((m) => m.refreshPlugins()).catch(() => {});
+  if (name === "ext") renderExtPane();
   if (name === "apply") refreshApply();
   if (name === "global") import("./rules.js").then((m) => m.openRules()).catch(() => {});
   if (name === "rules") import("./rules.js").then((m) => m.refreshProviderRules()).catch(() => {});
   requestAnimationFrame(() => positionMtabInd());
+}
+
+function renderExtPane() {
+  const host = $("#ext-tools-body");
+  if (!host || host.childElementCount) return;
+  host.innerHTML = `<div class="set-row"><span class="set-key"><b>工具（multi-tool）</b><small>mcp</small></span><span class="hint">六模态分组：图像理解 · 视频理解 · 文生图 · 图生图 · 文生视频 · 图生视频</span></div>`;
 }
 
 async function refreshSettings() {

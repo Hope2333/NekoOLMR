@@ -8089,6 +8089,43 @@ _SETTINGS_SPEC: list[dict[str, Any]] = [
     {"key": "rollup_keep_s", "label": "分钟聚合保留时长", "group": "telemetry", "type": "float", "min": 86400, "max": 31536000, "step": 86400, "unit": "秒", "default": 2592000, "desc": "历史查询可回到此时长之前"},
     {"key": "rollup_max_mib", "label": "分钟聚合容量上限", "group": "telemetry", "type": "int", "min": 8, "max": 2048, "step": 8, "unit": "MiB", "default": 64},
     {"key": "telemetry_block_mib", "label": "遥测块大小", "group": "telemetry", "type": "int", "min": 1, "max": 64, "step": 1, "unit": "MiB", "default": 1, "desc": "每块写满即滚动新块"},
+    # --- multi-tool 六模态（plan: multi-tools-settings-and-proxy-bypass D1/D2/P1）---
+    # 枚举一律白名单（P1）；数值一律 min/max 夹紧；mt_* 键只持久化，由网关/MCP 读取。
+    {"key": "img_mode", "label": "图像模式", "group": "mt_img", "type": "select", "options": ["compressed", "original"], "default": "compressed", "desc": "original=原图直传，受 img_original_max_mib 上限保护（P3）"},
+    {"key": "img_format", "label": "图像格式", "group": "mt_img", "type": "select", "options": ["JPEG", "PNG", "WEBP"], "default": "JPEG"},
+    {"key": "img_container", "label": "图像容器", "group": "mt_img", "type": "select", "options": ["auto", "jpeg", "png", "webp"], "default": "auto", "desc": "auto=跟随格式"},
+    {"key": "img_encoder", "label": "图像编码器", "group": "mt_img", "type": "select", "options": ["auto", "pil"], "default": "auto"},
+    {"key": "img_size_mode", "label": "体积控制方式", "group": "mt_img", "type": "select", "options": ["bitrate", "ratio"], "default": "ratio", "desc": "bitrate=目标码率；ratio=压制比（D2 二选一）"},
+    {"key": "img_bitrate_kbps", "label": "图像目标码率", "group": "mt_img", "type": "int", "min": 16, "max": 8192, "step": 16, "unit": "kbps", "default": 512},
+    {"key": "img_ratio_pct", "label": "图像压制比", "group": "mt_img", "type": "int", "min": 10, "max": 100, "step": 5, "unit": "%", "default": 70},
+    {"key": "img_original_max_mib", "label": "原图体积上限", "group": "mt_img", "type": "int", "min": 4, "max": 64, "step": 1, "unit": "MiB", "default": 20, "desc": "超过即明确报错，不静默降级（P3）"},
+    {"key": "img_max_side", "label": "图像最长边", "group": "mt_img", "type": "int", "min": 256, "max": 4096, "step": 64, "unit": "px", "default": 1568},
+    {"key": "vid_frame_mode", "label": "视频抽帧方式", "group": "mt_video", "type": "select", "options": ["fps", "frames"], "default": "fps"},
+    {"key": "vid_fps", "label": "抽帧帧率", "group": "mt_video", "type": "int", "min": 1, "max": 60, "step": 1, "unit": "fps", "default": 4},
+    {"key": "vid_frames", "label": "抽帧总帧数", "group": "mt_video", "type": "int", "min": 1, "max": 256, "step": 8, "unit": "帧", "default": 24},
+    {"key": "vid_container", "label": "视频容器", "group": "mt_video", "type": "select", "options": ["mp4", "webm", "mkv"], "default": "mp4"},
+    {"key": "vid_encoder", "label": "视频编码器", "group": "mt_video", "type": "select", "options": ["h264", "h265", "vp9", "av1"], "default": "h264"},
+    {"key": "vid_size_mode", "label": "体积控制方式", "group": "mt_video", "type": "select", "options": ["bitrate", "ratio"], "default": "ratio"},
+    {"key": "vid_bitrate_kbps", "label": "视频目标码率", "group": "mt_video", "type": "int", "min": 128, "max": 20000, "step": 128, "unit": "kbps", "default": 2048},
+    {"key": "vid_ratio_pct", "label": "视频压制比", "group": "mt_video", "type": "int", "min": 10, "max": 100, "step": 5, "unit": "%", "default": 70},
+    {"key": "vid_source_max_mib", "label": "视频源体积上限", "group": "mt_video", "type": "int", "min": 16, "max": 4096, "step": 16, "unit": "MiB", "default": 256, "desc": "超限直接拒绝并提示（P7）"},
+    {"key": "vid_process_timeout_s", "label": "视频处理超时", "group": "mt_video", "type": "int", "min": 10, "max": 3600, "step": 10, "unit": "秒", "default": 300, "desc": "防 MCP 卡死（P7）"},
+    {"key": "gen_img_size", "label": "文生图尺寸", "group": "mt_gen", "type": "select", "options": ["512x512", "768x768", "1024x1024", "1024x1536", "1536x1024", "2048x2048"], "default": "1024x1024"},
+    {"key": "gen_img_n", "label": "文生图数量", "group": "mt_gen", "type": "int", "min": 1, "max": 4, "step": 1, "unit": "张", "default": 1},
+    {"key": "gen_img_model", "label": "文生图模型", "group": "mt_gen", "type": "model", "default": "inherit", "desc": "inherit=沿用 registry image_models 默认"},
+    {"key": "gen_edit_model", "label": "图生图模型", "group": "mt_gen", "type": "model", "default": "inherit", "desc": "inherit=沿用 registry image_models 默认"},
+    {"key": "gen_vid_duration", "label": "文生视频时长", "group": "mt_gen", "type": "int", "min": 1, "max": 30, "step": 1, "unit": "秒", "default": 4},
+    {"key": "gen_vid_fps", "label": "文生视频帧率", "group": "mt_gen", "type": "int", "min": 8, "max": 60, "step": 1, "unit": "fps", "default": 24},
+    {"key": "gen_vid_resolution", "label": "文生视频清晰度", "group": "mt_gen", "type": "select", "options": ["480p", "720p", "1080p"], "default": "720p"},
+    {"key": "net_proxy_mode", "label": "提供者绕行全局默认", "group": "mt_net", "type": "select", "options": ["inherit", "direct", "always", "on_error"], "default": "inherit", "desc": "D3 四态；逐提供者覆盖见 provider cfg.proxy_mode"},
+]
+_SETTINGS_GROUP_LABELS: list[tuple[str, str]] = [
+    ("system", "遥测与存储"),
+    ("local", "本地模型"),
+    ("mt_img", "图像理解（multi-tool）"),
+    ("mt_video", "视频理解（multi-tool）"),
+    ("mt_gen", "生成类（multi-tool）"),
+    ("mt_net", "网络绕行（multi-tool）"),
 ]
 _SETTING_TARGETS: dict[str, tuple[str, Any]] = {
     "metrics_max": ("METRICS_MAX", int),
@@ -8114,10 +8151,48 @@ def _settings_values() -> dict[str, Any]:
     except Exception:
         values["idle_seconds"] = float(IDLE)
     values.update(_telemetry_cfg())
+    saved = REG.get("settings") if hasattr(REG, "get") else None
+    if not isinstance(saved, dict):
+        saved = {}
+    for item in _SETTINGS_SPEC:
+        if item["group"].startswith("mt_"):
+            values[item["key"]] = saved.get(item["key"], item.get("default"))
     return values
 
 
-def _coerce_setting(item: dict[str, Any], raw: Any) -> float | int:
+def _mt_image_model_ids() -> list[str]:
+    """registry 中可作为 multi-tool 生成模型的图像模型 id（P1 枚举白名单）。"""
+    ids: list[str] = []
+    getter = getattr(REG, "get", None)
+    if not callable(getter):
+        return ids
+    try:
+        imgs = getter("image_models") or {}
+        if isinstance(imgs, dict):
+            ids.extend(str(k) for k in imgs)
+        models = getter("models") or {}
+        if isinstance(models, dict):
+            ids.extend(
+                str(k) for k, cfg in models.items()
+                if isinstance(cfg, dict) and str(cfg.get("kind", "")).lower() == "image"
+            )
+    except Exception:  # noqa: BLE001
+        pass
+    return ids
+
+
+def _coerce_setting(item: dict[str, Any], raw: Any) -> float | int | str:
+    if item["type"] == "select":
+        value = str(raw)
+        options = item.get("options") or []
+        if value not in options:
+            raise ValueError(f"{item['label']} 取值需为 {' / '.join(options)}")
+        return value
+    if item["type"] == "model":
+        value = str(raw)
+        if value == "inherit" or value in _mt_image_model_ids():
+            return value
+        raise ValueError(f"{item['label']} 需为 inherit 或 registry 中的图像模型")
     try:
         value = float(raw) if item["type"] == "float" else int(raw)
     except (TypeError, ValueError):
@@ -8146,6 +8221,8 @@ def _apply_settings(changes: dict[str, Any], *, persist: bool = True) -> dict[st
             continue
         if key in _telemetry.DEFAULTS:
             continue  # 遥测存储参数在下方统一下发到 BlockStore
+        if spec[key]["group"].startswith("mt_"):
+            continue  # multi-tool 键只落 registry.settings，由网关/MCP 运行时读取
         name, typ = _SETTING_TARGETS[key]
         globals()[name] = typ(value)
     if "metrics_max" in applied and len(METRICS) > METRICS_MAX:
@@ -8173,14 +8250,19 @@ def _apply_persisted_settings() -> None:
 @app.get("/api/ui/settings")
 async def ui_settings_view() -> dict[str, Any]:
     values = _settings_values()
+    model_ids = _mt_image_model_ids()
     groups = []
-    for gid, label in (("system", "遥测与存储"), ("local", "本地模型")):
+    for gid, label in _SETTINGS_GROUP_LABELS:
         items = []
         for item in _SETTINGS_SPEC:
             if item["group"] != gid:
                 continue
-            items.append({**item, "value": values.get(item["key"]), "default": item.get("default")})
-        groups.append({"id": gid, "label": label, "items": items})
+            entry = {**item, "value": values.get(item["key"]), "default": item.get("default")}
+            if item["type"] == "model":
+                entry["options"] = ["inherit", *model_ids]
+            items.append(entry)
+        if items:
+            groups.append({"id": gid, "label": label, "items": items})
     return {"groups": groups, "values": values, "hot": True}
 
 

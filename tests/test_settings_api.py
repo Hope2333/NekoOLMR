@@ -29,7 +29,7 @@ def test_view_returns_groups_and_spec(client):
     r = c.get("/api/ui/settings")
     assert r.status_code == 200
     data = r.json()
-    assert {g["id"] for g in data["groups"]} == {"system", "local"}
+    assert {"system", "local"} <= {g["id"] for g in data["groups"]}
     items = {i["key"]: i for g in data["groups"] for i in g["items"]}
     assert items["metrics_max"]["value"] == 4000
     assert items["metrics_max"]["min"] == 200 and items["metrics_max"]["max"] == 50000

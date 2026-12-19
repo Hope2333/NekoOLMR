@@ -2812,7 +2812,7 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .set-body { min-width:0; }
 .set-pane[hidden] { display:none; }
 .set-sec { border:1px solid var(--outline-variant); border-radius:12px; padding:14px 16px; background: var(--surface-container-low); margin-bottom:12px; }
-.set-sec h4 { margin:0 0 10px; font-size:13px; letter-spacing:.02em; color: var(--primary); }
+.set-sec h3, .set-sec h4 { margin:0 0 10px; font-size:13px; letter-spacing:.02em; color: var(--primary); }
 /* 设置行：两列（键 / 控件）。多列场景用 .set-row.cols3 */
 .set-row { display:grid; grid-template-columns: minmax(140px,220px) minmax(0,1fr); gap:12px; align-items:center; padding:8px 0; border-top:1px solid var(--outline-variant); }
 .set-row.cols3 { grid-template-columns: minmax(140px,220px) minmax(0,1fr) auto; }

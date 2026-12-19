@@ -744,6 +744,7 @@
             <button class="set-item" type="button" data-set="appearance">外观</button>
             <div class="set-group">扩展</div>
             <button class="set-item" type="button" data-set="plugins">插件</button>
+            <button class="set-item" type="button" data-set="ext">扩展</button>
           </nav>
           <div class="set-body">
           <section class="set-pane is-on" data-setpane="rules">
@@ -1026,6 +1027,14 @@
                 <span class="hint" id="audience-hint">专家=现状基线</span>
               </div>
             </div>
+          </section>
+          <section class="set-pane" data-setpane="ext" hidden>
+            <div class="toolbar"><h2>扩展</h2><span class="hint">multi-tool（MCP）六模态设置 · 热生效，持久化 registry.settings</span></div>
+            <section class="set-sec">
+              <h3>工具（multi-tool）</h3>
+              <p class="hint">图像理解 · 视频理解 · 生成类 · 网络绕行 分组参数；具体控件由后续任务填充</p>
+              <div id="ext-tools-body" class="set-form"></div>
+            </section>
           </section>
           <section class="set-pane" data-setpane="plugins" hidden>
             <div class="toolbar"><span class="hint">可选能力开关；启停即时生效，无需重启网关</span></div>
