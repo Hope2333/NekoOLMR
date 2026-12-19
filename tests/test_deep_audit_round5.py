@@ -58,8 +58,20 @@ def test_registry_save_clears_probe(monkeypatch, tmp_path):
     assert G.ONLINE_PROBE == {}, G.ONLINE_PROBE
 
 
+def _pure(expr: str):
+    """在 webui/ui/pure.js 上求值并返回解析后的 JSON（驱动真实纯函数逻辑，非源码字面）。"""
+    import json
+    import subprocess
+
+    root = Path(__file__).resolve().parents[1]
+    out = subprocess.run(
+        ["bun", "-e", f'import * as P from "{root}/webui/ui/pure.js"; console.log(JSON.stringify({expr}))'],
+        cwd=root, check=True, capture_output=True, text=True,
+    )
+    return json.loads(out.stdout.strip())
+
+
 def test_refresh_metrics_has_seq_guard():
-    src = Path("webui/ui/core.js").read_text(encoding="utf-8")
-    fn = src[src.index("async function refreshMetrics"):src.index("/* ---", src.index("async function refreshMetrics"))]
-    assert "_metricsSeq" in fn
-    assert "seq !== _metricsSeq" in fn
+    # 慢响应 seq 落后于当前计数器时必须丢弃；相等则保留。
+    assert _pure("P.isStaleMetrics(1, 2)") is True
+    assert _pure("P.isStaleMetrics(3, 3)") is False

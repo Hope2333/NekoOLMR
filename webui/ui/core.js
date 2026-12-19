@@ -10,6 +10,7 @@ import { renderSessions, refreshNotifications } from "./pages/sessions.js";
 import { refreshTeams } from "./pages/teams.js";
 import { AUDIENCE_KEY, audienceGate, normalizeAudience, NOVICE_PAGES } from "./audience.js";
 import { DESIGNS, DESIGN_DEFAULT, designById, designVars, resolveShell, shellVars, SHELLS } from "./designs.js";
+import { escBlockMeta, isStaleMetrics, mergeBpSpec, shouldRestoreFocus, themeFromSearch, toggleGroupKey } from "./pure.js";
 import { buildSkin, SKIN_IDS, SKIN_DEFAULT, skinById } from "./skins.js";
 import { isZen, mountFocus, toggleZen } from "./focus.js";
 import { THEME_DEFAULT, DETAIL_DEFAULT, detailVars, ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp, themeVars, _hx } from "./theme-math.js";
@@ -149,7 +150,7 @@ function closeOverlay(el) {
     // 仅当焦点仍在被关闭元素内（或已无处可去）时才归还 prev；
     // 若期间打开了另一个 overlay 并已把焦点移入其中，不要抢走它。
     const active = document.activeElement;
-    if (!active || active === document.body || el.contains(active)) prev?.focus?.();
+    if (shouldRestoreFocus(el, active, document.body)) prev?.focus?.();
   };
   if (reduceMotion()) { finish(); return; }
   el.dataset.closing = "1";
@@ -1195,7 +1196,7 @@ async function refreshMetrics() {
   try {
     const win = metricsWindow();
     const data = await jsonFetch(`/api/ui/metrics?window=${win}`);
-    if (seq !== _metricsSeq) return; // 慢响应后到，丢弃避免覆盖新窗口数据
+    if (isStaleMetrics(seq, _metricsSeq)) return; // 慢响应后到，丢弃避免覆盖新窗口数据
     state.metrics = data;
     renderRecent(data);
     if (state.nav === "metrics") {
@@ -1277,3 +1278,4 @@ export { ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KIN
 export { DESIGNS, applyDesign };
 export { createPoller, nextDelay, POLL_MAX_MS } from "./poller.js";
 export { ACTIVATION_KEYS, isActivationKey, wireActivation } from "./a11y.js";
+export { escBlockMeta, isStaleMetrics, mergeBpSpec, shouldRestoreFocus, themeFromSearch, toggleGroupKey } from "./pure.js";

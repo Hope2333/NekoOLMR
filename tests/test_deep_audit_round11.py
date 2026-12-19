@@ -36,9 +36,24 @@ def test_set_global_backoff_ms_ladder(monkeypatch):
             bak.unlink(missing_ok=True)
 
 
+def _pure(expr: str):
+    """在 webui/ui/pure.js 上求值并返回解析后的 JSON（驱动真实纯函数逻辑，非源码字面）。"""
+    import json
+    import subprocess
+
+    root = Path(__file__).resolve().parents[1]
+    out = subprocess.run(
+        ["bun", "-e", f'import * as P from "{root}/webui/ui/pure.js"; console.log(JSON.stringify({expr}))'],
+        cwd=root, check=True, capture_output=True, text=True,
+    )
+    return json.loads(out.stdout.strip())
+
+
 def test_blocks_meta_escaped():
-    src = Path("webui/ui/pages/config-modes.js").read_text(encoding="utf-8")
-    assert "esc(meta.ico)" in src and "esc(meta.title)" in src
+    # escBlockMeta 必须对 ico/title 施加注入的 esc（防 XSS）。
+    esc = "s=>s.replace(/</g,'&lt;')"
+    out = _pure(f"P.escBlockMeta({{ico:'<img>', title:'<b>x</b>'}}, {esc})")
+    assert out == {"ico": "&lt;img>", "title": "&lt;b>x&lt;/b>"}
 
 
 def test_slow_request_actual_token_recorded():
@@ -52,6 +67,10 @@ def test_slow_request_actual_token_recorded():
 
 
 def test_overlay_focus_not_stolen():
-    src = Path("webui/ui/core.js").read_text(encoding="utf-8")
-    # finish 中必须检查 active 是否在被关闭元素内
-    assert "el.contains(active)" in src
+    # shouldRestoreFocus：焦点已落到被关闭元素之外时不抢（返回 False）。
+    outside = _pure("P.shouldRestoreFocus({contains:()=>false}, {id:'outside'}, {id:'body'})")
+    assert outside is False
+    # 焦点为空 / 落在 body / 仍在元素内 → 可归还（True）
+    assert _pure("P.shouldRestoreFocus({contains:()=>false}, null, {})") is True
+    assert _pure("(()=>{const b={id:'body'};return P.shouldRestoreFocus({contains:()=>false}, b, b)})()") is True
+    assert _pure("P.shouldRestoreFocus({contains:()=>true}, {id:'in'}, {})") is True

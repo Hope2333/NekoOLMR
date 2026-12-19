@@ -1,6 +1,6 @@
 // 配置编辑器三模式：蓝图（节点图，由 blueprints.js 负责）/ 积木 / 文本。
 // 三模式共享 state.bpGraph + ctx 输入；本模块负责模式切换、积木编辑、文本编辑器。
-import { $, $$, esc, jsonFetch, positionMtabInd, state, toast } from "../core.js";
+import { $, $$, esc, escBlockMeta, jsonFetch, positionMtabInd, state, toast } from "../core.js";
 import { bpRender, bpPreview } from "./blueprints.js";
 
 const CMODES = ["graph", "blocks", "text"];
@@ -120,6 +120,7 @@ function renderBlocks() {
   const CONNECTOR = '<div class="cfg-chain" aria-hidden="true"><span class="line"></span><span class="arrow">↓</span></div>';
   host.innerHTML = nodes.map((n, i) => {
     const meta = BLOCK_META[n.type] || { ico: "?", title: String(n.type ?? "?"), props: [] };
+    const em = escBlockMeta(meta, esc);
     const sel = state.cfgBlockSel === n.id;
     const props = sel ? `<div class="cfg-block-props">${meta.props.map(([k, label, typ]) => {
       const val = (n.props || {})[k] ?? "";
@@ -133,8 +134,8 @@ function renderBlocks() {
       return `<label>${esc(label)} ${input}</label>`;
     }).join("")}</div>` : "";
     return `<div class="cfg-block${sel ? " is-sel" : ""}" data-bid="${esc(n.id)}">
-      <span class="cfg-blk-ico">${esc(meta.ico)}</span>
-      <div class="cfg-blk-main"><div class="cfg-blk-title">${esc(meta.title)} #${i + 1}</div><div class="cfg-blk-sub">${esc(nodeSub(n))}</div></div>
+      <span class="cfg-blk-ico">${em.ico}</span>
+      <div class="cfg-blk-main"><div class="cfg-blk-title">${em.title} #${i + 1}</div><div class="cfg-blk-sub">${esc(nodeSub(n))}</div></div>
       <div class="cfg-blk-ops">
         <button class="mini" type="button" data-bop="up" title="上移"${i === 0 ? " disabled" : ""}>↑</button>
         <button class="mini" type="button" data-bop="down" title="下移"${i === nodes.length - 1 ? " disabled" : ""}>↓</button>

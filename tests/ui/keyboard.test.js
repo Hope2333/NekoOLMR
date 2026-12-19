@@ -2,14 +2,12 @@
  *
  * 1. isActivationKey 纯函数映射；
  * 2. wireActivation 绑定 keydown 并阻止默认行为；
- * 3. 静态校验：唯一 role="button" 模板（providers 组折叠）在 bind.js 有键盘分支。
+ * 3. grp-toggle 键盘激活：驱动真实 toggleGroupKey 逻辑（给定输入→分组集合副作用），
+ *    不再断言源码字面字符串。
  */
 import { describe, expect, test } from "bun:test";
-import fs from "node:fs";
-import path from "node:path";
 import { isActivationKey, wireActivation } from "../../webui/ui/a11y.js";
-
-const uiDir = path.resolve(import.meta.dir, "../../webui/ui");
+import { toggleGroupKey } from "../../webui/ui/pure.js";
 
 describe("isActivationKey", () => {
   test("Enter / Space 是激活键", () => {
@@ -37,14 +35,22 @@ describe("wireActivation", () => {
   });
 });
 
-describe("源码静态校验", () => {
-  test("role=button 的 span 在 bind.js 有 Enter/Space 键盘分支", () => {
-    const providers = fs.readFileSync(path.join(uiDir, "pages/providers.js"), "utf8");
-    const bind = fs.readFileSync(path.join(uiDir, "bind.js"), "utf8");
-    expect(providers).toContain('class="grp-toggle"');
-    expect(providers).toContain('role="button"');
-    expect(providers).toContain('tabindex="0"');
-    expect(bind).toContain('closest?.(".grp-toggle[data-grp]")');
-    expect(bind).toContain("isActivationKey(event.key)");
+describe("grp-toggle 键盘激活（行为）", () => {
+  // 事件目标桩：closest 只在命中 toggle 选择器时返回带 data-grp 的元素。
+  const toggle = (grp) => ({ closest: (sel) => (sel === ".grp-toggle[data-grp]" ? { dataset: { grp } } : null) });
+
+  test("Enter / Space 切换分组集合，非激活键不切换", () => {
+    const groups = new Set(["a"]);
+    // Enter：收起（删除）
+    expect(toggleGroupKey(toggle("a"), "Enter", groups)).toBe("a");
+    expect(groups.has("a")).toBe(false);
+    // Space：再展开（加入）
+    expect(toggleGroupKey(toggle("a"), " ", groups)).toBe("a");
+    expect(groups.has("a")).toBe(true);
+    // 非激活键：无副作用
+    expect(toggleGroupKey(toggle("a"), "a", groups)).toBe(null);
+    expect(groups.has("a")).toBe(true);
+    // 非 toggle 目标：返回 null
+    expect(toggleGroupKey({ closest: () => null }, "Enter", groups)).toBe(null);
   });
 });

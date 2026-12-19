@@ -1,6 +1,6 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { wireInvestigate } from "./pages/investigate.js";
-import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyBrandPos, applyDesign, applyNavMode, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, createPoller, cycleTheme, esc, finishDialog, initDropdowns, isActivationKey, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg } from "./core.js";
+import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyBrandPos, applyDesign, applyNavMode, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, createPoller, cycleTheme, esc, finishDialog, initDropdowns, isActivationKey, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg, themeFromSearch, toggleGroupKey } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/metrics.js";
@@ -485,8 +485,7 @@ function wire() {
     const grpEl = event.target?.closest?.(".grp-toggle[data-grp]");
     if (grpEl && isActivationKey(event.key)) {
       event.preventDefault();
-      const g = grpEl.dataset.grp;
-      stateApis.groups.has(g) ? stateApis.groups.delete(g) : stateApis.groups.add(g);
+      toggleGroupKey(event.target, event.key, stateApis.groups);
       renderApis();
       return;
     }
@@ -515,8 +514,8 @@ function wire() {
 }
 
 function boot() {
-  const requested = new URLSearchParams(location.search).get("theme");
-  applyThemeCfg(THEMES.some((t) => t.id === requested) ? { mode: requested } : themeCfg());
+  const requested = themeFromSearch(location.search);
+  applyThemeCfg(requested ? { mode: requested } : themeCfg());
   document.body.dataset.audience = localStorage.getItem("olmr.audience") || "expert";
   applyRailMode(localStorage.getItem("olmr.railmode") || "both");
   applyNavMode(localStorage.getItem("olmr.navmode") || "both");
