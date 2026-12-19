@@ -1,5 +1,6 @@
 /* NekoOLMR WebUI · pages/providers.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, askConfirm, askText, closeOverlay, emptyRow, esc, fmtCtx, jsonFetch, openOverlay, pill, refreshOverview, state, toast } from "../core.js";
+import { PROXY_MODES, PROXY_MODE_LABELS, PROXY_MODE_NOTES, normalizeProxyMode, providerProxyModeCfg, proxyModeHint } from "../proxy-mode.js";
 /* --------------------------------------------------------------- APIs 管理（registry 热编辑） */
 
 const REG_FIELD_DEFS = {
@@ -8,6 +9,7 @@ const REG_FIELD_DEFS = {
     ["upstream_model", "upstream 模型名（可选）", "text"],
     ["key_path", "key 路径（~ 可用；多个用 ; 分隔自动轮转）", "text"],
     ["proxy", "proxy（如 http://127.0.0.1:7890）", "text"],
+    ["proxy_mode", "提供者绕行（provider 级，作用于该提供者全部模型）", "select"],
     ["ctx", "ctx（token）", "number"],
     ["model_prefix", "model_prefix（逗号分隔）", "text"],
     ["alias", "别名（逗号分隔；调用时可用别名路由到此模型）", "text"],
@@ -205,6 +207,10 @@ async function refreshRegistry() {
   }
 }
 
+const REG_SELECT_OPTS = {
+  proxy_mode: PROXY_MODES.map((m) => [m, PROXY_MODE_LABELS[m]]),
+};
+
 const REG_FIELD_HTML5 = {
   base_url: { pattern: "https?://.+", title: "须以 http:// 或 https:// 开头" },
   proxy: { pattern: "(https?|socks5)://.+", title: "须以 http(s):// 或 socks5:// 开头" },
@@ -212,6 +218,13 @@ const REG_FIELD_HTML5 = {
 };
 
 function regFieldHtml([k, label, kind], preVal) {
+  if (kind === "select") {
+    const optsDef = REG_SELECT_OPTS[k] || [];
+    const val = optsDef.some(([v]) => v === preVal) ? preVal : (optsDef[0] || [""])[0];
+    const opts = optsDef.map(([v, text]) => `<option value="${esc(v)}"${v === val ? " selected" : ""}>${esc(text)}</option>`).join("");
+    const hint = k === "proxy_mode" ? `<span class="hint" data-pmode-hint>${esc(proxyModeHint(val, ""))}</span>` : "";
+    return `<div class="frow"><label>${esc(label)}</label><select data-k="${k}" data-kind="select">${opts}</select>${hint}</div>`;
+  }
   if (kind === "group") {
     const opts = (state.registry?.registry?.online_groups || []).map((g) => `<option value="${esc(g)}"></option>`).join("");
     return `<div class="frow"><label>${esc(label)}</label><input data-k="${k}" list="group-list" value="${esc(preVal)}"/><datalist id="group-list">${opts}</datalist></div>`;
@@ -276,6 +289,20 @@ function openRegModal(kind, name, img) {
       <button type="button" class="btn" data-modal-close>取消</button>
       <button type="submit" class="btn primary">${isEdit ? "保存" : "添加"}</button>
     </div>`;
+  // 绕行提示：always 需要 proxy（provider 基座或手填 proxy 均可）
+  const currentProxy = () => {
+    const provs = state.registry?.registry?.providers || {};
+    const quick = $("#reg-provider-quick");
+    const pid = (quick && quick.value && quick.value !== "__nr__") ? quick.value : (cfg.provider || "");
+    return (pid && provs[pid]?.proxy) || cfg.proxy || "";
+  };
+  const syncProxyModeHint = () => {
+    const sel = form.querySelector("select[data-k='proxy_mode']");
+    const hint = form.querySelector("[data-pmode-hint]");
+    if (sel && hint) hint.textContent = proxyModeHint(sel.value, currentProxy());
+  };
+  form.querySelector("select[data-k='proxy_mode']")?.addEventListener("change", syncProxyModeHint);
+  syncProxyModeHint();
   const pq = $("#reg-provider-quick");
   if (pq) pq.addEventListener("change", async () => {
     const note = $("#reg-provider-note");
@@ -313,10 +340,14 @@ function openRegModal(kind, name, img) {
   });
   const collectFields = () => {
     const out = {};
-    form.querySelectorAll("input[data-k]").forEach((i) => {
+    form.querySelectorAll("input[data-k], select[data-k]").forEach((i) => {
+      const k = i.dataset.k;
+      if (i.tagName === "SELECT") {
+        if (i.value) out[k] = i.value;
+        return;
+      }
       const v = i.value.trim();
       if (v === "") return;
-      const k = i.dataset.k;
       out[k] = i.dataset.kind === "number" ? Number(v) : v;
     });
     return out;
@@ -328,7 +359,7 @@ function openRegModal(kind, name, img) {
       if (!box) return;
       // 先快照用户在当前字段里已输入的值，切类型后把同名键回填（减少误解：切换不丢失同名项）
       const keep = {};
-      box.querySelectorAll("input[data-k]").forEach((i) => { if (i.value.trim()) keep[i.dataset.k] = i.value; });
+      box.querySelectorAll("input[data-k], select[data-k]").forEach((i) => { if (i.value.trim()) keep[i.dataset.k] = i.value; });
       box.innerHTML = (REG_FIELD_DEFS[t] || []).map(([k, label, kind]) => regFieldHtml([k, label, kind], keep[k] ?? prefill(k))).join("");
     });
   }
@@ -456,6 +487,9 @@ function openRegModal(kind, name, img) {
     const nameVal = (form.querySelector("input[name=name]")?.value || "").trim();
     const backendType = img ? null : (form.querySelector("select[name=backend]")?.value || "online");
     const out = collectFields();
+    // proxy_mode 是 provider 级字段：不进模型 cfg（模型 cfg 走 update-model，provider 基座另写，同源见网络页）
+    const proxyMode = out.proxy_mode;
+    delete out.proxy_mode;
     if (out.alias && typeof out.alias === "string") {
       out.alias = out.alias.split(",").map((s) => s.trim()).filter(Boolean);
     }
@@ -485,12 +519,37 @@ function openRegModal(kind, name, img) {
       toast(`${res.op} ${res.name} ok${res.backup ? "（已备份）" : ""}`);
       closeOverlay($("#modal"));
       await refreshRegistry();
+      if (proxyMode && backendType === "online") await saveProviderProxyMode(nameVal, out, proxyMode);
       refreshOverview();
     } catch (err) {
       toast(`保存失败：${err.message}`, "error");
     }
   };
   openOverlay($("#modal"), "input[name=name]");
+}
+
+/** 提供者编辑器里的绕行模式：写 provider 基座（与网络页同一端点，P8）。 */
+async function saveProviderProxyMode(modelName, cfgOut, mode) {
+  const reg = (state.registry && state.registry.registry) || {};
+  const provs = reg.providers || {};
+  const pid = (reg.models && reg.models[modelName] && reg.models[modelName].provider)
+    || Object.entries(provs).find(([, pv]) => pv.base_url === cfgOut.base_url && String(pv.key_path || "") === String(cfgOut.key_path || ""))?.[0]
+    || null;
+  if (!pid || !provs[pid]) {
+    toast("未识别提供者：绕行规则未写入（可在网络页设置）", "error");
+    return;
+  }
+  try {
+    await jsonFetch("/api/ui/providers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "update", name: pid, cfg: providerProxyModeCfg(provs[pid], mode) }),
+    });
+    toast(`${provs[pid].provider_display_name || pid} 绕行规则：${PROXY_MODE_LABELS[normalizeProxyMode(mode)]}`, "ok");
+    await refreshRegistry();
+  } catch (err) {
+    toast(`绕行规则保存失败：${err.message}`, "error");
+  }
 }
 
 async function delReg(name, img) {

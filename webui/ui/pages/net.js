@@ -1,5 +1,6 @@
-/* NekoOLMR WebUI · pages/net.js — 网络层：状态 / 节点 / 代理组 / 订阅 / 绑定 / 日志。 */
-import { $, clockLabel, esc, fmtInt, toast, pill } from "../core.js";
+/* NekoOLMR WebUI · pages/net.js — 网络层：状态 / 节点 / 代理组 / 订阅 / 绑定 / 日志 / 提供者绕行。 */
+import { $, clockLabel, esc, fmtInt, state, syncSeg, toast, pill, wireSeg } from "../core.js";
+import { PROXY_MODES, PROXY_MODE_LABELS, normalizeProxyMode, providerProxyModeCfg, proxyModeHint, proxyModeRows } from "../proxy-mode.js";
 
 /* --------------------------------------------------------------- net */
 
@@ -141,6 +142,96 @@ function renderBinds(body, nodeNames) {
   }).join("");
 }
 
+/* --------------------------------------------------------------- 提供者绕行（proxy_mode 四态） */
+
+function bypassRegistry() {
+  return (state.registry && state.registry.registry) || {};
+}
+
+/** 网络页「提供者绕行」卡：全局默认 seg + 在线提供者列表（与提供者编辑器同源）。 */
+function renderBypass() {
+  const body = $("#net-bypass-body");
+  if (!body) return;
+  const reg = bypassRegistry();
+  const rows = proxyModeRows(reg);
+  const g = normalizeProxyMode((reg.settings || {}).net_proxy_mode);
+  syncSeg($("#net-bypass-seg"), g);
+  $("#net-bypass-global-hint").textContent = proxyModeHint(g, "");
+  $("#net-bypass-status").textContent = rows.length
+    ? `${rows.length} 个在线提供者 · 保存即生效`
+    : "暂无在线提供者";
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="5" class="empty">暂无在线提供者</td></tr>';
+    return;
+  }
+  body.innerHTML = rows.map((r) => {
+    const opts = PROXY_MODES.map((m) => `<option value="${m}"${m === (r.own || "inherit") ? " selected" : ""}>${esc(PROXY_MODE_LABELS[m])}</option>`).join("");
+    const scope = r.scope === "provider" ? "提供者级" : "全局默认";
+    return `<tr>`
+      + `<td>${esc(r.name)}<span class="hint mono-sm"> ${esc(r.pid)}</span></td>`
+      + `<td><span class="pill${r.mode === "inherit" ? "" : " ok"}" title="${esc(r.hint)}">${esc(PROXY_MODE_LABELS[r.mode])}</span> <span class="hint">${scope}</span></td>`
+      + `<td class="mono-sm">${r.proxy ? esc(r.proxy) : '<span class="hint">未配置</span>'}</td>`
+      + `<td>${esc(String(r.models))}</td>`
+      + `<td class="ta-r"><select class="sel" data-pmode="${esc(r.pid)}" aria-label="${esc(r.name)} 绕行规则">${opts}</select></td>`
+      + `</tr>`;
+  }).join("");
+}
+
+/** P8：保存前重读 registry，避免两处编辑（网络页/提供者编辑器）互相覆盖。 */
+async function reloadRegistry() {
+  const res = await netFetch("/api/ui/registry");
+  if (res.ok && res.body) state.registry = res.body;
+  return bypassRegistry();
+}
+
+async function saveProviderBypass(pid, mode) {
+  const reg = await reloadRegistry();
+  const base = (reg.providers || {})[pid];
+  if (!base) { toast(`提供者 ${pid} 已不存在，绕行规则未写入`, "error"); renderBypass(); return; }
+  const res = await netFetch("/api/ui/providers", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ op: "update", name: pid, cfg: providerProxyModeCfg(base, mode) }),
+  });
+  if (res.ok) {
+    toast(`${base.provider_display_name || base.display_name || pid} 绕行规则：${PROXY_MODE_LABELS[normalizeProxyMode(mode)]}`, "ok");
+    await reloadRegistry();
+  } else {
+    toast(`保存失败：${netErr(res, "绕行规则写入失败")}`, "error");
+    await reloadRegistry();
+  }
+  renderBypass();
+}
+
+async function saveGlobalBypass(mode) {
+  const res = await netFetch("/api/ui/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ changes: { net_proxy_mode: mode } }),
+  });
+  if (res.ok) toast(`全局默认：${PROXY_MODE_LABELS[normalizeProxyMode(mode)]}`, "ok");
+  else toast(`保存失败：${netErr(res, "设置写入失败")}`, "error");
+  await reloadRegistry();
+  renderBypass();
+}
+
+function wireBypass() {
+  const seg = $("#net-bypass-seg");
+  if (!seg || seg.dataset.wired) return;
+  seg.dataset.wired = "1";
+  wireSeg(seg, (val) => { saveGlobalBypass(val); });
+  $("#net-bypass-body").addEventListener("change", (ev) => {
+    const sel = ev.target.closest("select[data-pmode]");
+    if (sel) saveProviderBypass(sel.dataset.pmode, sel.value);
+  });
+}
+
+async function refreshBypass() {
+  wireBypass();
+  await reloadRegistry();
+  renderBypass();
+}
+
 async function refreshNet() {
   const [status, nodes, groups, subs, binds] = await Promise.all([
     netFetch("/api/net/status"),
@@ -159,6 +250,7 @@ async function refreshNet() {
   }
 
   await renderNrStrip();
+  await refreshBypass();
 
   const total = Number(s.nodes?.total) || 0;
   const alive = Number(s.nodes?.alive) || 0;
@@ -317,4 +409,4 @@ async function netAct(action, arg, extra) {
   await refreshNet();
 }
 
-export { netAct, netFetch, netNodeName, refreshNet };
+export { netAct, netFetch, netNodeName, refreshBypass, refreshNet, renderBypass };
