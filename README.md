@@ -192,6 +192,9 @@ scripts/smoke.sh --with-ui              # 端点冒烟 + UI 审计
 bun test tests/ui/                      # 主题纯函数单测
 ```
 
+**CI 状态**：`.github/workflows/ci.yml` 在 push/PR 时离线跑 `pytest tests/ -q` + `bun test tests/ui/`
+（无秘密；`ui-audit` 需本地网关在线，不进 CI，由 `bash tools/check.sh` 覆盖，见 `docs/DEVELOPING.md`）。
+
 结构索引：`docs/UI-ASSETS.md`；设计规范：`docs/DESIGN-LANGUAGE.md`；token 表：`docs/TOKENS.md`。
 
 ## 多模态工具（look）与超时

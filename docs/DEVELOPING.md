@@ -15,8 +15,11 @@
 
 ## 门禁（CI 等价命令）
 
-**CI 等价命令 = `bash tools/check.sh`** —— 本仓无 GitHub Actions 流水线；该脚本即唯一门禁，
-任何自动化环境只需执行它（步骤与顺序即下文）。
+**CI 等价命令 = `bash tools/check.sh`** —— 本地唯一全门禁。
+GitHub Actions 门禁（`.github/workflows/ci.yml`，push/PR 触发）只跑离线两步：
+`pytest tests/ -q`（`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`）+ `bun test tests/ui/`
+（ubuntu-latest + Python 3.12 + bun latest，无秘密，`concurrency` 组取消在途重复 run）。
+`ui-audit`（需网关 8100 在线）不进 CI，仍由 `check.sh` 覆盖。
 
 | 步骤 | 命令 | 基线 |
 |---|---|---|
