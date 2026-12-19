@@ -24,9 +24,9 @@ run() { # run <name> <cmd...>
   fi
 }
 
-# 1) 语法编译：gateway/ ocr/ net/ 全部模块
-run "py_compile (gateway/ ocr/ net/)" \
-  "$PY" -m py_compile gateway/gateway.py gateway/*.py ocr/*.py net/*.py neko_config.py
+# 1) 语法编译：gateway/ ocr/ net/ pvl/ oxr-serving/ tools/ 全部模块
+run "py_compile (gateway/ ocr/ net/ pvl/ oxr-serving/ tools/)" \
+  "$PY" -m py_compile gateway/gateway.py gateway/*.py ocr/*.py net/*.py pvl/*.py oxr-serving/*.py tools/*.py neko_config.py
 
 # 2) 后端测试
 run "pytest tests/" \
@@ -35,6 +35,10 @@ run "pytest tests/" \
 # 3) WebUI 单测（bun）
 run "bun test tests/ui/" \
   bun test tests/ui/
+
+# 3.5) 离线 webui JS 语法门（不依赖网关；覆盖 webui/ui/**/*.js 与 webui/ui.js）
+run "webui JS 语法门 (bun Transpiler)" \
+  bun -e 'const t=new Bun.Transpiler({loader:"js"});const fs=require("fs");const g=new Bun.Glob("webui/**/*.js");let n=0;for(const f of g.scanSync(".")){try{t.transformSync(fs.readFileSync(f,"utf8"))}catch(e){console.error("SYNTAX FAIL: "+f+"\n"+e.message);process.exit(1)}n++}console.log("JS OK: "+n+" files")'
 
 # 4) UI 审计：需要网关在线（真实 Chromium 跑全页面）
 if curl -s -m 3 -o /dev/null -w '%{http_code}' "$BASE/health" 2>/dev/null | grep -q '^200$'; then

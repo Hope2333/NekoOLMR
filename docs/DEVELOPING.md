@@ -20,10 +20,10 @@
 
 | 步骤 | 命令 | 基线 |
 |---|---|---|
-| 语法 | `python -m py_compile gateway/*.py ocr/*.py net/*.py neko_config.py` | 全过 |
-| 后端测试 | `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -q` | 1023 passed |
-| UI 单测 | `bun test tests/ui/` | 175 tests |
-| UI 审计 | `node tools/ui-audit.mjs`（网关 8100 在线时） | AUDIT 117 项全绿 |
+| 语法 | `python -m py_compile gateway/*.py ocr/*.py net/*.py pvl/*.py oxr-serving/*.py tools/*.py neko_config.py` | 全过 |
+| 后端测试 | `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -q` | 1079 passed / 5 skipped |
+| UI 单测 | `bun test tests/ui/` | 186 tests（14 文件） |
+| UI 审计 | `node tools/ui-audit.mjs`（网关 8100 在线时） | AUDIT 130 项全绿 |
 
 网关未运行时 `check.sh` 跳过审计并显式提示 SKIP；审计可单独：
 `node tools/ui-audit.mjs --base http://127.0.0.1:8100`。

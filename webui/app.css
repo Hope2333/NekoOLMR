@@ -3282,7 +3282,7 @@ td.mono > .pill { margin-left: 8px; }
  }
 @media (prefers-reduced-motion: reduce) {  }
 
-/* 胶囊注释：贴在分段药丸下方的小号说明（可复用，ui.js capsuleNote()） */
+/* 胶囊注释：贴在分段药丸下方的小号说明 */
 .capsule-note {
   display: flex; align-items: center; gap: 6px;
   margin: 8px 0 12px; padding: 3px 10px;

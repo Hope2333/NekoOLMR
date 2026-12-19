@@ -19,6 +19,7 @@ NekoOLMR 网关（8100）的模型注册表 `gateway/registry.json`。v2 起，�
 | `providers` | dict[str, provider] | **v2 实体**：在线后端按连接三元组归并 |
 | `teams` | dict[str, team] | 团组：`policy` / `vram-tier`（T1）/ `gp`（自动编组） |
 | `policy_global` | object | 全局错误矩阵 / 限流默认 / 通知回落（可缺省 = 内置默认） |
+| `settings` | dict[str, scalar] | WebUI「设置 → 系统与存储」热改持久化项（13 键 spec 见下节；registry 侧仅存已覆盖项） |
 
 > v1 兼容：无 `providers` 键的文件按原 `models` 活 dict 读（旧代码只读兼容，
 > 可回滚）；`online_groups` 顶层键已由 `tools/migrate_providers.py` 迁为
@@ -85,6 +86,35 @@ provider `update`。
 max(log2(ctx/8192), 0))`（`_CTX_BASE=8192`；t12 amended：同组同 ctx_pref 时
 排序向大 ctx 单调翻转）。`vram-tier` 走 `select_for_kind` → `vram_selector`
 （nvidia-smi 选档，`_tier_decision` 保留原样）。
+
+## settings（系统与存储热改项）
+
+`registry.settings` 由 WebUI「设置 → 系统与存储」热改，持久化回写本键。**spec 真源**
+在 `gateway/gateway.py:8054` 的 `_SETTINGS_SPEC`（13 键，含 env 映射
+`_SETTING_TARGETS`）；registry 侧仅保存用户已覆盖的键，未覆盖项取默认。
+当前 registry 已覆盖 8 键（`metrics_max` / `metrics_flush_s` / `session_ttl_s` /
+`team_probe_cooldown_s` / `model_hide_after` / `model_hide_ttl_s` / `idle_seconds` /
+`t1_reserve_mib`），无孤儿键。
+
+| 键 | 类型 | 范围（min–max） | 默认 | 组 | 用途 |
+|----|------|-----------------|------|----|------|
+| `metrics_max` | int | 200–50000 | 4000 | system | 指标原始行上限（超出压分钟聚合） |
+| `metrics_flush_s` | float | 5–600 | 30 | system | 遥测落盘间隔（秒） |
+| `session_ttl_s` | float | 60–86400 | 1800 | system | 会话活跃窗口（秒） |
+| `team_probe_cooldown_s` | float | 30–3600 | 300 | system | 探活失败冷却（秒） |
+| `model_hide_after` | int | 0–50 | 3 | system | 死模型隐藏阈值（次失败） |
+| `model_hide_ttl_s` | float | 60–86400 | 600 | system | 死模型隐藏时长（秒） |
+| `idle_seconds` | float | 30–7200 | 300 | local | 本地模型空闲卸载（秒） |
+| `t1_reserve_mib` | int | 128–2048 | 384 | local | T1 显存安全余量（MiB） |
+| `raw_keep_s` | float | 3600–7776000 | 604800 | telemetry | 原始调用保留时长（秒） |
+| `raw_max_mib` | int | 8–4096 | 256 | telemetry | 原始调用容量上限（MiB） |
+| `rollup_keep_s` | float | 86400–31536000 | 2592000 | telemetry | 分钟聚合保留时长（秒） |
+| `rollup_max_mib` | int | 8–2048 | 64 | telemetry | 分钟聚合容量上限（MiB） |
+| `telemetry_block_mib` | int | 1–64 | 1 | telemetry | 遥测块大小（MiB） |
+
+端点：`GET/POST /api/ui/settings`（`gateway.py:8173`/`:8187`）；写值经
+`_coerce_setting(spec, raw)`（`gateway.py:8130` 起 `_apply_settings`）按上表 `min/max` 夹紧，
+`persist=True` 时回写 `registry.settings`。
 
 ## policy_global（全局错误矩阵 / 限流 / 通知）
 

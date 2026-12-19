@@ -34,13 +34,13 @@
 4. **QA**：本地 4b 注入工具能否正确调用 `generate_image`；在线 gemini-2.5-flash 注入 `video_status` 轮询
 
 ### 涉及文件
-`gateway/gateway.py`（MODALITY_TOOLS + 循环 + ui_action tool_mode）· `webui/app.js`（控制台开关）· `webui/index.html`
+`gateway/gateway.py`（MODALITY_TOOLS + 循环 + ui_action tool_mode）· `webui/ui/pages/models.js`（控制台开关）· `webui/index.html`
 
 ---
 
-## P1 — NekoRouter 网络层迁入（net/ + /api/net + WebUI 网络页）
+## ✅ P1 — NekoRouter 网络层迁入（net/ + /api/net + WebUI 网络页）【已完成】
 
-前置事实：`~/Projects/nekorouter` 已克隆（私有仓 Hope2333/nekorouter），但 **net/ 尚未迁入 NekoOLMR**（`ls NekoOLMR/net` 不存在，无 `/api/net/*` 端点）。本机 `nekorouter-mihomo.service`（mihomo）+ FlClash 7890 已就绪。
+前置事实（已过期，保留作历史）：`~/Projects/nekorouter` 已克隆（私有仓 Hope2333/nekorouter）。net/ 已于 2026-11 迁入（提交链 c63e684→da470f3，`netctl/` 全套在 HEAD，`/api/net/*` 端点已上线）。本机 `nekorouter-mihomo.service`（mihomo）+ FlClash 7890 已就绪。
 
 ### 目标
 把出站网络治理并入 8100 一个网关：节点池 + 换节点 + 出口 IP + 订阅状态，WebUI 可视化。
@@ -52,12 +52,12 @@
    - `POST /api/net/switch`：切 select 组当前节点（ctlclient → mihomo 9090）
    - `GET /api/net/ip`：出口 IP 核查（ipcheck）
 3. **mihomo 配置生成**（复用 genconfig）：从 FlClash profile → mihomo 配置，只留可达节点
-4. **WebUI 网络页**（`webui/index.html` 新页 + `app.js` 渲染）
+4. **WebUI 网络页**（`webui/index.html` 新页 + `webui/ui/pages/net.js` 渲染）
    - 节点总数/存活、当前节点、出口 IP、延迟、一键换节点
 5. **registry 端口发现**：在线后端 `proxy` 改为读 `config/net.json` 统一发现（现为 `127.0.0.1:7890`）
 
 ### 涉及文件
-`net/{genconfig,nodeguard,ctlclient}.py`（新）· `gateway/gateway.py`（/api/net/*）· `webui/{index.html,app.js}`
+`net/{genconfig,nodeguard,ctlclient}.py`（新）· `gateway/gateway.py`（/api/net/*）· `webui/index.html` + `webui/ui/pages/net.js`
 
 ---
 

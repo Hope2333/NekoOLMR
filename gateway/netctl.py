@@ -26,9 +26,8 @@
   顶层函数（其出网检测在 ``IpChecker.check_binding``，按 binding 经 listener 端口回显）。
   本模块 :meth:`NetLayer.egress_ip` 改用 ``IpChecker.check_binding``（首 binding），
   无 binding 或失败时返回 ``{"error": ...}``，不抛。已在本仓 evidence 记为 deviation。
-- ``ProcessHandle.wait_ready`` 内部经 ``store.load_state()``（缺省上游 nekorouter 路径）
-  读 secret，且不接受自定义 state 路径。本模块**不调用 wait_ready**，改为自持 readiness
-  轮询（用本仓 state 的 secret 构造 MihomoClient 轮询 ``GET /version``），规避写错目录。
+- 本模块**不调用 ``ProcessHandle.wait_ready``**（生产 readiness 由本模块自持轮询：用本仓
+  state 的 secret 构造 MihomoClient 轮询 ``GET /version``）。
 """
 
 from __future__ import annotations
@@ -56,7 +55,7 @@ NET_DISABLED = os.environ.get("NEKO_NET_DISABLED", "") in ("1", "true", "yes")
 # 就绪轮询上限，本层用更紧的 8s 兜底（超时即降级，绝不拖垮 startup）。
 NET_READY_TIMEOUT = 8.0
 
-# 本仓 readiness 轮询（绕开 wait_ready 的上游路径读取）：单次轮询 deadline。
+# 本仓 readiness 轮询（生产不调用 wait_ready）：单次轮询 deadline。
 _READY_POLL_DEADLINE = 6.0
 _READY_POLL_INTERVAL = 0.2
 
@@ -133,8 +132,7 @@ class NetLayer:
         binary = self._resolve_binary()
         handle = process.start_mihomo(path=cfg_path, mihomo=binary)
 
-        # 自持 readiness 轮询（绕开 wait_ready 的 store.load_state() 上游路径）：
-        # 用本仓 state.secret 构造 client，轮询 GET /version。
+        # 自持 readiness 轮询（生产不调用 wait_ready）：用本仓 state.secret 构造 client，轮询 GET /version。
         client = MihomoClient(base_url=constants.EC_URL, secret=state["secret"])
         deadline = time.monotonic() + _READY_POLL_DEADLINE
         last_error: Exception | None = None

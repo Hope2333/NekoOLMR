@@ -19,7 +19,7 @@
 | `gateway/limits.py` | ~270 | rpm/tpm/并发桶、冷却、状态落盘 | 不决定重试策略 |
 | `gateway/notify.py` | ~200 | 通知收件箱（jsonl ring）+ webhook | 不发 HTTP 给模型 |
 | `net/*` | ~2,600 | mihomo 生命周期、订阅、节点守护、自愈 | 不感知模型路由 |
-| `webui/app.js` | ~3,000 | 全部 UI 行为（9 个页面） | 不做业务判断 |
+| `webui/ui/*` | ~4,000 | 全部 UI 行为（按页拆 `ui/pages/*.js` + `ui/core.js` + `ui/bind.js`；`app.js` 为 2 行重导出壳） | 不做业务判断 |
 | `webui/app.css` | ~2,350 | Prism v2 设计系统 | 不写死颜色（只用 token） |
 
 ## 2. 三条上游调用路径
@@ -86,7 +86,7 @@ MODEL_HEALTH / SESSION_SEEN / 连接池等 12 个容器），gateway.py 以模�
 
 ```bash
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/ -q   # 716 passed / 4 skipped
-bun -e "new Function(require('fs').readFileSync('webui/app.js','utf8'))"
+bun build webui/ui/bind.js --no-bundle --outfile /dev/null
 tools/snapshot_registry.py --compare .omo/evidence/registry-before.json   # aggregate 03aaf589…（45 模型）
 ```
 
