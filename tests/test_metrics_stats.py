@@ -59,9 +59,14 @@ def test_metrics_cache_sessions_retry(client):
 
 def test_usage_extract_three_dialects():
     assert gw._extract_usage({"usage": {"prompt_tokens": 10, "completion_tokens": 5,
-                                        "prompt_tokens_details": {"cached_tokens": 4}}}) == {"prompt": 10, "completion": 5, "cached": 4}
+                                        "prompt_tokens_details": {"cached_tokens": 4}}}) == {
+        "prompt": 10, "completion": 5, "cached": 4, "cache_write": 0, "reasoning": 0}
+    # Anthropic：input_tokens 不含缓存读写，prompt 总数需相加（8+6+0=14）
     assert gw._extract_usage({"usage": {"input_tokens": 8, "output_tokens": 2,
-                                        "cache_read_input_tokens": 6}}) == {"prompt": 8, "completion": 2, "cached": 6}
+                                        "cache_read_input_tokens": 6}}) == {
+        "prompt": 14, "completion": 2, "cached": 6, "cache_write": 0, "reasoning": 0}
     assert gw._extract_usage({"usageMetadata": {"promptTokenCount": 9, "candidatesTokenCount": 3,
-                                                "cachedContentTokenCount": 7}}) == {"prompt": 9, "completion": 3, "cached": 7}
-    assert gw._extract_usage({}) == {"prompt": 0, "completion": 0, "cached": 0}
+                                                "cachedContentTokenCount": 7}}) == {
+        "prompt": 9, "completion": 3, "cached": 7, "cache_write": 0, "reasoning": 0}
+    assert gw._extract_usage({}) == {"prompt": 0, "completion": 0, "cached": 0,
+                                     "cache_write": 0, "reasoning": 0}

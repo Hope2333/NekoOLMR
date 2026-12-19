@@ -13,7 +13,7 @@ def _call(window=3600):
 
 
 def test_cache_economics_with_cost(monkeypatch):
-    """有 cost 的模型：saved_usd_est 按 cache_read per-1M 加权，saved_tokens=定价 token 数。"""
+    """有 cost 的模型：saved_usd_est = 理论价 - 实际价（估值器口径），saved_tokens=定价 token 数。"""
     monkeypatch.setattr(gw, "MODELS", {
         "gemini-2.5-flash": {"cost": {"input": 0.3, "cache_read": 0.03}},
     })
@@ -26,10 +26,10 @@ def test_cache_economics_with_cost(monkeypatch):
     monkeypatch.setattr(gw, "METRICS", rows)
     monkeypatch.setattr(gw, "METRICS_ROLLUP", {})
     cache = _call()["cache"]
-    # 1M*0.03/1M + 0.5M*0.03/1M = 0.045
+    # 理论 1.5M*0.3/1M=0.45；实际 1.5M*0.03/1M=0.045；省 0.405（输出无价按 0）
     assert cache["cached_tokens"] == 1_500_000
     assert cache["saved_tokens"] == 1_500_000
-    assert abs(cache["saved_usd_est"] - 0.045) < 1e-6
+    assert abs(cache["saved_usd_est"] - 0.405) < 1e-6
     assert cache["priced_models"] == 1
     assert "hit_ratio" in cache
 

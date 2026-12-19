@@ -151,6 +151,12 @@ try:
 except ImportError:
     import telemetry as _telemetry  # type: ignore[no-redef]  # noqa: E402
 
+# 官方价估值器（理论费用 = 全价；实际花费 = 计入缓存读/写折扣；别名与上下文分档自动解析）。
+try:
+    from gateway import costing as _costing  # noqa: E402
+except ImportError:
+    import costing as _costing  # type: ignore[no-redef]  # noqa: E402
+
 # 可选插件框架 + NekoRouter 插件（插件处理器内部做运行时门禁，启停无需重启）。
 try:
     from gateway import plugins as _plugins  # noqa: E402
@@ -1237,53 +1243,87 @@ def _note_session(sid: str | None, ctx_hint: int = 0) -> None:
         pass
 
 
+_ZERO_USAGE = {"prompt": 0, "completion": 0, "cached": 0, "cache_write": 0, "reasoning": 0}
+
+
 def _extract_usage(response: Any) -> dict[str, int]:
-    """归一化 usage：prompt/completion/cached（OpenAI / Anthropic / Gemini 三形态）。"""
+    """唯一 usage 归一化器：prompt/completion/cached/cache_write/reasoning。
+
+    支持四种上游形态：
+    - OpenAI chat：prompt_tokens（含 cached）/completion_tokens +
+      prompt_tokens_details.cached_tokens / completion_tokens_details.reasoning_tokens
+    - OpenAI Responses：input_tokens/output_tokens +
+      input_tokens_details.cached_tokens / output_tokens_details.reasoning_tokens
+    - Anthropic：input_tokens + cache_read_input_tokens + cache_creation_input_tokens = prompt 总数；
+      cached=cache_read；cache_write=cache_creation（input_tokens 本身不含缓存部分）
+    - Gemini 原生：usageMetadata.promptTokenCount/candidatesTokenCount/
+      cachedContentTokenCount/thoughtsTokenCount
+    """
     try:
         data = response if isinstance(response, dict) else response.json()
-        usage = data.get("usage") if isinstance(data, dict) else None
+        if not isinstance(data, dict):
+            return dict(_ZERO_USAGE)
+        usage = data.get("usage")
         if not isinstance(usage, dict):
-            meta = data.get("usageMetadata") if isinstance(data, dict) else None
+            meta = data.get("usageMetadata")
             usage = meta if isinstance(meta, dict) else {}
-        pin = usage.get("prompt_tokens", usage.get("input_tokens"))
-        pout = usage.get("completion_tokens", usage.get("output_tokens"))
-        pin = int(pin or 0)
-        pout = int(pout or 0)
-        if not pin and not pout:
-            pin = int(usage.get("promptTokenCount") or 0)
-            pout = int(usage.get("candidatesTokenCount") or 0)
+        if not isinstance(usage, dict):
+            return dict(_ZERO_USAGE)
+        # Gemini 原生 usageMetadata（流式与一次性响应同形）
+        if "promptTokenCount" in usage or "candidatesTokenCount" in usage:
+            prompt = int(usage.get("promptTokenCount") or 0)
+            completion = int(usage.get("candidatesTokenCount") or 0)
+            cached = int(usage.get("cachedContentTokenCount") or 0)
+            reasoning = int(usage.get("thoughtsTokenCount") or 0)
+            return {
+                "prompt": max(prompt, 0), "completion": max(completion, 0),
+                "cached": max(min(cached, max(prompt, 0)), 0),
+                "cache_write": 0, "reasoning": max(reasoning, 0),
+            }
+        # Anthropic：缓存读写与 input_tokens 分离，总数需相加
+        if "cache_read_input_tokens" in usage or "cache_creation_input_tokens" in usage:
+            base_in = int(usage.get("input_tokens") or 0)
+            cache_read = int(usage.get("cache_read_input_tokens") or 0)
+            cache_write = int(usage.get("cache_creation_input_tokens") or 0)
+            completion = int(usage.get("output_tokens") or 0)
+            return {
+                "prompt": max(base_in + cache_read + cache_write, 0),
+                "completion": max(completion, 0),
+                "cached": max(cache_read, 0),
+                "cache_write": max(cache_write, 0),
+                "reasoning": 0,
+            }
+        # OpenAI chat / OpenAI Responses
+        pin = int(usage.get("prompt_tokens", usage.get("input_tokens")) or 0)
+        pout = int(usage.get("completion_tokens", usage.get("output_tokens")) or 0)
         cached = 0
         details = usage.get("prompt_tokens_details")
+        if not isinstance(details, dict):
+            details = usage.get("input_tokens_details")
         if isinstance(details, dict):
             cached = int(details.get("cached_tokens") or 0)
-        if not cached:
-            cached = int(usage.get("cache_read_input_tokens") or 0)
-        if not cached:
-            cached = int(usage.get("cachedContentTokenCount") or 0)
-        return {"prompt": max(pin, 0), "completion": max(pout, 0), "cached": max(min(cached, max(pin, 0)), 0)}
+        reasoning = 0
+        rdetails = usage.get("completion_tokens_details")
+        if not isinstance(rdetails, dict):
+            rdetails = usage.get("output_tokens_details")
+        if isinstance(rdetails, dict):
+            reasoning = int(rdetails.get("reasoning_tokens") or 0)
+        return {
+            "prompt": max(pin, 0), "completion": max(pout, 0),
+            "cached": max(min(cached, max(pin, 0)), 0),
+            "cache_write": 0, "reasoning": max(reasoning, 0),
+        }
     except Exception:
-        return {"prompt": 0, "completion": 0, "cached": 0}
+        return dict(_ZERO_USAGE)
 
 STARTED_AT = time.time()
 
 
 def _extract_tokens(response: Any) -> tuple[int, int]:
-    """Best-effort token usage from an upstream response. OpenAI shape:
-    usage:{prompt_tokens, completion_tokens}（兼容 input_tokens/output_tokens 别名）。
-    流式响应在 _record_call 时 usage 尚未随 chunk 累积，取不到即记 0。缺失/异常一律 (0, 0)，绝不抛。"""
-    try:
-        if isinstance(response, dict):
-            data = response
-        else:
-            data = response.json()
-        usage = data.get("usage") if isinstance(data, dict) else None
-        if not isinstance(usage, dict):
-            return (0, 0)
-        tin = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
-        tout = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
-        return (max(0, tin), max(0, tout))
-    except Exception:
-        return (0, 0)
+    """兼容旧调用：委托唯一归一化器 _extract_usage 取 (prompt, completion)。
+    缺失/异常一律 (0, 0)，绝不抛。"""
+    u = _extract_usage(response)
+    return (u["prompt"], u["completion"])
 
 
 def _metric_key(row: dict[str, Any]) -> tuple:
@@ -1296,6 +1336,9 @@ def _metric_key(row: dict[str, Any]) -> tuple:
         int(row.get("status") or 0),
         int(row.get("tokens_in") or 0),
         int(row.get("tokens_out") or 0),
+        int(row.get("tokens_cached") or 0),
+        int(row.get("tokens_cache_write") or 0),
+        int(row.get("tokens_reasoning") or 0),
     )
 
 
@@ -1353,9 +1396,10 @@ def _rollup_add(row: dict[str, Any]) -> None:
             "ms_sum": 0.0, "ms_max": 0.0, "ms": [],
             "tokens_in": 0, "tokens_out": 0, "tokens_cached": 0, "tokens_prompt": 0,
             "status": {"ok": 0, "rate_limited": 0, "client_error": 0, "server_error": 0},
-            "by_backend": {}, "cache_by_model": {},
+            "by_backend": {}, "cache_by_model": {}, "by_model": {},
         }
         METRICS_ROLLUP[key] = e
+    e.setdefault("by_model", {})  # 兼容旧 rollup（无该键）
     e["n"] += 1
     st = int(row.get("status") or 0)
     if st >= 400:
@@ -1381,6 +1425,16 @@ def _rollup_add(row: dict[str, Any]) -> None:
     if c > 0:
         model = str(row.get("model") or "?")
         e["cache_by_model"][model] = e["cache_by_model"].get(model, 0) + c
+    model = str(row.get("model") or "?")
+    bm = e["by_model"].get(model)
+    if bm is None:
+        bm = {"n": 0, "in": 0, "out": 0, "cached": 0, "prompt": 0}
+        e["by_model"][model] = bm
+    bm["n"] += 1
+    bm["in"] += int(row.get("tokens_in") or 0)
+    bm["out"] += int(row.get("tokens_out") or 0)
+    bm["cached"] += int(row.get("tokens_cached") or 0)
+    bm["prompt"] += int(row.get("tokens_prompt") or 0)
     if len(_TELEM_DIRTY) < 10000:
         _TELEM_DIRTY.add(key)
 
@@ -1405,22 +1459,25 @@ def _compact_metrics(overflow: int) -> None:
     _rollup_prune()
 
 
-def _record_call(name: str, upstream: str | None, response: Any, t0: float) -> Any:
+def _record_call(name: str, upstream: str | None, response: Any, t0: float,
+                 requested: str | None = None) -> Any:
     """Best-effort call ledger for the WebUI. Never raises into the request path."""
     try:
-        tokens_in, tokens_out = _extract_tokens(response)
-        cache = _extract_usage(response)
+        u = _extract_usage(response)
         entry = {
             "ts": round(time.time(), 3),
             "backend": name,
             "model": upstream,
+            "requested": requested,
             "status": int(getattr(response, "status_code", 0) or 0),
             "ms": round((time.monotonic() - t0) * 1000.0, 1),
             "online": bool(BACKENDS[name].online) if name in BACKENDS else False,
-            "tokens_in": tokens_in,
-            "tokens_out": tokens_out,
-            "tokens_cached": cache.get("cached", 0),
-            "tokens_prompt": cache.get("prompt", 0),
+            "tokens_in": u["prompt"],
+            "tokens_out": u["completion"],
+            "tokens_cached": u["cached"],
+            "tokens_prompt": u["prompt"],
+            "tokens_cache_write": u["cache_write"],
+            "tokens_reasoning": u["reasoning"],
         }
         METRICS.append(entry)
         if len(_TELEM_PENDING) < 5000:
@@ -2858,7 +2915,7 @@ async def _post_json_with_retry(
             name, upstream, _ = await route(raw_model, ctx_hint, sid, exclude=attempted, vision=want_vision)
         except RuntimeError:
             last_name = last_name or raw_model or "?"
-            return _record_call(last_name, None, _authored_upstream_error(last_cls, last_name, None, last_text, max(chain, attempt, 1)), t0)
+            return _record_call(last_name, None, _authored_upstream_error(last_cls, last_name, None, last_text, max(chain, attempt, 1)), t0, requested=raw_model)
         backend = BACKENDS[name]
         await ensure(name, vision=want_vision)
         p = dict(p0)
@@ -2877,7 +2934,7 @@ async def _post_json_with_retry(
                 lease = bucket.try_acquire(ctx_hint or 0)
             except _RateLimited as rl:
                 _bump_retry("local_limited")
-                return _record_call(name, upstream, _authored_local_rate_limit(name, rl.wait_s), t0)
+                return _record_call(name, upstream, _authored_local_rate_limit(name, rl.wait_s), t0, requested=raw_model)
         backend.active += 1
         backend.last_used = time.monotonic()
         try:
@@ -2904,7 +2961,7 @@ async def _post_json_with_retry(
         if response.status_code < 400:
             _release_lease(bucket, lease, _usage_tokens(response))
             _note_model_ok(raw_model or name)
-            response = _record_call(name, upstream, response, t0)
+            response = _record_call(name, upstream, response, t0, requested=raw_model)
             if _degeneracy_guard:
                 response = await _maybe_continue_degenerate(
                     response, path, p0, sid, raw_model, ctx_hint, name, upstream, t0)
@@ -2916,12 +2973,12 @@ async def _post_json_with_retry(
                 NOTIFY_STORE.emit("auth_fail", "warn", name, upstream, f"HTTP {response.status_code}")
             except Exception:
                 pass
-            return _record_call(name, upstream, response, t0)
+            return _record_call(name, upstream, response, t0, requested=raw_model)
         # 400 走策略引擎（默认 bad_request=[strip_and_retry]：剥离 tools 重试一次；
         # 本地后端 400 由下方「本地 4xx 直返」收口，不进策略）
         if not backend.online and response.status_code != 429 and response.status_code < 500:
             _release_lease(bucket, lease, ctx_hint or 0)
-            return _record_call(name, upstream, response, t0)
+            return _record_call(name, upstream, response, t0, requested=raw_model)
         text = response.text
         cls = _classify(response.status_code, text, None)
         last_cls, last_text, last_name = cls, text, name
@@ -2944,7 +3001,8 @@ async def _post_json_with_retry(
             _emit_elastic("retry_exhausted", "warn", name, upstream,
                           {"class": "payload_too_large", "attempts": attempt + 1, "reason": "payload_413"})
             return _record_call(name, upstream,
-                                _authored_upstream_error("payload_too_large", name, upstream, text, attempt + 1, None), t0)
+                                _authored_upstream_error("payload_too_large", name, upstream, text, attempt + 1, None), t0,
+                                requested=raw_model)
         if cls == "rate_limit":
             _record_cooldown(backend, dict(response.headers), attempt)
         pinned = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
@@ -2970,7 +3028,7 @@ async def _post_json_with_retry(
                 _note_model_fail(raw_model or name, cls)
                 _emit_elastic("retry_exhausted", "warn", name, upstream,
                               {"class": cls, "attempts": attempt + 1, "reason": "chain_cap"})
-                return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0)
+                return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0, requested=raw_model)
             print(f"[policy] {name} {cls} -> route (chain={chain})")
             continue
         if decision == "retry":
@@ -2984,7 +3042,7 @@ async def _post_json_with_retry(
                 return _record_call(
                     name, upstream,
                     _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves),
-                    t0,
+                    t0, requested=raw_model,
                 )
             if hn >= 2 and backend.online:
                 # 加量提速：n 路错峰重发，首个成功即采用（失败路由 helper 关闭）
@@ -2997,7 +3055,7 @@ async def _post_json_with_retry(
                 if hres is not None and hres.status_code < 400:
                     _bump_retry("hedge_wins")
                     # 高频事件只进指标，不写通知 ring（否则 500 条全被它占满）
-                    return _record_call(name, upstream, hres, t0)
+                    return _record_call(name, upstream, hres, t0, requested=raw_model)
             _bump_retry("retries", cls)
             continue
         if cls in ("rate_limit", "server", "timeout"):
@@ -3005,8 +3063,8 @@ async def _post_json_with_retry(
             _note_model_fail(raw_model or name, cls)
             _emit_elastic("retry_exhausted", "warn", name, upstream,
                           {"class": cls, "attempts": attempt + 1, "reason": "terminal"})
-            return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0)
-        return _record_call(name, upstream, response, t0)
+            return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0, requested=raw_model)
+        return _record_call(name, upstream, response, t0, requested=raw_model)
 
 
 async def iter_openai_chunks(response: httpx.Response):
@@ -3310,9 +3368,9 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
                         obj = None
                     if isinstance(obj, dict):
                         got = obj.get("usage")
-                        if isinstance(got, dict) and (
-                            got.get("prompt_tokens") or got.get("input_tokens") or got.get("total_tokens")
-                        ):
+                        if not isinstance(got, dict):
+                            got = obj.get("usageMetadata")
+                        if isinstance(got, dict) and got:
                             usage = got
                         delta = _sse_delta_text(obj)
             yield (line + "\n\n").encode()
@@ -3385,7 +3443,8 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
             try:
                 _record_call(meta.get("backend") or "?", meta.get("upstream"),
                              _StreamResult(usage),
-                             float(meta.get("t0") or time.monotonic()))
+                             float(meta.get("t0") or time.monotonic()),
+                             requested=meta.get("raw_model"))
             except Exception:
                 pass
         await response.aclose()
@@ -3422,7 +3481,7 @@ async def _open_stream_with_retry(
         except RuntimeError:
             last_name = last_name or raw_model or "?"
             syn = _authored_upstream_error(last_cls, last_name, None, last_text, max(chain, attempt, 1))
-            _record_call(last_name, None, syn, t0)
+            _record_call(last_name, None, syn, t0, requested=raw_model)
             dead_client = dead_client or httpx.AsyncClient()
             return dead_client, syn, None
         backend = BACKENDS[name]
@@ -3443,7 +3502,7 @@ async def _open_stream_with_retry(
             except _RateLimited as rl:
                 _bump_retry("local_limited")
                 syn = _authored_local_rate_limit(name, rl.wait_s)
-                _record_call(name, upstream, syn, t0)
+                _record_call(name, upstream, syn, t0, requested=raw_model)
                 dead_client = dead_client or httpx.AsyncClient()
                 return dead_client, syn, upstream
         backend.active += 1
@@ -3488,14 +3547,14 @@ async def _open_stream_with_retry(
                 NOTIFY_STORE.emit("auth_fail", "warn", name, upstream, f"HTTP {response.status_code}")
             except Exception:
                 pass
-            _record_call(name, upstream, response, t0)
+            _record_call(name, upstream, response, t0, requested=raw_model)
             return _tap_stream(client, response, upstream, name, t0,
                                payload=p0, path=path, sid=sid,
                                raw_model=raw_model, ctx_hint=ctx_hint)
         # 400 走策略引擎（strip_and_retry），与同步路径一致
         if not backend.online and response.status_code != 429 and response.status_code < 500:
             _release_lease(bucket, lease, ctx_hint or 0)
-            _record_call(name, upstream, response, t0)
+            _record_call(name, upstream, response, t0, requested=raw_model)
             return _tap_stream(client, response, upstream, name, t0,
                                payload=p0, path=path, sid=sid,
                                raw_model=raw_model, ctx_hint=ctx_hint)
@@ -3535,7 +3594,7 @@ async def _open_stream_with_retry(
             _emit_elastic("retry_exhausted", "warn", name, upstream,
                           {"class": "payload_too_large", "attempts": attempt + 1, "reason": "payload_413"})
             syn = _authored_upstream_error("payload_too_large", name, upstream, text, attempt + 1, None)
-            _record_call(name, upstream, syn, t0)
+            _record_call(name, upstream, syn, t0, requested=raw_model)
             return client, syn, upstream
         if cls == "rate_limit":
             _record_cooldown(backend, dict(response.headers), attempt)
@@ -3564,7 +3623,7 @@ async def _open_stream_with_retry(
                 _emit_elastic("retry_exhausted", "warn", name, upstream,
                               {"class": cls, "attempts": attempt + 1, "reason": "chain_cap"})
                 syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
-                _record_call(name, upstream, syn, t0)
+                _record_call(name, upstream, syn, t0, requested=raw_model)
                 print(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503（流首字节前）")
                 return client, syn, upstream
             print(f"[policy] {name} {cls} -> route (chain={chain}, stream held)")
@@ -3577,7 +3636,7 @@ async def _open_stream_with_retry(
                 _emit_elastic("budget_exhausted", "error", name, upstream,
                               {"class": cls, "attempts": attempt + 1, "waves": waves, "wall_s": round(wall_s, 1)})
                 syn = _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves)
-                _record_call(name, upstream, syn, t0)
+                _record_call(name, upstream, syn, t0, requested=raw_model)
                 print(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波（流）")
                 return client, syn, upstream
             if hn >= 2 and backend.online:
@@ -3592,7 +3651,7 @@ async def _open_stream_with_retry(
                     _bump_retry("hedge_wins")
                     # 高频事件只进指标，不写通知 ring
                     _note_model_ok(raw_model or name)
-                    _record_call(name, upstream, hresp, t0)
+                    _record_call(name, upstream, hresp, t0, requested=raw_model)
                     print(f"[policy] {name} {cls} -> hedge wave n={hn} won (stream)")
                     return hcl, hresp, upstream
             _bump_retry("retries", cls)
@@ -3603,9 +3662,9 @@ async def _open_stream_with_retry(
             _emit_elastic("retry_exhausted", "warn", name, upstream,
                           {"class": cls, "attempts": attempt + 1, "reason": "terminal"})
             syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
-            _record_call(name, upstream, syn, t0)
+            _record_call(name, upstream, syn, t0, requested=raw_model)
             return client, syn, upstream
-        _record_call(name, upstream, response, t0)
+        _record_call(name, upstream, response, t0, requested=raw_model)
         return _tap_stream(client, response, upstream, name, t0,
                                payload=p0, path=path, sid=sid,
                                raw_model=raw_model, ctx_hint=ctx_hint)
@@ -3954,6 +4013,7 @@ async def _anthropic_stream(response: httpx.Response, client: httpx.AsyncClient,
     tools: dict[int, dict[str, Any]] = {}
     finish_reason: str | None = None
     output_tokens = 0
+    stream_usage: dict[str, Any] = {}
     try:
         yield event("message_start", {
             "type": "message_start",
@@ -4007,8 +4067,10 @@ async def _anthropic_stream(response: httpx.Response, client: httpx.AsyncClient,
                         "delta": {"type": "input_json_delta", "partial_json": fragment},
                     })
             usage = chunk.get("usage") or {}
-            if usage.get("completion_tokens"):
-                output_tokens = usage["completion_tokens"]
+            if isinstance(usage, dict) and usage:
+                stream_usage = usage
+                if usage.get("completion_tokens"):
+                    output_tokens = usage["completion_tokens"]
 
         for slot in sorted(tools.values(), key=lambda s: s["index"]):
             if slot["started"]:
@@ -4031,8 +4093,12 @@ async def _anthropic_stream(response: httpx.Response, client: httpx.AsyncClient,
         meta = getattr(response, "_neko", None)
         if isinstance(meta, dict):
             try:
-                usage = {"prompt_tokens": 0, "completion_tokens": output_tokens, "total_tokens": output_tokens}
-                _record_call(meta.get("backend") or name, meta.get("upstream"), _StreamResult(usage), float(meta.get("t0") or time.monotonic()))
+                usage = dict(stream_usage)
+                if not usage.get("completion_tokens"):
+                    usage["completion_tokens"] = output_tokens
+                _record_call(meta.get("backend") or name, meta.get("upstream"),
+                             _StreamResult(usage), float(meta.get("t0") or time.monotonic()),
+                             requested=meta.get("raw_model"))
             except Exception:
                 pass
         await response.aclose()
@@ -5112,7 +5178,7 @@ async def gemini_generate(model_path: str, request: Request):
                 meta = getattr(response, "_neko", None)
                 if isinstance(meta, dict):
                     try:
-                        _record_call(meta.get("backend") or name, meta.get("upstream"), _StreamResult(usage_meta or {}), float(meta.get("t0") or time.monotonic()))
+                        _record_call(meta.get("backend") or name, meta.get("upstream"), _StreamResult(usage_meta or {}), float(meta.get("t0") or time.monotonic()), requested=meta.get("raw_model"))
                     except Exception:
                         pass
                 await response.aclose()
@@ -5904,25 +5970,35 @@ def _metrics_agg(eff_window: int) -> dict[str, Any]:
         except (TypeError, ValueError):
             return 0.0
 
-    saved_usd_est = 0.0
     priced_tokens = 0
     for m in rows:
         c = int(m.get("tokens_cached") or 0)
-        if c <= 0:
-            continue
-        rate = _cache_rate(m.get("model"))
-        if rate <= 0:
-            continue  # 无成本字段的模型不计入
-        saved_usd_est += c * rate / 1_000_000.0
-        priced_tokens += c
+        if c > 0 and _cache_rate(m.get("model")) > 0:
+            priced_tokens += c
     for r in rolls:
         for model, c in (r.get("cache_by_model") or {}).items():
-            rate = _cache_rate(model)
-            if c <= 0 or rate <= 0:
+            if int(c or 0) > 0 and _cache_rate(model) > 0:
+                priced_tokens += int(c)
+    # 估值器：原始行 + rollup 的 by_model 展开成伪行统一聚合（长窗口同样可估）。
+    _cost_rows = list(rows)
+    for r in rolls:
+        for model, bm in (r.get("by_model") or {}).items():
+            if not isinstance(bm, dict):
                 continue
-            saved_usd_est += c * rate / 1_000_000.0
-            priced_tokens += int(c)
-    saved_usd_est = round(saved_usd_est, 6)
+            _cost_rows.append({
+                "model": model,
+                "tokens_prompt": int(bm.get("prompt") or bm.get("in") or 0),
+                "tokens_out": int(bm.get("out") or 0),
+                "tokens_cached": int(bm.get("cached") or 0),
+                "tokens_cache_write": 0,
+                "tokens_reasoning": 0,
+            })
+    try:
+        cost = _costing.aggregate(MODELS, _cost_rows)
+    except Exception:
+        cost = {"theoretical_usd": 0.0, "actual_usd": 0.0, "saved_usd": 0.0,
+                "priced": False, "priced_calls": 0, "by_model": {}}
+    saved_usd_est = round(float(cost.get("saved_usd") or 0.0), 6)
 
     now = time.time()
     active_sessions = sum(1 for v in SESSION_SEEN.values() if now - float(v.get("last", 0)) <= SESSION_SEEN_TTL)
@@ -5974,6 +6050,7 @@ def _metrics_agg(eff_window: int) -> dict[str, Any]:
             "saved_usd_est": saved_usd_est,
             "priced_models": len({m.get("model") for m in rows if m.get("tokens_cached") and _cache_rate(m.get("model")) > 0}),
         },
+        "cost": cost,
         "sessions": {
             "tracked": len(SESSION_SEEN),
             "active": active_sessions,
@@ -6135,13 +6212,31 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
     agg: dict[Any, dict[str, Any]] = {}
     for e in entries:
         k = _key_of(e)
-        a = agg.setdefault(k, {"key": k, "n": 0, "errors": 0, "ms": [], "tin": 0, "tout": 0})
+        a = agg.setdefault(k, {"key": k, "n": 0, "errors": 0, "ms": [], "tin": 0, "tout": 0,
+                               "theo": 0.0, "act": 0.0, "sav": 0.0, "priced": 0})
         a["n"] += 1
         if _num(e.get("status")) == 0 or _num(e.get("status")) >= 400:
             a["errors"] += 1
         a["ms"].append(_num(e.get("ms")))
         a["tin"] += int(_num(e.get("tokens_in")))
         a["tout"] += int(_num(e.get("tokens_out")))
+        try:
+            _ce = _costing.estimate(
+                MODELS, e.get("model"),
+                prompt_tokens=int(_num(e.get("tokens_prompt") or e.get("tokens_in"))),
+                output_tokens=int(_num(e.get("tokens_out"))),
+                cached_tokens=int(_num(e.get("tokens_cached"))),
+                cache_write_tokens=int(_num(e.get("tokens_cache_write"))),
+                reasoning_tokens=int(_num(e.get("tokens_reasoning"))),
+            )
+        except Exception:
+            _ce = {}
+        if _ce:
+            a["theo"] += float(_ce.get("theoretical_usd") or 0.0)
+            a["act"] += float(_ce.get("actual_usd") or 0.0)
+            a["sav"] += float(_ce.get("saved_usd") or 0.0)
+            if _ce.get("priced"):
+                a["priced"] += 1
 
     rows = []
     for a in agg.values():
@@ -6160,6 +6255,10 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
                 "p95_ms": round(p95, 1),
                 "tokens_in": a["tin"],
                 "tokens_out": a["tout"],
+                "cost_theoretical": round(a["theo"], 6),
+                "cost_actual": round(a["act"], 6),
+                "cost_saved": round(a["sav"], 6),
+                "priced_calls": a["priced"],
             }
         )
     rows.sort(key=lambda r: (-r["n"], r["key"]))
@@ -6172,6 +6271,12 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
         "errors": sum(r["errors"] for r in rows),
         "avg_ms": round(sum(allms) / total, 1) if total else 0.0,
         "p95_ms": round(allms[min(total - 1, int(total * 0.95))], 1) if total else 0.0,
+        "cost": {
+            "theoretical_usd": round(sum(r["cost_theoretical"] for r in rows), 6),
+            "actual_usd": round(sum(r["cost_actual"] for r in rows), 6),
+            "saved_usd": round(sum(r["cost_saved"] for r in rows), 6),
+            "priced_calls": sum(r["priced_calls"] for r in rows),
+        },
         "rows": rows[:200],
     }
 

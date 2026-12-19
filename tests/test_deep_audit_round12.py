@@ -77,7 +77,7 @@ def test_anthropic_stream_records_usage(monkeypatch):
 
     calls = []
 
-    def fake_record(name, upstream, response, t0):
+    def fake_record(name, upstream, response, t0, requested=None):
         calls.append((name, upstream, response))
         return response
 

@@ -49,7 +49,7 @@ function tileDefs(overview) {
           ? `${fmtInt(cc.cached_tokens)} / ${fmtInt(cc.prompt_tokens)} prompt tokens` +
             (cc.saved_tokens > 0
               ? ` · 已省 ≈ ${fmtInt(cc.saved_tokens)} token` +
-                (cc.saved_usd_est > 0 ? ` / ≈ $${cc.saved_usd_est.toFixed(4)}（估算）` : "")
+                ((m24 != null && m24.cost && Number(m24.cost.theoretical_usd) > 0) ? ` · 费用 理论 $${Number(m24.cost.theoretical_usd).toFixed(4)} / 实际 $${Number(m24.cost.actual_usd).toFixed(4)}` : "")
               : "")
           : "窗口内无数据",
       };

@@ -3,6 +3,10 @@ import { $, esc, fmtInt, jsonFetch, statTile, wireSeg } from "../core.js";
 
 const anaState = { dim: "model", window: 3600 };
 
+function fmtUsd(v) {
+  return `$${Number(v || 0).toFixed(4)}`;
+}
+
 function fmtMs(v) {
   const n = Number(v) || 0;
   return n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${Math.round(n)}ms`;
@@ -10,23 +14,23 @@ function fmtMs(v) {
 
 function anaRows(d) {
   const rows = d.rows || [];
-  if (!rows.length) return '<tr><td colspan="7" class="empty">该窗口无调用</td></tr>';
+  if (!rows.length) return '<tr><td colspan="8" class="empty">该窗口无调用</td></tr>';
   return rows
     .map((r) => {
       const rate = r.n ? (r.errors / r.n) * 100 : 0;
-      return `<tr><td class="mono">${esc(String(r.key))}</td><td>${fmtInt(r.n)}</td><td>${fmtInt(r.errors)}</td><td>${rate.toFixed(rate < 10 ? 1 : 0)}%</td><td>${fmtMs(r.avg_ms)}</td><td>${fmtMs(r.p95_ms)}</td><td class="mono-sm">${fmtInt(r.tokens_in)} / ${fmtInt(r.tokens_out)}</td></tr>`;
+      return `<tr><td class="mono">${esc(String(r.key))}</td><td>${fmtInt(r.n)}</td><td>${fmtInt(r.errors)}</td><td>${rate.toFixed(rate < 10 ? 1 : 0)}%</td><td>${fmtMs(r.avg_ms)}</td><td>${fmtMs(r.p95_ms)}</td><td class="mono-sm">${fmtInt(r.tokens_in)} / ${fmtInt(r.tokens_out)}</td><td class="mono-sm" title="理论（全价） / 实际（含缓存折扣）">${fmtUsd(r.cost_theoretical)} / ${fmtUsd(r.cost_actual)}</td></tr>`;
     })
     .join("");
 }
 
 async function refreshAnalysis() {
   const body = $("#ana-body");
-  if (body) body.innerHTML = '<tr><td colspan="7" class="empty">加载中…</td></tr>';
+  if (body) body.innerHTML = '<tr><td colspan="8" class="empty">加载中…</td></tr>';
   let d = null;
   try {
     d = await jsonFetch(`/api/ui/analysis?dim=${encodeURIComponent(anaState.dim)}&window=${anaState.window}`);
   } catch (err) {
-    if (body) body.innerHTML = `<tr><td colspan="7" class="empty">加载失败：${esc(String(err.message || err))}</td></tr>`;
+    if (body) body.innerHTML = `<tr><td colspan="8" class="empty">加载失败：${esc(String(err.message || err))}</td></tr>`;
     return;
   }
   const tiles = $("#ana-tiles");
@@ -36,6 +40,8 @@ async function refreshAnalysis() {
       { label: "错误", value: fmtInt(d.errors || 0) },
       { label: "平均耗时", value: fmtMs(d.avg_ms) },
       { label: "P95", value: fmtMs(d.p95_ms) },
+      { label: "理论费用", value: fmtUsd(d.cost?.theoretical_usd), foot: `官方价全价 · ${fmtInt(d.cost?.priced_calls || 0)} 次有价` },
+      { label: "实际花费", value: fmtUsd(d.cost?.actual_usd), foot: `含缓存折扣 · 已省 ${fmtUsd(d.cost?.saved_usd)}` },
     ].map(statTile).join("");
   }
   if (body) body.innerHTML = anaRows(d);
