@@ -2512,11 +2512,14 @@ _HTTP_POOL: dict[tuple[Any, ...], httpx.AsyncClient] = _state.http_pool
 def _pool_client(proxy: str | None, timeout: float, *, stream: bool = False) -> httpx.AsyncClient:
     """按 (proxy, timeout, stream) 复用 AsyncClient：保留 keep-alive，省掉每次请求的
     TCP/TLS 握手与 FD 抖动。调用方**不**负责关闭（进程退出时统一关）。
-    流式用独立池条目（超时带 connect=10s；response.aclose 后连接自动归还本 client）。"""
+    流式用独立池条目（超时带 connect=10s；response.aclose 后连接自动归还本 client）。
+    F2 修正：非流式也用 httpx.Timeout(timeout, connect=10.0)——纯 float 会把 connect
+    阶段也拉到 timeout（默认 1800s），on_error 直连挂起时永远等不到 ConnectTimeout，
+    代理兜底实际不可达。read 超时保持原 timeout 不变。"""
     key = (str(proxy or ""), float(timeout), bool(stream))
     client = _HTTP_POOL.get(key)
     if client is None or client.is_closed:
-        tmo: Any = httpx.Timeout(timeout, connect=10.0) if stream else timeout
+        tmo: Any = httpx.Timeout(timeout, connect=10.0)
         client = httpx.AsyncClient(
             timeout=tmo,
             proxy=proxy,
