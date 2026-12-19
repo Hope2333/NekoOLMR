@@ -81,7 +81,7 @@ Your next move: 用户已要求「插入拟订新计划（执行中计划不受�
 
 > Implementation + Test = ONE todo. Never separate.
 
-- [ ] 1. 设置页「扩展」pane + 工具（multi-tool）骨架
+- [x] 1. 设置页「扩展」pane + 工具（multi-tool）骨架
   What to do / Must NOT do: index.html 侧栏加 `data-set="ext"`「扩展」项 + `data-setpane="ext"` 区块；settings.js `showSetPane` 支持渲染 ext pane（静态骨架 + 子标签「工具（multi-tool）| 网络绕行」其中网络绕行复用网络页卡也可，二者取一并在 T8 定）；不写业务逻辑。
   Closes: GAP-1
   Parallelization: Wave 1 | Blocked by: — | Blocks: 2,3,4,5
@@ -91,7 +91,7 @@ Your next move: 用户已要求「插入拟订新计划（执行中计划不受�
   Commit: Y | feat(settings): 新增「扩展」分区骨架（工具/multi-tool）
   Recommended task executor category: deep-low
 
-- [ ] 2. 六模态设置 schema（后端 spec + 读 API）
+- [x] 2. 六模态设置 schema（后端 spec + 读 API）
   What to do / Must NOT do: gateway.py `_SETTINGS_SPEC` 追加 groups `mt_img`/`mt_video`/`mt_gen`，键见 D1/D2（如 img_mode, img_format, img_container, img_encoder, img_size_mode, img_bitrate_kbps, img_ratio_pct, vid_fps, vid_frames, vid_container, vid_encoder, vid_size_mode, …, gen_img_size/n, gen_edit_model, gen_vid_duration/fps/resolution）；`_telemetry` 无关；`_apply_settings` 对 mt_* 键热应用（写入 registry 后通知无需重启）。不得改现有键。
   Closes: GAP-2
   Parallelization: Wave 1 | Blocked by: 1 | Blocks: 3,4,5,6
