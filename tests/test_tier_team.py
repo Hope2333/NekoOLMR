@@ -88,13 +88,16 @@ def test_legacy_t1_free_headroom_downgrade(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_legacy_t1_log_line_and_history(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """[旧断言 5] 选档日志行格式与历史记录字段不变。"""
+    """[旧断言 5] 选档日志行格式与历史记录字段不变（print→logging 后改抓日志）。"""
     _fake_smi(monkeypatch, 9999)
-    decision = gw._tier_decision(0, False)
-    out = capsys.readouterr().out
-    assert "[t1] free=9999MiB running=0 ctx_want=0 -> bonsai-27b" in out
+    gw.log.addHandler(caplog.handler)
+    try:
+        gw._tier_decision(0, False)
+    finally:
+        gw.log.removeHandler(caplog.handler)
+    assert "[t1] free=9999MiB running=0 ctx_want=0 -> bonsai-27b" in caplog.text
     assert gw.T1_HISTORY, "历史记录应至少有一条"
     assert set(gw.T1_HISTORY[-1]) == {
         "ts", "tier", "from", "free_mib", "running", "ctx_hint", "reasons"}
@@ -180,7 +183,7 @@ def test_models_surface_has_t1_and_four_tiers() -> None:
 
 
 def test_generic_router_team_unaffected(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     """``_tmp_router`` 类通用 tiers 配置仍走 _pick_router_tier，不碰团组选档。"""
     monkeypatch.setitem(gw.MODELS, "_tmp_router", {
@@ -188,8 +191,12 @@ def test_generic_router_team_unaffected(
         "tiers": ["bonsai-2b", "bonsai-9b", "bonsai-27b-long"],
     })
     assert gw._team_for("_tmp_router") is None
-    assert gw.resolve("_tmp_router", 9000) == "bonsai-2b"
-    assert "[router] _tmp_router -> bonsai-2b (ctx_hint=9000)" in capsys.readouterr().out
+    gw.log.addHandler(caplog.handler)
+    try:
+        assert gw.resolve("_tmp_router", 9000) == "bonsai-2b"
+    finally:
+        gw.log.removeHandler(caplog.handler)
+    assert "[router] _tmp_router -> bonsai-2b (ctx_hint=9000)" in caplog.text
 
 
 def test_overview_t1_fields_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:

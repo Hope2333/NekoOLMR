@@ -9,6 +9,7 @@ import inspect
 import ctypes
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -31,6 +32,23 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
+
+log = logging.getLogger("neko.gateway")
+
+
+def _setup_logging() -> None:
+    """配置 gateway 日志：stderr 单 handler，级别由 NEKO_LOG_LEVEL（默认 INFO）。"""
+    level = getattr(logging, os.environ.get("NEKO_LOG_LEVEL", "INFO").upper(), logging.INFO)
+    log.setLevel(level)
+    if not any(getattr(h, "_neko_gateway", False) for h in log.handlers):
+        handler = logging.StreamHandler(sys.stderr)
+        handler._neko_gateway = True  # type: ignore[attr-defined]
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+        log.addHandler(handler)
+    log.propagate = False
+
+
+_setup_logging()
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.dirname(_HERE)
@@ -60,10 +78,9 @@ _ORIG_REG_PATH = REG_PATH  # 测试 seam 判定基准（REG_PATH 被改写=测�
 _REGISTRY_WRITE_LOCK = _state.registry_write_lock  # 串行化并发写盘（多 UI 端点可同时改 registry）
 LLAMA_BIN = resolve_bin("llama-server", "GATEWAY_LLAMA_BIN")
 if not os.path.exists(LLAMA_BIN):
-    print(
+    log.warning(
         f"[gateway] llama-server 未找到（当前值 {LLAMA_BIN!r}）；本地档位不可用。"
         "请设置 GATEWAY_LLAMA_BIN 或把 llama-server 放入 PATH。",
-        flush=True,
     )
 HOST = os.environ.get("GATEWAY_HOST", "127.0.0.1")
 PORT = int(os.environ.get("GATEWAY_PORT", "8100"))
@@ -627,7 +644,7 @@ def _record_stable_tier(new_tier: str, decision: dict[str, Any], reason: str, pr
         "ctx_hint": int(decision.get("ctx_hint", 0) or 0),
         "reasons": list(decision.get("reasons") or []) + [reason],
     })
-    print(f"[t1-stable] {previous} -> {new_tier} ctx={int(ctx if ctx is not None else (T1_STABLE.get('ctx') or 0))} ({reason})", flush=True)
+    log.info(f"[t1-stable] {previous} -> {new_tier} ctx={int(ctx if ctx is not None else (T1_STABLE.get('ctx') or 0))} ({reason})")
 
 
 def _tier_for_free(free_mib: int, ctx_hint: int = 0, running: int = 0) -> str:
@@ -681,7 +698,7 @@ def _tier_decision(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
         tier = T1_DOWNGRADE[tier]
         reasons.append(f"free < estimate+512 -> downgrade {tier}")
     if not quiet:
-        print(f"[t1] free={free}MiB running={running} ctx_want={ctx_hint} -> {tier}")
+        log.info(f"[t1] free={free}MiB running={running} ctx_want={ctx_hint} -> {tier}")
     previous = _T1_STATE["tier"]
     if previous != tier:
         _T1_STATE["tier"] = tier
@@ -858,7 +875,7 @@ def resolve(name: str | None, ctx_hint: int = 0, vision: bool = False) -> str | 
     if resolved in MODELS and _is_router_cfg(MODELS[resolved]) and resolved != "bonsai2-t1":
         tier = _pick_router_tier(resolved, MODELS[resolved], ctx_hint)
         if tier:
-            print(f"[router] {resolved} -> {tier} (ctx_hint={ctx_hint})")
+            log.info(f"[router] {resolved} -> {tier} (ctx_hint={ctx_hint})")
             return tier
     return resolved
 
@@ -969,7 +986,7 @@ _ROUTE_LOG = os.environ.get("NEKO_ROUTE_LOG", "") in ("1", "true", "yes")
 
 def _route_log(msg: str) -> None:
     if _ROUTE_LOG:
-        print(msg)
+        log.info(msg)
 
 
 async def route(
@@ -1682,7 +1699,7 @@ async def ensure(name: str, vision: bool = False) -> Backend:
             if backend.proc is not None and backend.proc.poll() is None:
                 want_vision = bool(vision and backend.cfg.get("mmproj"))
                 if want_vision and not getattr(backend, "vision", False):
-                    print(f"[ensure] {name}: 视觉请求 → 重启并加载 mmproj")
+                    log.info(f"[ensure] {name}: 视觉请求 → 重启并加载 mmproj")
                     backend.proc.terminate()
                     try:
                         await asyncio.to_thread(backend.proc.wait, 15)
@@ -2109,28 +2126,28 @@ async def _subscription_refresher() -> None:
                 process_handle=handle,
             )
             if not result.get("ok"):
-                print(f"[gateway] 订阅热刷未成功：{result.get('error')}", flush=True)
+                log.warning(f"[gateway] 订阅热刷未成功：{result.get('error')}")
         except Exception as _sr_exc:  # noqa: BLE001 - 热刷失败绝不拖垮网关
-            print(f"[gateway] 订阅热刷异常（忽略，不影响转发）：{_sr_exc}", flush=True)
+            log.warning(f"[gateway] 订阅热刷异常（忽略，不影响转发）：{_sr_exc}")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     _apply_persisted_settings()
     if _metrics_restore():
-        print(f"[gateway] 遥测已恢复：{len(METRICS)} 条调用，{len(SESSION_SEEN)} 个会话", flush=True)
+        log.info(f"[gateway] 遥测已恢复：{len(METRICS)} 条调用，{len(SESSION_SEEN)} 个会话")
     _telemetry_restore()
     try:
         _limits_mgr().load()  # 重启恢复限流状态（rpm 有效、tpm 降级、在途不恢复）
     except Exception as _lim_exc:  # noqa: BLE001
-        print(f"[gateway] 限流状态恢复失败（干净启动）：{_lim_exc}", flush=True)
+        log.warning(f"[gateway] 限流状态恢复失败（干净启动）：{_lim_exc}")
     task = asyncio.create_task(_reaper())
     refresh_task = asyncio.create_task(_subscription_refresher())
     if not netlayer.disabled:
         try:
             await netlayer.ensure_running()  # 内部已吞异常降级；此处 try/except 为双保险，勿"清理"
         except Exception as _net_exc:  # noqa: BLE001
-            print(f"[gateway] 网络层 ensure_running 异常（降级，不影响模型转发）：{_net_exc}", flush=True)
+            log.warning(f"[gateway] 网络层 ensure_running 异常（降级，不影响模型转发）：{_net_exc}")
     try:
         yield
     finally:
@@ -2139,7 +2156,7 @@ async def lifespan(_: FastAPI):
         try:
             _limits_mgr().close()  # 退出前强制落盘限流状态（否则 rpm/tpm 恢复永远是死功能）
         except Exception as _lim_exc:  # noqa: BLE001
-            print(f"[gateway] 限流状态落盘失败：{_lim_exc}", flush=True)
+            log.warning(f"[gateway] 限流状态落盘失败：{_lim_exc}")
         await _close_pool()
         # cancel 只投递：必须 await 任务真正结束，否则 "Task was destroyed but pending"，
         # 且 reaper 的 to_thread(proc.wait,10) 会再跑 10s、与 netlayer.shutdown 竞态。
@@ -2151,7 +2168,7 @@ async def lifespan(_: FastAPI):
             try:
                 await netlayer.shutdown()
             except Exception as _net_stop:  # noqa: BLE001
-                print(f"[gateway] 网络层 shutdown 异常：{_net_stop}", flush=True)
+                log.warning(f"[gateway] 网络层 shutdown 异常：{_net_stop}")
 
 
 app = FastAPI(lifespan=lifespan)
@@ -2292,20 +2309,20 @@ def _rotate_on_auth_fail(backend_name: str) -> None:
     be = BACKENDS.get(backend_name)
     if be is not None and getattr(be, "rotate_key", lambda: False)():
         _bump_retry("key_rotated")
-        print(f"[route] {backend_name} auth fail -> rotated to API key #{be._key_idx}")
+        log.warning(f"[route] {backend_name} auth fail -> rotated to API key #{be._key_idx}")
 
 
 def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
     # 多 key：429 时先轮转到下一个 key（下个请求用新配额），再决定冷却
     if getattr(backend, "rotate_key", lambda: False)():
         _bump_retry("key_rotated")
-        print(f"[route] {backend.name} 429 -> rotated to API key #{backend._key_idx}")
+        log.info(f"[route] {backend.name} 429 -> rotated to API key #{backend._key_idx}")
     merged = _global_retry_cfg((backend.cfg or {}).get("retry"))
     if merged.get("no_cooldown"):
         _bump_retry("cooldown_disabled")
         backend.rps_last = time.monotonic()
         if attempt == 0:  # 只记首轮，避免每波重试刷屏
-            print(f"[route] {backend.name} 429/RPS cooldown disabled by rule (attempt={attempt})")
+            log.debug(f"[route] {backend.name} 429/RPS cooldown disabled by rule (attempt={attempt})")
         return
     cooldown = _cooldown_seconds(headers, attempt)
     # 用三级合并后的 retry（provider/model 级覆盖优先），而非只看全局层
@@ -2319,7 +2336,7 @@ def _record_cooldown(backend: Backend, headers: dict, attempt: int) -> None:
     backend.rps_last = time.monotonic()
     _emit_elastic("cooldown", "warn", backend.name, None,
                   {"cooldown_s": round(cooldown, 1), "attempt": attempt})
-    print(f"[route] {backend.name} 429/RPS cooldown {cooldown:.1f}s (attempt={attempt})")
+    log.info(f"[route] {backend.name} 429/RPS cooldown {cooldown:.1f}s (attempt={attempt})")
 
 
 _CFG_CACHE: dict[str, dict[str, Any]] = _state.cfg_cache
@@ -3088,7 +3105,7 @@ async def _maybe_continue_degenerate(resp: Any, path: str, p0: dict, sid: str | 
     _emit_elastic("degenerate", "warn", name, upstream,
                   {"reason": info["reason"], "ratio": info["ratio"],
                    "cut": info["cut"], "removed": len(text) - len(cleaned)})
-    print(f"[degenerate] {name} {info['reason']} ratio={info['ratio']} removed={len(text) - len(cleaned)} -> clean+retry")
+    log.warning(f"[degenerate] {name} {info['reason']} ratio={info['ratio']} removed={len(text) - len(cleaned)} -> clean+retry")
     cont = _continuation_payload(p0, cleaned) if cfg["max_retries"] > 0 and cleaned else None
     if cont is not None:
         try:
@@ -3172,13 +3189,13 @@ async def _post_json_with_retry(
                 transport_n += 1
                 if _transport_retryable(exc, transport_n, time.monotonic() - t0):
                     _bump_retry("transport")
-                    print(f"[route] {detail} -> transport retry {transport_n}/{_TRANSPORT_RETRY_MAX}")
+                    log.info(f"[route] {detail} -> transport retry {transport_n}/{_TRANSPORT_RETRY_MAX}")
                     await asyncio.sleep(0.15 * transport_n)
                     continue
                 if _transport_failover(raw_model, name, backend):
                     attempted.add(name)
                     chain += 1
-                    print(f"[route] {detail} -> failover")
+                    log.info(f"[route] {detail} -> failover")
                     continue
                 raise RuntimeError(detail) from exc
         finally:
@@ -3215,13 +3232,13 @@ async def _post_json_with_retry(
                 shrink_level += 1
                 p0 = _shrink_payload(p0, shrink_level)
                 _bump_retry("payload_413")
-                print(f"[policy] {name} 413 -> 内部压缩重试 L{shrink_level}")
+                log.info(f"[policy] {name} 413 -> 内部压缩重试 L{shrink_level}")
                 continue
             pinned413 = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
             if not pinned413 and chain < int(cfg.get("max_chain", 2) or 2):
                 attempted.add(name)
                 chain += 1
-                print(f"[policy] {name} 413 -> 压缩后仍超限，换后端")
+                log.warning(f"[policy] {name} 413 -> 压缩后仍超限，换后端")
                 continue
             _bump_retry("payload_413_exhausted")
             _emit_elastic("retry_exhausted", "warn", name, upstream,
@@ -3249,14 +3266,15 @@ async def _post_json_with_retry(
                 attempted.add(name)
             chain += 1
             if chain > int(cfg.get("max_chain", 2) or 2):
-                print(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503")
+                log.warning(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503")
                 _bump_retry("exhausted", cls)
                 _note_model_fail(raw_model or name, cls)
                 _emit_elastic("retry_exhausted", "warn", name, upstream,
                               {"class": cls, "attempts": attempt + 1, "reason": "chain_cap"})
                 return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0, requested=raw_model)
-            print(f"[policy] {name} {cls} -> route (chain={chain})")
+            log.info(f"[policy] {name} {cls} -> route (chain={chain})")
             continue
+# 与 chat 流式同源：预算/对冲均由 _plan_retry 统一；仅返回契约不同（此路径直接返回 Response），故不抽公共 helper。
         if decision == "retry":
             budget, waves, wall_s, exhausted, hn, hdelay = _plan_retry(cfg, waves, t0)
             if exhausted:
@@ -3264,7 +3282,7 @@ async def _post_json_with_retry(
                 _note_model_fail(raw_model or name, cls)
                 _emit_elastic("budget_exhausted", "error", name, upstream,
                               {"class": cls, "attempts": attempt + 1, "waves": waves, "wall_s": round(wall_s, 1)})
-                print(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波，网关自撰 503")
+                log.warning(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波，网关自撰 503")
                 return _record_call(
                     name, upstream,
                     _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves),
@@ -3622,7 +3640,7 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
                           {"reason": info["reason"], "ratio": info["ratio"],
                            "cut": info["cut"], "removed": len(text) - len(cleaned),
                            "stream": True})
-            print(f"[degenerate] stream {meta.get('backend')} {info['reason']} "
+            log.warning(f"[degenerate] stream {meta.get('backend')} {info['reason']} "
                   f"ratio={info['ratio']} removed={len(text) - len(cleaned)} -> cut+retry")
             extra = ""
             if cfg["max_retries"] > 0 and cleaned:
@@ -3655,12 +3673,12 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
             return
         if not started:
             # 上游接受连接但零字节关闭：补发错误帧，避免客户端拿到 200 空 body 静默截断
-            print("[route] SSE zero-byte stream (no data lines) -> emitting error chunk")
+            log.warning("[route] SSE zero-byte stream (no data lines) -> emitting error chunk")
             err = {"error": {"message": "upstream stream closed without data", "type": "upstream_error"}}
             yield f"data: {json.dumps(err)}\n\n".encode()
             yield b"data: [DONE]\n\n"
     except Exception as exc:
-        print(f"[route] SSE upstream broken ({type(exc).__name__}: {exc}, started={started}) -> emitting error chunk")
+        log.warning(f"[route] SSE upstream broken ({type(exc).__name__}: {exc}, started={started}) -> emitting error chunk")
         err = {"error": {"message": f"upstream stream interrupted: {exc}", "type": "upstream_error"}}
         yield f"data: {json.dumps(err)}\n\n".encode()
         yield b"data: [DONE]\n\n"
@@ -3744,13 +3762,13 @@ async def _open_stream_with_retry(
             transport_n += 1
             if _transport_retryable(exc, transport_n, time.monotonic() - t0):
                 _bump_retry("transport")
-                print(f"[route] {detail} -> transport retry {transport_n}/{_TRANSPORT_RETRY_MAX}")
+                log.info(f"[route] {detail} -> transport retry {transport_n}/{_TRANSPORT_RETRY_MAX}")
                 await asyncio.sleep(0.15 * transport_n)
                 continue
             if _transport_failover(raw_model, name, backend):
                 attempted.add(name)
                 chain += 1
-                print(f"[route] {detail} -> failover")
+                log.info(f"[route] {detail} -> failover")
                 continue
             raise RuntimeError(detail) from exc
         except Exception:
@@ -3809,13 +3827,13 @@ async def _open_stream_with_retry(
                 shrink_level += 1
                 p0 = _shrink_payload(p0, shrink_level)
                 _bump_retry("payload_413")
-                print(f"[policy] {name} 413 -> 内部压缩重试 L{shrink_level}（流）")
+                log.info(f"[policy] {name} 413 -> 内部压缩重试 L{shrink_level}（流）")
                 continue
             pinned413 = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
             if not pinned413 and chain < int(cfg.get("max_chain", 2) or 2):
                 attempted.add(name)
                 chain += 1
-                print(f"[policy] {name} 413 -> 压缩后仍超限，换后端（流）")
+                log.warning(f"[policy] {name} 413 -> 压缩后仍超限，换后端（流）")
                 continue
             _bump_retry("payload_413_exhausted")
             _emit_elastic("retry_exhausted", "warn", name, upstream,
@@ -3851,10 +3869,11 @@ async def _open_stream_with_retry(
                               {"class": cls, "attempts": attempt + 1, "reason": "chain_cap"})
                 syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
                 _record_call(name, upstream, syn, t0, requested=raw_model)
-                print(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503（流首字节前）")
+                log.warning(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503（流首字节前）")
                 return client, syn, upstream
-            print(f"[policy] {name} {cls} -> route (chain={chain}, stream held)")
+            log.info(f"[policy] {name} {cls} -> route (chain={chain}, stream held)")
             continue
+# 与 chat 非流式同源：预算/对冲均由 _plan_retry 统一；仅返回契约不同（此路径返回 client/syn/upstream），故不抽公共 helper。
         if decision == "retry":
             budget, waves, wall_s, exhausted, hn, hdelay = _plan_retry(cfg, waves, t0)
             if exhausted:
@@ -3864,7 +3883,7 @@ async def _open_stream_with_retry(
                               {"class": cls, "attempts": attempt + 1, "waves": waves, "wall_s": round(wall_s, 1)})
                 syn = _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves)
                 _record_call(name, upstream, syn, t0, requested=raw_model)
-                print(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波（流）")
+                log.warning(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波（流）")
                 return client, syn, upstream
             if hn >= 2 and backend.online:
                 # 加量提速：n 路错峰重开流，首个成功流即采用，其余取消关闭
@@ -3879,7 +3898,7 @@ async def _open_stream_with_retry(
                     # 高频事件只进指标，不写通知 ring
                     _note_model_ok(raw_model or name)
                     _record_call(name, upstream, hresp, t0, requested=raw_model)
-                    print(f"[policy] {name} {cls} -> hedge wave n={hn} won (stream)")
+                    log.info(f"[policy] {name} {cls} -> hedge wave n={hn} won (stream)")
                     return hcl, hresp, upstream
             _bump_retry("retries", cls)
             continue
@@ -4312,7 +4331,7 @@ async def _anthropic_stream(response: httpx.Response, client: httpx.AsyncClient,
         })
         yield event("message_stop", {"type": "message_stop"})
     except Exception as exc:
-        print(f"[route] anthropic SSE broken ({type(exc).__name__}: {exc}) -> emitting error + message_stop")
+        log.warning(f"[route] anthropic SSE broken ({type(exc).__name__}: {exc}) -> emitting error + message_stop")
         yield event("error", {"type": "error", "error": {"type": "api_error", "message": f"upstream stream interrupted: {exc}"}})
         yield event("message_stop", {"type": "message_stop"})
     finally:
@@ -4511,7 +4530,7 @@ async def _modal_policy_call(
             _release_lease(bucket, lease, 0)
             if getattr(backend, "rotate_key", lambda: False)():
                 _bump_retry("key_rotated")
-                print(f"[route] {backend.name} auth fail -> rotated to API key #{backend._key_idx}")
+                log.warning(f"[route] {backend.name} auth fail -> rotated to API key #{backend._key_idx}")
             try:
                 NOTIFY_STORE.emit("auth_fail", "warn", backend.name, upstream_model, f"HTTP {resp.status_code}")
             except Exception:
@@ -4529,6 +4548,7 @@ async def _modal_policy_call(
             cfg=cfg, response_headers=resp.headers,
         )
         _release_lease(bucket, lease, 0)
+# 与 chat 非流式/流式同源：预算与对冲由 _plan_retry 统一；图像/视频 hedge=False（对冲=双倍计费）。
         if decision == "retry":
             budget, waves, wall_s, exhausted, _hn, _hdelay = _plan_retry(cfg, waves, t0, hedge=False)
             if exhausted:
@@ -8471,7 +8491,7 @@ def _apply_persisted_settings() -> None:
         if isinstance(saved, dict) and saved:
             _apply_settings({k: v for k, v in saved.items() if k in keys}, persist=False)
     except Exception as exc:  # noqa: BLE001
-        print(f"[settings] 忽略无效持久设置: {exc}", flush=True)
+        log.warning(f"[settings] 忽略无效持久设置: {exc}")
 
 
 @app.get("/api/ui/settings")
