@@ -1,6 +1,6 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { wireInvestigate } from "./pages/investigate.js";
-import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyBrandPos, applyDesign, applyNavMode, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, cycleTheme, esc, finishDialog, initDropdowns, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg } from "./core.js";
+import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyBrandPos, applyDesign, applyNavMode, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, createPoller, cycleTheme, esc, finishDialog, initDropdowns, isActivationKey, jsonFetch, metricsWindow, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs } from "./pages/metrics.js";
@@ -483,7 +483,7 @@ function wire() {
     if (overlayStack.length) { trapKeys(event); return; }
     const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName || "");
     const grpEl = event.target?.closest?.(".grp-toggle[data-grp]");
-    if (grpEl && (event.key === "Enter" || event.key === " ")) {
+    if (grpEl && isActivationKey(event.key)) {
       event.preventDefault();
       const g = grpEl.dataset.grp;
       stateApis.groups.has(g) ? stateApis.groups.delete(g) : stateApis.groups.add(g);
@@ -540,9 +540,15 @@ function boot() {
   requestAnimationFrame(positionRail);
   refreshOverview();
   refreshMetrics();
-  // 轮询门控：页面隐藏时跳过轮询，回到前台立即补刷一次
-  setInterval(() => { if (!document.hidden) refreshOverview(); }, 4000);
-  setInterval(() => { if (!document.hidden && state.nav !== "sessions") refreshMetrics(); }, 6000);
+  // 轮询：成功按基础间隔（overview 4s / metrics 6s），失败指数退避 8→16→32→60s；
+  // document.hidden 时暂停（与旧 setInterval 门控一致），回前台立即补刷一次。
+  const overviewPoller = createPoller(() => refreshOverview(), 4000);
+  const metricsPoller = createPoller(
+    () => (state.nav === "sessions" ? true : refreshMetrics()),
+    6000,
+  );
+  overviewPoller.start();
+  metricsPoller.start();
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     refreshOverview();

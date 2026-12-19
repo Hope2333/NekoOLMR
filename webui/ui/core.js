@@ -1159,8 +1159,10 @@ async function refreshOverview() {
         .catch(() => {});
     }
     if ((state.nav === "providers" || state.nav === "apis") && Date.now() - state.registryAt > 30000) refreshRegistry();
+    return true;
   } catch (err) {
     setLink(false);
+    return false; // 轮询器据此进入指数退避
   }
 }
 
@@ -1187,8 +1189,10 @@ async function refreshMetrics() {
       renderStats(state.overview || { t1: { decision: {} }, probes: {} });
       renderOnline(state.overview || {});
     }
+    return true;
   } catch (err) {
     /* keep last known values */
+    return false; // 轮询器据此进入指数退避
   }
 }
 
@@ -1253,3 +1257,5 @@ export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMo
 export { NOVICE_PAGES, isNovicePage, audienceGate, normalizeAudience } from "./audience.js";
 export { ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp };
 export { DESIGNS, applyDesign };
+export { createPoller, nextDelay, POLL_MAX_MS } from "./poller.js";
+export { ACTIVATION_KEYS, isActivationKey, wireActivation } from "./a11y.js";
