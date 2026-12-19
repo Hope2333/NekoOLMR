@@ -21,14 +21,17 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import os
+import socket
 import sys
 import urllib.request
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 RING_SIZE = 500
 WEBHOOK_TIMEOUT_S = 5.0
@@ -36,6 +39,50 @@ WEBHOOK_TIMEOUT_S = 5.0
 # 加载旧文件时丢弃，避免把 ring 挤满、淹没可操作事件。
 LEGACY_DROP_KINDS = frozenset({"hedge_win"})
 _WEBHOOK_FIELDS = ("kind", "severity", "provider", "model", "message", "ts")
+
+# SSRF 私网/元数据拦截：webhook（notify）与 keys/nekorouter（gateway）共用同一套判定。
+_BLOCKED_HOSTNAMES = frozenset({
+    "localhost", "metadata.google.internal", "metadata.goog",
+    "169.254.169.254", "100.100.100.200", "190.0.0.1", "169.254.170.2",
+})
+
+
+def _ip_is_public(ip: Any) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return bool(ip.is_global) and not (
+        ip.is_private or ip.is_loopback or ip.is_link_local
+        or ip.is_multicast or ip.is_reserved or ip.is_unspecified
+    )
+
+
+def url_public_allowed(url: str) -> bool:
+    """URL 安全闸：仅 http(s)，拒绝回环/私网/链路本地/元数据/保留段。
+
+    不解析域名（避免 DNS 查询副作用与超时）；对字面 IP、IPv6、十进制/十六进制
+    等 inet_aton 可解析的 IPv4 变体做判定。
+    """
+    try:
+        parsed = urlparse(str(url or "").strip())
+    except Exception:
+        return False
+    if parsed.scheme.lower() not in ("http", "https"):
+        return False
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if not host:
+        return False
+    if host in _BLOCKED_HOSTNAMES or host.endswith(".localhost"):
+        return False
+    try:
+        return _ip_is_public(ipaddress.ip_address(host))
+    except ValueError:
+        pass
+    # 兼容 inet_aton 的宽松 IPv4 写法（如 2130706433 / 0x7f.1）
+    try:
+        packed = socket.inet_aton(host)
+        return _ip_is_public(ipaddress.IPv4Address(packed))
+    except OSError:
+        return True
 
 
 def default_state_path() -> str:
@@ -174,6 +221,9 @@ class NotifyStore:
     async def webhook(self, url: str, event: dict | None = None) -> bool:
         """POST 指定通知（或最新一条）的 6 字段到 url；永不向调用方抛异常。
         event 显式传入时避免并发下 items[-1] 把触发它的那条吞掉。"""
+        if not url_public_allowed(url):
+            print(f"[gateway.notify] webhook 拒绝（私网/回环/元数据地址）: {url}", file=sys.stderr)
+            return False
         item = event
         if not isinstance(item, dict):
             items = self._ensure_loaded()

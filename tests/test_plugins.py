@@ -74,7 +74,7 @@ def test_status_and_config_persist(client, monkeypatch):
     async def fake_models(cfg):
         return {"ok": True, "status": 200, "ms": 42, "count": 2, "models": [{"id": "big-pickle", "free": True}]}
     monkeypatch.setattr(nr, "fetch_models", fake_models)
-    r = c.post("/api/plugins/nekorouter/test")
+    r = c.post("/api/plugins/nekorouter/test", headers={"Content-Type": "application/json"})
     assert r.status_code == 200 and r.json()["count"] == 2
     r = c.post("/api/plugins/nekorouter/config", json={"upstream_base": "https://example.test/zen/v1", "proxy": ""})
     assert r.status_code == 200, r.text

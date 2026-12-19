@@ -19,6 +19,13 @@ from typing import Any
 
 import httpx
 
+try:
+    from gateway.notify import url_public_allowed  # noqa: E402
+except ModuleNotFoundError as _ntf_mnfe:  # noqa: F821
+    if _ntf_mnfe.name not in ("gateway", "gateway.notify", "notify"):
+        raise
+    from notify import url_public_allowed  # type: ignore[no-redef]  # noqa: E402
+
 META = {
     "id": "nekorouter",
     "name": "NekoRouter",
@@ -71,6 +78,8 @@ def sanitize_config(patch: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("upstream_base 必须是 http(s) URL")
         if len(base) > 300:
             raise ValueError("upstream_base 过长")
+        if not url_public_allowed(base):
+            raise ValueError("upstream_base 不允许指向私网/回环/元数据地址")
         out["upstream_base"] = base
     if "proxy" in patch:
         proxy = str(patch["proxy"] or "").strip()
@@ -123,11 +132,11 @@ def _ua(cfg: dict[str, Any]) -> str:
 
 
 def canonical_headers(cfg: dict[str, Any], *, model: str | None = None, inbound_auth: str | None = None) -> dict[str, str]:
-    """出站头（免费模型 Bearer public；其它优先客户端 Authorization）。"""
+    """出站头（免费模型 Bearer public；其它用配置 api_key，绝不转发入站 Authorization）。"""
     if model and is_free_model(model):
         auth = "Bearer public"
     else:
-        auth = (inbound_auth or "").strip() or f"Bearer {cfg.get('api_key') or 'public'}"
+        auth = f"Bearer {cfg.get('api_key') or 'public'}"
     if not auth.lower().startswith("bearer "):
         auth = f"Bearer {auth}"
     return {
@@ -162,6 +171,8 @@ def upstream_url(cfg: dict[str, Any], tail: str, query: str = "") -> str:
 
 async def fetch_models(cfg: dict[str, Any]) -> dict[str, Any]:
     """拉取上游模型列表（带 canonical 两头）。"""
+    if not url_public_allowed(cfg.get("upstream_base") or DEFAULTS["upstream_base"]):
+        return {"ok": False, "status": 0, "ms": 0, "error": "upstream_base 不允许（私网/回环/元数据地址）"}
     url = upstream_url(cfg, "models")
     t0 = time.monotonic()
     try:
@@ -206,6 +217,8 @@ async def open_upstream(
     inbound_auth: str | None,
 ) -> tuple[httpx.AsyncClient, httpx.Response]:
     """发起上游请求（流式 send，调用方负责关闭 client/response）。"""
+    if not url_public_allowed(cfg.get("upstream_base") or DEFAULTS["upstream_base"]):
+        raise ValueError("upstream_base 不允许（私网/回环/元数据地址）")
     url = upstream_url(cfg, tail, query)
     headers = canonical_headers(cfg, model=model, inbound_auth=inbound_auth)
     if content_type:

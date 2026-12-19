@@ -271,7 +271,7 @@ def test_get_propose_endpoint(rig) -> None:
 
 
 def test_apply_endpoint_idempotent(rig) -> None:
-    first = rig.client.post("/api/ui/gp/apply")
+    first = rig.client.post("/api/ui/gp/apply", headers={"Content-Type": "application/json"})
     assert first.status_code == 200
     body = first.json()
     assert set(body) == {"applied", "skipped", "count"}
@@ -282,14 +282,14 @@ def test_apply_endpoint_idempotent(rig) -> None:
     assert teams["alpha"]["passthrough"] is False
     baks = len(_baks(rig))
 
-    second = rig.client.post("/api/ui/gp/apply")
+    second = rig.client.post("/api/ui/gp/apply", headers={"Content-Type": "application/json"})
     assert second.status_code == 200
     assert second.json() == {"applied": [], "skipped": [], "count": body["count"]}
     assert len(_baks(rig)) == baks  # 幂等：第二次不写盘、不产生备份
 
 
 def test_apply_endpoint_skips_manual_and_reports(rig) -> None:
-    rig.client.post("/api/ui/gp/apply")
+    rig.client.post("/api/ui/gp/apply", headers={"Content-Type": "application/json"})
     doc = _disk(rig)
     doc["teams"]["alpha"]["manual"] = True
     doc["teams"]["alpha"]["members"] = [{"ref": "model:hand-picked"}]
@@ -297,14 +297,14 @@ def test_apply_endpoint_skips_manual_and_reports(rig) -> None:
                         encoding="utf-8")
     rig.reg.data["teams"]["alpha"]["manual"] = True
     rig.reg.data["teams"]["alpha"]["members"] = [{"ref": "model:hand-picked"}]
-    body = rig.client.post("/api/ui/gp/apply").json()
+    body = rig.client.post("/api/ui/gp/apply", headers={"Content-Type": "application/json"}).json()
     assert body["applied"] == []
     assert body["skipped"] == ["alpha"]
     assert _disk(rig)["teams"]["alpha"]["members"] == [{"ref": "model:hand-picked"}]
 
 
 def test_refresh_endpoint(rig) -> None:
-    first = rig.client.post("/api/ui/gp/refresh")
+    first = rig.client.post("/api/ui/gp/refresh", headers={"Content-Type": "application/json"})
     assert first.status_code == 200
     body = first.json()
     assert set(body) == {"added", "updated", "skipped_manual"}
@@ -315,7 +315,7 @@ def test_refresh_endpoint(rig) -> None:
 
     rig.reg.data["teams"]["alpha"]["manual"] = True
     rig.reg.data["teams"]["alpha"]["members"] = [{"ref": "model:hand-picked"}]
-    body2 = rig.client.post("/api/ui/gp/refresh").json()
+    body2 = rig.client.post("/api/ui/gp/refresh", headers={"Content-Type": "application/json"}).json()
     assert body2 == {"added": [], "updated": [], "skipped_manual": ["alpha"]}
 
 

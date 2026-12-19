@@ -262,7 +262,15 @@ function clockLabel(ts) {
 }
 
 async function jsonFetch(url, options) {
-  const resp = await fetch(url, options);
+  const opts = options ? { ...options } : {};
+  if (opts.body !== undefined && opts.body !== null) {
+    const hdrs = opts.headers ? { ...opts.headers } : {};
+    if (!Object.keys(hdrs).some((k) => k.toLowerCase() === "content-type")) {
+      hdrs["Content-Type"] = "application/json";
+    }
+    opts.headers = hdrs;
+  }
+  const resp = await fetch(url, opts);
   if (!resp.ok) throw new Error(`${resp.status} ${resp.statusText}`);
   return resp.json();
 }

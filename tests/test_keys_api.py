@@ -58,8 +58,22 @@ def test_test_op_missing_key_file_400(reg):
     assert out.status_code == 400
 
 
-def test_test_op_upstream_refused_ok_false(reg, tmp_path):
+def test_test_op_upstream_refused_ok_false(reg, tmp_path, monkeypatch):
     kf = tmp_path / "k.txt"; kf.write_text("K")
     reg.data["providers"]["p-agnes"]["key_path"] = str(kf)
+    # 新安全闸拒绝回环 base_url；此处用公网域名 + 假的 AsyncClient 保留「上游拒连」路径覆盖
+    reg.data["providers"]["p-agnes"]["base_url"] = "https://api.example.com/v1"
+
+    class BoomClient:
+        def __init__(self, *a, **kw):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *a):
+            return False
+        async def get(self, *a, **kw):
+            raise RuntimeError("connection refused")
+
+    monkeypatch.setattr(gw.httpx, "AsyncClient", BoomClient)
     out = asyncio.run(gw.ui_keys_op(FakeReq({"op": "test", "provider": "p-agnes", "account": "主", "key_path": str(kf)})))
     assert out["ok"] is False and ("error" in out or out.get("status"))

@@ -169,7 +169,7 @@ async function testNr() {
   const status = $("#nr-status");
   if (status) status.textContent = "测试中…";
   try {
-    const r = await jsonFetch("/api/plugins/nekorouter/test", { method: "POST" });
+    const r = await jsonFetch("/api/plugins/nekorouter/test", { method: "POST", headers: { "Content-Type": "application/json" } });
     if (!r.ok) throw new Error(r.error || `HTTP ${r.status}`);
     renderNrModels(r.models || []);
     if (status) status.textContent = `上游 ${r.count} 个模型 · ${r.ms}ms`;

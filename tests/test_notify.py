@@ -201,7 +201,9 @@ def hook_server():
         httpd.server_close()
 
 
-def test_webhook_posts_all_six_fields(tmp_path, hook_server):
+def test_webhook_posts_all_six_fields(tmp_path, hook_server, monkeypatch):
+    import gateway.notify as _n
+    monkeypatch.setattr(_n, "url_public_allowed", lambda u: True)
     base, captured = hook_server
     s = NotifyStore(path=str(tmp_path / "n.jsonl"))
     s.emit("upstream_error", "error", "openai", "gpt-x", "first")
@@ -227,7 +229,9 @@ def test_webhook_empty_ring_posts_nothing(hook_server):
     assert captured == []
 
 
-def test_webhook_closed_port_never_raises(tmp_path, capsys):
+def test_webhook_closed_port_never_raises(tmp_path, capsys, monkeypatch):
+    import gateway.notify as _n
+    monkeypatch.setattr(_n, "url_public_allowed", lambda u: True)
     s = NotifyStore(path=str(tmp_path / "n.jsonl"))
     s.emit("e", "warn", "p", "m", "x")
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -237,6 +241,31 @@ def test_webhook_closed_port_never_raises(tmp_path, capsys):
     ok = asyncio.run(s.webhook(f"http://127.0.0.1:{port}"))
     assert ok is False  # 失败被吞掉，不抛异常
     assert "webhook" in capsys.readouterr().err  # stderr 留痕一行
+
+
+def test_webhook_blocks_private_and_metadata_targets(tmp_path, hook_server, monkeypatch):
+    import gateway.notify as _n
+    base, captured = hook_server
+    s = NotifyStore(path=str(tmp_path / "n.jsonl"))
+    s.emit("e", "warn", "p", "m", "x")
+    posted = []
+    monkeypatch.setattr(_n.NotifyStore, "_post", staticmethod(lambda url, body: posted.append(url)))
+    for bad in (
+        base,
+        "http://169.254.169.254/latest/meta-data/",
+        "http://127.0.0.1:1/hook",
+        "http://[::1]:8080/hook",
+        "http://10.1.2.3/hook",
+        "http://192.168.1.5/hook",
+        "http://localhost:9000/hook",
+        "http://metadata.google.internal/",
+        "ftp://example.com/hook",
+    ):
+        assert asyncio.run(s.webhook(bad)) is False, bad
+    assert posted == []
+    assert captured == []
+    assert _n.url_public_allowed("https://example.com/hook") is True
+    assert _n.url_public_allowed("http://2130706433/") is False
 
 
 # --------------------------------------------------------------------------- #

@@ -36,6 +36,13 @@ if _REPO not in sys.path:
 from neko_config import resolve_bin, resolve_file  # noqa: E402
 
 try:
+    from gateway.notify import url_public_allowed as _public_url_allowed  # noqa: E402
+except ModuleNotFoundError as _ntf_mnfe:  # noqa: F821
+    if _ntf_mnfe.name not in ("gateway", "gateway.notify"):
+        raise
+    from notify import url_public_allowed as _public_url_allowed  # type: ignore[no-redef]  # noqa: E402
+
+try:
     from gateway.state import create_state  # noqa: E402
 except ImportError:  # 脚本模式：gateway 包未建立时回落顶层模块
     from state import create_state  # type: ignore[no-redef]  # noqa: E402
@@ -5558,13 +5565,15 @@ async def _ui_no_cache(request: Request, call_next):
     return response
 
 
-# Host 白名单默认值（含 testserver 供 pytest TestClient 使用）；
+# Host 白名单默认值；testserver 仅在 pytest 测试运行时临时放行（生产 uvicorn 不带）。
 # NEKO_ALLOWED_HOSTS 逗号分隔可追加额外主机名（不含端口）。
-_DEFAULT_ALLOWED_HOSTS = ("127.0.0.1", "localhost", "[::1]", "::1", "testserver")
+_DEFAULT_ALLOWED_HOSTS = ("127.0.0.1", "localhost", "[::1]", "::1")
 
 
 def _allowed_hosts() -> set[str]:
     hosts = {h.strip().lower() for h in _DEFAULT_ALLOWED_HOSTS if h.strip()}
+    if "PYTEST_CURRENT_TEST" in os.environ or "pytest" in sys.modules:
+        hosts.add("testserver")
     extra = os.environ.get("NEKO_ALLOWED_HOSTS", "")
     for h in extra.split(","):
         h = h.strip().lower()
@@ -5597,6 +5606,20 @@ async def _host_check(request: Request, call_next):
     name = _host_header_name(host_header)
     if name not in _allowed_hosts():
         return JSONResponse({"error": f"Host 不允许：{host_header}"}, status_code=403)
+    return await call_next(request)
+
+
+# 写端点 CSRF 防护：浏览器跨源 simple POST 无法不经 preflight 设置 application/json。
+_CSRF_JSON_PREFIXES = ("/api/ui/", "/api/plugins/", "/api/net/")
+
+
+@app.middleware("http")
+async def _csrf_json_write(request: Request, call_next):
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.url.path.startswith(_CSRF_JSON_PREFIXES):
+        ctype = request.headers.get("content-type", "")
+        media = ctype.split(";", 1)[0].strip().lower()
+        if media != "application/json":
+            return JSONResponse({"error": "写端点要求 Content-Type: application/json"}, status_code=415)
     return await call_next(request)
 
 
@@ -5653,7 +5676,7 @@ if os.path.isdir(WEBUI_DIR):
 
     app.mount(
         "/outputs",
-        StaticFiles(directory=str(MODALITY_OUTPUT_DIR), check_dir=False),
+        StaticFiles(directory=str(MODALITY_OUTPUT_DIR), check_dir=False, follow_symlink=False),
         name="outputs",
     )
 
@@ -7031,6 +7054,9 @@ async def ui_keys():
     return _keys_view()
 
 
+_UPSTREAM_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$")
+
+
 def _merge_upstream_models(pid: str, items: list[dict[str, Any]]) -> list[str]:
     """把上游 /models 里尚未注册的文本模型并入该 provider（幂等，不覆盖已有）。
 
@@ -7045,7 +7071,7 @@ def _merge_upstream_models(pid: str, items: list[dict[str, Any]]) -> list[str]:
         if not isinstance(it, dict):
             continue
         mid = str(it.get("id") or "").strip()
-        if not mid or mid in REG.models():
+        if not mid or mid in REG.models() or ".." in mid or not _UPSTREAM_MODEL_ID_RE.fullmatch(mid):
             continue
         outs = [str(x) for x in (it.get("output_modalities") or ["text"])]
         if "text" not in outs:
@@ -7076,6 +7102,8 @@ async def _sync_provider_models(pid: str) -> dict[str, Any]:
     try:
         pv = (REG.data.get("providers") or {}).get(pid) or {}
         base = str(pv.get("base_url") or "").rstrip("/")
+        if base and not _public_url_allowed(base):
+            return {"ok": False, "added": [], "error": "base_url 不允许（私网/回环/元数据地址）"}
         keys: list[str] = []
         for acc in pv.get("accounts") or []:
             if isinstance(acc, dict):
@@ -7106,6 +7134,9 @@ async def _sync_provider_models(pid: str) -> dict[str, Any]:
 async def ui_keys_op(request: Request):
     body = await request.json()
     op = body.get("op")
+    body_base = str(body.get("base_url") or "").strip() if op in ("test", "sync-models") else ""
+    if body_base and not _public_url_allowed(body_base):
+        return JSONResponse({"error": "base_url 不允许（私网/回环/元数据地址）"}, status_code=400)
     if op == "test":
         pid = str(body.get("provider") or "")
         pv = REG.data.get("providers", {}).get(pid)
@@ -7124,7 +7155,9 @@ async def ui_keys_op(request: Request):
         keys = _load_api_keys(kp) if kp else []
         if not keys:
             return JSONResponse({"error": "key 文件不存在或为空"}, status_code=400)
-        base = str(pv.get("base_url") or "").rstrip("/")
+        base = (body_base or str(pv.get("base_url") or "")).rstrip("/")
+        if not base or not _public_url_allowed(base):
+            return JSONResponse({"error": "base_url 不允许（私网/回环/元数据地址）"}, status_code=400)
         try:
             async with httpx.AsyncClient(proxy=pv.get("proxy"), timeout=20) as c:
                 r = await c.get(base + "/models", headers={"Authorization": f"Bearer {keys[0]}"})
@@ -7155,6 +7188,9 @@ async def ui_keys_op(request: Request):
             return JSONResponse({"error": "帐号名重复"}, status_code=409)
         accs.append({"name": name, "key_path": kp})
     elif op == "sync-models":
+        base = (body_base or str(pv.get("base_url") or "")).rstrip("/")
+        if not base or not _public_url_allowed(base):
+            return JSONResponse({"error": "base_url 不允许（私网/回环/元数据地址）"}, status_code=400)
         res = await _sync_provider_models(pid)
         return {"ok": True, "sync": res, "keys": _keys_view()["keys"]}
     elif op == "remove-account":
@@ -8991,7 +9027,7 @@ async def zen_proxy(request: Request, tail: str) -> Any:
             content_type=request.headers.get("content-type", ""),
             query=request.url.query,
             model=model,
-            inbound_auth=request.headers.get("authorization"),
+            inbound_auth=None,
         )
     except Exception as exc:  # noqa: BLE001
         ms = int((time.monotonic() - t0) * 1000)

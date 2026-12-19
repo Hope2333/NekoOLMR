@@ -186,7 +186,7 @@ def test_refresh_happy(client: TestClient) -> None:
 
 
 def test_ip_happy(client: TestClient) -> None:
-    r = client.post("/api/net/ip")
+    r = client.post("/api/net/ip", headers={"Content-Type": "application/json"})
     assert r.status_code == 200
     body = r.json()
     assert body == {"ip": "193.176.84.9", "country": "Netherlands", "ms": 210}
@@ -216,7 +216,7 @@ def test_nodes_down(client_down: TestClient) -> None:
     ("/api/net/ip", None),
 ])
 def test_post_down_503(client_down: TestClient, path: str, payload: dict | None) -> None:
-    r = client_down.post(path, json=payload) if payload is not None else client_down.post(path)
+    r = client_down.post(path, json=payload) if payload is not None else client_down.post(path, headers={"Content-Type": "application/json"})
     assert r.status_code == 503
     text = r.text
     assert "网络层不可用" in text
@@ -253,7 +253,7 @@ def test_post_boom_503(client_boom: TestClient, path: str, payload: dict) -> Non
 
 
 def test_ip_boom_503(client_boom: TestClient) -> None:
-    r = client_boom.post("/api/net/ip")
+    r = client_boom.post("/api/net/ip", headers={"Content-Type": "application/json"})
     assert r.status_code == 503
     assert "网络层" in r.text
 
