@@ -665,84 +665,6 @@
       "ctx_source": "local",
       "display_name": "SenseNova 6.8 Flash（兼容至 2026-12-28）"
     },
-    "agnes-3.0-flash": {
-      "backend": "online",
-      "base_url": "https://apihub.agnes-ai.com/v1",
-      "key_path": "~/.secrets/agnes-api-key;~/.secrets/agnes-2-api-key",
-      "retry": {
-        "max": -1,
-        "ignore_retry_after": true,
-        "no_cooldown": true,
-        "on": {
-          "rate_limit": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "server": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "timeout": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ]
-        },
-        "hedge": {
-          "n": 4,
-          "delay_ms": 320,
-          "adaptive": false,
-          "max_parallel": 4
-        },
-        "budget": {
-          "max_wall_s": 120,
-          "max_waves": 120,
-          "max_parallel": 4
-        }
-      },
-      "blueprint": "accelerate",
-      "accounts": [
-        {
-          "name": "主",
-          "key_path": "~/.secrets/agnes-api-key"
-        },
-        {
-          "name": "GH:DLL2333",
-          "key_path": "~/.secrets/agnes-2-api-key"
-        }
-      ],
-      "display_name": "Agnes 3.0 Flash",
-      "proxy": "http://127.0.0.1:7890",
-      "provider": "agnes",
-      "kind": "text",
-      "ctx": 512000,
-      "upstream_model": "agnes-3.0-flash",
-      "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
-      "ctx_source": "models.dev",
-      "max_output": 65536,
-      "reasoning": true,
-      "tool_call": true,
-      "attachment": true,
-      "modalities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "cost": {
-        "input": 0,
-        "output": 0
-      },
-      "group": "主力"
-    },
     "agnes-3.0-pro": {
       "backend": "online",
       "base_url": "https://apihub.agnes-ai.com/v1",
@@ -796,6 +718,7 @@
       ],
       "display_name": "Agnes AI",
       "proxy": "http://127.0.0.1:7890",
+      "proxy_mode": "inherit",
       "provider": "agnes",
       "kind": "text",
       "ctx": 1048576,
@@ -856,6 +779,7 @@
       ],
       "display_name": "Agnes AI",
       "proxy": "http://127.0.0.1:7890",
+      "proxy_mode": "inherit",
       "provider": "agnes",
       "kind": "text",
       "ctx": 512000,
@@ -933,6 +857,7 @@
       ],
       "display_name": "Agnes AI",
       "proxy": "http://127.0.0.1:7890",
+      "proxy_mode": "inherit",
       "provider": "agnes",
       "kind": "text",
       "ctx": 1000000,
@@ -1011,12 +936,92 @@
       ],
       "display_name": "Agnes AI",
       "proxy": "http://127.0.0.1:7890",
+      "proxy_mode": "inherit",
       "provider": "agnes",
       "kind": "text",
       "ctx": 1048576,
       "upstream_model": "agnes-2.5-pro-beta",
       "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
       "ctx_source": "local"
+    },
+    "agnes-3.0-flash": {
+      "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key;~/.secrets/agnes-2-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 4,
+          "delay_ms": 320,
+          "adaptive": false,
+          "max_parallel": 4
+        },
+        "budget": {
+          "max_wall_s": 120,
+          "max_waves": 120,
+          "max_parallel": 4
+        }
+      },
+      "blueprint": "accelerate",
+      "accounts": [
+        {
+          "name": "主",
+          "key_path": "~/.secrets/agnes-api-key"
+        },
+        {
+          "name": "GH:DLL2333",
+          "key_path": "~/.secrets/agnes-2-api-key"
+        }
+      ],
+      "display_name": "Agnes 3.0 Flash",
+      "proxy": "http://127.0.0.1:7890",
+      "proxy_mode": "inherit",
+      "provider": "agnes",
+      "kind": "text",
+      "ctx": 512000,
+      "upstream_model": "agnes-3.0-flash",
+      "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+      "ctx_source": "models.dev",
+      "max_output": 65536,
+      "reasoning": true,
+      "tool_call": true,
+      "attachment": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "group": "主力"
     },
     "google-aistudio": {
       "backend": "online",
@@ -2113,34 +2118,8 @@
       ],
       "display_name": "Agnes AI",
       "proxy": "http://127.0.0.1:7890",
+      "proxy_mode": "inherit",
       "models": {
-        "agnes-3.0-flash": {
-          "display_name": "Agnes 3.0 Flash",
-          "provider": "agnes",
-          "kind": "text",
-          "ctx": 512000,
-          "upstream_model": "agnes-3.0-flash",
-          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
-          "ctx_source": "models.dev",
-          "max_output": 65536,
-          "reasoning": true,
-          "tool_call": true,
-          "attachment": true,
-          "modalities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ]
-          },
-          "cost": {
-            "input": 0,
-            "output": 0
-          },
-          "group": "主力"
-        },
         "agnes-3.0-pro": {
           "provider": "agnes",
           "kind": "text",
@@ -2207,6 +2186,33 @@
           "upstream_model": "agnes-2.5-pro-beta",
           "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
           "ctx_source": "local"
+        },
+        "agnes-3.0-flash": {
+          "display_name": "Agnes 3.0 Flash",
+          "provider": "agnes",
+          "kind": "text",
+          "ctx": 512000,
+          "upstream_model": "agnes-3.0-flash",
+          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0,
+            "output": 0
+          },
+          "group": "主力"
         }
       }
     },
@@ -3059,6 +3065,7 @@
     "model_hide_after": 3,
     "model_hide_ttl_s": 600.0,
     "idle_seconds": 180.0,
-    "t1_reserve_mib": 384
+    "t1_reserve_mib": 384,
+    "net_proxy_mode": "inherit"
   }
 }

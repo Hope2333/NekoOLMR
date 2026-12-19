@@ -157,10 +157,10 @@ Your next move: 用户已要求「插入拟订新计划（执行中计划不受�
 
 ## Final verification wave
 
-- [ ] F1. 后端门禁：pytest 全量（含新增 proxy_mode/mc 单测）0 failed；`py_compile` 全绿；**P1–P8 补丁逐项入测**（注入枚举拒绝 / ReadTimeout 不重试 / 原图超限明确报错 / 三层降级链 / always 缺 proxy 400 / 大视频拒绝）。
-- [ ] F2. 实机绕行验证：把 Agnes 后端临时设 on_error + 错误代理值，发起一次生成 → 日志显示直连→代理重试→成功/或清晰失败；恢复配置。Evidence task-F2.txt
-- [ ] F3. UI 矩阵：设置→扩展 六模态块、网络页绕行卡在 1440/834/390 三视口无溢出、console 0；audit 117 OK。Evidence task-F3-*.png
-- [ ] F4. 回归：旧设置项/旧端点/旧 MCP 工具行为 diff=0（look 端到端、pytest、bun test）。
+- [x] F1. 后端门禁：pytest 全量（含新增 proxy_mode/mc 单测）0 failed；`py_compile` 全绿；**P1–P8 补丁逐项入测**（注入枚举拒绝 / ReadTimeout 不重试 / 原图超限明确报错 / 三层降级链 / always 缺 proxy 400 / 大视频拒绝）。
+- [x] F2. 实机绕行验证：把 Agnes 后端临时设 on_error + 错误代理值，发起一次生成 → 日志显示直连→代理重试→成功/或清晰失败；恢复配置。Evidence task-F2.txt
+- [x] F3. UI 矩阵：设置→扩展 六模态块、网络页绕行卡在 1440/834/390 三视口无溢出、console 0；audit 117 OK。Evidence task-F3-*.png
+- [x] F4. 回归：旧设置项/旧端点/旧 MCP 工具行为 diff=0（look 端到端、pytest、bun test）。
 
 ## 依赖矩阵
 

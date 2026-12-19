@@ -1,0 +1,7 @@
+F2 实机绕行验证（2026-12-20）
+- 设 net_proxy_mode=on_error → POST /v1/chat/completions model=agnes-3.0-flash
+- 首次发现：直连挂死 >90s（根因：_pool_client 非流式 timeout 传 float → connect 也 1800s）
+- 修复 cfecada：httpx.Timeout(timeout, connect=10.0)（含 tests/test_pool_connect_timeout.py 2 测）
+- 重测：http=200 time=23.36s（直连~10s ConnectTimeout → 代理 7890 重试成功）
+- 指标：retry.net_bypass_retries = {total:5, by_provider:{'agnes-3.0-flash':5}}
+- 已恢复 net_proxy_mode=inherit

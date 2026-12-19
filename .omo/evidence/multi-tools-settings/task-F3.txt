@@ -1,0 +1,5 @@
+F3 UI 矩阵（CDP 实测，/tmp/f3probe.mjs）
+- 1440：ext pane 可见+图像理解/视频理解/生成类 全在；net 页提供者绕行卡在；ovf=false；console 0
+- 834 ：同上；ovf=false；console 0
+- 500 ：同上；ovf=false；console 0
+- 截图：/tmp/f3-{1440,834,500}-{ext,net}.png
