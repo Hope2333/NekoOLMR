@@ -240,7 +240,7 @@
         </div>
       </section>
 
-      <div class="mtabs" id="sess-tabs" role="tablist" aria-label="会话 · 指标 · 分析" hidden>
+      <div class="mtabs" id="sess-tabs" role="tablist" aria-label="会话 · 指标 · 分析 · 调查" hidden>
         <button class="mtab is-on" type="button" data-stab="sessions" role="tab" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke-linejoin="round"/></svg><span>会话</span></button>
         <button class="mtab" type="button" data-stab="metrics" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>指标</span></button>
         <button class="mtab" type="button" data-stab="analysis" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21.2 15.9A9 9 0 1 1 8.1 2.8 M12 3v9h9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>分析</span></button>
@@ -376,7 +376,7 @@
 
       <section class="page" id="page-analysis">
         <div class="toolbar">
-          <div class="seg" id="ana-dim" role="tablist" aria-label="分析维度"><span class="seg-hl" aria-hidden="true"></span>
+          <div class="seg" id="ana-dim" role="group" aria-label="分析维度"><span class="seg-hl" aria-hidden="true"></span>
             <button type="button" data-val="model" class="is-on">模型</button>
             <button type="button" data-val="source">来源</button>
             <button type="button" data-val="backend">后端</button>
@@ -412,7 +412,7 @@
           <div class="inv-form">
             <div class="inv-row">
               <span class="inv-key">数据源</span>
-              <div class="seg" id="inv-kind" role="tablist" aria-label="数据源"><span class="seg-hl" aria-hidden="true"></span>
+              <div class="seg" id="inv-kind" role="group" aria-label="数据源"><span class="seg-hl" aria-hidden="true"></span>
                 <button type="button" data-val="rollup" class="is-on">指标聚合</button>
                 <button type="button" data-val="raw">原始记录</button>
               </div>
@@ -478,7 +478,7 @@
                 <option value="none">关闭</option>
               </select>
             </label>
-            <input type="text" id="apis-filter" class="ctrl" placeholder="搜索 名称 / 类型 / 说明 / 在线组" size="24"/>
+            <input type="text" id="apis-filter" class="ctrl" aria-label="搜索 API" placeholder="搜索 名称 / 类型 / 说明 / 在线组" size="24"/>
             <button class="btn primary" id="apis-add">＋ 添加 API</button>
             <button class="btn" id="prov-name-open" type="button" title="编辑提供者显示名（弹窗）">提供者显示名</button>
           </div>
@@ -576,6 +576,30 @@
             <span class="label">当前节点</span>
             <span class="value" id="net-selected-value">—</span>
             <span class="foot" id="net-selected-foot">—</span>
+          </div>
+        </div>
+
+        <div class="card net-bypass" id="net-bypass">
+          <div class="card-head">
+            <h3>提供者绕行</h3>
+            <span class="hint">仅在线后端生效 · 与提供者编辑器同源保存</span>
+            <span class="spacer"></span>
+            <span class="hint" id="net-bypass-status">—</span>
+          </div>
+          <div class="net-bypass-global">
+            <div class="seg" id="net-bypass-seg" role="group" aria-label="提供者绕行全局默认">
+              <button type="button" data-val="inherit" class="is-on">沿用代理</button>
+              <button type="button" data-val="direct">直连</button>
+              <button type="button" data-val="always">始终代理</button>
+              <button type="button" data-val="on_error">失败再代理</button>
+            </div>
+            <span class="hint" id="net-bypass-global-hint">—</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th scope="col">提供者</th><th scope="col">当前模式</th><th scope="col">proxy</th><th scope="col">模型数</th><th class="ta-r" scope="col">绕行规则</th></tr></thead>
+              <tbody id="net-bypass-body"><tr><td colspan="5" class="empty">加载中</td></tr></tbody>
+            </table>
           </div>
         </div>
 
@@ -916,7 +940,7 @@
               <p class="hint">纯颜色（8 套）：accent / 背景 / 语义色 · 不改结构与细节</p>
               <div class="set-row">
                 <span class="set-key"><b>主题</b><small>亮色 / 暗色 / 跟随系统</small></span>
-                <div class="seg" id="theme-seg" role="tablist" aria-label="主题"><span class="seg-hl" aria-hidden="true"></span>
+                <div class="seg" id="theme-seg" role="group" aria-label="主题"><span class="seg-hl" aria-hidden="true"></span>
                   <button type="button" data-val="light">亮色</button>
                   <button type="button" data-val="dark">暗色</button>
                   <button type="button" data-val="auto">跟随系统</button>
@@ -929,7 +953,7 @@
               </div>
               <div class="set-row">
                 <span class="set-key"><b>编辑对象</b><small>亮色 / 暗色各自独立设定</small></span>
-                <div class="seg" id="edit-seg" role="tablist" aria-label="编辑对象"><span class="seg-hl" aria-hidden="true"></span>
+                <div class="seg" id="edit-seg" role="group" aria-label="编辑对象"><span class="seg-hl" aria-hidden="true"></span>
                   <button type="button" data-val="light">亮色设定</button>
                   <button type="button" data-val="dark">暗色设定</button>
                 </div>
@@ -951,7 +975,7 @@
               </div>
               <div class="set-row">
                 <span class="set-key"><b>配色模式</b><small>按主题色叠加计算</small></span>
-                <div class="seg seg-wrap" id="palette-seg" role="tablist" aria-label="配色模式"><span class="seg-hl" aria-hidden="true"></span>
+                <div class="seg seg-wrap" id="palette-seg" role="group" aria-label="配色模式"><span class="seg-hl" aria-hidden="true"></span>
                   <button type="button" data-val="default">默认</button>
                   <button type="button" data-val="vivid">鲜艳</button>
                   <button type="button" data-val="contrast">高对比</button>
@@ -980,7 +1004,7 @@
               <p class="hint">排版 / 圆角 / 密度 / 描边 / 动效 / 字体 · 与颜色主题正交</p>
               <div class="set-row">
                 <span class="set-key"><b>导航显示</b><small>左/底导航按钮</small></span>
-                <div class="seg" id="rail-seg" role="tablist" aria-label="导航显示"><span class="seg-hl" aria-hidden="true"></span>
+                <div class="seg" id="rail-seg" role="group" aria-label="导航显示"><span class="seg-hl" aria-hidden="true"></span>
                   <button type="button" data-val="both">图标 + 文字</button>
                   <button type="button" data-val="icon">仅图标</button>
                   <button type="button" data-val="text">仅文字</button>
@@ -989,7 +1013,7 @@
               </div>
               <div class="set-row">
                 <span class="set-key"><b>子导航显示</b><small>页内胶囊 / 药丸标签</small></span>
-                <div class="seg" id="nav-seg" role="tablist" aria-label="子导航显示"><span class="seg-hl" aria-hidden="true"></span>
+                <div class="seg" id="nav-seg" role="group" aria-label="子导航显示"><span class="seg-hl" aria-hidden="true"></span>
                   <button type="button" data-val="both">图标 + 文字</button>
                   <button type="button" data-val="icon">仅图标</button>
                   <button type="button" data-val="text">仅文字</button>
@@ -998,7 +1022,7 @@
               </div>
               <div class="set-row">
                 <span class="set-key"><b>Logo 位置</b><small>左 / 上 / 右</small></span>
-                <div class="seg" id="brand-seg" role="tablist" aria-label="Logo 位置"><span class="seg-hl" aria-hidden="true"></span>
+                <div class="seg" id="brand-seg" role="group" aria-label="Logo 位置"><span class="seg-hl" aria-hidden="true"></span>
                   <button type="button" data-val="left">左侧</button>
                   <button type="button" data-val="top">上边</button>
                   <button type="button" data-val="right">右边</button>
@@ -1020,7 +1044,7 @@
               <p class="hint">面向不同使用人群的界面分支</p>
               <div class="set-row">
                 <span class="set-key"><b>界面模式</b><small>专家=全功能 · 新手=精简安全</small></span>
-                <div class="seg" id="audience-seg" role="tablist" aria-label="交互模式"><span class="seg-hl" aria-hidden="true"></span>
+                <div class="seg" id="audience-seg" role="group" aria-label="交互模式"><span class="seg-hl" aria-hidden="true"></span>
                   <button type="button" data-val="expert">专家（当前）</button>
                   <button type="button" data-val="novice">新手</button>
                 </div>

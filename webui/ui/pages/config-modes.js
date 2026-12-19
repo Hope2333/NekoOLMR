@@ -349,10 +349,14 @@ function renderCompletion() {
   ).join("");
 }
 
+function cfgLineHeight(ta) {
+  return parseFloat(getComputedStyle(ta).lineHeight) || 20;
+}
+
 function caretXY(ta) {
   // 等宽字体：用行号 × 行高 + 列 × 字宽 计算光标位置，避免镜像层在某些浏览器下偏移
   const cs = getComputedStyle(ta);
-  const lh = parseFloat(cs.lineHeight) || 20;
+  const lh = cfgLineHeight(ta);
   const canvas = caretXY._c || (caretXY._c = document.createElement("canvas"));
   const ctx = canvas.getContext("2d");
   ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
@@ -369,7 +373,7 @@ function caretXY(ta) {
 function positionPopup(el, ta, opts = {}) {
   // 调用方给定行/列（行号从 0 起）；这里只做像素换算，避免各处算法不一致
   const cs = getComputedStyle(ta);
-  const lh = parseFloat(cs.lineHeight) || 20;
+  const lh = cfgLineHeight(ta);
   const padT = parseFloat(cs.paddingTop) || 0;
   const padL = parseFloat(cs.paddingLeft) || 0;
   const canvas = caretXY._c || (caretXY._c = document.createElement("canvas"));
@@ -481,14 +485,23 @@ function wireText() {
     const it = ev.target.closest("[data-ci]");
     if (it) { ev.preventDefault(); applyCompletion(Number(it.dataset.ci)); }
   });
+  let mmRaf = 0;
+  let mmEv = null;
   ta.addEventListener("mousemove", ev => {
-    const rect = ta.getBoundingClientRect();
-    const y = ev.clientY - rect.top + ta.scrollTop;
-    const line = Math.floor(y / 20);
-    const lines = ta.value.split("\n");
-    if (line < 0 || line >= lines.length) return;
-    const key = keyAtPoint(ta, line);
-    if (key && key !== cfgHoveredKey) { cfgHoveredKey = key; showHandbook(key, line); }
+    mmEv = ev;
+    if (mmRaf) return;
+    mmRaf = requestAnimationFrame(() => {
+      mmRaf = 0;
+      const e = mmEv;
+      if (!e) return;
+      const rect = ta.getBoundingClientRect();
+      const y = e.clientY - rect.top + ta.scrollTop;
+      const line = Math.floor(y / cfgLineHeight(ta));
+      const lines = ta.value.split("\n");
+      if (line < 0 || line >= lines.length) return;
+      const key = keyAtPoint(ta, line);
+      if (key && key !== cfgHoveredKey) { cfgHoveredKey = key; showHandbook(key, line); }
+    });
   });
   $("#cfg-text-format")?.addEventListener("click", () => {
     try { ta.value = JSON.stringify(JSON.parse(ta.value), null, 2); state.cfgTextDirty = true; refreshHighlight(); refreshGutter(); cfgLint(); }

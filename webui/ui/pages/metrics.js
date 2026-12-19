@@ -408,7 +408,6 @@ function wireHist() {
   btn.addEventListener("click", loadHistory);
   $("#hist-range")?.addEventListener("change", loadHistory);
   $("#hist-export")?.addEventListener("click", exportHistory);
-  loadHistory();
 }
 
 export { LOG_TARGETS, bucketize, chartSeries, exportHistory, fmtAge, fmtBytes, histFmtTs, loadHistory, logPrune, refreshLogs, renderBars, renderChart, renderHistoryChart, renderLogs, renderMetricStats, saveChartSeries, saveLogPolicy, smoothPath, windowLabel, wireHist, wireLogs };

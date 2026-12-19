@@ -62,11 +62,18 @@ function rulesNotifyHtml(current) {
 async function openRules() {
   // 导航已切到“全局规则”分区；此处只渲染，避免异步 import 回切覆盖用户刚点的其它分区
   let current = {};
+  let failed = false;
   try {
     const r = await jsonFetch("/api/ui/policy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "get-global" }) });
     current = r.policy_global || {};
-  } catch { /* 读取失败按空渲染 */ }
+  } catch {
+    failed = true;
+    toast("规则读取失败，以下为默认值", "error");
+  }
   $("#matrix-body").innerHTML = rulesMatrixHtml(current);
+  if (failed) {
+    $("#matrix-body").insertAdjacentHTML("afterbegin", '<div class="hint" role="alert" style="color:var(--error);margin-bottom:8px">规则读取失败，以下为默认值</div>');
+  }
   $("#limits-body").innerHTML = rulesLimitsHtml(current);
   $("#notify-body").innerHTML = rulesNotifyHtml(current);
   const d = (current && current.degeneracy) || {};
@@ -105,7 +112,7 @@ async function refreshProviderRules() {
         ${p.blueprint ? `<span class="pill accent" title="由蓝图应用：${esc(p.blueprint)}">蓝图 ${esc(p.blueprint)}</span>` : ""}
         <span class="hint">${p.models_count} 模型${limBits ? ` · ${esc(limBits)}` : ""}</span>
       </div>
-      <div class="prov-src mono">${["retry", "limits"].map((f) => `${f === "retry" ? "重试" : "限流"}来自${SRC_LABELS[(p.sources || {})[f]] || "内置默认"}${(p.child_overrides || {})[f] ? `（${(p.child_overrides || {})[f]} 个子模型覆盖）` : ""}`).join(" · ")}</div>
+      <div class="prov-src mono">${["retry", "limits"].map((f) => `${f === "retry" ? "重试" : "限流"}来自${SRC_LABELS[(p.sources || {})[f]] || "内置默认"}${(p.child_overrides || {})[f] ? `（${esc(String((p.child_overrides || {})[f]))} 个子模型覆盖）` : ""}`).join(" · ")}</div>
       <div class="prov-sum mono">${esc(bits.join(" · ") || "—")}</div>
       <div class="prov-acts">
         <select class="sel" data-prov-preset aria-label="${esc(p.id)} 规则预设">${opts(p.preset)}</select>

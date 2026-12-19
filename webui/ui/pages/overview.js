@@ -353,7 +353,8 @@ function hudSparkSvg(vals, w = 120, h = 28) {
   return `<svg class="hud-spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" preserveAspectRatio="none" role="img" aria-label="24 小时趋势"><path class="hud-spark-line" d="${d}" fill="none"/></svg>`;
 }
 
-/** hud 版式：4 个大数字卡（48px tabular + 12px 标签 + sparkline）+ 2 列状态灯墙。 */
+/** hud 版式：4 个大数字卡（48px tabular + 12px 标签 + sparkline）+ 2 列状态灯墙。
+ *  keyed 更新：按 KPI/灯 id 复用元素，4s 轮询只改文案/类名，不重建 DOM（不毁 hover / title）。 */
 function renderHud(overview) {
   const host = $("#stats");
   if (!host) return;
@@ -364,17 +365,11 @@ function renderHud(overview) {
   const errTotal = b.errs.reduce((a, c) => a + c, 0);
   const p95Peak = Math.max(0, ...b.p95.filter((v) => v != null));
   const kpis = [
-    { label: "24h 调用", value: fmtInt(b.total), spark: hudSparkSvg(b.counts) },
-    { label: "P95 峰值", value: fmtInt(Math.round(p95Peak)) , unit: "ms", spark: hudSparkSvg(b.p95) },
-    { label: "24h 错误", value: fmtInt(errTotal), spark: hudSparkSvg(b.errs) },
-    { label: "在线后端", value: `${okCount}/${online.length}`, spark: hudSparkSvg(b.counts) },
+    { key: "calls", label: "24h 调用", value: fmtInt(b.total), spark: hudSparkSvg(b.counts) },
+    { key: "p95", label: "P95 峰值", value: fmtInt(Math.round(p95Peak)), unit: "ms", spark: hudSparkSvg(b.p95) },
+    { key: "errors", label: "24h 错误", value: fmtInt(errTotal), spark: hudSparkSvg(b.errs) },
+    { key: "online", label: "在线后端", value: `${okCount}/${online.length}`, spark: hudSparkSvg(b.counts) },
   ];
-  const kpiHtml = kpis.map((k) => `
-      <div class="hud-kpi card">
-        <div class="hud-label">${esc(k.label)}</div>
-        <div class="hud-num">${esc(k.value)}${k.unit ? `<small>${esc(k.unit)}</small>` : ""}</div>
-        ${k.spark}
-      </div>`).join("");
 
   // 灯墙：在线后端 + 探活目标（去重，按名）
   const lamps = [];
@@ -390,24 +385,56 @@ function renderHud(overview) {
     seen.add(name);
     lamps.push({ name, probe, state: probe.ok ? "ok" : "fail", raw: { probe, state: probe.ok ? "ok" : "fail" } });
   }
-  const wallHtml = lamps.map((l) => {
+
+  // 容器只建一次
+  let kpisEl = host.querySelector(".hud-kpis");
+  if (!kpisEl) { kpisEl = document.createElement("div"); kpisEl.className = "hud-kpis"; host.insertBefore(kpisEl, host.firstChild); }
+  let wallEl = host.querySelector(".hud-wall");
+  if (!wallEl) { wallEl = document.createElement("div"); wallEl.className = "hud-wall"; host.appendChild(wallEl); }
+
+  // KPI：按 key 复用元素
+  const kExist = new Map(Array.from(kpisEl.querySelectorAll(".hud-kpi")).map((el) => [el.dataset.hk, el]));
+  kpis.forEach((k) => {
+    let el = kExist.get(k.key);
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "hud-kpi card";
+      el.dataset.hk = k.key;
+      el.innerHTML = '<div class="hud-label"></div><div class="hud-num"><span class="v-main"></span><small></small></div><div class="hud-spark-slot"></div>';
+    }
+    el.querySelector(".hud-label").textContent = k.label;
+    animateNumber(el.querySelector(".v-main"), k.value);
+    el.querySelector(".hud-num small").textContent = k.unit || "";
+    el.querySelector(".hud-spark-slot").innerHTML = k.spark;
+    kpisEl.appendChild(el);
+    kExist.delete(k.key);
+  });
+  for (const el of kExist.values()) el.remove();
+
+  // 灯墙：按 name 复用元素（同磁贴 diff 思路），hover/title 不被 4s 重建毁掉
+  wallEl.querySelector(".empty")?.remove();
+  const lExist = new Map(Array.from(wallEl.querySelectorAll(".hud-lamp")).map((el) => [el.dataset.lk, el]));
+  lamps.forEach((l) => {
     const s = hudLampState(l.raw);
     const ms = l.probe && typeof l.probe.ms === "number" ? `${fmtInt(l.probe.ms)}ms` : "—";
     const status = l.probe && l.probe.status ? `HTTP ${l.probe.status}` : "";
     const title = `${l.name} · ${s.label}${l.probe ? ` · ${ms}${status ? " · " + status : ""}` : " · 未探活"}`;
-    return `
-      <div class="hud-lamp ${s.cls}" title="${esc(title)}">
-        <span class="lamp-dot" aria-hidden="true"></span>
-        <span class="lamp-name">${esc(l.name)}</span>
-        <span class="lamp-ms">${esc(ms)}</span>
-        <span class="lamp-state">${esc(s.label)}</span>
-      </div>`;
-  }).join("");
-  const wall = lamps.length
-    ? `<div class="hud-wall">${wallHtml}</div>`
-    : '<div class="empty">无可展示的后端 / 节点</div>';
-
-  host.innerHTML = `<div class="hud-kpis">${kpiHtml}</div>${wall}`;
+    let el = lExist.get(l.name);
+    if (!el) {
+      el = document.createElement("div");
+      el.dataset.lk = l.name;
+      el.innerHTML = '<span class="lamp-dot" aria-hidden="true"></span><span class="lamp-name"></span><span class="lamp-ms"></span><span class="lamp-state"></span>';
+    }
+    el.className = `hud-lamp ${s.cls}`;
+    el.title = title;
+    el.querySelector(".lamp-name").textContent = l.name;
+    el.querySelector(".lamp-ms").textContent = ms;
+    el.querySelector(".lamp-state").textContent = s.label;
+    wallEl.appendChild(el);
+    lExist.delete(l.name);
+  });
+  for (const el of lExist.values()) el.remove();
+  if (!lamps.length) wallEl.innerHTML = '<div class="empty">无可展示的后端 / 节点</div>';
 }
 
 /* keyed diff：只更新文案与类名，不重建 DOM —— 4s 轮询重渲染不会毁掉 hover 的 ⋯ 菜单 */

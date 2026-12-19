@@ -542,7 +542,7 @@ function boot() {
   refreshMetrics();
   // 轮询：成功按基础间隔（overview 4s / metrics 6s），失败指数退避 8→16→32→60s；
   // document.hidden 时暂停（与旧 setInterval 门控一致），回前台立即补刷一次。
-  const overviewPoller = createPoller(() => refreshOverview(), 4000);
+  const overviewPoller = createPoller(() => refreshOverview(state.nav === "overview" || state.nav === "sessions"), 4000);
   const metricsPoller = createPoller(
     () => (state.nav === "sessions" ? true : refreshMetrics()),
     6000,

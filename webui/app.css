@@ -13,6 +13,7 @@
   --surface-highest: #2b2b35;
   --on-surface: #f1f1f4;
   --on-surface-variant: #a6a6b2;
+  --muted: var(--on-surface-variant);
   --outline: #4a4a55;
   --outline-variant: #2d2d37;
   --primary: #9ec5ff;
@@ -76,6 +77,7 @@
   --surface-highest: #d6d6e1;
   --on-surface: #16161c;
   --on-surface-variant: #4c4c58;
+  --muted: var(--on-surface-variant);
   --outline: #82828f;
   --outline-variant: #c8c8d4;
   --primary: #0b57d0;
@@ -98,6 +100,7 @@
   --surface-high: #16161c;
   --surface-highest: #1e1e26;
   --outline-variant: #262630;
+  --muted: var(--on-surface-variant);
 }
 
 * { box-sizing: border-box; }
@@ -1927,6 +1930,13 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 .net-log-sum { cursor: pointer; padding: var(--sp-3) var(--sp-4); font-weight: 600; font-size: 13px; }
 .net-log-sum .hint { font-weight: 400; margin-left: var(--sp-2); }
 .mono-sm { font-family: var(--font-mono); font-size: 12px; }
+
+/* 提供者绕行卡（网络页）：全局默认 seg + 在线提供者列表 */
+.net-bypass { display: flex; flex-direction: column; gap: var(--sp-3); }
+.net-bypass .card-head { margin-bottom: 0; }
+.net-bypass-global { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.net-bypass .table-wrap { border: 1px solid var(--outline-variant); border-radius: var(--r-md); }
+.net-bypass td select.sel { max-width: 150px; }
 
 .net-degraded {
   display: flex;

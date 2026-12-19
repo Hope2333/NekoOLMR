@@ -66,8 +66,8 @@ function mtNumRow(item, cur) {
   const val = cur ?? item?.value ?? item?.default ?? "";
   return `<label class="set-row" title="${esc(item?.desc || "")}">
     <span class="set-key"><b>${esc(item?.label || "")}</b><small class="mono">${esc(item?.key || "")}</small></span>
-    <input class="set-input" type="number" data-setkey="${esc(item?.key || "")}" value="${esc(val)}" min="${item?.min}" max="${item?.max}" step="${item?.step}" aria-label="${esc(item?.label || "")}">
-    <span class="hint">${esc(item?.unit || "")} · 默认 ${item?.default ?? "—"}</span>
+    <input class="set-input" type="number" data-setkey="${esc(item?.key || "")}" value="${esc(val)}" min="${esc(item?.min ?? "")}" max="${esc(item?.max ?? "")}" step="${esc(item?.step ?? "")}" aria-label="${esc(item?.label || "")}">
+    <span class="hint">${esc(item?.unit || "")} · 默认 ${esc(item?.default ?? "—")}</span>
   </label>`;
 }
 
@@ -76,7 +76,7 @@ function mtRangeRow(item, cur, disabled) {
   return `<label class="set-row" title="${esc(item?.desc || "")}">
     <span class="set-key"><b>${esc(item?.label || "")}</b><small class="mono">${esc(item?.key || "")}</small></span>
     <div class="ext-range${disabled ? " is-locked" : ""}">
-      <input type="range" data-setkey="${esc(item?.key || "")}" value="${esc(val)}" min="${item?.min}" max="${item?.max}" step="${item?.step}" aria-label="${esc(item?.label || "")}"${disabled ? " disabled" : ""}>
+      <input type="range" data-setkey="${esc(item?.key || "")}" value="${esc(val)}" min="${esc(item?.min ?? "")}" max="${esc(item?.max ?? "")}" step="${esc(item?.step ?? "")}" aria-label="${esc(item?.label || "")}"${disabled ? " disabled" : ""}>
       <output class="hint" data-range-out="${esc(item?.key || "")}">${esc(val)} ${esc(item?.unit || "")}</output>
     </div>
   </label>`;
@@ -208,8 +208,8 @@ async function refreshSettings() {
           .map(
             (i) => `<label class="set-row" title="${esc(i.desc || "")}">
           <span class="set-key"><b>${esc(i.label)}</b><small class="mono">${esc(i.key)}</small></span>
-          <input class="set-input" type="number" data-setkey="${esc(i.key)}" value="${i.value ?? ""}" min="${i.min}" max="${i.max}" step="${i.step}">
-          <span class="hint">${esc(i.unit || "")} · 默认 ${i.default ?? "—"} · ${i.min}..${i.max}</span>
+          <input class="set-input" type="number" data-setkey="${esc(i.key)}" value="${esc(i.value ?? "")}" min="${esc(i.min ?? "")}" max="${esc(i.max ?? "")}" step="${esc(i.step ?? "")}">
+          <span class="hint">${esc(i.unit || "")} · 默认 ${esc(i.default ?? "—")} · ${esc(i.min ?? "")}..${esc(i.max ?? "")}</span>
         </label>`
           )
           .join("")}
@@ -269,7 +269,7 @@ async function refreshApply() {
         <span class="set-obj"><b>${esc(r.label)}</b><small class="mono">${esc(r.meta)}</small></span>
         <span class="pill">${r.kind === "provider" ? "提供者" : "团组"}</span>
         <span>${r.blueprint ? `<span class="pill accent">${esc(r.blueprint)}</span>` : '<span class="hint">未绑定</span>'}</span>
-        <span class="set-act"><select class="sel" data-bp-pick>${options}</select>
+        <span class="set-act"><select class="sel" data-bp-pick aria-label="${esc(r.label)} 规则包">${options}</select>
         <button class="btn" type="button" data-bp-apply="${r.kind}" data-bp-id="${esc(r.id)}">应用</button></span>
       </div>`
         )

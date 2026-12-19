@@ -198,7 +198,7 @@ function bpRenderInspector() {
   const p = n.props || {};
   const sec = (title, inner) => `<div class="bp-sec"><div class="bp-sec-h">${title}</div>${inner}</div>`;
   const num = (key, label, step = 1, min = 0, hint = "") =>
-    `<label class="ctrl"><span>${label}</span><input type="number" data-prop="${key}" step="${step}" min="${min}" value="${p[key] ?? ""}" placeholder="${hint}"></label>`;
+    `<label class="ctrl"><span>${label}</span><input type="number" data-prop="${key}" step="${step}" min="${min}" value="${esc(p[key] ?? "")}" placeholder="${hint}"></label>`;
   const bool = (key, label) =>
     `<label class="chk"><input type="checkbox" data-prop="${key}"${p[key] ? " checked" : ""}> ${label}</label>`;
   let body = "";
@@ -275,6 +275,16 @@ function bpRenderInspector() {
   });
 }
 
+let bpRafPending = false;
+function bpScheduleRender() {
+  if (bpRafPending) return;
+  bpRafPending = true;
+  requestAnimationFrame(() => {
+    bpRafPending = false;
+    bpRender();
+  });
+}
+
 function bpScreenToGraph(ev) {
   const svg = $("#bp-svg");
   const rect = svg.getBoundingClientRect();
@@ -330,14 +340,14 @@ function bpWireCanvas() {
       const g = bpScreenToGraph(ev);
       n.x = Math.round(g.x - drag.dx);
       n.y = Math.round(g.y - drag.dy);
-      bpRender();
+      bpScheduleRender();
     } else if (drag && drag.kind === "link" && state.bpLink) {
       state.bpLink.b = bpScreenToGraph(ev);
-      bpRender();
+      bpScheduleRender();
     } else if (pan) {
       state.bpView.x = pan.x + (ev.clientX - pan.sx);
       state.bpView.y = pan.y + (ev.clientY - pan.sy);
-      bpRender();
+      bpScheduleRender();
     }
   });
 
@@ -450,7 +460,13 @@ function bpAddNode(type) {
   bpPreview();
 }
 
-async function bpPreview() {
+let bpPreviewTimer = 0;
+function bpPreview() {
+  clearTimeout(bpPreviewTimer);
+  bpPreviewTimer = setTimeout(bpPreviewNow, 300);
+}
+
+async function bpPreviewNow() {
   const out = $("#bp-json");
   if (!out) return;
   const spec = bpCollect();
@@ -692,7 +708,7 @@ async function bpDelete() {
     toast("蓝图已删除");
     state.bpCurrent = "";
     await refreshBlueprints();
-    bpFillForm(null);
+    if (!(state.blueprints || []).length) bpFillForm(null);
   } catch (err) {
     toast(`删除失败：${err.message}`, "error");
   }
@@ -812,9 +828,9 @@ function wireTeams() {
     const card = ev.target.closest(".team-card");
     if (!btn || !card) return;
     const teamId = card.dataset.team;
-    const out = card.querySelector(".team-probe-out");
     if (btn.dataset.act === "probe") {
-      out.textContent = "探活中…";
+      const out = card.querySelector(".team-probe-out");
+      if (out) out.textContent = "探活中…";
       try {
         const r = await jsonFetch("/api/ui/teams", {
           method: "POST",
@@ -823,13 +839,16 @@ function wireTeams() {
         });
         const res = r.results || [];
         const ok = res.filter((x) => x.ok).length;
-        out.textContent = res.length ? `${ok}/${res.length} 存活 · ${new Date().toTimeString().slice(0, 8)}` : "无成员";
+        // 并发轮询可能已重渲卡片，await 后按 team id 重查节点再写
+        const out2 = document.querySelector(`#teams-grid [data-team="${CSS.escape(teamId)}"] .team-probe-out`);
+        if (out2) out2.textContent = res.length ? `${ok}/${res.length} 存活 · ${new Date().toTimeString().slice(0, 8)}` : "无成员";
         if (res.length) {
           const r2 = probeToast({ ok, total: res.length, failed: res.length - ok });
           toast(r2.message, r2.level);
         }
       } catch (err) {
-        out.textContent = `探活失败：${err.message}`;
+        const out3 = document.querySelector(`#teams-grid [data-team="${CSS.escape(teamId)}"] .team-probe-out`);
+        if (out3) out3.textContent = `探活失败：${err.message}`;
       }
       return;
     }

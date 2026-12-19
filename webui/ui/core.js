@@ -1,7 +1,7 @@
 /* NekoOLMR WebUI · core.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast } from "../ui.js";
 import { refreshBlueprints } from "./pages/blueprints.js";
-import { refreshLogs, renderBars, renderChart, renderMetricStats } from "./pages/metrics.js";
+import { loadHistory, refreshLogs, renderBars, renderChart, renderMetricStats } from "./pages/metrics.js";
 import { refreshProviders, renderModels } from "./pages/models.js";
 import { refreshNet } from "./pages/net.js";
 import { renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, renderStats, renderTierHistory } from "./pages/overview.js";
@@ -491,6 +491,12 @@ function applyShell(shell) {
   mountShellChrome();
   // focus 壳：极简 breadcrumb + 左上热区（仅 focus 壳注入，切壳自动不生效）
   mountFocus({ titles: TITLES });
+  // 切出 focus 壳时清理专注态与专属节点（mountFocus 仅在 focus 壳注入，从不主动移除）
+  if (id !== "focus") {
+    document.body.classList.remove("focus-zen");
+    document.querySelector(".focus-zone")?.remove();
+    document.querySelector(".focus-crumb")?.remove();
+  }
 
   // 检查器读数随壳切换/页面刷新（terminal-dense 才可见）
   const _inspPage = document.getElementById("insp-page");
@@ -988,6 +994,7 @@ function applyPage(name) {
     if (chart) delete chart.dataset.drawn;
     refreshMetrics();
     refreshLogs();
+    loadHistory();
   }
   if (name === "models") {
     renderModels();
@@ -1143,7 +1150,7 @@ function setLink(ok) {
 }
 
 let _overviewSeq = 0;  // 在途保护：旧响应后到时丢弃，避免慢响应回写旧数据
-async function refreshOverview() {
+async function refreshOverview(render = true) {
   const seq = ++_overviewSeq;
   try {
     const data = await jsonFetch("/api/ui/overview");
@@ -1151,13 +1158,16 @@ async function refreshOverview() {
     state.overview = data;
     if (data.metrics24h) state.metrics24h = { ...data.metrics24h, ts: Date.now() };
     setLink(true);
-    renderGpu(data.gpu);
-    renderStats(data);
-    renderProbes(data);
-    renderOnline(data);
-    renderSessions(data);
+    // 轮询门控：非 overview/sessions 页只更新 state.overview，不重渲隐藏的总览/会话页
+    if (render) {
+      renderGpu(data.gpu);
+      renderStats(data);
+      renderProbes(data);
+      renderOnline(data);
+      renderSessions(data);
+      if (!state.metrics) renderRecent(null);
+    }
     if (state.nav === "models") renderModels();
-    if (!state.metrics) renderRecent(null);
     if (!state.metrics24h || Date.now() - state.metrics24h.ts > 60000) {
       jsonFetch("/api/ui/metrics?window=86400")
         .then((d) => {

@@ -203,11 +203,11 @@ function renderModelEditor() {
   const textCtl = (key, placeholder = "") =>
     `<input type="text" data-me-text="${key}" value="${esc(d[key] ?? "")}" placeholder="${esc(placeholder ? "继承 " + placeholder : "")}">`;
   const numCtl = (key, step = 1024) =>
-    `<input type="number" min="0" step="${step}" data-me="${key}" value="${d[key] ?? ""}" placeholder="继承 ${b[key] ?? "—"}">`;
+    `<input type="number" min="0" step="${step}" data-me="${key}" value="${esc(d[key] ?? "")}" placeholder="${esc("继承 " + (b[key] ?? "—"))}">`;
   const swCtl = (key, label) =>
     `<label class="chk"><input type="checkbox" data-me="${key}"${d[key] ? " checked" : ""}> ${label}</label>`;
   const costCtl = (key, label) =>
-    `<label class="ctrl mini-ctl"><span>${label}</span><input type="number" min="0" step="0.01" data-me-cost="${key}" value="${d.cost?.[key] ?? ""}" placeholder="继承 ${b.cost?.[key] ?? "—"}"></label>`;
+    `<label class="ctrl mini-ctl"><span>${label}</span><input type="number" min="0" step="0.01" data-me-cost="${key}" value="${esc(d.cost?.[key] ?? "")}" placeholder="${esc("继承 " + (b.cost?.[key] ?? "—"))}"></label>`;
   body.innerHTML = `
     <section class="drawer-sec">
       <h4>路由（只读）</h4>

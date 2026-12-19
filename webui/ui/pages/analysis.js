@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/analysis.js — 按维度展开真实调用记账。 */
-import { $, esc, fmtInt, jsonFetch, statTile, wireSeg } from "../core.js";
+import { $, esc, fmtInt, jsonFetch, statTile, syncSeg, wireSeg } from "../core.js";
 import { downloadText, timestampName, toCsv } from "../export.js";
 
 const anaState = { dim: "model", window: 3600 };
@@ -77,6 +77,7 @@ function wireAnalysis() {
     anaState.dim = val;
     refreshAnalysis();
   });
+  syncSeg($("#ana-dim"), "model");
   $("#ana-window")?.addEventListener("change", (ev) => {
     anaState.window = Number(ev.target.value) || 3600;
     refreshAnalysis();
