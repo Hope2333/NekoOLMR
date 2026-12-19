@@ -6152,8 +6152,20 @@ async def ui_logs_op(request: Request):
     raise HTTPException(status_code=400, detail="未知操作")
 
 
+# 总览/指标载荷瘦身：calls 只回传前端实际消费的字段 + 最近 N 条原始行。
+# 前端消费点（webui/ui/pages/overview.js sparkBuckets/updateTileEl/renderRecent、
+# metrics.js bucketize/renderRecent）：ts/status/ms/model/backend；其余聚合值由
+# rollup / summary / cost / usage 提供（服务端在截断前对所有 rows 聚合）。
+_CALLS_FIELDS = ("ts", "status", "ms", "model", "backend")
+_CALLS_LIMIT = 100
+
+
 def _metrics_agg(eff_window: int) -> dict[str, Any]:
-    """指标聚合（原始行 + 分钟 rollup），总览与指标页共用。"""
+    """指标聚合（原始行 + 分钟 rollup），总览与指标页共用。
+
+    calls 为裁剪后的最近 _CALLS_LIMIT 条白名单字段行；聚合字段（summary/cost/
+    cache/usage/rollup）仍按窗口内全部原始行 + rollup 计算，不因裁剪失真。
+    """
     cutoff = time.time() - eff_window
     rows = [m for m in METRICS if m["ts"] >= cutoff]
     rolls = [r for r in METRICS_ROLLUP.values() if float(r.get("ts") or 0) >= cutoff]
@@ -6247,9 +6259,20 @@ def _metrics_agg(eff_window: int) -> dict[str, Any]:
         for k, n in (r.get("status") or {}).items():
             if k in status_buckets:
                 status_buckets[k] += int(n or 0)
+    calls_out = [
+        {k: m.get(k) for k in _CALLS_FIELDS}
+        for m in rows[-_CALLS_LIMIT:]
+    ]
     return {
         "window_seconds": eff_window,
-        "calls": rows,
+        "calls": calls_out,
+        "calls_meta": {
+            "schema": "trimmed-v1",
+            "fields": list(_CALLS_FIELDS),
+            "limit": _CALLS_LIMIT,
+            "returned": len(calls_out),
+            "truncated": len(rows) > _CALLS_LIMIT,
+        },
         "rollup": [
             {
                 "ts": int(r.get("ts") or 0),
