@@ -1383,9 +1383,16 @@ def _extract_usage(response: Any) -> dict[str, int]:
         # Gemini 原生 usageMetadata（流式与一次性响应同形）
         if "promptTokenCount" in usage or "candidatesTokenCount" in usage:
             prompt = int(usage.get("promptTokenCount") or 0)
-            completion = int(usage.get("candidatesTokenCount") or 0)
+            cand = int(usage.get("candidatesTokenCount") or 0)
             cached = int(usage.get("cachedContentTokenCount") or 0)
             reasoning = int(usage.get("thoughtsTokenCount") or 0)
+            # Round6 P1-2 语义：Gemini 的 candidatesTokenCount 不含 thoughts，
+            # 但 Gemini 按 output 价对 thoughts 计费。这里把 thoughts 并入
+            # completion，使 completion = 可计价输出总量；reasoning 仍单独上报。
+            # 现网 gemini 模型无 reasoning 价 → costing._output_cost 按 output 价
+            # 计 (cand+thoughts)；若将来配置了 reasoning 价，_output_cost 用
+            # output(已含 thoughts) - reasoning 得纯 candidates，不会双重扣减。
+            completion = cand + reasoning
             return {
                 "prompt": max(prompt, 0), "completion": max(completion, 0),
                 "cached": max(min(cached, max(prompt, 0)), 0),
@@ -1539,13 +1546,17 @@ def _rollup_add(row: dict[str, Any]) -> None:
     model = str(row.get("model") or "?")
     bm = e["by_model"].get(model)
     if bm is None:
-        bm = {"n": 0, "in": 0, "out": 0, "cached": 0, "prompt": 0}
+        bm = {"n": 0, "in": 0, "out": 0, "cached": 0, "prompt": 0, "cw": 0, "rs": 0}
         e["by_model"][model] = bm
+    bm.setdefault("cw", 0)  # 兼容旧桶（缺字段按 0）
+    bm.setdefault("rs", 0)
     bm["n"] += 1
     bm["in"] += int(row.get("tokens_in") or 0)
     bm["out"] += int(row.get("tokens_out") or 0)
     bm["cached"] += int(row.get("tokens_cached") or 0)
     bm["prompt"] += int(row.get("tokens_prompt") or 0)
+    bm["cw"] += int(row.get("tokens_cache_write") or 0)
+    bm["rs"] += int(row.get("tokens_reasoning") or 0)
     if len(_TELEM_DIRTY) < 10000:
         with _TELEM_LOCK:
             _TELEM_DIRTY.add(key)
@@ -5839,8 +5850,13 @@ async def ui_overview(request: Request = None):
     return _etag_json(request, out)
 
 
-def _usage_rollup(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """按 {backend, model} 汇总 token 用量视图（复用 METRICS 环形缓冲，非第二个缓冲区）。"""
+def _usage_rollup(rows: list[dict[str, Any]],
+                  roll_rows: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """按 {backend, model} 汇总 token 用量视图（复用 METRICS 环形缓冲，非第二个缓冲区）。
+
+    ``roll_rows`` 为 rollup 桶展开的伪行（``_rollup_model_rows``）；并入后
+    ``Σusage.calls`` 与 ``summary.total`` 同源（Round6 P1-3）。
+    """
     acc: dict[tuple[str, Any], dict[str, Any]] = {}
     for m in rows:
         key = (m.get("backend"), m.get("model"))
@@ -5856,6 +5872,19 @@ def _usage_rollup(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             s["errors"] += 1
         s["ms"].append(m.get("ms", 0.0))
         s["last_ts"] = max(s["last_ts"], m.get("ts", 0.0))
+    for m in roll_rows or ():
+        key = (m.get("backend"), m.get("model"))
+        s = acc.setdefault(
+            key,
+            {"backend": key[0], "model": key[1], "calls": 0, "tokens_in": 0, "tokens_out": 0,
+             "errors": 0, "ms": [], "last_ts": 0.0},
+        )
+        s["calls"] += int(m.get("_weight") or 1)
+        s["tokens_in"] += int(m.get("tokens_in") or 0)
+        s["tokens_out"] += int(m.get("tokens_out") or 0)
+        s["errors"] += int(m.get("_errors") or 0)
+        s["ms"].append(float(m.get("ms") or 0.0))
+        s["last_ts"] = max(s["last_ts"], float(m.get("ts") or 0.0))
     out: list[dict[str, Any]] = []
     for s in acc.values():
         ms = sorted(s["ms"])
@@ -6160,6 +6189,62 @@ _CALLS_FIELDS = ("ts", "status", "ms", "model", "backend")
 _CALLS_LIMIT = 100
 
 
+def _rollup_model_rows(rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """把 rollup 分钟桶的 by_model 展开为伪行（费用/analysis/usage 共用口径）。
+
+    每条伪行带 ``_weight``（原始调用数）、``_errors``（仅单模型桶可归属）、
+    ``_ms_sum``（按调用数分摊的耗时和）；token 字段与原始行同名，旧桶缺
+    ``cw``/``rs`` 按 0，缺 ``by_model`` 时退化为桶级一行（model="?"）保证总数守恒。
+    """
+    out: list[dict[str, Any]] = []
+    for r in rolls:
+        try:
+            n_bucket = int(r.get("n") or 0)
+            if n_bucket <= 0:
+                continue
+            ts = float(r.get("ts") or 0)
+            by_model = r.get("by_model")
+            if not isinstance(by_model, dict) or not by_model:
+                by_model = {
+                    "?": {
+                        "n": n_bucket, "in": int(r.get("tokens_in") or 0),
+                        "out": int(r.get("tokens_out") or 0),
+                        "cached": int(r.get("tokens_cached") or 0),
+                        "prompt": int(r.get("tokens_prompt") or 0),
+                        "cw": 0, "rs": 0,
+                    }
+                }
+            bes = r.get("by_backend") if isinstance(r.get("by_backend"), dict) else {}
+            single_be = next(iter(bes)) if len(bes) == 1 else "rollup"
+            ms_sum = float(r.get("ms_sum") or 0.0)
+            ms_avg = ms_sum / n_bucket
+            for model, bm in by_model.items():
+                if not isinstance(bm, dict):
+                    continue
+                w = int(bm.get("n") or 0)
+                if w <= 0:
+                    continue
+                out.append({
+                    "ts": ts,
+                    "backend": single_be,
+                    "model": model,
+                    "status": 200,
+                    "_weight": w,
+                    "_errors": int(r.get("errors") or 0) if len(by_model) == 1 else 0,
+                    "_ms_sum": ms_sum * (w / n_bucket),
+                    "ms": ms_avg,
+                    "tokens_in": int(bm.get("in") or 0),
+                    "tokens_out": int(bm.get("out") or 0),
+                    "tokens_cached": int(bm.get("cached") or 0),
+                    "tokens_prompt": int(bm.get("prompt") or bm.get("in") or 0),
+                    "tokens_cache_write": int(bm.get("cw") or 0),
+                    "tokens_reasoning": int(bm.get("rs") or 0),
+                })
+        except Exception:
+            continue
+    return out
+
+
 def _metrics_agg(eff_window: int) -> dict[str, Any]:
     """指标聚合（原始行 + 分钟 rollup），总览与指标页共用。
 
@@ -6222,19 +6307,9 @@ def _metrics_agg(eff_window: int) -> dict[str, Any]:
             if int(c or 0) > 0 and _cache_rate(model) > 0:
                 priced_tokens += int(c)
     # 估值器：原始行 + rollup 的 by_model 展开成伪行统一聚合（长窗口同样可估）。
-    _cost_rows = list(rows)
-    for r in rolls:
-        for model, bm in (r.get("by_model") or {}).items():
-            if not isinstance(bm, dict):
-                continue
-            _cost_rows.append({
-                "model": model,
-                "tokens_prompt": int(bm.get("prompt") or bm.get("in") or 0),
-                "tokens_out": int(bm.get("out") or 0),
-                "tokens_cached": int(bm.get("cached") or 0),
-                "tokens_cache_write": 0,
-                "tokens_reasoning": 0,
-            })
+    # Round6 P1-1：伪行回填 rollup 桶的真 cw/rs，compact 前后估值口径一致。
+    roll_model_rows = _rollup_model_rows(rolls)
+    _cost_rows = list(rows) + roll_model_rows
     try:
         cost = _costing.aggregate(MODELS, _cost_rows)
     except Exception:
@@ -6319,7 +6394,7 @@ def _metrics_agg(eff_window: int) -> dict[str, Any]:
             **{k: v for k, v in RETRY_STATS.items() if k != "by_class"},
             "by_class": dict(RETRY_STATS.get("by_class") or {}),
         },
-        "usage": _usage_rollup(rows),
+        "usage": _usage_rollup(rows, roll_model_rows),
     }
 
 
@@ -6412,9 +6487,16 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
     win = max(60, min(win, 7 * 86400))
     cut = time.time() - win
     try:
-        entries = [e for e in METRICS if float(e.get("ts") or 0) >= cut]
+        raw_entries = [e for e in METRICS if float(e.get("ts") or 0) >= cut]
     except Exception:
-        entries = []
+        raw_entries = []
+    try:
+        rolls = [r for r in METRICS_ROLLUP.values() if float(r.get("ts") or 0) >= cut]
+    except Exception:
+        rolls = []
+    # Round6 P1-4：与 _metrics_agg 同源（raw 行 + rollup 伪行），窗口覆盖
+    # compact 区时 analysis.total/cost 不再小于 metrics 同窗口 summary。
+    entries = list(raw_entries) + _rollup_model_rows(rolls)
 
     def _provider_of(backend_name: str) -> str:
         b = BACKENDS.get(backend_name)
@@ -6464,13 +6546,23 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
 
     agg: dict[Any, dict[str, Any]] = {}
     for e in entries:
+        w = int(e.get("_weight") or 1)
         k = _key_of(e)
-        a = agg.setdefault(k, {"key": k, "n": 0, "errors": 0, "ms": [], "tin": 0, "tout": 0,
+        a = agg.setdefault(k, {"key": k, "n": 0, "errors": 0, "ms": [], "ms_sum": 0.0,
+                               "ms_cnt": 0, "tin": 0, "tout": 0,
                                "theo": 0.0, "act": 0.0, "sav": 0.0, "priced": 0})
-        a["n"] += 1
-        if _num(e.get("status")) == 0 or _num(e.get("status")) >= 400:
-            a["errors"] += 1
-        a["ms"].append(_num(e.get("ms")))
+        a["n"] += w
+        if "_weight" in e:
+            a["errors"] += int(e.get("_errors") or 0)
+            a["ms"].append(_num(e.get("ms")))
+            a["ms_sum"] += _num(e.get("_ms_sum"))
+            a["ms_cnt"] += w
+        else:
+            if _num(e.get("status")) == 0 or _num(e.get("status")) >= 400:
+                a["errors"] += 1
+            a["ms"].append(_num(e.get("ms")))
+            a["ms_sum"] += _num(e.get("ms"))
+            a["ms_cnt"] += 1
         a["tin"] += int(_num(e.get("tokens_in")))
         a["tout"] += int(_num(e.get("tokens_out")))
         try:
@@ -6489,7 +6581,7 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
             a["act"] += float(_ce.get("actual_usd") or 0.0)
             a["sav"] += float(_ce.get("saved_usd") or 0.0)
             if _ce.get("priced"):
-                a["priced"] += 1
+                a["priced"] += w
 
     rows = []
     for a in agg.values():
@@ -6504,7 +6596,7 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
                 "key": str(label),
                 "n": a["n"],
                 "errors": a["errors"],
-                "avg_ms": round(sum(ms) / n, 1) if n else 0.0,
+                "avg_ms": round(a["ms_sum"] / a["ms_cnt"], 1) if a["ms_cnt"] else 0.0,
                 "p95_ms": round(p95, 1),
                 "tokens_in": a["tin"],
                 "tokens_out": a["tout"],
@@ -6516,14 +6608,15 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
         )
     rows.sort(key=lambda r: (-r["n"], r["key"]))
     allms = sorted(_num(e.get("ms")) for e in entries)
-    total = len(entries)
+    total = sum(a["n"] for a in agg.values())
+    total_ms = sum(a["ms_sum"] for a in agg.values())
     return {
         "dim": dim,
         "window": win,
         "total": total,
         "errors": sum(r["errors"] for r in rows),
-        "avg_ms": round(sum(allms) / total, 1) if total else 0.0,
-        "p95_ms": round(allms[min(total - 1, int(total * 0.95))], 1) if total else 0.0,
+        "avg_ms": round(total_ms / total, 1) if total else 0.0,
+        "p95_ms": round(allms[min(len(allms) - 1, int(len(allms) * 0.95))], 1) if allms else 0.0,
         "cost": {
             "theoretical_usd": round(sum(r["cost_theoretical"] for r in rows), 6),
             "actual_usd": round(sum(r["cost_actual"] for r in rows), 6),

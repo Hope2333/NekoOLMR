@@ -54,7 +54,8 @@ def test_extract_usage_gemini_usage_metadata():
         "promptTokenCount": 9, "candidatesTokenCount": 3,
         "cachedContentTokenCount": 7, "thoughtsTokenCount": 5,
     }})
-    assert u == {"prompt": 9, "completion": 3, "cached": 7,
+    # Round6 P1-2：thoughts 并入 completion（Gemini 按 output 价计 thoughts）
+    assert u == {"prompt": 9, "completion": 8, "cached": 7,
                  "cache_write": 0, "reasoning": 5}
 
 
@@ -154,8 +155,10 @@ def test_rollup_add_by_model_accumulates(monkeypatch):
     assert len(gw.METRICS_ROLLUP) == 1  # 同一分钟桶
     bucket = next(iter(gw.METRICS_ROLLUP.values()))
     bm = bucket["by_model"]
-    assert bm["m1"] == {"n": 2, "in": 120, "out": 60, "cached": 35, "prompt": 120}
-    assert bm["m2"] == {"n": 1, "in": 7, "out": 3, "cached": 0, "prompt": 7}
+    assert bm["m1"] == {"n": 2, "in": 120, "out": 60, "cached": 35, "prompt": 120,
+                        "cw": 0, "rs": 0}
+    assert bm["m2"] == {"n": 1, "in": 7, "out": 3, "cached": 0, "prompt": 7,
+                        "cw": 0, "rs": 0}
 
 
 def test_rollup_add_old_bucket_without_by_model_is_upgraded(monkeypatch):
@@ -168,7 +171,8 @@ def test_rollup_add_old_bucket_without_by_model_is_upgraded(monkeypatch):
     gw._rollup_add({"ts": 121.0, "backend": "p", "model": "m", "status": 200, "ms": 1.0,
                     "tokens_in": 2, "tokens_out": 2, "tokens_cached": 0, "tokens_prompt": 2})
     bm = gw.METRICS_ROLLUP["120"]["by_model"]
-    assert bm["m"] == {"n": 1, "in": 2, "out": 2, "cached": 0, "prompt": 2}
+    assert bm["m"] == {"n": 1, "in": 2, "out": 2, "cached": 0, "prompt": 2,
+                       "cw": 0, "rs": 0}
 
 
 # ---------------------------------------------------------------------------
