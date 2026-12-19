@@ -7,6 +7,7 @@ import asyncio
 import concurrent.futures
 import inspect
 import ctypes
+import hashlib
 import json
 import math
 import os
@@ -26,8 +27,10 @@ from typing import Any
 import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.dirname(_HERE)
@@ -2122,6 +2125,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+# 响应压缩：text/event-stream 由 GZipMiddleware 的 DEFAULT_EXCLUDED_CONTENT_TYPES 排除（SSE 不会被缓冲/压缩）。
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 @app.exception_handler(json.JSONDecodeError)
@@ -3324,10 +3329,10 @@ async def health():
 
 
 @app.get("/v1/models")
-async def openai_models():
+async def openai_models(request: Request = None):
     if _gp_scope.is_gp():
         # GP 面：只列 canonical 团组卡，不含 45 个成员名
-        return {"object": "list", "data": _gp_scope.model_cards(REG, MODELS)}
+        return _etag_json(request, {"object": "list", "data": _gp_scope.model_cards(REG, MODELS)})
     # 整体面：45 成员 + passthrough=True 的 GP 透传别名（t15；默认全关 → 45 不变）
     data = [model_card(name) for name in _visible_models()]
     for name, cfg in _visible_models().items():
@@ -3336,7 +3341,7 @@ async def openai_models():
             card = dict(card, id=a["id"], name=a["name"], alias_of=name)
             data.append(card)
     data.extend(_gp_scope.passthrough_alias_cards(REG, MODELS))
-    return {"object": "list", "data": data}
+    return _etag_json(request, {"object": "list", "data": data})
 
 
 def _est_tokens(body: dict[str, Any]) -> int:
@@ -5746,8 +5751,27 @@ _OVERVIEW_TTL_S = 1.5
 _OVERVIEW_CACHE: dict[str, Any] = {"ts": -1e9, "key": None, "value": None}
 
 
+def _etag_json(request: Request | None, data: Any) -> Any:
+    """JSON 响应 + 弱 ETag（sha1，W/"..."）；If-None-Match 命中 → 304 空体。
+
+    序列化口径与 Starlette JSONResponse 一致（jsonable_encoder + 紧凑分隔符），
+    保证 ETag 覆盖的字节就是客户端收到的字节；gzip 后字节不同故用弱校验。
+    request 为 None（单元测试直接调 handler）时原样返回 data，保持 dict 语义。
+    """
+    if request is None:
+        return data
+    body = json.dumps(
+        jsonable_encoder(data), ensure_ascii=False, allow_nan=False, indent=None, separators=(",", ":")
+    ).encode("utf-8")
+    etag = f'W/"{hashlib.sha1(body).hexdigest()}"'
+    headers = {"ETag": etag}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(content=body, media_type="application/json", headers=headers)
+
+
 @app.get("/api/ui/overview")
-async def ui_overview():
+async def ui_overview(request: Request = None):
     # 短 TTL 缓存：4s 前端轮询下最坏陈旧 1.5s；键持有被调函数对象引用，monkeypatch 即失效。
     cache_key = (
         _probe_all, _gpu_snapshot, _metrics_agg, _running_local_count,
@@ -5760,7 +5784,7 @@ async def ui_overview():
         and now_mono - float(_OVERVIEW_CACHE["ts"]) < _OVERVIEW_TTL_S
         and _OVERVIEW_CACHE["value"] is not None
     ):
-        return _OVERVIEW_CACHE["value"]
+        return _etag_json(request, _OVERVIEW_CACHE["value"])
     probes, _gpu = await asyncio.gather(_probe_all(), asyncio.to_thread(_gpu_snapshot))
     _free = int((_gpu or {}).get("free_mib") or 0)
     _run = _running_local_count()
@@ -5812,7 +5836,7 @@ async def ui_overview():
     }
     # 只在完整构建成功后写缓存：任何一步抛错都不会留下半成品。
     _OVERVIEW_CACHE.update(ts=time.monotonic(), key=cache_key, value=out)
-    return out
+    return _etag_json(request, out)
 
 
 def _usage_rollup(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -6546,7 +6570,7 @@ async def ui_action(request: Request):
 
 
 @app.get("/api/ui/registry")
-async def ui_registry() -> dict[str, Any]:
+async def ui_registry(request: Request = None) -> Any:
     """WebUI「APIs」页数据源：整份 registry + 各后端运行时状态 + 在线后端最近一次探活结果。"""
     runtime: dict[str, Any] = {}
     for n in BACKENDS:
@@ -6561,7 +6585,7 @@ async def ui_registry() -> dict[str, Any]:
     if tags or "online_groups" in data:
         data = dict(data)
         data["online_groups"] = tags
-    return {"registry": data, "runtime": runtime}
+    return _etag_json(request, {"registry": data, "runtime": runtime})
 
 
 def _registry_save() -> str:
