@@ -28,6 +28,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 
 DEFAULT_CATALOG = os.path.expanduser("~/.cache/opencode/models.json")
 DEFAULT_REGISTRY = "gateway/registry.json"
@@ -269,10 +270,29 @@ def apply_diff(registry: dict, diff: dict) -> dict:
 
 
 def write_json(path: str, data: dict) -> None:
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=2)
-        fh.write("\n")
+    """Atomically write ``data`` as JSON: same-dir temp file + ``os.replace``.
+
+    A crash mid-dump leaves the previous registry intact (the temp file is
+    removed); readers never observe a half-written file. Mirrors net/store.py's
+    ``_atomic_write`` pattern.
+    """
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=directory, prefix=f".{os.path.basename(path)}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 # --------------------------------------------------------------------------- #

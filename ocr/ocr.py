@@ -369,7 +369,8 @@ def ocr_batch(dir_path, engine, glob=None, workers=None, out_dir=None,
 # ---------------------------------------------------------------- PVL (PaddleOCR-VL 0.9B VLM)
 
 
-def ocr_pvl(files, prompt: str = "Please convert to markdown.", cfg: dict | None = None) -> dict:
+def ocr_pvl(files, prompt: str = "Please convert to markdown.",
+            max_new_tokens: int | None = None, cfg: dict | None = None) -> dict:
     cfg = cfg or load_config()
     url = f"{str(cfg['pvl_ocr']).rstrip('/')}"
     out: dict = {"engine": "pvl", "url": url, "results": []}
@@ -380,9 +381,13 @@ def ocr_pvl(files, prompt: str = "Please convert to markdown.", cfg: dict | None
                                    "error": f"image not found: {f}"})
             continue
         b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+        payload: dict = {"image": b64, "prompt": prompt}
+        # 仅在显式给出时透传，否则让 PVL 服务用它自己的默认 MAX_NEW_TOKENS。
+        if max_new_tokens is not None:
+            payload["max_new_tokens"] = int(max_new_tokens)
         t0 = time.time()
         try:
-            r = requests.post(url, json={"image": b64, "prompt": prompt},
+            r = requests.post(url, json=payload,
                               timeout=DEFAULT_TIMEOUT_S)
             body: dict = {}
             try:

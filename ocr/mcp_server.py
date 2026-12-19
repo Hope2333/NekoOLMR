@@ -230,7 +230,11 @@ def _tool_call(name: str, args: dict) -> dict:
         files = args.get("files")
         if not files:
             raise ValueError("ocr_pvl: 'files' (non-empty array) is required")
-        return ocr.ocr_pvl(files, prompt=args.get("prompt") or "Please convert to markdown.")
+        return ocr.ocr_pvl(
+            files,
+            prompt=args.get("prompt") or "Please convert to markdown.",
+            max_new_tokens=args.get("max_new_tokens"),
+        )
     if name == "ocr_batch":
         directory = args.get("dir")
         if not directory:
@@ -317,9 +321,13 @@ def handle(req: dict):
     rid = req.get("id")
     params = req.get("params") or {}
 
-    if method.startswith("notifications/") or "id" not in req and method not in (
-            "initialize", "tools/list", "tools/call", "ping"):
-        return None  # notifications never get a reply
+    # JSON-RPC 2.0: a request carries a method AND an id; a message with a method
+    # but NO id is a notification and must never get a reply. Make the precedence
+    # explicit (previously `A or B and C` — `and` binds tighter, silently swallowing
+    # id-less non-notification requests) and drop the per-method whitelist.
+    is_notif = "method" in req and "id" not in req
+    if is_notif:
+        return None  # notification -> no reply
 
     if method == "initialize":
         return _result(rid, {

@@ -118,6 +118,38 @@ def test_img_gen_timeout_returns_error_not_hang(ocrmod, monkeypatch):
         ocr.img_gen("a cat", cfg={"gateway": "http://127.0.0.1:9/v1"})
 
 
+def test_ocr_pvl_passes_max_new_tokens(ocrmod, monkeypatch, tmp_path):
+    ocr, mt, mcp, fake = ocrmod
+    img = tmp_path / "p.png"
+    img.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+    captured = {}
+
+    def cap(url, json=None, timeout=None, **kw):
+        captured.clear()
+        captured.update(json or {})
+        return _FakeResp(200, {"markdown": "hi"})
+
+    monkeypatch.setattr(fake, "post", cap)
+    # 显式给出 -> 透传到 PVL 服务请求体
+    res = mcp._tool_call("ocr_pvl", {"files": [str(img)], "max_new_tokens": 321})
+    assert captured.get("max_new_tokens") == 321
+    assert res["ok"] == 1 and res["results"][0]["markdown"] == "hi"
+    # 省略 -> 不下发，交给服务端默认
+    mcp._tool_call("ocr_pvl", {"files": [str(img)]})
+    assert "max_new_tokens" not in captured
+
+
+def test_mcp_notification_without_id_returns_none(ocrmod):
+    ocr, mt, mcp, fake = ocrmod
+    # 无 id 的 tools/call 是 JSON-RPC 通知 -> 不得回复
+    assert mcp.handle({"jsonrpc": "2.0", "method": "tools/call",
+                       "params": {"name": "ml_process", "arguments": {"data": "{}"}}}) is None
+    # 有 id 的 tools/call -> 正常响应
+    r = mcp.handle({"jsonrpc": "2.0", "id": 9, "method": "tools/call",
+                    "params": {"name": "ml_process", "arguments": {"data": "{}"}}})
+    assert r is not None and r["id"] == 9 and r["result"]["isError"] is False
+
+
 def test_mcp_tools_list_and_dispatch(ocrmod):
     ocr, mt, mcp, fake = ocrmod
     r = mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
