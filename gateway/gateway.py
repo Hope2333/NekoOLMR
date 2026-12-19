@@ -179,6 +179,12 @@ except ModuleNotFoundError as _reg_mnfe:  # noqa: F821
     from registry import FROZEN_FIELDS as _FROZEN_FIELDS  # type: ignore[no-redef]  # noqa: E402
     from registry import load as _registry_load  # type: ignore[no-redef]  # noqa: E402
 
+# 提供者绕行四态（proxy_mode）纯逻辑模块，导入策略同上。
+try:
+    from gateway import proxy_mode as _proxy_mode  # noqa: E402
+except ImportError:
+    import proxy_mode as _proxy_mode  # type: ignore[no-redef]  # noqa: E402
+
 # GP 自动编组（t13）：纯逻辑模块，导入策略同上。
 # 注意：生产脚本模式（python gateway/gateway.py）下 gateway 命名空间可能被遮蔽，
 # `from gateway import gp` 抛的是 **ImportError（循环导入）** 而非 ModuleNotFoundError
@@ -2209,8 +2215,12 @@ async def post_json(backend: Backend, path: str, payload: dict[str, Any]) -> htt
     backend.active += 1
     backend.last_used = time.monotonic()
     try:
-        async with httpx.AsyncClient(timeout=1800.0, proxy=backend.proxy) as client:
-            return await client.post(backend.base() + path, json=payload)
+        url = backend.base() + path
+
+        async def _send(client: httpx.AsyncClient) -> httpx.Response:
+            return await client.post(url, json=payload)
+
+        return await _with_proxy_fallback(backend, _send)
     finally:
         backend.active -= 1
         backend.last_used = time.monotonic()
@@ -2224,15 +2234,19 @@ async def post_json_root(root: str, path: str, payload: dict[str, Any]) -> httpx
 async def open_stream(backend: Backend, path: str, payload: dict[str, Any]):
     backend.active += 1
     backend.last_used = time.monotonic()
-    client = httpx.AsyncClient(timeout=httpx.Timeout(1800.0, connect=10.0), proxy=backend.proxy)
-    try:
-        request = client.build_request("POST", backend.base() + path, json=payload, headers=backend.headers())
+    url = backend.base() + path
+    headers = backend.headers()
+
+    async def _send(client: httpx.AsyncClient):
+        request = client.build_request("POST", url, json=payload, headers=headers)
         response = await client.send(request, stream=True)
+        return client, response
+
+    try:
+        return await _with_proxy_fallback(backend, _send, stream=True)
     except Exception:
         backend.active -= 1
-        await client.aclose()
         raise
-    return client, response
 
 
 def _is_rate_limit(status: int, text: str) -> bool:
@@ -2533,22 +2547,79 @@ async def _close_pool() -> None:
     _HTTP_POOL.clear()
 
 
+def _global_proxy_mode() -> str:
+    """settings.net_proxy_mode（mt_net 全局默认）；热读 registry，缺省 inherit。"""
+    try:
+        saved = REG.get("settings") if hasattr(REG, "get") else None
+        raw = saved.get("net_proxy_mode", "inherit") if isinstance(saved, dict) else "inherit"
+    except Exception:
+        raw = "inherit"
+    return str(raw).strip() if raw is not None and str(raw).strip() else "inherit"
+
+
+def _proxy_plan(backend: Any) -> Any:
+    """按后端 cfg.proxy_mode + 全局默认 + 旧 proxy 解析四态计划（本地后端忽略）。"""
+    cfg = getattr(backend, "cfg", None)
+    if not isinstance(cfg, dict):
+        cfg = {}
+    if not getattr(backend, "online", False):
+        return _proxy_mode.ProxyPlan("inherit", None, None)
+    return _proxy_mode.plan_for(cfg, _global_proxy_mode(), getattr(backend, "proxy", None), online=True)
+
+
+def _client_for(backend: Any, timeout: float = 1800.0, *, stream: bool = False) -> httpx.AsyncClient:
+    """集中入口：按 proxy_mode 首跳代理返回池化 AsyncClient。"""
+    plan = _proxy_plan(backend)
+    return _pool_client(plan.proxy, timeout, stream=stream)
+
+
+async def _with_proxy_fallback(backend: Any, fn: Any, *, timeout: float = 1800.0,
+                               stream: bool = False) -> Any:
+    """按 proxy_mode 执行 ``await fn(client)``；on_error 仅连接级失败后代理重试一次。
+
+    P2：ReadTimeout/流中断/4xx/5xx 不重试（请求可能已达上游/已计费）；
+    代理重试仍失败时归因原直连错误；每次重试记入 net_bypass_retries（provider 维度）。
+    """
+    plan = _proxy_plan(backend)
+    client = _client_for(backend, timeout, stream=stream)
+    try:
+        return await fn(client)
+    except Exception as exc:
+        if plan.mode != "on_error" or not plan.fallback_proxy or not _proxy_mode.is_connect_error(exc):
+            raise
+        _proxy_mode.note_bypass_retry(str(getattr(backend, "name", "?") or "?"))
+        retry_client = _pool_client(plan.fallback_proxy, timeout, stream=stream)
+        try:
+            return await fn(retry_client)
+        except Exception:
+            raise exc from None
+
+
 async def _upstream_post(backend: "Backend", path: str, p: dict[str, Any],
                          absolute: bool = False) -> httpx.Response:
     """单次上游 POST（测试 seam）：带 backend.headers()（API key）；传输异常原样上抛。
     absolute=True 时 path 为完整 URL（模态端点调用方已拼好 backend.base()+url）。"""
-    client = _pool_client(backend.proxy, 1800.0)
     url = path if absolute else backend.base() + path
-    return await client.post(url, json=p, headers=backend.headers())
+    headers = backend.headers()
+
+    async def _send(client: httpx.AsyncClient) -> httpx.Response:
+        return await client.post(url, json=p, headers=headers)
+
+    return await _with_proxy_fallback(backend, _send)
 
 
 async def _upstream_open_stream(backend: "Backend", path: str, p: dict[str, Any]):
     """单次流式开流（测试 seam）：返回 (client, response)；异常上抛。active 由调用方管。
     流式 client 走 (proxy, 1800s, stream=True) 池复用；连接随 response.aclose 归还池。"""
-    client = _pool_client(backend.proxy, 1800.0, stream=True)
-    request = client.build_request("POST", backend.base() + path, json=p, headers=backend.headers())
-    response = await client.send(request, stream=True)
-    return client, response
+    url = backend.base() + path
+    headers = backend.headers()
+
+    async def _send(client: httpx.AsyncClient):
+        request = client.build_request("POST", url, json=p, headers=headers)
+        response = await client.send(request, stream=True)
+        return client, response
+
+    return await _with_proxy_fallback(backend, _send, stream=True)
 
 
 async def _cancel_inflight(inflight: set) -> None:
@@ -3056,6 +3127,7 @@ async def _post_json_with_retry(
             return _record_call(last_name, None, _authored_upstream_error(last_cls, last_name, None, last_text, max(chain, attempt, 1)), t0, requested=raw_model)
         backend = BACKENDS[name]
         await ensure(name, vision=want_vision)
+        _proxy_plan(backend)  # always 缺 proxy 等配置错误先暴露，避免被对冲/重试逻辑吞掉
         p = dict(p0)
         p["model"] = upstream
         if not backend.online:
@@ -3624,6 +3696,7 @@ async def _open_stream_with_retry(
             return dead_client, syn, None
         backend = BACKENDS[name]
         await ensure(name, vision=want_vision)
+        _proxy_plan(backend)  # always 缺 proxy 等配置错误先暴露，避免被对冲/重试逻辑吞掉
         p = dict(p0)
         p["model"] = upstream
         if not backend.online:
@@ -4403,10 +4476,15 @@ async def _modal_policy_call(
         backend.last_used = time.monotonic()
         try:
             if get:
-                async with httpx.AsyncClient(timeout=timeout, proxy=backend.proxy) as client:
-                    resp = await client.get(url, params=params, headers=backend.headers())
+                async def _send(client: httpx.AsyncClient) -> httpx.Response:
+                    return await client.get(url, params=params, headers=backend.headers())
+
+                resp = await _with_proxy_fallback(backend, _send, timeout=timeout)
             else:
                 resp = await _upstream_post(backend, url, p0, absolute=True)
+        except _proxy_mode.ProxyConfigError:
+            _release_lease(bucket, lease, 0)
+            raise
         finally:
             backend.active -= 1
             backend.last_used = time.monotonic()
@@ -5336,6 +5414,14 @@ async def runtime_error_handler(request: Request, exc: RuntimeError):
     )
 
 
+@app.exception_handler(_proxy_mode.ProxyConfigError)
+async def proxy_config_error_handler(request: Request, exc: _proxy_mode.ProxyConfigError):
+    return JSONResponse(
+        {"error": {"message": str(exc), "type": "proxy_config_error", "code": 400}},
+        status_code=400,
+    )
+
+
 WEBUI_DIR = os.path.join(_REPO, "webui")
 GPU_CACHE: dict[str, Any] = _state.gpu_cache
 T1_LADDER = ["bonsai-27b-long", "bonsai-27b", "bonsai-9b", "bonsai-4b", "bonsai-2b"]
@@ -5512,8 +5598,10 @@ async def _probe_online(name: str) -> dict[str, Any]:
         headers["Authorization"] = f"Bearer {key}"
     t0 = time.monotonic()
     try:
-        async with httpx.AsyncClient(timeout=ONLINE_PROBE_TIMEOUT, proxy=backend.proxy) as client:
-            resp = await client.get(url + "/models", headers=headers)
+        async def _send(client: httpx.AsyncClient) -> httpx.Response:
+            return await client.get(url + "/models", headers=headers)
+
+        resp = await _with_proxy_fallback(backend, _send, timeout=ONLINE_PROBE_TIMEOUT)
         result: dict[str, Any] = {
             "ok": resp.status_code < 400,
             "status": resp.status_code,
@@ -6393,6 +6481,7 @@ def _metrics_agg(eff_window: int) -> dict[str, Any]:
         "retry": {
             **{k: v for k, v in RETRY_STATS.items() if k != "by_class"},
             "by_class": dict(RETRY_STATS.get("by_class") or {}),
+            "net_bypass_retries": _proxy_mode.bypass_retries(),
         },
         "usage": _usage_rollup(rows, roll_model_rows),
     }
@@ -6979,8 +7068,14 @@ def _validate_online_cfg(cfg: dict, is_image: bool):
         if not base.startswith(("http://", "https://")):
             return JSONResponse({"error": "base_url 须以 http:// 或 https:// 开头"}, status_code=400)
     proxy = str(cfg.get("proxy") or "").strip()
-    if proxy and not proxy.startswith(("http://", "https://", "socks5://")):
-        return JSONResponse({"error": "proxy 须为 http(s):// 或 socks5:// 开头"}, status_code=400)
+    perr = _proxy_mode.validate_proxy_url(proxy)
+    if perr:
+        return JSONResponse({"error": perr}, status_code=400)
+    merr = _proxy_mode.validate_mode(cfg.get("proxy_mode"))
+    if merr:
+        return JSONResponse({"error": merr}, status_code=400)
+    if str(cfg.get("proxy_mode") or "").strip() == "always" and not proxy:
+        return JSONResponse({"error": "proxy_mode=always 但未配置 proxy"}, status_code=400)
     ctx = cfg.get("ctx")
     if ctx not in (None, ""):
         try:
@@ -8656,6 +8751,16 @@ async def ui_providers_edit(request: Request):
         kp_err = _cfg_key_path_error(cfg)
         if kp_err is not None:
             return JSONResponse({"error": kp_err}, status_code=400)
+        _merr = _proxy_mode.validate_mode(cfg.get("proxy_mode"))
+        if _merr:
+            return JSONResponse({"error": _merr}, status_code=400)
+        _perr = _proxy_mode.validate_proxy_url(cfg.get("proxy"))
+        if _perr:
+            return JSONResponse({"error": _perr}, status_code=400)
+        if str(cfg.get("proxy_mode") or "").strip() == "always":
+            _old_proxy = (REG.providers_view().get(pid) or {}).get("proxy") if op == "update" else None
+            if not str(cfg.get("proxy") or _old_proxy or "").strip():
+                return JSONResponse({"error": "proxy_mode=always 但未配置 proxy"}, status_code=400)
     view_before = REG.providers_view()
     before = set((view_before.get(pid) or {}).get("models") or {})
     try:
@@ -9051,8 +9156,11 @@ async def _fetch_upstream_models(backend: "Backend") -> list[str]:
     if not base:
         raise ValueError("base_url 为空")
     headers = backend.headers()
-    async with httpx.AsyncClient(timeout=ONLINE_PROBE_TIMEOUT, proxy=backend.proxy) as client:
-        resp = await client.get(base + "/models", headers=headers)
+
+    async def _send(client: httpx.AsyncClient) -> httpx.Response:
+        return await client.get(base + "/models", headers=headers)
+
+    resp = await _with_proxy_fallback(backend, _send, timeout=ONLINE_PROBE_TIMEOUT)
     if resp.status_code >= 400:
         raise ValueError(f"上游 /models 返回 {resp.status_code}")
     data = resp.json()
