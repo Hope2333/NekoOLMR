@@ -101,7 +101,7 @@ Your next move: 用户已要求「插入拟订新计划（执行中计划不受�
   Commit: Y | feat(settings): 六模态 multi-tool 设置 schema
   Recommended task executor category: deep-low
 
-- [ ] 3. 图像理解设置 UI（压制/原图、格式/容器/编码器、码率 vs 压制比）
+- [x] 3. 图像理解设置 UI（压制/原图、格式/容器/编码器、码率 vs 压制比）
   What to do / Must NOT do: settings.js ext pane 渲染「图像理解」块：模式 seg（压制/原图）、格式 select（JPEG/PNG/WEBP）、容器 select（随格式联动或注释）、编码器 select（PIL/自动）、体积控制 radio（码率|压制比）+ 两个 range 滑条（未选中灰显）+ 实时数值标签；保存走 `_settings_save`。不改后端。
   Closes: GAP-3
   Parallelization: Wave 2 | Blocked by: 2 | Blocks: 6
@@ -111,7 +111,7 @@ Your next move: 用户已要求「插入拟订新计划（执行中计划不受�
   Commit: Y | feat(settings): 图像理解模态设置
   Recommended task executor category: visual-engineering
 
-- [ ] 4. 视频理解 + 生成类设置 UI
+- [x] 4. 视频理解 + 生成类设置 UI
   What to do / Must NOT do: 同 pane 渲染「视频理解」（抽帧 fps/帧数、容器、编码器、码率|压制比）与「生成类」四块（文生图/图生图/文生视频/图生视频：模型 select 来自 `/api/ui/registry` image/video 模型、尺寸/n/时长/清晰度等专有项）；ffmpeg 不存在时容器/编码器标注降级。不改后端。
   Closes: GAP-4, GAP-5
   Parallelization: Wave 2 | Blocked by: 2 | Blocks: 6
