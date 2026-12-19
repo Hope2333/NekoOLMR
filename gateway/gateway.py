@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import inspect
 import ctypes
 import json
@@ -1059,6 +1060,7 @@ TELEM_ROLL = _telemetry.BlockStore(TELEMETRY_DIR, "rollup")
 _TELEM_PENDING: list[dict[str, Any]] = []
 _TELEM_DIRTY: set[str] = set()
 _TELEM_LAST_PRUNE = 0.0
+_TELEM_LOCK = threading.Lock()
 
 
 def _telemetry_cfg() -> dict[str, float]:
@@ -1086,32 +1088,34 @@ def _telemetry_apply_cfg() -> None:
 
 
 def _telemetry_flush(force: bool = False) -> None:
-    """把待写原始行与已闭合的分钟桶写入块存储；节流裁剪。失败静默。"""
+    """把待写原始行与已闭合的分钟桶写入块存储；节流裁剪。失败静默。
+    _TELEM_LOCK 保证事件循环线程的 append 与后台 flush 线程互斥。"""
     global _TELEM_LAST_PRUNE
-    try:
-        if _TELEM_PENDING:
-            for row in _TELEM_PENDING:
-                TELEM_RAW.append(row)
-            _TELEM_PENDING.clear()
-        if _TELEM_DIRTY:
+    with _TELEM_LOCK:
+        try:
+            if _TELEM_PENDING:
+                for row in _TELEM_PENDING:
+                    TELEM_RAW.append(row)
+                _TELEM_PENDING.clear()
+            if _TELEM_DIRTY:
+                now = time.time()
+                for key in list(_TELEM_DIRTY):
+                    bucket = METRICS_ROLLUP.get(key)
+                    if not bucket:
+                        _TELEM_DIRTY.discard(key)
+                        continue
+                    if now - float(bucket.get("ts") or 0) >= 120:  # 桶已闭合，落盘一次
+                        TELEM_ROLL.append(dict(bucket))
+                        _TELEM_DIRTY.discard(key)
+            TELEM_RAW.flush()
+            TELEM_ROLL.flush()
             now = time.time()
-            for key in list(_TELEM_DIRTY):
-                bucket = METRICS_ROLLUP.get(key)
-                if not bucket:
-                    _TELEM_DIRTY.discard(key)
-                    continue
-                if now - float(bucket.get("ts") or 0) >= 120:  # 桶已闭合，落盘一次
-                    TELEM_ROLL.append(dict(bucket))
-                    _TELEM_DIRTY.discard(key)
-        TELEM_RAW.flush()
-        TELEM_ROLL.flush()
-        now = time.time()
-        if force or now - _TELEM_LAST_PRUNE > 600:
-            _TELEM_LAST_PRUNE = now
-            TELEM_RAW.prune(now)
-            TELEM_ROLL.prune(now)
-    except Exception:
-        pass
+            if force or now - _TELEM_LAST_PRUNE > 600:
+                _TELEM_LAST_PRUNE = now
+                TELEM_RAW.prune(now)
+                TELEM_ROLL.prune(now)
+        except Exception:
+            pass
 
 
 def _telemetry_restore() -> None:
@@ -1232,23 +1236,64 @@ def _metrics_restore(path: str | None = None) -> bool:
         return False
 
 
+_METRICS_WRITE_EXECUTOR: concurrent.futures.ThreadPoolExecutor | None = None
+_METRICS_PENDING_WRITES: list[concurrent.futures.Future[bool]] = []
+
+
+def _metrics_writer() -> concurrent.futures.ThreadPoolExecutor:
+    """单线程写手：按提交顺序落盘，tmp+os.replace 原子写不互相踩。"""
+    global _METRICS_WRITE_EXECUTOR
+    if _METRICS_WRITE_EXECUTOR is None:
+        _METRICS_WRITE_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="metrics-write"
+        )
+    return _METRICS_WRITE_EXECUTOR
+
+
+def _metrics_write_and_telemetry(snapshot: dict[str, Any]) -> bool:
+    try:
+        os.makedirs(os.path.dirname(METRICS_STATE), exist_ok=True)
+        tmp = METRICS_STATE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(snapshot, fh, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp, METRICS_STATE)
+    except Exception:
+        return False
+    _telemetry_flush()
+    return True
+
+
 def _metrics_flush(force: bool = False) -> bool:
-    """节流写盘；失败静默。"""
+    """节流写盘；失败静默。事件循环内把序列化/写盘交给单线程后台写手（不阻塞 loop，
+    快照在调用线程按序抓取）；同步上下文（脚本/单测）直接写，落盘后立刻可读。"""
     global _METRICS_LAST_FLUSH
     now = time.monotonic()
     if not force and now - _METRICS_LAST_FLUSH < METRICS_FLUSH_MIN_S:
         return False
     _METRICS_LAST_FLUSH = now
+    snapshot = _metrics_snapshot()
     try:
-        os.makedirs(os.path.dirname(METRICS_STATE), exist_ok=True)
-        tmp = METRICS_STATE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(_metrics_snapshot(), fh, ensure_ascii=False, separators=(",", ":"))
-        os.replace(tmp, METRICS_STATE)
-        _telemetry_flush()
-        return True
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return _metrics_write_and_telemetry(snapshot)
+    try:
+        fut = _metrics_writer().submit(_metrics_write_and_telemetry, snapshot)
     except Exception:
         return False
+    _METRICS_PENDING_WRITES.append(fut)
+    if len(_METRICS_PENDING_WRITES) > 16:
+        del _METRICS_PENDING_WRITES[:-8]
+    return True
+
+
+async def _metrics_flush_drain() -> None:
+    """等待已提交的后台落盘完成（lifespan 退出/测试用）。"""
+    pending = [f for f in _METRICS_PENDING_WRITES if not f.done()]
+    for fut in pending:
+        try:
+            await asyncio.wrap_future(fut)
+        except Exception:
+            pass
 
 
 
@@ -1492,7 +1537,8 @@ def _rollup_add(row: dict[str, Any]) -> None:
     bm["cached"] += int(row.get("tokens_cached") or 0)
     bm["prompt"] += int(row.get("tokens_prompt") or 0)
     if len(_TELEM_DIRTY) < 10000:
-        _TELEM_DIRTY.add(key)
+        with _TELEM_LOCK:
+            _TELEM_DIRTY.add(key)
 
 
 def _rollup_prune() -> None:
@@ -1537,7 +1583,8 @@ def _record_call(name: str, upstream: str | None, response: Any, t0: float,
         }
         METRICS.append(entry)
         if len(_TELEM_PENDING) < 5000:
-            _TELEM_PENDING.append(entry)
+            with _TELEM_LOCK:
+                _TELEM_PENDING.append(entry)
         if len(METRICS) > METRICS_MAX:
             _compact_metrics(len(METRICS) - METRICS_MAX)
         _metrics_flush()
@@ -2048,6 +2095,7 @@ async def lifespan(_: FastAPI):
         yield
     finally:
         _metrics_flush(force=True)
+        await _metrics_flush_drain()
         try:
             _limits_mgr().close()  # 退出前强制落盘限流状态（否则 rpm/tpm 恢复永远是死功能）
         except Exception as _lim_exc:  # noqa: BLE001
@@ -2421,22 +2469,36 @@ def _rule_sources(provider: dict[str, Any] | None, team: dict[str, Any] | None =
     return out
 
 
-_HTTP_POOL: dict[tuple[str, float], httpx.AsyncClient] = _state.http_pool
+_HTTP_POOL: dict[tuple[Any, ...], httpx.AsyncClient] = _state.http_pool
 
 
-def _pool_client(proxy: str | None, timeout: float) -> httpx.AsyncClient:
-    """按 (proxy, timeout) 复用 AsyncClient：保留 keep-alive，省掉每次请求的
-    TCP/TLS 握手与 FD 抖动。调用方**不**负责关闭（进程退出时统一关）。"""
-    key = (str(proxy or ""), float(timeout))
+def _pool_client(proxy: str | None, timeout: float, *, stream: bool = False) -> httpx.AsyncClient:
+    """按 (proxy, timeout, stream) 复用 AsyncClient：保留 keep-alive，省掉每次请求的
+    TCP/TLS 握手与 FD 抖动。调用方**不**负责关闭（进程退出时统一关）。
+    流式用独立池条目（超时带 connect=10s；response.aclose 后连接自动归还本 client）。"""
+    key = (str(proxy or ""), float(timeout), bool(stream))
     client = _HTTP_POOL.get(key)
     if client is None or client.is_closed:
+        tmo: Any = httpx.Timeout(timeout, connect=10.0) if stream else timeout
         client = httpx.AsyncClient(
-            timeout=timeout,
+            timeout=tmo,
             proxy=proxy,
             limits=httpx.Limits(max_connections=64, max_keepalive_connections=16, keepalive_expiry=90.0),
         )
+        client._neko_pooled = True
         _HTTP_POOL[key] = client
     return client
+
+
+async def _stream_client_close(client: Any) -> None:
+    """流式收尾关闭 client：池化 client 不关（连接随 response.aclose 归还池），
+    测试/未池化 fake client 照旧 aclose。"""
+    if client is None or getattr(client, "_neko_pooled", False):
+        return
+    try:
+        await client.aclose()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 async def _close_pool() -> None:
@@ -2458,14 +2520,11 @@ async def _upstream_post(backend: "Backend", path: str, p: dict[str, Any],
 
 
 async def _upstream_open_stream(backend: "Backend", path: str, p: dict[str, Any]):
-    """单次流式开流（测试 seam）：返回 (client, response)；异常已 aclose 并上抛。active 由调用方管。"""
-    client = httpx.AsyncClient(timeout=httpx.Timeout(1800.0, connect=10.0), proxy=backend.proxy)
-    try:
-        request = client.build_request("POST", backend.base() + path, json=p, headers=backend.headers())
-        response = await client.send(request, stream=True)
-    except Exception:
-        await client.aclose()
-        raise
+    """单次流式开流（测试 seam）：返回 (client, response)；异常上抛。active 由调用方管。
+    流式 client 走 (proxy, 1800s, stream=True) 池复用；连接随 response.aclose 归还池。"""
+    client = _pool_client(backend.proxy, 1800.0, stream=True)
+    request = client.build_request("POST", backend.base() + path, json=p, headers=backend.headers())
+    response = await client.send(request, stream=True)
     return client, response
 
 
@@ -2634,7 +2693,7 @@ async def _hedge_open_stream(
             client, response = await _upstream_open_stream(backend, path, dict(p))
             if response.status_code >= 400:
                 await response.aclose()
-                await client.aclose()
+                await _stream_client_close(client)
                 return None
             return client, response
         except asyncio.CancelledError:
@@ -2642,14 +2701,14 @@ async def _hedge_open_stream(
             # 否则 cancel 传播时 _upstream_open_stream 的 except Exception 捕不到 → 连接泄漏。
             if client is not None:
                 try:
-                    await client.aclose()
+                    await _stream_client_close(client)
                 except Exception:  # noqa: BLE001
                     pass
             raise
         except Exception:  # noqa: BLE001
             if client is not None:
                 try:
-                    await client.aclose()
+                    await _stream_client_close(client)
                 except Exception:  # noqa: BLE001
                     pass
             return None
@@ -3309,7 +3368,7 @@ async def openai_chat(request: Request):
         if response.status_code >= 400:
             raw = await response.aread()
             await response.aclose()
-            await client.aclose()
+            await _stream_client_close(client)
             return _json_error_response(raw, response.status_code, "openai")
         return StreamingResponse(_relay_sse(response, client), media_type="text/event-stream")
     body, injected = _with_modality_tools(body)
@@ -3504,7 +3563,7 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
             except Exception:
                 pass
         await response.aclose()
-        await client.aclose()
+        await _stream_client_close(client)
 
 
 async def _open_stream_with_retry(
@@ -3621,7 +3680,7 @@ async def _open_stream_with_retry(
         except asyncio.TimeoutError:
             _release_lease(bucket, lease, ctx_hint or 0)
             await response.aclose()
-            await client.aclose()
+            await _stream_client_close(client)
             raise RuntimeError(
                 f"{name} 返回 {response.status_code} 但错误响应体读取超时"
                 f"（{STREAM_ERROR_READ_TIMEOUT}s，上游保持连接未关闭）"
@@ -3633,7 +3692,7 @@ async def _open_stream_with_retry(
         if response.status_code == 413:
             _release_lease(bucket, lease, ctx_hint or 0)
             await response.aclose()
-            await client.aclose()
+            await _stream_client_close(client)
             if shrink_level < _PAYLOAD_413_LEVELS:
                 shrink_level += 1
                 p0 = _shrink_payload(p0, shrink_level)
@@ -3668,7 +3727,7 @@ async def _open_stream_with_retry(
         )
         _release_lease(bucket, lease, ctx_hint or 0)
         await response.aclose()
-        await client.aclose()
+        await _stream_client_close(client)
         if decision == "route":
             if not pinned:
                 attempted.add(name)
@@ -3739,7 +3798,7 @@ async def openai_completions(request: Request):
         if response.status_code >= 400:
             raw = await response.aread()
             await response.aclose()
-            await client.aclose()
+            await _stream_client_close(client)
             return _json_error_response(raw, response.status_code, "openai")
         return StreamingResponse(_relay_sse(response, client), media_type="text/event-stream")
     response = await _post_json_with_retry("/completions", body, sid, body.get("model"), ctx_hint)
@@ -4027,7 +4086,7 @@ async def anthropic_messages(request: Request):
         if response.status_code >= 400:
             raw = await response.aread()
             await response.aclose()
-            await client.aclose()
+            await _stream_client_close(client)
             return JSONResponse(error_payload("anthropic", _upstream_error_message(raw)), status_code=response.status_code)
         return StreamingResponse(_anthropic_stream(response, client, backend_name, requested_model), media_type="text/event-stream")
     response = await _post_json_with_retry("/chat/completions", payload, sid, body.get("model"), ctx_hint)
@@ -4158,7 +4217,7 @@ async def _anthropic_stream(response: httpx.Response, client: httpx.AsyncClient,
             except Exception:
                 pass
         await response.aclose()
-        await client.aclose()
+        await _stream_client_close(client)
 
 
 @app.post("/v1/messages/count_tokens")
@@ -4983,7 +5042,7 @@ async def _ollama_chat_stream_with_retry(payload: dict[str, Any], sid: str | Non
         }, ensure_ascii=False) + "\n").encode()
     finally:
         await response.aclose()
-        await client.aclose()
+        await _stream_client_close(client)
 
 
 @app.post("/api/generate")
@@ -5021,7 +5080,7 @@ async def ollama_generate(request: Request):
                 }, ensure_ascii=False) + "\n").encode()
             finally:
                 await response.aclose()
-                await client.aclose()
+                await _stream_client_close(client)
         return StreamingResponse(stream(), media_type="application/x-ndjson")
     response = await _post_json_with_retry("/chat/completions", payload, sid, body.get("model"), ctx_hint)
     if response.status_code >= 400:
@@ -5238,7 +5297,7 @@ async def gemini_generate(model_path: str, request: Request):
                     except Exception:
                         pass
                 await response.aclose()
-                await client.aclose()
+                await _stream_client_close(client)
         return StreamingResponse(stream(), media_type="text/event-stream")
     response = await _post_json_with_retry("/chat/completions", payload, sid, raw_name, ctx_hint)
     if response.status_code >= 400:
@@ -5660,19 +5719,36 @@ def _plugin_model_entries() -> list[dict[str, Any]]:
     return out
 
 
+_OVERVIEW_TTL_S = 1.5
+_OVERVIEW_CACHE: dict[str, Any] = {"ts": -1e9, "key": None, "value": None}
+
+
 @app.get("/api/ui/overview")
 async def ui_overview():
+    # 短 TTL 缓存：4s 前端轮询下最坏陈旧 1.5s；键持有被调函数对象引用，monkeypatch 即失效。
+    cache_key = (
+        _probe_all, _gpu_snapshot, _metrics_agg, _running_local_count,
+        _tier_plan, _tier_ladder, _online_snapshot, _plugin_model_entries,
+        model_card, _backend_runtime, _online_host,
+    )
+    now_mono = time.monotonic()
+    if (
+        _OVERVIEW_CACHE["key"] == cache_key
+        and now_mono - float(_OVERVIEW_CACHE["ts"]) < _OVERVIEW_TTL_S
+        and _OVERVIEW_CACHE["value"] is not None
+    ):
+        return _OVERVIEW_CACHE["value"]
     probes, _gpu = await asyncio.gather(_probe_all(), asyncio.to_thread(_gpu_snapshot))
     _free = int((_gpu or {}).get("free_mib") or 0)
     _run = _running_local_count()
     decision = _tier_plan(_free, 0, _run, False)
     decision["reserve_mib"] = T1_RESERVE_MIB
     now = time.monotonic()
-    return {
+    out = {
         "service": GATEWAY_NAME,
         "uptime_seconds": round(time.time() - STARTED_AT, 1),
         "default": REG["default"],
-        "gpu": await asyncio.to_thread(_gpu_snapshot),
+        "gpu": _gpu,
         "t1": {
             "decision": decision,
             "ladder": [
@@ -5711,6 +5787,9 @@ async def ui_overview():
         "metrics": {"entries": len(METRICS), "max": METRICS_MAX},
         "metrics24h": _metrics_agg(86400),
     }
+    # 只在完整构建成功后写缓存：任何一步抛错都不会留下半成品。
+    _OVERVIEW_CACHE.update(ts=time.monotonic(), key=cache_key, value=out)
+    return out
 
 
 def _usage_rollup(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
