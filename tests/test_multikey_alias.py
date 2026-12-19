@@ -3,10 +3,18 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gateway.gateway as G  # noqa: E402
 
 from fastapi.testclient import TestClient  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _allow_tmp_keys(tmp_path, monkeypatch):
+    """本测试用 tmp_path 下的临时 key 文件；把 tmp 加入白名单根。"""
+    monkeypatch.setattr(G, "_SECRET_PATH_ROOTS", G._SECRET_PATH_ROOTS + (str(tmp_path),))
 
 
 def test_multikey_parse(tmp_path):

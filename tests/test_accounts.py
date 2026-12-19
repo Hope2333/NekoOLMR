@@ -1,5 +1,14 @@
 """多帐号（accounts）接线：标签轮转 / 按帐号分桶 / 缺省回退"""
+import pytest
+
+import gateway.gateway as gw
 from gateway.gateway import Backend, _account_label
+
+
+@pytest.fixture(autouse=True)
+def _allow_tmp_keys(tmp_path, monkeypatch):
+    """本测试用 tmp_path 下的临时 key 文件；把 tmp 加入白名单根。"""
+    monkeypatch.setattr("gateway.gateway._SECRET_PATH_ROOTS", gw._SECRET_PATH_ROOTS + (str(tmp_path),))
 
 
 def _be(cfg):

@@ -27,6 +27,7 @@ def reg(tmp_path, monkeypatch):
     monkeypatch.setattr(gw, "REG", r)
     monkeypatch.setattr(gw, "REG_PATH", tmp_path / "registry.json")
     monkeypatch.setattr(gw, "_registry_save", lambda: None)  # save 的 v2 re-split 会重建 providers；本测只验 op 逻辑
+    monkeypatch.setattr("gateway.gateway._SECRET_PATH_ROOTS", gw._SECRET_PATH_ROOTS + (str(tmp_path),))
     return r
 
 

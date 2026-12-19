@@ -64,11 +64,65 @@ FAILOVER_ENABLED = os.environ.get("GATEWAY_FAILOVER", "1") not in ("0", "false",
 SESSION_AFFINITY_TTL = float(os.environ.get("GATEWAY_SESSION_TTL", "300"))
 
 
+# key_path 白名单根（resolve 后必须落在这两个目录内，防任意文件读当密钥外发）
+_SECRET_PATH_ROOTS = ("~/.secrets", "~/.config/neko-olmr")
+
+
+def _secret_path_allowed(path: Any) -> bool:
+    """key_path 白名单：~ 展开并 resolve 后必须位于 ~/.secrets 或 ~/.config/neko-olmr 内。
+
+    先 resolve（解析 symlink 与 ``..``）再做包含判断，任何逃出白名单的路径一律拒绝。
+    """
+    raw = str(path or "").strip()
+    if not raw:
+        return False
+    try:
+        resolved = Path(expand(raw)).resolve()
+        for root in _SECRET_PATH_ROOTS:
+            root_res = Path(expand(root)).resolve()
+            if resolved == root_res or root_res in resolved.parents:
+                return True
+    except (OSError, ValueError, RuntimeError):
+        return False
+    return False
+
+
+def _key_path_error(path: Any) -> str | None:
+    """校验 key_path（支持分号/逗号多路径）。返回中文错误消息或 None（通过）。"""
+    if path is None or str(path).strip() == "":
+        return None
+    for part in re.split(r"[;,]", str(path)):
+        part = part.strip()
+        if part and not _secret_path_allowed(part):
+            return (
+                f"key_path 不允许：{part}（仅允许 ~/.secrets/ 或 "
+                "~/.config/neko-olmr/ 内的密钥文件）"
+            )
+    return None
+
+
+def _cfg_key_path_error(cfg: Any) -> str | None:
+    """校验 cfg 里的 key_path 与 accounts[].key_path 是否都在白名单内。"""
+    if not isinstance(cfg, dict):
+        return None
+    err = _key_path_error(cfg.get("key_path"))
+    if err:
+        return err
+    accs = cfg.get("accounts")
+    if isinstance(accs, list):
+        for acc in accs:
+            if isinstance(acc, dict):
+                err = _key_path_error(acc.get("key_path"))
+                if err:
+                    return err
+    return None
+
+
 def _load_api_keys(path: Any) -> list[str]:
     """从 key_path 读取 1..N 个 API key（分号分隔路径，惰性调用，绝不打印 key 本体）。
 
     ``key_path`` 可为单路径，或 ``~/.secrets/a;~/.secrets/b;~/.secrets/c``。
-    空/缺失文件被跳过；全部失败返回空列表。轮转由 Backend.rotate_key 负责。
+    空/缺失文件及白名单外路径被跳过；全部失败返回空列表。轮转由 Backend.rotate_key 负责。
     """
     if not path:
         return []
@@ -79,6 +133,8 @@ def _load_api_keys(path: Any) -> list[str]:
         if not part or part in seen:
             continue
         seen.add(part)
+        if not _secret_path_allowed(part):
+            continue
         try:
             with open(expand(part)) as fh:
                 key = fh.read().strip()
@@ -5443,6 +5499,48 @@ async def _ui_no_cache(request: Request, call_next):
     return response
 
 
+# Host 白名单默认值（含 testserver 供 pytest TestClient 使用）；
+# NEKO_ALLOWED_HOSTS 逗号分隔可追加额外主机名（不含端口）。
+_DEFAULT_ALLOWED_HOSTS = ("127.0.0.1", "localhost", "[::1]", "::1", "testserver")
+
+
+def _allowed_hosts() -> set[str]:
+    hosts = {h.strip().lower() for h in _DEFAULT_ALLOWED_HOSTS if h.strip()}
+    extra = os.environ.get("NEKO_ALLOWED_HOSTS", "")
+    for h in extra.split(","):
+        h = h.strip().lower()
+        if not h:
+            continue
+        bare = h.strip("[]")
+        hosts.update({h, bare, f"[{bare}]"})
+    return hosts
+
+
+def _host_header_name(host_header: str) -> str:
+    """从 Host 头取主机名（去端口；IPv6 保留方括号形式）。"""
+    h = host_header.strip().lower()
+    if h.startswith("["):
+        end = h.find("]")
+        if end != -1:
+            return h[: end + 1]
+        return h
+    if h.count(":") == 1:
+        return h.rsplit(":", 1)[0]
+    return h
+
+
+@app.middleware("http")
+async def _host_check(request: Request, call_next):
+    """Host 白名单校验：拒绝伪造 Host（DNS rebinding 打本地 127.0.0.1:8100）。"""
+    host_header = request.headers.get("host")
+    if not host_header:
+        return JSONResponse({"error": "缺少 Host 头"}, status_code=403)
+    name = _host_header_name(host_header)
+    if name not in _allowed_hosts():
+        return JSONResponse({"error": f"Host 不允许：{host_header}"}, status_code=403)
+    return await call_next(request)
+
+
 @app.get("/ui")
 async def ui_index():
     html = _ui_entry_html()
@@ -6300,7 +6398,8 @@ async def ui_action(request: Request):
             if proc is not None and proc.poll() is None:
                 proc.terminate()
                 try:
-                    proc.wait(timeout=10)
+                    # 同步 wait 会占住事件循环最多 10s（停后端时全站卡死）；放到线程。
+                    await asyncio.wait_for(asyncio.to_thread(proc.wait, 10), timeout=11)
                 except Exception:
                     proc.kill()
             backend.proc = None
@@ -6670,6 +6769,10 @@ def _validate_model_op(core: str, name: str, cfg: dict, *, is_image: bool):
         return JSONResponse({"error": "name 必填且不可含 /"}, status_code=400)
     if core in ("add", "update") and (not isinstance(cfg, dict) or not cfg):
         return JSONResponse({"error": "cfg 须为非空对象"}, status_code=400)
+    if core in ("add", "update"):
+        kp_err = _cfg_key_path_error(cfg)
+        if kp_err is not None:
+            return JSONResponse({"error": kp_err}, status_code=400)
     backend_kind = str(cfg.get("backend") or "").strip().lower()
     if core in ("add", "update") and backend_kind in ("online", "auto") and not is_image:
         err = _validate_online_cfg(cfg, is_image=False)
@@ -6936,6 +7039,9 @@ async def ui_keys_op(request: Request):
                     kp = acc.get("key_path") or ""
                     break
         kp = kp or pv.get("key_path") or ""
+        kp_err = _key_path_error(kp)
+        if kp_err is not None:
+            return JSONResponse({"error": kp_err}, status_code=400)
         keys = _load_api_keys(kp) if kp else []
         if not keys:
             return JSONResponse({"error": "key 文件不存在或为空"}, status_code=400)
@@ -6962,6 +7068,9 @@ async def ui_keys_op(request: Request):
         kp = str(body.get("key_path") or "").strip()
         if not name or not kp:
             return JSONResponse({"error": "name 与 key_path 必填"}, status_code=400)
+        kp_err = _key_path_error(kp)
+        if kp_err is not None:
+            return JSONResponse({"error": kp_err}, status_code=400)
         accs = pv.setdefault("accounts", [])
         if any(a.get("name") == name for a in accs):
             return JSONResponse({"error": "帐号名重复"}, status_code=409)
@@ -8200,6 +8309,10 @@ async def ui_providers_edit(request: Request):
     pid = str(body.get("name") or body.get("id") or "").strip()
     if not pid or "/" in pid:
         return JSONResponse({"error": "provider name 必填且不可含 /"}, status_code=400)
+    if op in ("add", "update"):
+        kp_err = _cfg_key_path_error(cfg)
+        if kp_err is not None:
+            return JSONResponse({"error": kp_err}, status_code=400)
     view_before = REG.providers_view()
     before = set((view_before.get(pid) or {}).get("models") or {})
     try:
