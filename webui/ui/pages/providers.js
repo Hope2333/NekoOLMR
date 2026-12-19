@@ -514,6 +514,18 @@ async function delReg(name, img) {
 
 
 
+/* ktest/kdel 按钮 dataset 编解码（审计 P2 #10：帐号名含 | 时 split("|") 错位）。
+ * 各段 encodeURIComponent 后无 |，拼 `enc(p)|enc(a)`，读端 split("|") + 逐段解码即可安全还原；
+ * 编码产物不含引号/<>/，可直接嵌 HTML 属性。纯函数，导出供 tests/ui/keypair.test.js 测。 */
+export function keyBtnAttr(provider, account) {
+  return `${encodeURIComponent(String(provider ?? ""))}|${encodeURIComponent(String(account ?? ""))}`;
+}
+export function parseKeyBtnAttr(dataset) {
+  const [ep, ea] = String(dataset ?? "").split("|");
+  const dec = (s) => { if (!s) return ""; try { return decodeURIComponent(s); } catch { return s; } };
+  return [dec(ep), dec(ea)];
+}
+
 export async function refreshKeys() {
   const body = $("#keys-body");
   const sel = $("#keys-provider");
@@ -538,8 +550,8 @@ export async function refreshKeys() {
       <td>${k.exists ? pill("在", "ok") : pill("缺", "err")}</td>
       <td>${k.models}</td>
       <td class="ta-r">
-        <button class="mini" data-ktest="${esc(k.provider)}|${esc(k.account)}">测试</button>
-        <button class="mini danger" data-kdel="${esc(k.provider)}|${esc(k.account)}">删除</button>
+        <button class="mini" data-ktest="${keyBtnAttr(k.provider, k.account)}">测试</button>
+        <button class="mini danger" data-kdel="${keyBtnAttr(k.provider, k.account)}">删除</button>
       </td>
     </tr>`).join("") || emptyRow(6, "无钥匙");
 }
@@ -600,7 +612,7 @@ export function wireKeys() {
   if (body) body.addEventListener("click", async (ev) => {
     const btn = ev.target.closest("button[data-ktest],button[data-kdel]");
     if (!btn) return;
-    const [pid, acc] = (btn.dataset.ktest || btn.dataset.kdel || "").split("|");
+    const [pid, acc] = parseKeyBtnAttr(btn.dataset.ktest || btn.dataset.kdel || "");
     if (btn.dataset.ktest) {
       const r = await jsonFetch("/api/ui/keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "test", provider: pid, account: acc }) });
       toast(r.ok ? `测试通过（${r.count} 模型）` : `测试失败：${r.error || r.status}`, r.ok ? "ok" : "error");

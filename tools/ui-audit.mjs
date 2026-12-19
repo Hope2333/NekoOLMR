@@ -80,22 +80,40 @@ class CDP {
   }
 }
 
+let launchedProc = null;
+let launchedDir = null;
+
+/* P2 #12：launch 失败（超时/早退）与 main() 异常时 kill 已 spawn 的 chromium 并删 profile 目录，避免孤儿进程 + /tmp/ui-audit-prof-* 累积。成功路径保持原行为（main() 末尾 SIGKILL）。 */
+function cleanupLaunch() {
+  try { launchedProc?.kill("SIGKILL"); } catch { /* 已退出的进程 kill 为 no-op */ }
+  try { if (launchedDir) fs.rmSync(launchedDir, { recursive: true, force: true }); } catch { /* 目录不存在则忽略 */ }
+  launchedProc = null;
+  launchedDir = null;
+}
+
 async function launch() {
+  launchedDir = `/tmp/ui-audit-prof-${Date.now()}`;
   const proc = spawn(CHROME, [
     "--headless=new", "--disable-gpu", "--hide-scrollbars", "--remote-debugging-port=0",
     "--window-size=1440,1000", "--no-first-run", "--no-default-browser-check",
-    `--user-data-dir=/tmp/ui-audit-prof-${Date.now()}`, "about:blank",
+    `--user-data-dir=${launchedDir}`, "about:blank",
   ]);
+  launchedProc = proc;
   let buf = "";
-  return await new Promise((res, rej) => {
-    const t = setTimeout(() => rej(new Error("chromium 启动超时")), 15000);
-    proc.stderr.on("data", (d) => {
-      buf += d.toString();
-      const m = buf.match(/ws:\/\/[^\s]+/);
-      if (m) { clearTimeout(t); res({ proc, ws: m[0] }); }
+  try {
+    return await new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error("chromium 启动超时")), 15000);
+      proc.stderr.on("data", (d) => {
+        buf += d.toString();
+        const m = buf.match(/ws:\/\/[^\s]+/);
+        if (m) { clearTimeout(t); res({ proc, ws: m[0] }); }
+      });
+      proc.on("exit", (c) => rej(new Error(`chromium 退出 ${c}`)));
     });
-    proc.on("exit", (c) => rej(new Error(`chromium 退出 ${c}`)));
-  });
+  } catch (e) {
+    cleanupLaunch();
+    throw e;
+  }
 }
 
 const PROBE = `(() => {
@@ -212,4 +230,4 @@ async function main() {
   process.exit(bad.length ? 1 : 0);
 }
 
-main().catch((e) => { console.error("AUDIT ERROR:", e.message); process.exit(2); });
+main().catch((e) => { console.error("AUDIT ERROR:", e.message); cleanupLaunch(); process.exit(2); });
