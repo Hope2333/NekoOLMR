@@ -1,6 +1,6 @@
 {
   "base": "http://127.0.0.1:8100",
-  "generatedAt": "2026-12-10T22:15:16.428Z",
+  "generatedAt": "2026-12-19T17:47:17.987Z",
   "viewports": [
     1440,
     834,
@@ -44,6 +44,22 @@
     {
       "theme": "dark",
       "viewport": 1440,
+      "name": "overview",
+      "check": "struct",
+      "imgNoAlt": 0,
+      "a11yNoName": 0,
+      "iconNoLabel": 0,
+      "dupIds": [],
+      "formUnlabeled": 0,
+      "headingSkip": 0,
+      "h1": 1,
+      "hasMain": true,
+      "warn": false,
+      "bad": false
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
       "name": "models",
       "page": "page-models",
       "sw": 1440,
@@ -52,6 +68,22 @@
       "empty": 0,
       "unlabeled": 0,
       "title": "模型",
+      "bad": false
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
+      "name": "models",
+      "check": "struct",
+      "imgNoAlt": 0,
+      "a11yNoName": 0,
+      "iconNoLabel": 0,
+      "dupIds": [],
+      "formUnlabeled": 0,
+      "headingSkip": 0,
+      "h1": 1,
+      "hasMain": true,
+      "warn": false,
       "bad": false
     },
     {
@@ -70,6 +102,22 @@
     {
       "theme": "dark",
       "viewport": 1440,
+      "name": "providers",
+      "check": "struct",
+      "imgNoAlt": 0,
+      "a11yNoName": 0,
+      "iconNoLabel": 0,
+      "dupIds": [],
+      "formUnlabeled": 0,
+      "headingSkip": 0,
+      "h1": 1,
+      "hasMain": true,
+      "warn": false,
+      "bad": false
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
       "name": "keys",
       "page": "page-keys",
       "sw": 1440,
@@ -78,6 +126,22 @@
       "empty": 0,
       "unlabeled": 0,
       "title": "钥匙",
+      "bad": false
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
+      "name": "keys",
+      "check": "struct",
+      "imgNoAlt": 0,
+      "a11yNoName": 0,
+      "iconNoLabel": 0,
+      "dupIds": [],
+      "formUnlabeled": 0,
+      "headingSkip": 0,
+      "h1": 1,
+      "hasMain": true,
+      "warn": false,
       "bad": false
     },
     {
@@ -96,6 +160,22 @@
     {
       "theme": "dark",
       "viewport": 1440,
+      "name": "teams",
+      "check": "struct",
+      "imgNoAlt": 0,
+      "a11yNoName": 0,
+      "iconNoLabel": 0,
+      "dupIds": [],
+      "formUnlabeled": 0,
+      "headingSkip": 0,
+      "h1": 1,
+      "hasMain": true,
+      "warn": false,
+      "bad": false
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
       "name": "sessions",
       "page": "page-sessions",
       "sw": 1440,
@@ -104,6 +184,22 @@
       "empty": 0,
       "unlabeled": 0,
       "title": "会话",
+      "bad": false
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
+      "name": "sessions",
+      "check": "struct",
+      "imgNoAlt": 0,
+      "a11yNoName": 0,
+      "iconNoLabel": 0,
+      "dupIds": [],
+      "formUnlabeled": 0,
+      "headingSkip": 0,
+      "h1": 1,
+      "hasMain": true,
+      "warn": false,
       "bad": false
     },
     {
@@ -122,6 +218,22 @@
     {
       "theme": "dark",
       "viewport": 1440,
+      "name": "metrics",
+      "check": "struct",
+      "imgNoAlt": 0,
+      "a11yNoName": 0,
+      "iconNoLabel": 0,
+      "dupIds": [],
+      "formUnlabeled": 0,
+      "headingSkip": 0,
+      "h1": 1,
+      "hasMain": true,
+      "warn": false,
+      "bad": false
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
       "name": "analysis",
       "page": "page-analysis",
       "sw": 1440,
@@ -130,6 +242,22 @@
       "empty": 0,
       "unlabeled": 0,
       "title": "分析",
+      "bad": false
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
+      "name": "analysis",
+      "check": "struct",
+      "imgNoAlt": 0,
+      "a11yNoName": 0,
+      "iconNoLabel": 0,
+      "dupIds": [],
+      "formUnlabeled": 0,
+      "headingSkip": 0,
+      "h1": 1,
+      "hasMain": true,
+      "warn": false,
       "bad": false
     },
     {
@@ -148,6 +276,22 @@
     {
       "theme": "dark",
       "viewport": 1440,
+      "name": "investigate",
+      "check": "struct",
+      "imgNoAlt": 0,
+      "a11yNoName": 0,
+      "iconNoLabel": 0,
+      "dupIds": [],
+      "formUnlabeled": 0,
+      "headingSkip": 0,
+      "h1": 1,
+      "hasMain": true,
+      "warn": false,
+      "bad": false
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
       "name": "blueprints",
       "page": "page-blueprints",
       "sw": 1440,
@@ -156,6 +300,22 @@
       "empty": 0,
       "unlabeled": 0,
       "title": "设置",
+      "bad": false
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
+      "name": "blueprints",
+      "check": "struct",
+      "imgNoAlt": 0,
+      "a11yNoName": 0,
+      "iconNoLabel": 0,
+      "dupIds": [],
+      "formUnlabeled": 0,
+      "headingSkip": 0,
+      "h1": 1,
+      "hasMain": true,
+      "warn": false,
       "bad": false
     },
     {
@@ -174,6 +334,22 @@
     {
       "theme": "dark",
       "viewport": 1440,
+      "name": "net",
+      "check": "struct",
+      "imgNoAlt": 0,
+      "a11yNoName": 0,
+      "iconNoLabel": 0,
+      "dupIds": [],
+      "formUnlabeled": 0,
+      "headingSkip": 0,
+      "h1": 1,
+      "hasMain": true,
+      "warn": false,
+      "bad": false
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
       "name": "nr",
       "page": "page-nr",
       "sw": 1440,
@@ -187,6 +363,22 @@
     {
       "theme": "dark",
       "viewport": 1440,
+      "name": "nr",
+      "check": "struct",
+      "imgNoAlt": 0,
+      "a11yNoName": 0,
+      "iconNoLabel": 0,
+      "dupIds": [],
+      "formUnlabeled": 0,
+      "headingSkip": 0,
+      "h1": 1,
+      "hasMain": true,
+      "warn": false,
+      "bad": false
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
       "name": "wsprobe",
       "page": "page-wsprobe",
       "sw": 1440,
@@ -195,6 +387,22 @@
       "empty": 0,
       "unlabeled": 0,
       "title": "wsprobe",
+      "bad": false
+    },
+    {
+      "theme": "dark",
+      "viewport": 1440,
+      "name": "wsprobe",
+      "check": "struct",
+      "imgNoAlt": 0,
+      "a11yNoName": 0,
+      "iconNoLabel": 0,
+      "dupIds": [],
+      "formUnlabeled": 0,
+      "headingSkip": 0,
+      "h1": 1,
+      "hasMain": true,
+      "warn": false,
       "bad": false
     },
     {
