@@ -3064,7 +3064,6 @@
     "team_probe_cooldown_s": 300.0,
     "model_hide_after": 3,
     "model_hide_ttl_s": 600.0,
-    "idle_seconds": 180.0,
     "t1_reserve_mib": 384,
     "net_proxy_mode": "inherit"
   }

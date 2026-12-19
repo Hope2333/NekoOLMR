@@ -52,6 +52,7 @@ def test_apply_idle_seconds_updates_global_and_registry(client):
     assert r.status_code == 200, r.text
     assert gw.IDLE == 600.0
     assert reg["idle_seconds"] == 600
+    assert "idle_seconds" not in reg.get("settings", {})  # 单源：不落 settings 副本
 
 
 def test_reject_unknown_out_of_range_and_empty(client):
@@ -65,8 +66,10 @@ def test_reject_unknown_out_of_range_and_empty(client):
 
 def test_persisted_settings_applied_on_startup(client, monkeypatch):
     c, reg = client
+    # 旧版曾把 idle_seconds 存进 settings；现在该副本被忽略（顶层为真源）。
     reg["settings"] = {"metrics_max": 4500, "idle_seconds": 900}
     monkeypatch.setattr(gw, "METRICS_MAX", 4000)
+    idle_before = gw.IDLE
     gw._apply_persisted_settings()
     assert gw.METRICS_MAX == 4500
-    assert gw.IDLE == 900.0
+    assert gw.IDLE == idle_before  # 顶层 idle_seconds 才生效，settings 副本被忽略

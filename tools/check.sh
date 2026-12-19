@@ -10,6 +10,7 @@ cd "$(dirname "$0")/.." || exit 1
 PY="${NEKO_TEST_PYTHON:-$HOME/.venvs/neko-test/bin/python}"
 BASE="${NEKO_BASE:-http://127.0.0.1:8100}"
 fail=0
+unverified=0
 declare -a RESULTS=()
 
 run() { # run <name> <cmd...>
@@ -45,6 +46,7 @@ if curl -s -m 3 -o /dev/null -w '%{http_code}' "$BASE/health" 2>/dev/null | grep
   run "ui-audit ($BASE)" node tools/ui-audit.mjs --base "$BASE"
 else
   RESULTS+=("SKIP  ui-audit (网关 $BASE 未运行)")
+  unverified=$((unverified + 1))
   echo ""
   echo "== ui-audit"
   echo "SKIP: $BASE/health 不可达，先启动网关再跑（见 docs/DEVELOPING.md）"
@@ -54,7 +56,10 @@ fi
 echo ""
 echo "======== 汇总 ========"
 printf '%s\n' "${RESULTS[@]}"
-if [ "$fail" -eq 0 ]; then
+if [ "$fail" -eq 0 ] && [ "$unverified" -gt 0 ]; then
+  echo "有 $unverified 项未验证（SKIP 不计失败，但不算全绿）"
+  echo "CHECK OK"
+elif [ "$fail" -eq 0 ]; then
   echo "CHECK OK"
 else
   echo "CHECK FAIL"

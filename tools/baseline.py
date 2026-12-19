@@ -23,6 +23,7 @@ import argparse
 import ast
 import hashlib
 import json
+import tempfile
 import os
 import subprocess
 import sys
@@ -171,6 +172,25 @@ def routing_fingerprints() -> dict:
     return result
 
 
+def _atomic_write_json(path: str, data) -> None:
+    """同目录 temp + fsync + os.replace：崩溃不会留下半截 baseline 文件。"""
+    directory = os.path.dirname(path) or "."
+    fd, tmp_name = tempfile.mkstemp(
+        dir=directory, prefix=f".{os.path.basename(path)}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="NekoOLMR 生产 8100 基线快照")
     parser.add_argument("--base", default="http://127.0.0.1:8100", help="网关 base URL")
@@ -225,8 +245,7 @@ def main() -> int:
 
     out_path = os.path.abspath(args.out)
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
+    _atomic_write_json(out_path, payload)
 
     print(f"[baseline] OK: {len(targets)} targets -> {out_path}")
     return 0

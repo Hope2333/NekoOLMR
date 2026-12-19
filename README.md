@@ -12,7 +12,7 @@
 | **OCR 工具链** | `ocr/` | MCP stdio | OXR int8 / PaddleOCR-VL / paddle 批量 + CLI + MCP server |
 | **PVL server** | `pvl/` | 8094 | PaddleOCR-VL 0.9B 整页文档解析（懒加载 + 闲置卸载） |
 | **OXR serving** | `oxr-serving/` | 8000 / 8090 | OXR 1.5B VLM（A+ int8 全参数）OpenAI 兼容 + 文档解析 |
-| **WebUI** | `webui/` | 8100 `/ui` | 零依赖控制台（vanilla HTML/CSS/JS，无构建链）：14 页（总览 / 模型 / 会话 / 指标 / 供应商 / 团组 / 设置 等），Prism 设计语言 |
+| **WebUI** | `webui/` | 8100 `/ui` | 零依赖控制台（vanilla HTML/CSS/JS，无构建链）：15 页（总览 / 模型 / 会话 / 指标 / 供应商 / 团组 / 设置 等），Prism 设计语言 |
 | **部署定义** | `deploy/` | — | systemd user units + opencode provider（拷自 `~/.config`，本仓为源） |
 | **权重** | `weights/` | — | 软链到 `~/models` 大权重（44G+，不入库） |
 
@@ -65,6 +65,14 @@ passthrough、迁移回滚步骤）见 `docs/PROVIDERS-TEAMS.md`。WebUI：
 | `/api/net/switch` | POST | 切换节点（可指定 group）；降级态 503 + 中文提示 |
 | `/api/net/refresh` | POST | 热刷订阅并重载；降级态 503 + 中文提示 |
 | `/api/net/ip` | POST | 出口 IP 检测；降级态 503 + 中文提示 |
+| `/api/net/groups` | GET | 代理组（Selector/URLTest/…）与当前选中项（WebUI 用） |
+| `/api/net/bindings` | GET | binding 列表：名称/出口节点/监听端口（WebUI 用） |
+| `/api/net/bindings` | POST | 设置 binding 出口节点（`node` 空串 = DIRECT；WebUI 用） |
+| `/api/net/logs` | GET | mihomo 日志尾部（`?tail=` 1..2000；WebUI 用） |
+| `/api/net/probe` | POST | 并发探测节点延迟（`nodes`/`timeout_ms`；WebUI 用） |
+| `/api/net/subscriptions` | GET | 订阅源 + 最近刷新历史（WebUI 用） |
+| `/api/net/subscriptions/refresh` | POST | 按源热刷订阅并热载（`source` 可选；WebUI 用） |
+| `/api/net/action` | POST | start / stop / restart 网络层（WebUI 用） |
 | `/api/net/contract-drift` | GET | 只读：registry 声明模型 vs 上游 `/models` 实际（missing/extra），恒 200，绝不改 registry |
 
 **端口表**：
@@ -106,7 +114,7 @@ passthrough、迁移回滚步骤）见 `docs/PROVIDERS-TEAMS.md`。WebUI：
 浏览器打开 <http://127.0.0.1:8100/ui>（无需登录，仅绑定本机时安全）。
 
 - **零构建**：`webui/{index.html,app.css,app.js}` 三文件 vanilla，gateway 用 `StaticFiles` 挂载 `/ui/assets`，不引入 npm/打包步骤
-- **14 页**：总览（GPU 显存条 + T1 阶梯实时判定 + 后端探活）· 模型（约 45 条，按 local/online/vision/running 过滤 + 搜索）· 会话（亲和表，可清空）· 指标（调用延迟平滑面积图 + 后端分布 + 明细表）· 供应商 / 团组 / 设置 等（`webui/ui/pages/` 14 模块）
+- **15 页**：总览（GPU 显存条 + T1 阶梯实时判定 + 后端探活）· 模型（约 45 条，按 local/online/vision/running 过滤 + 搜索）· 会话（亲和表，可清空）· 指标（调用延迟平滑面积图 + 后端分布 + 明细表）· 供应商 / 团组 / 设置 等（`webui/ui/pages/` 15 页模块，`components.js` 为共享辅助非页）
 - **交互**：`1/2/3/4` 切页、`T` 循环主题（dark → light → AMOLED）、`/` 聚焦搜索；`data-theme` 与 `?theme=` 均支持
 - **操作**：start/stop 本地后端、pin 默认档位、清空会话/黑名单/指标——全部走 `POST /api/ui/action`
 - **设计语言**：`docs/DESIGN-LANGUAGE.md`（Prism：暗色优先、M3 色调阶梯、squircle、200ms `cubic-bezier(.2,0,0,1)`、无阴影靠色调分层）

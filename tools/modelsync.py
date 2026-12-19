@@ -269,11 +269,10 @@ def apply_diff(registry: dict, diff: dict) -> dict:
     return new_reg
 
 
-def write_json(path: str, data: dict) -> None:
-    """Atomically write ``data`` as JSON: same-dir temp file + ``os.replace``.
+def _atomic_write(path: str, writer) -> None:
+    """同目录 temp + fsync + ``os.replace``；崩溃不破坏既有文件，读者看不到半截。
 
-    A crash mid-dump leaves the previous registry intact (the temp file is
-    removed); readers never observe a half-written file. Mirrors net/store.py's
+    ``writer(fh)`` 负责把内容写进临时文件句柄。Mirrors net/store.py's
     ``_atomic_write`` pattern.
     """
     directory = os.path.dirname(path) or "."
@@ -282,8 +281,7 @@ def write_json(path: str, data: dict) -> None:
         dir=directory, prefix=f".{os.path.basename(path)}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, ensure_ascii=False, indent=2)
-            fh.write("\n")
+            writer(fh)
             fh.flush()
             os.fsync(fh.fileno())
         os.replace(tmp_name, path)
@@ -293,6 +291,19 @@ def write_json(path: str, data: dict) -> None:
         except OSError:
             pass
         raise
+
+
+def write_text_atomic(path: str, text: str) -> None:
+    """原子写文本（备份文件等），失败不留下半截备份。"""
+    _atomic_write(path, lambda fh: fh.write(text))
+
+
+def write_json(path: str, data: dict) -> None:
+    """原子写 JSON（同目录 temp + ``os.replace``）。"""
+    def _dump(fh) -> None:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    _atomic_write(path, _dump)
 
 
 # --------------------------------------------------------------------------- #
@@ -346,8 +357,7 @@ def main(argv: list[str] | None = None) -> int:
     backup_path = f"{args.registry}.bak-{ts}"
     with open(args.registry, "r", encoding="utf-8") as fh:
         original_text = fh.read()
-    with open(backup_path, "w", encoding="utf-8") as fh:
-        fh.write(original_text)
+    write_text_atomic(backup_path, original_text)
     print(f"apply: backup -> {backup_path}")
 
     new_registry = apply_diff(registry, diff)

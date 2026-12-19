@@ -384,13 +384,18 @@ def look(files, prompt: str = "Describe this image in detail.", model: str | Non
 
     backend='oxr'    -> local OXR VLM (model ignored; fast/free, good default).
     backend='gateway'-> gateway chat/completions with `model` (vision-capable LM).
-    backend=None     -> OXR VLM if reachable, else gateway with model (default
-                        look_model / fallback_model from config).
+    backend=None     -> 读 cfg.look_backend 默认：'gateway' 直接走网关；
+                        'oxr'（默认）本地 OXR 优先、失败自动回落网关（默认
+                        look_model / fallback_model）。
 
     files: 1-5 absolute image paths. Returns per-file isolation like ocr tools.
     """
     global _OXR_FAIL_UNTIL
     cfg = cfg or load_config()
+    # 默认 backend 由 cfg.look_backend 决定（此前该键无读者，是死配置）。
+    if backend is None and model is None and \
+            str(cfg.get("look_backend") or "").strip().lower() == "gateway":
+        backend = "gateway"
     files = [str(f) for f in (files or [])]
     if not files:
         raise OcrEngineError("look: at least one image is required")

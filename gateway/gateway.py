@@ -8453,7 +8453,11 @@ def _apply_settings(changes: dict[str, Any], *, persist: bool = True) -> dict[st
         _telemetry_flush(force=True)
     if persist:
         if isinstance(data, dict):
-            data.setdefault("settings", {}).update(applied)
+            # idle_seconds 真源是顶层 registry.idle_seconds（含 GATEWAY_IDLE env），
+            # settings 里不再留影子副本。
+            patch = {k: v for k, v in applied.items() if k != "idle_seconds"}
+            if patch:
+                data.setdefault("settings", {}).update(patch)
         _registry_save()
     return applied
 
@@ -8461,7 +8465,9 @@ def _apply_settings(changes: dict[str, Any], *, persist: bool = True) -> dict[st
 def _apply_persisted_settings() -> None:
     try:
         saved = REG.get("settings") if hasattr(REG, "get") else None
-        keys = {item["key"] for item in _SETTINGS_SPEC}
+        # idle_seconds 不参与：真源是顶层 registry.idle_seconds（settings 里的
+        # 旧副本会被忽略，避免双源互相覆盖）。
+        keys = {item["key"] for item in _SETTINGS_SPEC} - {"idle_seconds"}
         if isinstance(saved, dict) and saved:
             _apply_settings({k: v for k, v in saved.items() if k in keys}, persist=False)
     except Exception as exc:  # noqa: BLE001

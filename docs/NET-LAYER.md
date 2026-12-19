@@ -52,6 +52,28 @@ systemctl --user start nekorouter-mihomo      # legacy mihomo 重新可用（哨
 
 刷新：`refresh.interval_s=3600` 定时热刷（todo 12）；手动 `POST /api/net/refresh`。
 
+## 运维端点（`/api/net/*`，全量 14 个）
+
+全部委托 `gateway/netctl.py` 单例，**不写 registry**；GET 在降级态 200 + `available:false`，
+POST 在降级态 503 + 中文提示（`switch`/`refresh`/`ip` 走显式 503 守卫，其余返回 `{ok:false,error}`）。
+
+| 端点 | 方法 | 语义 |
+|---|---|---|
+| `/api/net/status` | GET | 总览：可用性/进程/端口/EC/节点计数/出口 |
+| `/api/net/nodes` | GET | 节点列表（name/type/alive/delay_ms/selected/group） |
+| `/api/net/groups` | GET | 代理组（Selector/URLTest/…）与当前选中项 |
+| `/api/net/bindings` | GET | binding 列表：名称/出口节点/监听端口 |
+| `/api/net/bindings` | POST | 设置 binding 出口节点（`node` 空串 = DIRECT） |
+| `/api/net/logs` | GET | mihomo 日志尾部（`?tail=` 1..2000） |
+| `/api/net/subscriptions` | GET | 订阅源 + 最近刷新历史 |
+| `/api/net/subscriptions/refresh` | POST | 按源热刷订阅并热载（`source` 可选） |
+| `/api/net/probe` | POST | 并发探测节点延迟（`nodes`/`timeout_ms`） |
+| `/api/net/switch` | POST | 切换节点（可指定 group） |
+| `/api/net/refresh` | POST | 热刷订阅并重载（等价 subscriptions/refresh 的总入口） |
+| `/api/net/ip` | POST | 出口 IP 检测 |
+| `/api/net/action` | POST | start / stop / restart 网络层 |
+| `/api/net/contract-drift` | GET | 只读：registry 声明模型 vs 上游 `/models` 实际（missing/extra） |
+
 ## 与 `NEKO_NET_DISABLED` 的关系
 
 | 状态 | 网关行为 |
