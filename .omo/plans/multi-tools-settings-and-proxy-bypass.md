@@ -138,7 +138,7 @@ Your next move: 用户已要求「插入拟订新计划（执行中计划不受�
   Commit: Y | feat(gateway): 提供者绕行四态（direct/always/on_error/inherit）
   Recommended task executor category: deep-high
 
-- [ ] 7. 网络页「提供者绕行」UI + 提供者编辑器字段
+- [x] 7. 网络页「提供者绕行」UI + 提供者编辑器字段
   What to do / Must NOT do: `webui/ui/pages/net.js` 新增绕行卡：全局默认 seg + 在线后端列表（提供者显示名、当前模式、编辑 select）；`providers.js` 在线后端编辑器加 proxy_mode 字段；保存走 registry 写接口（复用 providers 保存或新增 `set-proxy-mode`）。不改网关路由名。
   Closes: GAP-8
   Parallelization: Wave 5 | Blocked by: 6 | Blocks: F
