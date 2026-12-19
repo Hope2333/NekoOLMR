@@ -328,6 +328,7 @@
               <option value="">自定义</option>
             </select>
             <button class="btn primary" id="hist-load" type="button">查询</button>
+            <button class="mini" id="hist-export" type="button" title="导出当前历史查询为 CSV（时间/次数/错误/耗时/p95/tokens）">导出 CSV</button>
           </div>
           <svg class="chart" id="hist-chart" role="img" aria-label="历史遥测"></svg>
           <div class="hint" id="hist-hint">按块存储：原始 / 指标各按保留时长与容量上限裁剪</div>
@@ -390,6 +391,7 @@
             <option value="21600">6 小时</option>
             <option value="86400">24 小时</option>
           </select>
+          <button class="mini" id="ana-export" type="button" title="导出当前表格为 CSV（含费用列，Excel 兼容）">导出 CSV</button>
           <button class="mini" id="ana-refresh" type="button">刷新</button>
         </div>
         <div class="tiles" id="ana-tiles"></div>

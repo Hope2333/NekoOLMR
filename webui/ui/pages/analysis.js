@@ -1,7 +1,9 @@
 /* NekoOLMR WebUI · pages/analysis.js — 按维度展开真实调用记账。 */
 import { $, esc, fmtInt, jsonFetch, statTile, wireSeg } from "../core.js";
+import { downloadText, timestampName, toCsv } from "../export.js";
 
 const anaState = { dim: "model", window: 3600 };
+let anaData = null;
 
 function fmtUsd(v) {
   return `$${Number(v || 0).toFixed(4)}`;
@@ -44,9 +46,30 @@ async function refreshAnalysis() {
       { label: "实际花费", value: fmtUsd(d.cost?.actual_usd), foot: `含缓存折扣 · 已省 ${fmtUsd(d.cost?.saved_usd)}` },
     ].map(statTile).join("");
   }
+  anaData = d;
   if (body) body.innerHTML = anaRows(d);
   const hint = $("#ana-hint");
   if (hint) hint.textContent = `${d.dim} · ${d.window}s 窗口 · ${fmtInt(d.total || 0)} 次调用（真实记账，受内存保留上限约束）`;
+}
+
+const ANA_COLUMNS = [
+  { key: "key", label: "维度" },
+  { key: "n", label: "调用" },
+  { key: "errors", label: "错误" },
+  { key: (r) => (r.n ? ((r.errors / r.n) * 100).toFixed(2) : "0.00"), label: "错误率%" },
+  { key: "avg_ms", label: "平均耗时ms" },
+  { key: "p95_ms", label: "P95ms" },
+  { key: "tokens_in", label: "token入" },
+  { key: "tokens_out", label: "token出" },
+  { key: (r) => Number(r.cost_theoretical || 0).toFixed(6), label: "理论费用USD" },
+  { key: (r) => Number(r.cost_actual || 0).toFixed(6), label: "实际费用USD" },
+];
+
+function exportAnalysis() {
+  const rows = anaData?.rows || [];
+  if (!rows.length) return;
+  const csv = toCsv(rows, ANA_COLUMNS);
+  downloadText(timestampName(`analysis-${anaState.dim}`), csv);
 }
 
 function wireAnalysis() {
@@ -59,6 +82,7 @@ function wireAnalysis() {
     refreshAnalysis();
   });
   $("#ana-refresh")?.addEventListener("click", refreshAnalysis);
+  $("#ana-export")?.addEventListener("click", exportAnalysis);
 }
 
-export { refreshAnalysis, wireAnalysis };
+export { exportAnalysis, refreshAnalysis, wireAnalysis };

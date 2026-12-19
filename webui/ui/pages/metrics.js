@@ -1,6 +1,7 @@
 /* NekoOLMR WebUI · pages/metrics.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, esc, fmtCtx, fmtInt, jsonFetch, metricsWindow, reduceMotion, statTile, toast } from "../core.js";
 import { smoothPath } from "../../ui.js";
+import { downloadText, timestampName, toCsv } from "../export.js";
 /* --------------------------------------------------------------- metrics */
 
 function bucketize(calls, seconds, size) {
@@ -300,6 +301,8 @@ function renderMetricStats(metrics) {
 
 
 /* ---- 遥测历史查询（按块存储：原始 / 指标各按保留与容量裁剪，可回看旧数据） ---- */
+let histSeries = [];
+
 function histFmtTs(ts) {
   const d = new Date(ts * 1000);
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -369,6 +372,7 @@ async function loadHistory() {
   try {
     let d = await jsonFetch(`/api/ui/metrics/history?${qs}`);
     if (!d.n) d = await jsonFetch(`/api/ui/metrics/history?${qs}&kind=raw`).catch(() => d);
+    histSeries = Array.isArray(d.series) ? d.series : [];
     renderHistoryChart(d);
     if (hintEl) {
       const cfg = d.stats?.cfg || {};
@@ -380,13 +384,31 @@ async function loadHistory() {
   }
 }
 
+const HIST_COLUMNS = [
+  { key: (r) => new Date(Number(r.ts || 0) * 1000).toISOString(), label: "时间戳" },
+  { key: (r) => histFmtTs(Number(r.ts || 0)), label: "时间(本地)" },
+  { key: "n", label: "次数" },
+  { key: "errors", label: "错误" },
+  { key: "avg_ms", label: "平均耗时ms" },
+  { key: "p95_ms", label: "P95ms" },
+  { key: "tokens_in", label: "token入" },
+  { key: "tokens_out", label: "token出" },
+];
+
+function exportHistory() {
+  if (!histSeries.length) return;
+  const csv = toCsv(histSeries, HIST_COLUMNS);
+  downloadText(timestampName("metrics-history"), csv);
+}
+
 function wireHist() {
   const btn = $("#hist-load");
   if (!btn || btn.dataset.wired) return;
   btn.dataset.wired = "1";
   btn.addEventListener("click", loadHistory);
   $("#hist-range")?.addEventListener("change", loadHistory);
+  $("#hist-export")?.addEventListener("click", exportHistory);
   loadHistory();
 }
 
-export { LOG_TARGETS, bucketize, chartSeries, fmtAge, fmtBytes, histFmtTs, loadHistory, logPrune, refreshLogs, renderBars, renderChart, renderHistoryChart, renderLogs, renderMetricStats, saveChartSeries, saveLogPolicy, smoothPath, windowLabel, wireHist, wireLogs };
+export { LOG_TARGETS, bucketize, chartSeries, exportHistory, fmtAge, fmtBytes, histFmtTs, loadHistory, logPrune, refreshLogs, renderBars, renderChart, renderHistoryChart, renderLogs, renderMetricStats, saveChartSeries, saveLogPolicy, smoothPath, windowLabel, wireHist, wireLogs };
