@@ -357,3 +357,19 @@ def test_contract_drift_readonly_no_online(drift_client: TestClient, monkeypatch
     assert r.status_code == 200
     assert r.json() == []
     assert dict(gw.BACKENDS) == before_backends
+
+# --------------------------------------------------------------------------- #
+# 审计 R4#8：请求体上限 middleware
+# --------------------------------------------------------------------------- #
+
+
+def test_body_size_cap_413(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """content-length 超上限 → 413，不再进入路由解析。"""
+    monkeypatch.setattr(gw, "_MAX_BODY_BYTES", 16)
+    r = client.post(
+        "/api/net/bindings",
+        content=b'{"name":"a-very-long-binding-name"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert r.status_code == 413
+    assert "上限" in r.json()["error"]

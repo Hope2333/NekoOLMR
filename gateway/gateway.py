@@ -963,6 +963,15 @@ def session_affinity_set(sid: str, backend_name: str, model: str | None = None) 
             SESSION_AFFINITY.pop(k, None)
 
 
+# route() 每次请求的追踪打印（审计 R4#10）：默认静默，NEKO_ROUTE_LOG=1 才输出。
+_ROUTE_LOG = os.environ.get("NEKO_ROUTE_LOG", "") in ("1", "true", "yes")
+
+
+def _route_log(msg: str) -> None:
+    if _ROUTE_LOG:
+        print(msg)
+
+
 async def route(
     raw_model: str | None,
     ctx_hint: int = 0,
@@ -974,16 +983,16 @@ async def route(
     if sid:
         pinned = session_affinity_get(sid, raw_model)
         if pinned:
-            print(f"[route] sid={sid} pinned={pinned} (reuse)")
+            _route_log(f"[route] sid={sid} pinned={pinned} (reuse)")
             return pinned, raw_model, sid
     local = resolve(raw_model, ctx_hint, vision)
     if local is not None and not BACKENDS[local].online:
         upstream = local if (raw_model and raw_model.lower() in ("bonsai2-t1", "t1")) else raw_model
         if sid:
             session_affinity_set(sid, local, raw_model)
-            print(f"[route] sid={sid} -> {local} (local, new)")
+            _route_log(f"[route] sid={sid} -> {local} (local, new)")
         else:
-            print(f"[route] model={raw_model} -> {local} (local)")
+            _route_log(f"[route] model={raw_model} -> {local} (local)")
         return local, upstream, sid
     if local is not None:
         provider_name = local
@@ -991,9 +1000,9 @@ async def route(
         upstream = (MODELS.get(provider_name) or {}).get("upstream_model") or raw_model
         if sid:
             session_affinity_set(sid, provider_name, raw_model)
-            print(f"[route] sid={sid} -> {provider_name} (online registry, new)")
+            _route_log(f"[route] sid={sid} -> {provider_name} (online registry, new)")
         else:
-            print(f"[route] model={raw_model} -> {provider_name} (online registry)")
+            _route_log(f"[route] model={raw_model} -> {provider_name} (online registry)")
         return provider_name, upstream, sid
     prefer: set[str] = set()
     if sid:
@@ -1006,9 +1015,9 @@ async def route(
     upstream = raw_model
     if sid:
         session_affinity_set(sid, provider_name, raw_model)
-        print(f"[route] sid={sid} -> {provider_name} (online fallback, new)")
+        _route_log(f"[route] sid={sid} -> {provider_name} (online fallback, new)")
     else:
-        print(f"[route] model={raw_model} -> {provider_name} (online fallback)")
+        _route_log(f"[route] model={raw_model} -> {provider_name} (online fallback)")
     return provider_name, upstream, sid
 
 
@@ -1763,18 +1772,22 @@ async def ensure(name: str, vision: bool = False) -> Backend:
                 args, stdout=open(log_path, "ab"), stderr=subprocess.STDOUT,
                 start_new_session=True, preexec_fn=_die_with_parent,
             )
-            for _ in range(360):
-                await asyncio.sleep(0.5)
-                if backend.proc.poll() is not None:
-                    backend.proc = None
-                    raise RuntimeError(f"{name}: llama-server exited during startup")
-                try:
-                    async with httpx.AsyncClient(timeout=2.0) as client:
+            # 复用单个 client（审计 R4#9）：避免 360 轮轮询每轮新建 AsyncClient。
+            client = httpx.AsyncClient(timeout=2.0)
+            try:
+                for _ in range(360):
+                    await asyncio.sleep(0.5)
+                    if backend.proc.poll() is not None:
+                        backend.proc = None
+                        raise RuntimeError(f"{name}: llama-server exited during startup")
+                    try:
                         resp = await client.get(f"http://127.0.0.1:{backend.port}/health")
-                    if resp.status_code == 200:
-                        return backend
-                except Exception:
-                    pass
+                        if resp.status_code == 200:
+                            return backend
+                    except Exception:
+                        pass
+            finally:
+                await client.aclose()
             raise RuntimeError(f"{name}: startup timeout")
 
 
@@ -5662,6 +5675,10 @@ def _ui_entry_html() -> str | None:
     return re.sub(r"/ui/assets/([A-Za-z0-9_./-]+)", _stamp, html)
 
 
+# 请求体上限（审计 R4#8）：content-length 超限直接 413，默认 32 MiB，可用环境变量覆盖。
+_MAX_BODY_BYTES = int(os.environ.get("NEKO_MAX_BODY_BYTES", str(32 * 1024 * 1024)))
+
+
 @app.middleware("http")
 async def _ui_no_cache(request: Request, call_next):
     """本地 WebUI 模块图较深（bind→core→pages/*），逐个加版本戳不现实：
@@ -5727,6 +5744,19 @@ async def _csrf_json_write(request: Request, call_next):
         media = ctype.split(";", 1)[0].strip().lower()
         if media != "application/json":
             return JSONResponse({"error": "写端点要求 Content-Type: application/json"}, status_code=415)
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def _body_size_cap(request: Request, call_next):
+    """请求体上限（审计 R4#8）：超限直接 413，避免 /v1 端点把超大 body 读进内存。"""
+    cl = request.headers.get("content-length")
+    if cl:
+        try:
+            if int(cl) > _MAX_BODY_BYTES:
+                return JSONResponse({"error": f"请求体超过上限 {_MAX_BODY_BYTES} 字节"}, status_code=413)
+        except ValueError:
+            pass
     return await call_next(request)
 
 
@@ -8887,7 +8917,7 @@ def _node_delay(p: dict[str, Any]) -> int:
 async def net_groups() -> dict[str, Any]:
     """代理组（Selector/URLTest/...）与当前选中项。"""
     try:
-        return netlayer.groups()
+        return await asyncio.to_thread(netlayer.groups)
     except Exception as exc:  # noqa: BLE001
         return {"groups": [], "error": _net_unavailable_error(exc)}
 
@@ -8909,7 +8939,7 @@ async def net_probe(body: dict[str, Any] | None = None) -> dict[str, Any]:
 async def net_subscriptions() -> dict[str, Any]:
     """订阅源 + 最近刷新历史。"""
     try:
-        return netlayer.subscriptions_view()
+        return await asyncio.to_thread(netlayer.subscriptions_view)
     except Exception as exc:  # noqa: BLE001
         return {"sources": [], "history": [], "error": _net_unavailable_error(exc)}
 
@@ -8930,7 +8960,7 @@ async def net_refresh_subscriptions(body: dict[str, Any] | None = None) -> dict[
 async def net_bindings() -> dict[str, Any]:
     """binding 列表（名称/出口节点/监听端口）。"""
     try:
-        return netlayer.bindings()
+        return await asyncio.to_thread(netlayer.bindings)
     except Exception as exc:  # noqa: BLE001
         return {"bindings": [], "error": _net_unavailable_error(exc)}
 
@@ -8946,7 +8976,7 @@ async def net_set_binding(body: dict[str, Any] | None = None) -> dict[str, Any]:
     if node is not None and not isinstance(node, str):
         return {"ok": False, "error": "node 必须是字符串"}
     try:
-        return netlayer.set_binding(name, node or "")
+        return await asyncio.to_thread(netlayer.set_binding, name, node or "")
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": _net_unavailable_error(exc)}
 
@@ -8955,7 +8985,7 @@ async def net_set_binding(body: dict[str, Any] | None = None) -> dict[str, Any]:
 async def net_logs(tail: int = 200) -> dict[str, Any]:
     """mihomo 日志尾部。"""
     try:
-        return netlayer.logs(tail=max(1, min(int(tail), 2000)))
+        return await asyncio.to_thread(netlayer.logs, tail=max(1, min(int(tail), 2000)))
     except Exception as exc:  # noqa: BLE001
         return {"lines": [], "error": _net_unavailable_error(exc)}
 
@@ -8974,20 +9004,20 @@ async def net_action(body: dict[str, Any] | None = None) -> dict[str, Any]:
 async def net_status() -> dict[str, Any]:
     """网络层总览：可用性/进程/端口/EC/节点计数/出口，available=false 时仍 200（可观测）。"""
     try:
-        st = netlayer.status()
+        st = await asyncio.to_thread(netlayer.status)
         avail = bool(netlayer.available)
         pid = st.get("pid")
         nodes_info: dict[str, Any] = {"total": 0, "alive": 0, "selected": ""}
         if avail:
-            nd = netlayer.nodes()
+            nd = await asyncio.to_thread(netlayer.nodes)
             if not nd.get("error"):
                 proxies = nd.get("proxies", {}) or {}
                 nodes_info["total"] = len(proxies)
                 nodes_info["alive"] = sum(1 for p in proxies.values() if p.get("alive"))
                 sel = ""
                 try:
-                    gs = netlayer.groups().get("groups") or []
-                    binds = set((store.load_config(netlayer._config_path).get("bindings") or {})) if hasattr(netlayer, "_config_path") else set()
+                    gs = (await asyncio.to_thread(netlayer.groups)).get("groups") or []
+                    binds = set((await asyncio.to_thread(store.load_config, netlayer._config_path)).get("bindings") or {}) if hasattr(netlayer, "_config_path") else set()
                     pref = [g for g in gs if g.get("name") in binds] or gs
                     if pref:
                         sel = str(pref[0].get("now") or "")
@@ -9037,7 +9067,7 @@ async def net_nodes():
     try:
         if not netlayer.available:
             return {"available": False, "nodes": []}
-        nd = netlayer.nodes()
+        nd = await asyncio.to_thread(netlayer.nodes)
         if nd.get("error"):
             return {"available": False, "nodes": [], "error": str(nd["error"])}
         rows: list[dict[str, Any]] = []

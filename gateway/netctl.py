@@ -59,6 +59,22 @@ NET_READY_TIMEOUT = 8.0
 _READY_POLL_DEADLINE = 6.0
 _READY_POLL_INTERVAL = 0.2
 
+
+def _tail_lines(path: Path, n: int, chunk: int = 262144) -> list[str]:
+    """只读文件尾部若干字节再切行（审计 P2：避免把整份 jsonl/日志读进内存）。"""
+    n = max(1, int(n))
+    with open(path, "rb") as fh:
+        fh.seek(0, os.SEEK_END)
+        size = fh.tell()
+        pos = max(0, size - max(chunk, n * 512))
+        fh.seek(pos)
+        data = fh.read()
+    if pos > 0:
+        nl = data.find(b"\n")
+        if nl != -1:
+            data = data[nl + 1:]
+    return data.decode("utf-8", errors="replace").splitlines()[-n:]
+
 _logger = get_logger("gateway")
 
 
@@ -376,8 +392,7 @@ class NetLayer:
         try:
             path = self._history_path()
             if path.exists():
-                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-                for line in lines[-max(1, int(tail)):]:
+                for line in _tail_lines(path, max(1, int(tail))):
                     try:
                         history.append(json.loads(line))
                     except json.JSONDecodeError:
@@ -467,8 +482,8 @@ class NetLayer:
         try:
             if not path.exists():
                 return {"path": str(path), "lines": [], "size": 0}
-            text = path.read_text(encoding="utf-8", errors="replace").splitlines()
-            return {"path": str(path), "lines": text[-max(1, int(tail)):],
+            text = _tail_lines(path, max(1, int(tail)))
+            return {"path": str(path), "lines": text,
                     "size": path.stat().st_size}
         except Exception as exc:  # noqa: BLE001
             return {"path": str(path), "lines": [], "error": f"{type(exc).__name__}: {exc}"}

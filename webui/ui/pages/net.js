@@ -406,7 +406,7 @@ async function netAct(action, arg, extra) {
     toast(`失败：${err.message}`, "error");
   }
   if (action === "logs") return;
-  await refreshNet();
+  try { await refreshNet(); } catch (err) { toast(`刷新失败：${err.message}`, "error"); }  // 审计 R7#3：补刷在 try 外会抛未捕获
 }
 
 export { netAct, netFetch, netNodeName, refreshBypass, refreshNet, renderBypass };

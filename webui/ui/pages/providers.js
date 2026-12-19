@@ -640,8 +640,10 @@ export function wireProviderNameModal() {
     if (!btn) return;
     const pid = btn.dataset.pnmSave;
     const input = ov.querySelector(`[data-pnm="${CSS.escape(pid)}"]`);
-    const r = await jsonFetch("/api/ui/providers", { method: "POST", body: JSON.stringify({ op: "set-provider-display", name: pid, display_name: (input?.value || "").trim() }) });
-    if (r && r.ok === false) { toast("保存失败"); return; }
+    try {
+      const r = await jsonFetch("/api/ui/providers", { method: "POST", body: JSON.stringify({ op: "set-provider-display", name: pid, display_name: (input?.value || "").trim() }) });
+      if (r && r.ok === false) { toast("保存失败"); return; }
+    } catch (err) { toast(`保存失败：${err.message}`, "error"); return; }  // 审计 R7#4：网络异常不冒泡
     await refreshProvidersData(); openProviderNames(); toast("已保存");
   });
 }
@@ -662,10 +664,12 @@ export function wireKeys() {
     if (!name) return;
     const kp = await askText("钥匙文件路径", "", "~/.secrets/xxx-api-key（多个用 ; 分隔）");
     if (!kp) return;
-    const r = await jsonFetch("/api/ui/keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "add-account", provider: pid, name, key_path: kp }) });
-    if (!r || !r.ok) return toast((r && r.error) || "添加失败", "error");
-    toast(`帐号 ${name} 已加入 ${pid}`, "ok");
-    refreshKeys();
+    try {
+      const r = await jsonFetch("/api/ui/keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "add-account", provider: pid, name, key_path: kp }) });
+      if (!r || !r.ok) return toast((r && r.error) || "添加失败", "error");
+      toast(`帐号 ${name} 已加入 ${pid}`, "ok");
+      refreshKeys();
+    } catch (err) { toast(`添加失败：${err.message}`, "error"); }
   });
   const body = $("#keys-body");
   if (body) body.addEventListener("click", async (ev) => {
@@ -673,14 +677,18 @@ export function wireKeys() {
     if (!btn) return;
     const [pid, acc] = parseKeyBtnAttr(btn.dataset.ktest || btn.dataset.kdel || "");
     if (btn.dataset.ktest) {
-      const r = await jsonFetch("/api/ui/keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "test", provider: pid, account: acc }) });
-      toast(r.ok ? `测试通过（${r.count} 模型）` : `测试失败：${r.error || r.status}`, r.ok ? "ok" : "error");
+      try {
+        const r = await jsonFetch("/api/ui/keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "test", provider: pid, account: acc }) });
+        toast(r.ok ? `测试通过（${r.count} 模型）` : `测试失败：${r.error || r.status}`, r.ok ? "ok" : "error");
+      } catch (err) { toast(`测试失败：${err.message}`, "error"); }
     } else {
       if (!(await askConfirm(`删除 ${pid} 的帐号 ${acc}？`, { okText: "删除", danger: true }))) return;
-      const r = await jsonFetch("/api/ui/keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "remove-account", provider: pid, name: acc }) });
-      if (!r || !r.ok) return toast((r && r.error) || "删除失败", "error");
-      toast("已删除", "ok");
-      refreshKeys();
+      try {
+        const r = await jsonFetch("/api/ui/keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "remove-account", provider: pid, name: acc }) });
+        if (!r || !r.ok) return toast((r && r.error) || "删除失败", "error");
+        toast("已删除", "ok");
+        refreshKeys();
+      } catch (err) { toast(`删除失败：${err.message}`, "error"); }
     }
   });
 }

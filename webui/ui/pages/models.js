@@ -646,6 +646,7 @@ async function refreshProviders(force = false) {
     state.providersAt = Date.now();
   } catch (err) {
     state.providersError = err.message;
+    toast(`提供者读取失败：${err.message}`, "error");  // 审计 R7#2：原状态无人读取，静默失败
   }
   if (state.nav === "models") renderModels();
 }

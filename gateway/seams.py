@@ -74,6 +74,7 @@ EXTRA_SEAMS: frozenset[str] = frozenset({
     "T1_STABLE",
     "_LOCAL_LAUNCH_LOCK",
     "_tier_plan",
+    "_MAX_BODY_BYTES",  # 审计 R4#8：请求体上限（测试 patch 小值验证 413）
 })
 
 # 全集：必须覆盖测试里全部被 patch 的 gw 属性名。
