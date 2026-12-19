@@ -505,3 +505,86 @@ def test_refresh_validation_failure_keeps_existing_mihomo_yaml(tmp_path, fake_ho
     assert result["ok"] is False
     assert reloaded == []
     assert mihomo_yaml.read_text(encoding="utf-8") == "proxies: old\n"
+
+
+def test_refresh_fallback_restart_adopts_new_handle(tmp_path, fake_home, monkeypatch):
+    """Round4 P0-1/P1-3：回退重启 → 旧句柄停止、新句柄经 on_restart 上抛（不脱管）。"""
+    profile = _write_profile(tmp_path)
+    history = tmp_path / "history.jsonl"
+    mihomo_yaml = tmp_path / "mihomo.yaml"
+    mihomo_yaml.write_text("proxies: old\n", encoding="utf-8")
+    events: list[tuple[str, Any]] = []
+    adopted: list[Any] = []
+    old_handle = object()
+    new_handle = object()
+
+    async def bad_validate(*a, **k):
+        return {"ok": False, "output": "mihomo: config broken"}
+
+    def fake_stop(handle):
+        events.append(("stop", handle))
+
+    def fake_start(*, path=None, mihomo=None):
+        events.append(("start", path))
+        return new_handle
+
+    monkeypatch.setattr("net.process.stop_mihomo", fake_stop)
+    monkeypatch.setattr("net.process.start_mihomo", fake_start)
+
+    result = _run(subs.refresh_subscriptions(
+        _net_config([{"id": "s", "kind": "file", "path": str(profile), "priority": 1}]),
+        state={"secret": "s"},
+        store_config_path=tmp_path / "config.yaml",
+        mihomo_yaml=mihomo_yaml,
+        history_path=history,
+        base_url="http://x", secret="s",
+        validate=bad_validate,
+        reload=_noop_reload,
+        process_handle=old_handle,
+        on_restart=adopted.append,
+        now=14.0,
+    ))
+    assert result["ok"] is False
+    assert "已回退重启" in result["error"]
+    assert result["restarted"] is True
+    # 顺序：先停旧句柄，再用旧配置路径重启
+    assert events == [("stop", old_handle), ("start", str(mihomo_yaml))]
+    assert adopted == [new_handle]
+    assert mihomo_yaml.read_text(encoding="utf-8") == "proxies: old\n"
+
+
+def test_refresh_fallback_runs_in_worker_thread(tmp_path, fake_home, monkeypatch):
+    """Round4 P1-3：回退段的 stop_mihomo 必须在 worker 线程（不卡事件循环）。"""
+    import threading
+
+    profile = _write_profile(tmp_path)
+    threads: list[threading.Thread] = []
+    handle = object()
+
+    async def bad_validate(*a, **k):
+        return {"ok": False, "output": "broken"}
+
+    def fake_stop(h):
+        threads.append(threading.current_thread())
+
+    monkeypatch.setattr("net.process.stop_mihomo", fake_stop)
+    monkeypatch.setattr("net.process.start_mihomo", lambda **kw: object())
+
+    async def go():
+        loop_thread = threading.current_thread()
+        await subs.refresh_subscriptions(
+            _net_config([{"id": "s", "kind": "file", "path": str(profile), "priority": 1}]),
+            state={"secret": "s"},
+            store_config_path=tmp_path / "config.yaml",
+            mihomo_yaml=tmp_path / "mihomo.yaml",
+            history_path=tmp_path / "history.jsonl",
+            base_url="http://x", secret="s",
+            validate=bad_validate,
+            reload=_noop_reload,
+            process_handle=handle,
+            now=15.0,
+        )
+        return loop_thread
+
+    loop_thread = _run(go())
+    assert len(threads) == 1 and threads[0] is not loop_thread

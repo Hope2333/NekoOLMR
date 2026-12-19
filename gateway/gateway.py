@@ -1656,7 +1656,7 @@ async def ensure(name: str, vision: bool = False) -> Backend:
                     print(f"[ensure] {name}: 视觉请求 → 重启并加载 mmproj")
                     backend.proc.terminate()
                     try:
-                        backend.proc.wait(timeout=15)
+                        await asyncio.to_thread(backend.proc.wait, 15)
                     except Exception:
                         backend.proc.kill()
                     backend.proc = None
@@ -1690,7 +1690,7 @@ async def ensure(name: str, vision: bool = False) -> Backend:
                 if other.proc.poll() is None:
                     other.proc.terminate()
                     try:
-                        other.proc.wait(timeout=15)
+                        await asyncio.to_thread(other.proc.wait, 15)
                     except Exception:
                         other.proc.kill()
                     other.proc = None
@@ -5852,7 +5852,10 @@ def _usage_rollup(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 # 日志与存储：查看 / 手动清理 / 自动清理（notifications、metrics、outputs、registry 备份）
 # --------------------------------------------------------------------------- #
-LOG_POLICY_DEFAULT = {"auto": False, "keep_days": 7}
+# Round4 P1-4：缺省自动清理（保守安全）。原缺省 {"auto": False, "keep_days": 7} 导致
+# 未配置 log_policy 时 /outputs、metrics、notifications 永不清理（磁盘单调增长）。
+# 未配置时 auto=True，但保留期取宽松的 30 天（不误删近期输出）；显式配置 auto=false 仍尊重。
+LOG_POLICY_DEFAULT = {"auto": True, "keep_days": 30}
 _LOG_PRUNE_INTERVAL_S = 3600.0
 _LOG_PRUNE_LAST = 0.0
 
@@ -5865,7 +5868,10 @@ def _log_policy() -> dict[str, Any]:
         days = int(raw.get("keep_days"))
     except (TypeError, ValueError):
         days = LOG_POLICY_DEFAULT["keep_days"]
-    return {"auto": bool(raw.get("auto", False)), "keep_days": max(1, min(3650, days))}
+    return {
+        "auto": bool(raw.get("auto", LOG_POLICY_DEFAULT["auto"])),
+        "keep_days": max(1, min(3650, days)),
+    }
 
 
 def _file_stats(path: str) -> dict[str, Any]:

@@ -119,3 +119,25 @@ def test_auto_prune_runs_when_enabled(rig, monkeypatch):
     gw._maybe_auto_prune(time.monotonic() + 99999)
     lines = (tmp / "notifications.jsonl").read_text(encoding="utf-8").strip().splitlines()
     assert len(lines) == 1
+
+def test_auto_prune_default_enabled_and_conservative(rig, monkeypatch):
+    """Round4 P1-4：未配置 log_policy 时缺省 auto=True 且保守保留 30 天。"""
+    _, tmp = rig
+    assert "log_policy" not in gw.REG
+    assert gw._log_policy() == {"auto": True, "keep_days": 30}
+
+    ancient = tmp / "outputs" / "ancient.png"
+    ancient.write_bytes(b"z")
+    far = time.time() - 40 * 86400
+    os.utime(ancient, (far, far))
+    monkeypatch.setattr(gw, "_LOG_PRUNE_LAST", 0.0)
+    gw._maybe_auto_prune(time.time())
+    assert not ancient.exists()  # 40 天前超龄 → 被清理
+    assert (tmp / "outputs" / "old.png").exists()  # 10 天前 → 30 天保留期内，不误删
+
+
+def test_auto_policy_explicit_false_still_respected(rig):
+    _, _ = rig
+    gw.REG["log_policy"] = {"auto": False, "keep_days": 30}
+    policy = gw._log_policy()
+    assert policy["auto"] is False and policy["keep_days"] == 30

@@ -404,6 +404,14 @@ class NetLayer:
         try:
             from net import subscriptions as _subs
             state = store.load_state(self._state_path)
+
+            def _adopt_restarted(new_handle: Any) -> None:
+                # 回退重启产生了新进程：写回追踪句柄，旧句柄已由 stop_mihomo 停止。
+                # 否则 self._handle 指向已停旧句柄，新 mihomo 脱管成孤儿（Round4 P0-1）。
+                self._handle = new_handle
+                self._available = True
+                self._reason = None
+
             result = await _subs.refresh_subscriptions(
                 cfg,
                 state=state,
@@ -414,6 +422,7 @@ class NetLayer:
                 secret=state["secret"],
                 mihomo_bin=self._resolve_binary(),
                 process_handle=self._handle,
+                on_restart=_adopt_restarted,
                 timeout=20.0,
             )
             return {"source_id": source_id, **result}

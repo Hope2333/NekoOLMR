@@ -128,3 +128,29 @@ def test_action_rejects_unknown_op(tmp_path: Path) -> None:
     layer = make_layer(tmp_path)
     out = asyncio.run(layer.action("bogus"))
     assert out["ok"] is False and "unknown action" in out["error"]
+
+def test_refresh_subscriptions_now_writes_back_restarted_handle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Round4 P0-1：回退重启后的新句柄必须写回 NetLayer._handle。"""
+    layer = make_layer(tmp_path)
+    store.save_state(store.new_state(), layer._state_path)
+    layer._net_config = lambda: {"subscription_sources": [{"id": "a"}]}  # type: ignore[assignment]
+    old_handle = object()
+    new_handle = object()
+    layer._handle = old_handle  # type: ignore[assignment]
+    seen: dict[str, Any] = {}
+
+    async def fake_refresh(cfg, **kw):  # type: ignore[no-untyped-def]
+        seen["process_handle"] = kw.get("process_handle")
+        seen["on_restart"] = kw.get("on_restart")
+        kw["on_restart"](new_handle)
+        return {"ok": False, "error": "x（已回退重启）", "restarted": True}
+
+    monkeypatch.setattr("net.subscriptions.refresh_subscriptions", fake_refresh)
+    out = asyncio.run(layer.refresh_subscriptions_now("a"))
+    assert seen["process_handle"] is old_handle
+    assert callable(seen["on_restart"])
+    assert layer._handle is new_handle
+    assert layer.available is True
+    assert out["restarted"] is True

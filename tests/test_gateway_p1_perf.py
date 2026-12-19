@@ -186,3 +186,53 @@ def test_overview_cache_expires_after_ttl(monkeypatch):
         assert a is not b and calls == 2
     finally:
         _reset_overview_cache()
+
+
+def test_ensure_proc_wait_runs_off_event_loop(monkeypatch, tmp_path):
+    """Round4 P1-2：ensure() 的 terminate→wait 必须在 worker 线程，不阻塞事件循环。"""
+    wait_threads: list[threading.Thread] = []
+
+    class FakeProc:
+        def poll(self):
+            return None
+
+        def terminate(self):
+            pass
+
+        def wait(self, timeout=None):
+            wait_threads.append(threading.current_thread())
+            raise RuntimeError("simulated wait failure")
+
+        def kill(self):
+            pass
+
+    b = gw.Backend("loc-b", {"path": "/x", "mmproj": "/m"})
+    b.proc = FakeProc()
+    b.vision = False
+    other = gw.Backend("loc-other", {"path": "/y"})
+    other.proc = FakeProc()
+
+    monkeypatch.setitem(gw.BACKENDS, "loc-b", b)
+    monkeypatch.setitem(gw.BACKENDS, "loc-other", other)
+    fake_bin = tmp_path / "llama-server"
+    fake_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+    fake_bin.chmod(0o755)
+    monkeypatch.setattr(
+        gw.subprocess, "Popen", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("spawn-stop"))
+    )
+
+    async def go():
+        loop_thread = threading.current_thread()
+        with pytest.raises(RuntimeError, match="spawn-stop"):
+            await gw.ensure("loc-b", vision=True)
+        return loop_thread
+
+    old_bin = gw.LLAMA_BIN
+    gw.LLAMA_BIN = str(fake_bin)
+    try:
+        loop_thread = asyncio.run(go())
+    finally:
+        gw.LLAMA_BIN = old_bin
+    # 自身重启 wait + 其它本地后端 wait 各一次，均在 worker 线程
+    assert len(wait_threads) == 2
+    assert all(t is not loop_thread for t in wait_threads)

@@ -491,6 +491,7 @@ async def refresh_subscriptions(
     process_handle: Any = None,
     timeout: float = 15.0,
     now: float | None = None,
+    on_restart: Callable[[Any], None] | None = None,
     validate: Callable[..., Any] | None = None,
     reload: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
@@ -504,6 +505,8 @@ async def refresh_subscriptions(
     :param base_url / secret: mihomo external-controller 地址与密钥。
     :param mihomo_bin: mihomo 二进制（缺省交给 genconfig 自行解析）。
     :param process_handle: 当前 mihomo 进程句柄（提供则失败时回退重启）。
+    :param on_restart: 回退重启成功后的回调，传入新的进程句柄；调用方（netctl）用它
+        写回 ``_handle``，避免旧句柄滞留导致新进程脱管成孤儿（Round4 P0-1）。
     :param validate / reload: 可注入的校验/热载协程（默认真实现）。
     """
     ts = float(now if now is not None else time.time())
@@ -566,13 +569,22 @@ async def refresh_subscriptions(
             pass
 
     # 6) 回退：校验/热载失败 → 用旧配置重启 mihomo（旧配置未被破坏）
+    #    stop/start 是同步阻塞 IO（proc.wait(5s)×2），整体走 to_thread 不卡事件循环；
+    #    新句柄经 on_restart 上抛给调用方写回，避免旧句柄脱管、新进程成孤儿。
+    restarted = False
     if error is not None and process_handle is not None:
         try:
             from net import process as _process
 
-            _process.stop_mihomo(process_handle)
-            _process.start_mihomo(path=str(target), mihomo=mihomo_bin)
+            def _restart() -> Any:
+                _process.stop_mihomo(process_handle)
+                return _process.start_mihomo(path=str(target), mihomo=mihomo_bin)
+
+            new_handle = await asyncio.to_thread(_restart)
+            if new_handle is not None and on_restart is not None:
+                on_restart(new_handle)
             error += "（已回退重启）"
+            restarted = True
         except Exception as rb_exc:  # noqa: BLE001
             error += f"（回退失败：{rb_exc}）"
 
@@ -589,6 +601,7 @@ async def refresh_subscriptions(
         "reload": reload_mode,
         "error": error,
         "digest": digest,
+        "restarted": restarted,
         "path": str(target),
         "record": record,
     }
