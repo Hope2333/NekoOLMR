@@ -89,9 +89,11 @@ max(log2(ctx/8192), 0))`（`_CTX_BASE=8192`；t12 amended：同组同 ctx_pref �
 
 ## settings（系统与存储热改项）
 
-`registry.settings` 由 WebUI「设置 → 系统与存储」热改，持久化回写本键。**spec 真源**
-在 `gateway/gateway.py:8054` 的 `_SETTINGS_SPEC`（13 键，含 env 映射
-`_SETTING_TARGETS`）；registry 侧仅保存用户已覆盖的键，未覆盖项取默认。
+`registry.settings` 由 WebUI「设置」热改，持久化回写本键。**spec 真源**
+在 `gateway/gateway.py:8266` 的 `_SETTINGS_SPEC`；registry 侧仅保存用户已覆盖的键，
+未覆盖项取默认。spec 分两组：**系统与存储**（`system`/`local`/`telemetry`，13 键，经
+env 映射 `_SETTING_TARGETS` 写全局变量）+ **扩展 multi-tool**（`mt_img`/`mt_video`/
+`mt_gen`/`mt_net`，只落 `registry.settings` 由网关/MCP 运行时读取，见下节）。
 当前 registry 已覆盖 8 键（`metrics_max` / `metrics_flush_s` / `session_ttl_s` /
 `team_probe_cooldown_s` / `model_hide_after` / `model_hide_ttl_s` / `idle_seconds` /
 `t1_reserve_mib`），无孤儿键。
@@ -112,9 +114,53 @@ max(log2(ctx/8192), 0))`（`_CTX_BASE=8192`；t12 amended：同组同 ctx_pref �
 | `rollup_max_mib` | int | 8–2048 | 64 | telemetry | 分钟聚合容量上限（MiB） |
 | `telemetry_block_mib` | int | 1–64 | 1 | telemetry | 遥测块大小（MiB） |
 
-端点：`GET/POST /api/ui/settings`（`gateway.py:8173`/`:8187`）；写值经
-`_coerce_setting(spec, raw)`（`gateway.py:8130` 起 `_apply_settings`）按上表 `min/max` 夹紧，
+端点：`GET/POST /api/ui/settings`（`gateway.py:8438`/`:8457`，返回 `hot: true`）；写值经
+`_coerce_setting(item, raw)`（`gateway.py:8372` 起 `_apply_settings` `:8393`）按上表 `min/max` 夹紧，
 `persist=True` 时回写 `registry.settings`。
+
+### 扩展 multi-tool 设置键（`mt_img` / `mt_video` / `mt_gen` / `mt_net`）
+
+由 WebUI「设置 → 扩展 → 工具（multi-tool）」管理（`webui/ui/pages/settings.js` `renderExtPane`），
+与「系统与存储」同属 `_SETTINGS_SPEC` 但**不进 `_SETTING_TARGETS` 全局变量**——`_apply_settings`
+对 `group.startswith("mt_")` 的键 `continue`（`gateway.py:8412`），只持久化到 `registry.settings`，
+由网关/MCP 每次调用运行时读取（热生效，无需重启 MCP 常驻进程）。键名与取值范围对拍
+`gateway/gateway.py:8281-8308`，消费侧三层降级链见 `ocr/multi_tools.py` `_settings()`（
+registry.settings → `ocr/config.json` 含旧键别名 → 内置 `_SPEC_DEFAULTS`）。
+
+| 组 | 键 | 取值 | 默认 |
+|----|----|------|------|
+| `mt_img` | `img_mode` | `compressed`/`original` | `compressed` |
+| | `img_format` | `JPEG`/`PNG`/`WEBP` | `JPEG` |
+| | `img_container` | `auto`/`jpeg`/`png`/`webp` | `auto` |
+| | `img_encoder` | `auto`/`pil` | `auto` |
+| | `img_size_mode` | `bitrate`/`ratio` | `ratio` |
+| | `img_bitrate_kbps` | 16–8192 | 512 |
+| | `img_ratio_pct` | 10–100 | 70 |
+| | `img_original_max_mib` | 4–64 | 20 |
+| | `img_max_side` | 256–4096 | 1568 |
+| `mt_video` | `vid_frame_mode` | `fps`/`frames` | `fps` |
+| | `vid_fps` | 1–60 | 4 |
+| | `vid_frames` | 1–256 | 24 |
+| | `vid_container` | `mp4`/`webm`/`mkv` | `mp4` |
+| | `vid_encoder` | `h264`/`h265`/`vp9`/`av1` | `h264` |
+| | `vid_size_mode` | `bitrate`/`ratio` | `ratio` |
+| | `vid_bitrate_kbps` | 128–20000 | 2048 |
+| | `vid_ratio_pct` | 10–100 | 70 |
+| | `vid_source_max_mib` | 16–4096 | 256 |
+| | `vid_process_timeout_s` | 10–3600 | 300 |
+| `mt_gen` | `gen_img_model` | `inherit` 或 registry `image_models` id | `inherit` |
+| | `gen_img_size` | `512x512`…`2048x2048` | `1024x1024` |
+| | `gen_img_n` | 1–4 | 1 |
+| | `gen_edit_model` | `inherit` 或 registry `image_models` id | `inherit` |
+| | `gen_vid_duration` | 1–30 秒 | 4 |
+| | `gen_vid_fps` | 8–60 | 24 |
+| | `gen_vid_resolution` | `480p`/`720p`/`1080p` | `720p` |
+| `mt_net` | `net_proxy_mode` | `inherit`/`direct`/`always`/`on_error` | `inherit` |
+
+绕行语义（四态 `inherit`/`direct`/`always`/`on_error`）、`on_error` 只重试连接级失败一次、
+`net_bypass_retries` 计数、网络页与提供者编辑器两处同源、proxy 脱敏，见 README
+「提供者绕行（proxy_mode）」节与 `gateway/proxy_mode.py`。保存走 `POST /api/ui/providers`
+（`op: "update"`，provider 基座 + `proxy_mode`），无独立 `set-proxy-mode` 路由。
 
 ## policy_global（全局错误矩阵 / 限流 / 通知）
 

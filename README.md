@@ -190,3 +190,88 @@ bun test tests/ui/                      # 主题纯函数单测
 
 配置在 `ocr/config.json`：`look_backend`（`oxr` 本地优先）、`look_model`/`fallback_model`（默认 `gemini-2.5-flash`）、`look_oxr_timeout_s`/`look_gateway_timeout_s`/`nl_timeout_s`/`paddle_timeout_s`、`max_image_side`（长图缩到该边长再传）。
 本地 OXR OOM（GPU 被 T1 占满）会自动回退网关并熔断 60s；探活走 `GET /health`。
+
+## 扩展设置（multi-tool 六模态）
+
+**实现状态**：本计划 T1–T7 均已实现并入库（六模态 schema / UI / `multi_tools` 消费 / 绕行四态 / 绕行 UI）；本节（及下文「提供者绕行」）为 T8 文档自身。键名与取值以代码为准，本文与代码对拍（`grep -rn "mt_img\|proxy_mode\|net_bypass_retries" README.md docs/`）。
+
+**入口**：设置 → 扩展 → 工具（multi-tool）——六个模态卡片：**图像理解 / 视频理解 / 文生图 / 图生图 / 文生视频 / 图生视频**。渲染 `webui/ui/pages/settings.js:105` `renderExtPane`，控件 key 一律取自 `GET /api/ui/settings` 的真实 items（不自造）。
+
+**配置真源**：键 spec 真源 `gateway/gateway.py:8266` `_SETTINGS_SPEC`，组标签 `:8310` `_SETTINGS_GROUP_LABELS`（`mt_img`/`mt_video`/`mt_gen`/`mt_net`）。**热生效**：mt_* 键在 `_apply_settings`（`:8393`）中被 `continue` 跳过全局变量（`:8412`），只落 `registry.settings`，由网关/MCP **运行时读取**——改完即生效，MCP 常驻进程不重启。端点 `GET/POST /api/ui/settings`（`:8438`/`:8457`，返回 `hot: true`），越界按 min/max 夹紧、非法枚举 400。
+
+### 图像理解（组 `mt_img`）
+
+| 键 | 取值范围 | 默认 |
+|---|---|---|
+| `img_mode` | `compressed` / `original` | `compressed` |
+| `img_format` | `JPEG` / `PNG` / `WEBP` | `JPEG` |
+| `img_container` | `auto` / `jpeg` / `png` / `webp` | `auto` |
+| `img_encoder` | `auto` / `pil` | `auto` |
+| `img_size_mode` | `bitrate` / `ratio`（二选一） | `ratio` |
+| `img_bitrate_kbps` | 16–8192 | 512 |
+| `img_ratio_pct` | 10–100 | 70 |
+| `img_original_max_mib` | 4–64 | 20 |
+| `img_max_side` | 256–4096 | 1568 |
+
+### 视频理解（组 `mt_video`）
+
+| 键 | 取值范围 | 默认 |
+|---|---|---|
+| `vid_frame_mode` | `fps` / `frames` | `fps` |
+| `vid_fps` | 1–60 | 4 |
+| `vid_frames` | 1–256 | 24 |
+| `vid_container` | `mp4` / `webm` / `mkv` | `mp4` |
+| `vid_encoder` | `h264` / `h265` / `vp9` / `av1` | `h264` |
+| `vid_size_mode` | `bitrate` / `ratio`（二选一） | `ratio` |
+| `vid_bitrate_kbps` | 128–20000 | 2048 |
+| `vid_ratio_pct` | 10–100 | 70 |
+| `vid_source_max_mib` | 16–4096 | 256 |
+| `vid_process_timeout_s` | 10–3600 | 300 |
+
+### 生成类（组 `mt_gen`，四模态）
+
+| 模态 | 键 | 取值范围 | 默认 |
+|---|---|---|---|
+| 文生图 | `gen_img_model` | `inherit` 或 registry `image_models` id | `inherit` |
+| | `gen_img_size` | `512x512` / `768x768` / `1024x1024` / `1024x1536` / `1536x1024` / `2048x2048` | `1024x1024` |
+| | `gen_img_n` | 1–4 | 1 |
+| 图生图 | `gen_edit_model` | `inherit` 或 registry `image_models` id | `inherit` |
+| 文生视频 | `gen_vid_duration` | 1–30 秒 | 4 |
+| | `gen_vid_fps` | 8–60 | 24 |
+| | `gen_vid_resolution` | `480p` / `720p` / `1080p` | `720p` |
+| 图生视频 | —（暂无独立设置键） | 走网关 image edit 端点，模型见「图生图」 | — |
+
+图生图的尺寸/数量沿用文生图设置（`gen_img_size` / `gen_img_n`），不另设键（`settings.js:158`）。生成参数并入 payload 的优先级：**显式参数 > `gen_*` 设置 > 网关默认**（`ocr/multi_tools.py` `img_gen`/`img_edit`）。
+
+### 行为约束
+
+- **码率 vs 压制比二选一**：`img_size_mode` / `vid_size_mode` 切换，未选中滑条灰显禁用（`extImgDisables`/`extVideoDisables`，`settings.js:38`/`:44`）；只生效选中项。
+- **原图硬上限**：`img_mode=original` 不缩放不转码、原字节直传；体积控制全部禁用；超过 `img_original_max_mib`（默认 20 MiB）返回明确错误——**不静默降级、不撞 413**（`multi_tools.py:336-342`）。
+- **无 ffmpeg 降级**：`_ffmpeg_tools()` 进程内缓存一次探测（`multi_tools.py:648`）；无 ffmpeg 时视频抽帧返回 `degraded: true` + 明确 note，**不做静默降级**，调用方改走图像路径。
+- **registry 三层降级链**（每键独立）：`registry.settings` → `ocr/config.json`（含旧键别名，如 `img_ratio_pct ← image_jpeg_quality`）→ 内置 `_SPEC_DEFAULTS`（`multi_tools.py:61-124`）。registry JSON 解析失败/读到半写文件 → 直接落到下一层。
+- **枚举白名单**：格式/容器/编码器/绕行模式全枚举校验（无自由文本拼进 ffmpeg/HTTP 路径）；数值键全部 min/max 夹紧。
+- **大视频保护**：抽帧前探体积，超过 `vid_source_max_mib` 明确拒绝；处理全程带 `vid_process_timeout_s` 超时，防 MCP 卡死（`multi_tools.py:703-708`）。
+
+## 提供者绕行（proxy_mode）
+
+四态语义真源 `gateway/proxy_mode.py` `MODES`：
+
+| 态 | 语义 |
+|---|---|
+| `inherit` | 沿用代理（现行为：`cfg.proxy` 有则用）；**默认，零行为变化** |
+| `direct` | 永不代理（忽略 `cfg.proxy`，用于内网/同机服务） |
+| `always` | 强制代理；未配置 proxy 值 → 保存 400（复用 `_validate_provider` 的 http(s)/socks5 URL 校验） |
+| `on_error` | 先直连；连接级失败时用代理重试一次 |
+
+**`on_error` 边界**：仅「请求未达上游」的连接级失败可重试——`_CONNECT_ERROR_TYPES = (httpx.ConnectError, httpx.ConnectTimeout)` + DNS 解析类；**ReadTimeout / 流中断 / 4xx / 5xx 一律不重试**（请求可能已到达上游/已计费/已创建任务）。重试失败归因原直连错误，不吞掉换代理后的新错误。每次重试记入 `net_bypass_retries`（provider 维度），可在 `/api/ui/metrics` 观察（`gateway.py:6484`）。
+
+**生效优先级**：provider `cfg.proxy_mode`（非 `inherit`）优先 → 否则回落全局 `settings.net_proxy_mode`（`_global_proxy_mode()`，`gateway.py:2550`，热读 registry，缺省 `inherit`）。**本地后端忽略绕行**（`plan_for` 对 `online=False` 恒返回 `inherit`）。
+
+**UI 两处同源**：
+
+- 网络页「提供者绕行」卡：全局默认 seg + 在线提供者列表（`webui/ui/pages/net.js:145`）
+- 提供者编辑器：provider 级字段，不进模型 cfg（`webui/ui/pages/providers.js:12`）
+- 共用 `webui/ui/proxy-mode.js` 纯函数模块（`PROXY_MODES` / `normalizeProxyMode` / `effectiveProxyMode` / `proxyModeHint`）
+- **保存端点唯一**：`POST /api/ui/providers`（`op: "update"`，`name`=provider id，cfg 整体回写 + `proxy_mode`）。两处编辑同一 provider 共用该端点，单一写入者语义；UI 保存前重读 registry 防覆盖。
+
+**proxy 值脱敏**：`maskProxyValue`（`webui/ui/proxy-mode.js:45`）把 `user:pass@host` 回显为 `user:***@host`（保留协议与端口），网络页表格与回显均走它。

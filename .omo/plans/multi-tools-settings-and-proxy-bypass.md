@@ -147,7 +147,7 @@ Your next move: 用户已要求「插入拟订新计划（执行中计划不受�
   Commit: Y | feat(net): 提供者绕行规则 UI
   Recommended task executor category: visual-engineering
 
-- [ ] 8. 文档与设置说明
+- [x] 8. 文档与设置说明
   What to do / Must NOT do: README 增「扩展设置」与「提供者绕行」两节；`docs/` 更新端点/键说明；不吹不写未实现项。
   Closes: —
   Parallelization: Wave 5 | Blocked by: 3,4,7 | Blocks: F
