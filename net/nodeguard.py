@@ -266,16 +266,16 @@ class NodeGuard:
         )
 
     async def probe_l1(self, node_name: str) -> ProbeResult:
-        """L1 轻探测并更新健康记录。"""
+        """L1 轻探测并更新健康记录（同步 HTTP 走线程，不阻塞事件循环）。"""
         self.register_node(node_name)
-        result = L1Probe(self._client, node_name)
+        result = await asyncio.to_thread(L1Probe, self._client, node_name)
         self._record(node_name, result)
         return result
 
     async def probe_l2(self, node_name: str) -> ProbeResult:
-        """L2 重探测并更新健康记录。"""
+        """L2 重探测并更新健康记录（同步 HTTP 走线程，不阻塞事件循环）。"""
         self.register_node(node_name)
-        result = L2Probe(self._client, node_name)
+        result = await asyncio.to_thread(L2Probe, self._client, node_name)
         self._record(node_name, result)
         return result
 

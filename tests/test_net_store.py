@@ -395,6 +395,19 @@ def test_save_state_keeps_unknown_keys(fake_home):
     assert store.load_state()["extra"] == {"k": "v"}
 
 
+def test_load_state_missing_sessions_preserves_usage(fake_home):
+    """回归：旧 state 缺 sessions 键时补 {}，不得顺带清空已有 usage 统计。"""
+    store.ensure_runtime_dirs()
+    usage = {"models": {"muse": {"calls": 3}}, "bindings": {"muse": 7}}
+    old = {"msg_seq": 5, "secret": "s" * 64, "usage": usage}
+    store.state_path().write_text(json.dumps(old), encoding="utf-8")
+
+    loaded = store.load_state()
+
+    assert loaded["sessions"] == {}
+    assert loaded["usage"] == usage
+
+
 # --- 绑定节点取值 ------------------------------------------------------------
 
 

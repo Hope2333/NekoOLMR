@@ -108,3 +108,58 @@ def test_process_handle_stop_method(tmp_path, monkeypatch):
     handle._proc.wait(timeout=5)
     handle.stop()
     assert isinstance(handle, ProcessHandle)
+
+
+def test_log_writer_close_drains_pipe_before_closing_handler(tmp_path):
+    """close 先等读线程排空管道再关 handler：关停前写入的最后日志行不得丢。"""
+    import os
+
+    from net.process import _MihomoLogWriter
+
+    read_fd, write_fd = os.pipe()
+    log_path = tmp_path / "mihomo.log"
+    writer = _MihomoLogWriter(os.fdopen(read_fd, "rb"), log_path)
+    os.write(write_fd, b"final-line-1\nfinal-line-2\n")
+    os.close(write_fd)
+
+    writer.close()
+
+    text = log_path.read_text(encoding="utf-8")
+    assert "final-line-1" in text
+    assert "final-line-2" in text
+
+
+def test_wait_ready_reads_secret_from_current_state_path(tmp_path, monkeypatch):
+    """wait_ready 读当前 STATE_DIR/run/state.json 的 secret，而非上游 nekorouter 路径。"""
+    import net.process as procmod
+
+    monkeypatch.setattr(constants, "STATE_DIR", tmp_path / "state")
+    state_file = tmp_path / "state" / "run" / "state.json"
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.write_text('{"msg_seq": 0, "secret": "current-secret"}', encoding="utf-8")
+    captured: dict[str, object] = {}
+
+    class FakeClient:
+        def __init__(self, *, base_url=None, secret=None):
+            captured["base_url"] = base_url
+            captured["secret"] = secret
+
+        def get(self, path):
+            captured["path"] = path
+            return {"version": "x"}
+
+    class FakeProc:
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(procmod, "MihomoClient", FakeClient)
+    handle = ProcessHandle(
+        pid=123, _proc=FakeProc(), _config_path=tmp_path / "mihomo.yaml"
+    )
+    handle.wait_ready(base_url="http://127.0.0.1:9999")
+
+    assert captured == {
+        "base_url": "http://127.0.0.1:9999",
+        "secret": "current-secret",
+        "path": "/version",
+    }

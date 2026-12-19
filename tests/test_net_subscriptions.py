@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -389,3 +390,118 @@ def test_refresh_interval_seconds_matrix():
     assert subs.refresh_interval_seconds({"refresh": {"interval_s": "bad"}}) == 1800.0
     assert subs.refresh_interval_seconds({"refresh": {"interval_s": -5}}) == 1800.0
     assert subs.refresh_interval_seconds({}, default=60) == 60.0
+
+
+# --- url 源安全策略（P0 #1） -------------------------------------------------
+
+def _patch_fetch(monkeypatch, calls):
+    def fake_fetch(url, timeout, *, insecure=False):
+        calls.append((url, insecure))
+        return _CLASH_PROFILE
+
+    monkeypatch.setattr(subs, "_fetch_url_source", fake_fetch)
+
+
+def test_refresh_url_source_rejects_http_without_insecure(tmp_path, fake_home, monkeypatch):
+    calls: list[tuple[str, bool]] = []
+    _patch_fetch(monkeypatch, calls)
+    history = tmp_path / "history.jsonl"
+    result = _run(subs.refresh_subscriptions(
+        _net_config([{"id": "plain", "kind": "url",
+                      "url": "http://insecure.example/sub.yaml", "priority": 1}]),
+        state={"secret": "s"},
+        store_config_path=tmp_path / "config.yaml",
+        mihomo_yaml=tmp_path / "mihomo.yaml",
+        history_path=history,
+        base_url="http://x", secret="s",
+        validate=_ok_validate,
+        reload=lambda *a, **k: _noop_reload(),
+        now=10.0,
+    ))
+    assert result["ok"] is False
+    assert result["error"] == "no available subscription source"
+    assert calls == []  # 未带 insecure 的明文 HTTP 源被拒，绝不发起抓取
+    assert _read_history(history)[0]["error"] == "no available subscription source"
+
+
+def test_refresh_url_source_allows_http_with_insecure(tmp_path, fake_home, monkeypatch):
+    calls: list[tuple[str, bool]] = []
+    _patch_fetch(monkeypatch, calls)
+    history = tmp_path / "history.jsonl"
+    url = "http://insecure.example/sub.yaml"
+    result = _run(subs.refresh_subscriptions(
+        _net_config([{"id": "plain", "kind": "url", "url": url,
+                      "insecure": True, "priority": 1}]),
+        state={"secret": "s"},
+        store_config_path=tmp_path / "config.yaml",
+        mihomo_yaml=tmp_path / "mihomo.yaml",
+        history_path=history,
+        base_url="http://x", secret="s",
+        validate=_ok_validate,
+        reload=lambda *a, **k: _noop_reload(),
+        now=11.0,
+    ))
+    assert result["ok"] is True
+    assert calls == [(url, True)]
+    digest = hashlib.sha256(_CLASH_PROFILE.encode("utf-8")).hexdigest()
+    assert result["digest"] == digest
+    assert result["record"]["digest"] == digest
+    assert _read_history(history)[0]["digest"] == digest
+
+
+def test_refresh_url_source_allows_https(tmp_path, fake_home, monkeypatch):
+    calls: list[tuple[str, bool]] = []
+    _patch_fetch(monkeypatch, calls)
+    url = "https://secure.example/sub.yaml"
+    result = _run(subs.refresh_subscriptions(
+        _net_config([{"id": "secure", "kind": "url", "url": url, "priority": 1}]),
+        state={"secret": "s"},
+        store_config_path=tmp_path / "config.yaml",
+        mihomo_yaml=tmp_path / "mihomo.yaml",
+        history_path=tmp_path / "history.jsonl",
+        base_url="http://x", secret="s",
+        validate=_ok_validate,
+        reload=lambda *a, **k: _noop_reload(),
+        now=12.0,
+    ))
+    assert result["ok"] is True
+    assert result["source"] == "secure"
+    assert calls == [(url, False)]
+    assert result["digest"] == hashlib.sha256(_CLASH_PROFILE.encode("utf-8")).hexdigest()
+
+
+def test_fetch_url_source_rejects_http_without_insecure_before_network(monkeypatch):
+    monkeypatch.setattr(
+        "httpx.get", lambda *a, **k: (_ for _ in ()).throw(AssertionError("不应发起网络请求"))
+    )
+    with pytest.raises(ValueError):
+        subs._fetch_url_source("http://insecure.example/sub.yaml", 5.0)
+
+
+def test_refresh_validation_failure_keeps_existing_mihomo_yaml(tmp_path, fake_home):
+    profile = _write_profile(tmp_path)
+    mihomo_yaml = tmp_path / "mihomo.yaml"
+    mihomo_yaml.write_text("proxies: old\n", encoding="utf-8")
+    reloaded: list[Any] = []
+
+    async def bad_validate(*a, **k):
+        return {"ok": False, "output": "mihomo: config broken"}
+
+    async def should_not_reload(*a, **k):
+        reloaded.append(True)
+        return {"ok": True}
+
+    result = _run(subs.refresh_subscriptions(
+        _net_config([{"id": "s", "kind": "file", "path": str(profile), "priority": 1}]),
+        state={"secret": "s"},
+        store_config_path=tmp_path / "config.yaml",
+        mihomo_yaml=mihomo_yaml,
+        history_path=tmp_path / "history.jsonl",
+        base_url="http://x", secret="s",
+        validate=bad_validate,
+        reload=should_not_reload,
+        now=13.0,
+    ))
+    assert result["ok"] is False
+    assert reloaded == []
+    assert mihomo_yaml.read_text(encoding="utf-8") == "proxies: old\n"

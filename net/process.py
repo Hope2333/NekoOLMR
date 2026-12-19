@@ -95,8 +95,9 @@ class _MihomoLogWriter:
                 pass
 
     def close(self) -> None:
-        self._handler.close()
+        # 先等读管道线程排空（进程已退出 → 管道 EOF）再关 handler，避免丢最后日志行。
         self._thread.join(timeout=2.0)
+        self._handler.close()
 
 
 @dataclass
@@ -123,13 +124,24 @@ class ProcessHandle:
         """优雅停止（SIGTERM → 5s 宽限 → SIGKILL）。"""
         stop_mihomo(self)
 
-    def wait_ready(self, timeout: float = START_TIMEOUT, *, base_url: str | None = None) -> None:
+    def wait_ready(
+        self,
+        timeout: float = START_TIMEOUT,
+        *,
+        base_url: str | None = None,
+        secret: str | None = None,
+    ) -> None:
         """轮询 GET /version 至 external-controller 就绪（15s 上限）。
 
         ``base_url`` 缺省用默认 external-controller（genconfig.CONTROLLER_ADDR）；
-        隔离实例（自定义端口）可显式传入。
+        隔离实例（自定义端口）可显式传入。``secret`` 缺省读**当前** state 路径
+        （``constants.STATE_DIR/run/state.json``，与 netctl 一致），不再读上游
+        nekorouter 缺省路径。
         """
-        client = MihomoClient(base_url=base_url, secret=store.load_state()["secret"])
+        if secret is None:
+            state_file = Path(constants.STATE_DIR) / "run" / "state.json"
+            secret = store.load_state(state_file)["secret"]
+        client = MihomoClient(base_url=base_url, secret=secret)
         deadline = time.monotonic() + timeout
         last_error: MihomoError | None = None
         while time.monotonic() < deadline:

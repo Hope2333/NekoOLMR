@@ -12,9 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from net import preflight
+from net import constants, preflight
 from net.preflight import (
     GET_MIHOMO_SCRIPT,
+    LEGACY_MIHOMO_BIN_ENV,
     MIHOMO_BIN_ENV,
     RequirementCheck,
     check_mihomo,
@@ -49,6 +50,9 @@ def fake_home(tmp_path, monkeypatch):
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv(MIHOMO_BIN_ENV, raising=False)
+    monkeypatch.delenv(LEGACY_MIHOMO_BIN_ENV, raising=False)
+    # 隔离真实 /usr/bin/mihomo：默认回落常量指向 tmp 中不存在的路径
+    monkeypatch.setattr(constants, "MIHOMO_BIN", str(home / "no-such-default-mihomo"))
     return home
 
 
@@ -63,8 +67,9 @@ def _make_executable(path):
 
 def test_default_candidates_cover_both_layouts(fake_home):
     paths = mihomo_candidate_paths()
-    assert paths[0] == fake_home / ".local/share/nekorouter/bin/mihomo"
-    assert paths[1] == fake_home / ".local/share/nekorouter/mihomo/mihomo"
+    assert paths[0] == fake_home / "no-such-default-mihomo"  # 回落 constants.MIHOMO_BIN
+    assert paths[1] == fake_home / ".local/share/nekorouter/bin/mihomo"
+    assert paths[2] == fake_home / ".local/share/nekorouter/mihomo/mihomo"
 
 
 def test_explicit_path_short_circuits_candidates(fake_home):
@@ -131,6 +136,31 @@ def test_env_override_locates_installed_binary(fake_home, tmp_path, monkeypatch)
     assert result.found is True
     assert result.path == binary
     assert result.hint is None
+
+
+def test_legacy_env_var_still_compatible(fake_home, tmp_path, monkeypatch):
+    binary = _make_executable(tmp_path / "legacy-mihomo")
+    monkeypatch.setenv(LEGACY_MIHOMO_BIN_ENV, str(binary))
+
+    assert mihomo_candidate_paths() == (binary,)
+    assert check_mihomo().path == binary
+
+
+def test_new_env_var_preferred_over_legacy(fake_home, tmp_path, monkeypatch):
+    new = _make_executable(tmp_path / "new-mihomo")
+    old = _make_executable(tmp_path / "old-mihomo")
+    monkeypatch.setenv(MIHOMO_BIN_ENV, str(new))
+    monkeypatch.setenv(LEGACY_MIHOMO_BIN_ENV, str(old))
+
+    assert check_mihomo().path == new
+
+
+def test_constants_mihomo_bin_fallback(fake_home, tmp_path, monkeypatch):
+    binary = _make_executable(tmp_path / "const-mihomo")
+    monkeypatch.setattr(constants, "MIHOMO_BIN", str(binary))
+
+    result = check_mihomo()
+    assert result.found is True and result.path == binary and result.hint is None
 
 
 def test_default_layout_binary_is_found(fake_home):

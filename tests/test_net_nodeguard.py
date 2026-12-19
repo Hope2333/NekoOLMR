@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 
 from net.ctlclient import MihomoClient, MihomoError
-from net.nodeguard import L1Probe, L2Probe, NodeGuard, PoolUnavailable
+from net.nodeguard import L1Probe, L2Probe, NodeGuard, PoolUnavailable, ProbeResult
 
 
 class MockClient(MihomoClient):
@@ -340,5 +340,59 @@ def test_qa_all_candidates_unreachable_raises():
         guard3.mark_budget_exhausted("A", ttl=3600)
         with pytest.raises(PoolUnavailable):
             await guard3.resolve_binding("muse")
+
+    asyncio.run(_run())
+
+
+# --- 探测不阻塞事件循环 ------------------------------------------------------
+
+def test_probe_l1_runs_sync_probe_in_thread(monkeypatch):
+    """probe_l1 的同步探针必须走 to_thread：探针 sleeping 时事件循环仍可调度其它协程。"""
+
+    async def _run() -> None:
+        client = MockClient(delays={"node-a": 42})
+        guard = NodeGuard(client)
+
+        def slow_probe(_client, node_name):
+            time.sleep(0.15)
+            return ProbeResult(node_name, ok=True, latency_ms=1)
+
+        monkeypatch.setattr("net.nodeguard.L1Probe", slow_probe)
+        order: list[str] = []
+        probe_task = asyncio.create_task(guard.probe_l1("node-a"))
+
+        async def ticker() -> None:
+            await asyncio.sleep(0.01)
+            if not probe_task.done():
+                order.append("tick_during_probe")
+
+        tick_task = asyncio.create_task(ticker())
+        await asyncio.gather(probe_task, tick_task)
+        assert "tick_during_probe" in order
+
+    asyncio.run(_run())
+
+
+def test_probe_l2_runs_sync_probe_in_thread(monkeypatch):
+    async def _run() -> None:
+        client = MockClient(delays={"node-a": 42}, proxies=_selector_proxies("node-a"))
+        guard = NodeGuard(client)
+
+        def slow_probe(_client, node_name):
+            time.sleep(0.15)
+            return ProbeResult(node_name, ok=True, latency_ms=1)
+
+        monkeypatch.setattr("net.nodeguard.L2Probe", slow_probe)
+        order: list[str] = []
+        probe_task = asyncio.create_task(guard.probe_l2("node-a"))
+
+        async def ticker() -> None:
+            await asyncio.sleep(0.01)
+            if not probe_task.done():
+                order.append("tick_during_probe")
+
+        tick_task = asyncio.create_task(ticker())
+        await asyncio.gather(probe_task, tick_task)
+        assert "tick_during_probe" in order
 
     asyncio.run(_run())

@@ -454,3 +454,43 @@ def test_redact_ip_masks_full_ip():
     # 空值
     assert _redact_ip("") == "<none>"
     assert _redact_ip(None) == "<none>"
+
+
+# --- check_ip 惊群防护 / ttl 键 ----------------------------------------------
+
+class SlowResponse(FakeResponse):
+    """进入 async CM 时延迟返回，用于制造并发 in-flight 窗口。"""
+
+    def __init__(self, delay: float, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._delay = delay
+
+    async def __aenter__(self) -> FakeResponse:
+        await asyncio.sleep(self._delay)
+        return await super().__aenter__()
+
+
+async def _run_test_check_ip_inflight_dedup():
+    session = FakeSession(routes={IPSB_URL: SlowResponse(0.05, payload=IPSB_PAYLOAD)})
+    cache: dict = {}
+    results = await asyncio.gather(
+        *(check_ip(session=session, cache=cache, ttl=600.0) for _ in range(5))
+    )
+    assert len(session.calls) == 1
+    assert all(r["ip"] == "198.51.100.23" for r in results)
+
+
+def test_check_ip_inflight_dedup() -> None:
+    asyncio.run(_run_test_check_ip_inflight_dedup())
+
+
+async def _run_test_check_ip_cache_key_includes_ttl():
+    session = FakeSession(routes={IPSB_URL: FakeResponse(payload=IPSB_PAYLOAD)})
+    cache: dict = {}
+    await check_ip(session=session, cache=cache, ttl=600.0)
+    await check_ip(session=session, cache=cache, ttl=120.0)
+    assert len(session.calls) == 2
+
+
+def test_check_ip_cache_key_includes_ttl() -> None:
+    asyncio.run(_run_test_check_ip_cache_key_includes_ttl())

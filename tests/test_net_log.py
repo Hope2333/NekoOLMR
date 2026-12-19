@@ -46,7 +46,7 @@ from pathlib import Path
 import pytest
 
 import net
-from net import log, store
+from net import constants, log, store
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 # 当前被测包的根目录（src，或红测自检用的 scratch 包），供 CLI 子进程复用同一实现
@@ -116,6 +116,8 @@ def fake_home(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    # 本仓状态目录在 import 期固化，测试同步指向 tmp 下的 state/logs
+    monkeypatch.setattr(constants, "STATE_DIR", home / ".local" / "share" / "neko-olmr" / "net")
     return home
 
 
@@ -167,7 +169,7 @@ def _cfg(**overrides):
 
 
 def _log_path() -> Path:
-    return store.logs_dir() / "nekorouter.log"
+    return constants.STATE_DIR / "logs" / "nekorouter.log"
 
 
 def _log_text() -> str:
@@ -358,12 +360,12 @@ def test_sanitize_line_is_idempotent_and_returns_str():
 
 
 def test_init_logging_creates_file_sink_with_format(fake_home):
-    assert not store.logs_dir().exists()
+    assert not _log_path().parent.exists()
     log.init_logging(_cfg())
     logger = log.get_logger("netd")
     logger.info("listener ready %s", SENTINEL)
 
-    assert store.logs_dir().is_dir()
+    assert _log_path().parent.is_dir()
     text = _log_text()
     lines = _lines_with(text, SENTINEL)
     assert len(lines) == 1, f"期望恰好一行含哨兵，实际 {len(lines)} 行"

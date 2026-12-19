@@ -662,8 +662,6 @@ def load_state(path: str | os.PathLike[str] | None = None) -> dict[str, Any]:
     if "sessions" not in state:
         state["sessions"] = {}
         changed = True
-        state["usage"] = {"models": {}, "bindings": {}}
-        changed = True
     _check_msg_seq(state["msg_seq"], "state.msg_seq")
     if changed:
         save_state(state, target)

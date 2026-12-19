@@ -16,6 +16,8 @@
       "id": "nekorouter",
       "kind": "url",
       "url": "http://132.226.169.119/clash.yaml",
+      "insecure": true,
+      "insecure_note": "已知风险：明文 HTTP 订阅源可在网络路径被 MITM 注入节点；仅为保持既有订阅可用而显式放行",
       "priority": 2
     }
   ],

@@ -106,43 +106,27 @@ async def _fetch_geoip(session: Any, url: str) -> dict[str, Any]:
         return resp.json()
 
 
-# check_ip 的模块级默认缓存（key=(primary_url, fallback_url) → (result, expiry)）。
+# check_ip 的模块级默认缓存（key=(primary_url, fallback_url, ttl) → (result, expiry)）。
 # 测试/多实例可经 ``cache=`` 注入独立 dict，避免互相污染。
-_CHECK_IP_CACHE: dict[tuple[str, str], tuple[dict[str, Any], float]] = {}
+# 键含 ttl：不同 TTL 配置不互相命中（防止先来的长 TTL 掩盖后来的短 TTL）。
+_CHECK_IP_CACHE: dict[tuple[str, str, float], tuple[dict[str, Any], float]] = {}
+# 同 key 并发探测的单飞表（避免惊群：N 个并发请求只打一次 geoip 端点）。
+_CHECK_IP_INFLIGHT: dict[
+    tuple[int, tuple[str, str, float]], "asyncio.Task[dict[str, Any]]"
+] = {}
 
 
-async def check_ip(
+async def _check_ip_fetch(
     *,
-    session: Any | None = None,
-    primary_url: str = IPSB_URL,
-    fallback_url: str | None = IPAPI_URL,
-    ttl: float | None = None,
-    clock: Callable[[], float] = time.monotonic,
-    cache: dict[tuple[str, str], tuple[dict[str, Any], float]] | None = None,
+    session: Any | None,
+    primary_url: str,
+    fallback_url: str | None,
+    ttl_s: float,
+    clock: Callable[[], float],
+    cache_store: dict[tuple[str, str, float], tuple[dict[str, Any], float]],
+    key: tuple[str, str, float],
 ) -> dict[str, Any]:
-    """检测出口 IP 并返回归一化字段（zone 本地网络守卫 todo 3 复用此函数）。
-
-    :param session: 可注入 httpx 会话（或 duck-type fake）；缺省自建并自毁。
-    :param primary_url: 主端点（缺省 ``IPSB_URL``）；4xx/5xx/超时/坏 JSON → 回退。
-    :param fallback_url: 回退端点（缺省 ``IPAPI_URL``）；``None`` = 不回退。
-    :param ttl: 成功结果缓存秒数（缺省 ``DEFAULT_IP_TTL``；serve 侧可传
-        ``config.health.ip_ttl``）。
-    :param clock: 时间源（测试注入可控 clock）。
-    :param cache: 缓存 dict（缺省模块级 ``_CHECK_IP_CACHE``；测试注入独立 dict）。
-    :returns: 归一化 dict ``ip/country/country_code/region/asn/org/isp``。
-    :raises IpCheckError: 主+回退全部失败（不缓存失败结果）。
-
-    会话/HTTP 层完全可注入：测试传 fake session（实现 ``get(url)`` 返回 async CM
-    带 ``status``/``json()``），零真实网络。日志仅 debug 级且 IP 经 ``_redact_ip`` 打码。
-    """
-    ttl_s = float(ttl) if ttl is not None else DEFAULT_IP_TTL
-    cache_store = _CHECK_IP_CACHE if cache is None else cache
-    key = (primary_url, fallback_url or "")
-    now = clock()
-    cached = cache_store.get(key)
-    if cached is not None and cached[1] > now:
-        return cached[0]
-
+    """实际执行 geoip 请求并写缓存（由 check_ip 的单飞任务调用）。"""
     urls = [primary_url] + ([fallback_url] if fallback_url else [])
     own_session = session is None
     http = session if session is not None else _default_session()
@@ -166,6 +150,63 @@ async def check_ip(
         "check_ip ok via %s ip=%s asn=%s", url, _redact_ip(result["ip"]), result["asn"]
     )
     return result
+
+
+async def check_ip(
+    *,
+    session: Any | None = None,
+    primary_url: str = IPSB_URL,
+    fallback_url: str | None = IPAPI_URL,
+    ttl: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
+    cache: dict[tuple[str, str, float], tuple[dict[str, Any], float]] | None = None,
+) -> dict[str, Any]:
+    """检测出口 IP 并返回归一化字段（zone 本地网络守卫 todo 3 复用此函数）。
+
+    :param session: 可注入 httpx 会话（或 duck-type fake）；缺省自建并自毁。
+    :param primary_url: 主端点（缺省 ``IPSB_URL``）；4xx/5xx/超时/坏 JSON → 回退。
+    :param fallback_url: 回退端点（缺省 ``IPAPI_URL``）；``None`` = 不回退。
+    :param ttl: 成功结果缓存秒数（缺省 ``DEFAULT_IP_TTL``；serve 侧可传
+        ``config.health.ip_ttl``）。缓存键含 ttl。
+    :param clock: 时间源（测试注入可控 clock）。
+    :param cache: 缓存 dict（缺省模块级 ``_CHECK_IP_CACHE``；测试注入独立 dict）。
+    :returns: 归一化 dict ``ip/country/country_code/region/asn/org/isp``。
+    :raises IpCheckError: 主+回退全部失败（不缓存失败结果）。
+
+    会话/HTTP 层完全可注入：测试传 fake session（实现 ``get(url)`` 返回 async CM
+    带 ``status``/``json()``），零真实网络。日志仅 debug 级且 IP 经 ``_redact_ip`` 打码。
+    同 key 并发调用共享同一 in-flight Task（惊群合并）。
+    """
+    ttl_s = float(ttl) if ttl is not None else DEFAULT_IP_TTL
+    cache_store = _CHECK_IP_CACHE if cache is None else cache
+    key = (primary_url, fallback_url or "", ttl_s)
+    now = clock()
+    cached = cache_store.get(key)
+    if cached is not None and cached[1] > now:
+        return cached[0]
+
+    inflight_key = (id(cache_store), key)
+    task = _CHECK_IP_INFLIGHT.get(inflight_key)
+    if task is None or task.done():
+        task = asyncio.create_task(
+            _check_ip_fetch(
+                session=session,
+                primary_url=primary_url,
+                fallback_url=fallback_url,
+                ttl_s=ttl_s,
+                clock=clock,
+                cache_store=cache_store,
+                key=key,
+            )
+        )
+        _CHECK_IP_INFLIGHT[inflight_key] = task
+
+        def _cleanup(done: "asyncio.Task[dict[str, Any]]", k=inflight_key) -> None:
+            if _CHECK_IP_INFLIGHT.get(k) is done:
+                _CHECK_IP_INFLIGHT.pop(k, None)
+
+        task.add_done_callback(_cleanup)
+    return await asyncio.shield(task)
 
 
 class IpChecker:

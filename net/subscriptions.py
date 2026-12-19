@@ -302,7 +302,9 @@ def merge_nodes(
 #   - 刷新期间不持有任何 httpx 客户端（ctlclient 每轮现建现用）；
 #   - 校验/热载失败 → 原子替换不发生，回退 ``process.stop/start`` 用旧配置重启，
 #     mihomo 仍在跑、旧配置未被破坏；
-#   - 每轮向 history jsonl 追加一行 ``{ts,source,total,alive,reload,error}``。
+#   - 每轮向 history jsonl 追加一行 ``{ts,source,total,alive,reload,error,digest}``
+#     （``digest`` = 订阅 body 的 sha256，用于变更审计）；
+#   - url 源默认只允许 https；明文 HTTP 源须显式 ``insecure: true`` 才放行（MITM 风险）。
 # ``validate`` / ``reload`` 可注入，便于测试用假实现跑通 happy/failure 两条路径。
 
 def append_refresh_history(
@@ -314,9 +316,21 @@ def append_refresh_history(
     alive: int,
     reload: str | None,
     error: str | None = None,
+    digest: str | None = None,
 ) -> dict[str, Any]:
-    """向 history jsonl 追加一行刷新记录（原子性不追求，追加写即可）。返回写入的记录。"""
-    record = {"ts": ts, "source": source, "total": total, "alive": alive, "reload": reload, "error": error}
+    """向 history jsonl 追加一行刷新记录（原子性不追求，追加写即可）。返回写入的记录。
+
+    ``digest`` = 订阅 body 的 sha256 十六进制摘要（变更可审计；不含明文内容）。
+    """
+    record = {
+        "ts": ts,
+        "source": source,
+        "total": total,
+        "alive": alive,
+        "reload": reload,
+        "error": error,
+        "digest": digest,
+    }
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("a", encoding="utf-8") as fh:
@@ -354,11 +368,41 @@ def _read_file_source(path: str) -> str:
     return Path(path).expanduser().read_text(encoding="utf-8")
 
 
-def _fetch_url_source(url: str, timeout: float) -> str:
-    """同步拉取订阅 URL（调用方用 to_thread 包裹）。"""
+def _is_https_url(url: str) -> bool:
+    return urllib.parse.urlparse(url).scheme.lower() == "https"
+
+
+def _validate_url_source(src: Mapping[str, Any], source_id: str) -> tuple[str, bool]:
+    """校验 url 源安全策略：非 https 必须该源显式 ``insecure: true``（明文 HTTP 可被 MITM）。
+
+    返回 ``(url, insecure)``；不合规抛 ``ValueError``（由调用方跳过该源）。
+    """
+    url = str(src.get("url") or "")
+    if not url:
+        raise ValueError(f"subscription source {source_id!r} 缺少 url")
+    insecure = bool(src.get("insecure", False))
+    if not _is_https_url(url) and not insecure:
+        raise ValueError(
+            f"subscription source {source_id!r} 使用非 https URL（明文 HTTP 有 MITM 风险）；"
+            "如确需放行请在该源显式设置 insecure: true"
+        )
+    return url, insecure
+
+
+def _fetch_url_source(url: str, timeout: float, *, insecure: bool = False) -> str:
+    """同步拉取订阅 URL（调用方用 to_thread 包裹）。
+
+    安全约束：默认只允许 https；非 https 或 https 重定向到非 https 一律拒绝，
+    除非源配置显式 ``insecure: true``（已知 MITM 风险，配置侧须注明）。
+    """
     import httpx
 
+    if not _is_https_url(url) and not insecure:
+        raise ValueError("non-https subscription url rejected（需显式 insecure: true）")
     resp = httpx.get(url, timeout=timeout, follow_redirects=True)
+    if not insecure and not _is_https_url(str(resp.url)):
+        resp.close()
+        raise ValueError(f"subscription redirect to non-https rejected: {resp.url}")
     resp.raise_for_status()
     return resp.text
 
@@ -368,8 +412,12 @@ def _select_source(
     *,
     timeout: float,
     fetch_url: Callable[[str, float], str] | None = None,
-) -> tuple[str | None, list[dict[str, Any]]]:
-    """按 ``priority`` 升序取第一个能取到节点的源；返回 ``(source_id, proxies)`` 或 ``(None, [])``。"""
+) -> tuple[str | None, list[dict[str, Any]], str | None]:
+    """按 ``priority`` 升序取第一个能取到节点的源。
+
+    返回 ``(source_id, proxies, digest)`` 或 ``(None, [], None)``；``digest`` 为订阅
+    body 的 sha256（变更可审计）。
+    """
     sources = sorted(
         (s for s in (net_config.get("subscription_sources") or []) if isinstance(s, Mapping)),
         key=_priority_key,
@@ -381,15 +429,20 @@ def _select_source(
             if kind == "file":
                 text = _read_file_source(str(src["path"]))
             elif kind == "url":
-                text = (fetch_url or _fetch_url_source)(str(src["url"]), timeout)
+                url, insecure = _validate_url_source(src, source_id)
+                if fetch_url is not None:
+                    text = fetch_url(url, timeout)
+                else:
+                    text = _fetch_url_source(url, timeout, insecure=insecure)
             else:
                 continue
             proxies = _extract_proxies(text)
+            digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
         except Exception:  # noqa: BLE001 - 单源失败跳过，试下一个 priority
             continue
         if proxies:
-            return source_id, proxies
-    return None, []
+            return source_id, proxies, digest
+    return None, [], None
 
 
 async def _default_validate(
@@ -458,12 +511,12 @@ async def refresh_subscriptions(
     reload_fn = reload or _default_reload
 
     # 1) 按 priority 取最新源（同步 IO → to_thread）
-    source_id, proxies = await asyncio.to_thread(_select_source, net_config, timeout=timeout)
+    source_id, proxies, digest = await asyncio.to_thread(_select_source, net_config, timeout=timeout)
     total = len(proxies)
     if not source_id:
         record = append_refresh_history(
             history_path, ts=ts, source=None, total=0, alive=0, reload=None,
-            error="no available subscription source",
+            error="no available subscription source", digest=None,
         )
         return {"ok": False, "source": None, "total": 0, "alive": 0, "reload": None,
                 "error": record["error"], "path": str(Path(mihomo_yaml)), "record": record}
@@ -526,7 +579,7 @@ async def refresh_subscriptions(
     alive = total if error is None else 0
     record = append_refresh_history(
         history_path, ts=ts, source=source_id, total=total, alive=alive,
-        reload=reload_mode, error=error,
+        reload=reload_mode, error=error, digest=digest,
     )
     return {
         "ok": error is None,
@@ -535,6 +588,7 @@ async def refresh_subscriptions(
         "alive": alive,
         "reload": reload_mode,
         "error": error,
+        "digest": digest,
         "path": str(target),
         "record": record,
     }

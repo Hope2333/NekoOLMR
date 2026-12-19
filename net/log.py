@@ -69,9 +69,10 @@ import logging.handlers
 import re
 import sys
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
-from . import store
+from . import constants, store
 
 __all__ = [
     "LOG_FILENAME",
@@ -257,7 +258,8 @@ def init_logging(config: Any, verbose: bool = False) -> None:
         handlers.append(console)
 
     if bool(section.get("file", True)):
-        path = store.logs_dir() / LOG_FILENAME
+        # 统一落本仓状态目录（constants.STATE_DIR/logs），不再写旧 nekorouter 目录
+        path = Path(constants.STATE_DIR) / "logs" / LOG_FILENAME
         path.parent.mkdir(parents=True, exist_ok=True)
         file_handler = logging.handlers.RotatingFileHandler(
             path,

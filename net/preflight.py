@@ -10,16 +10,17 @@
 - **非阻断**：预检只报告，不改退出码、不抛异常——缺二进制时 TUI/网关的其余能力仍可启动并
   给出可读提示（todo 6/7 在真正需要启动子进程时才硬失败）。
 - **零网络、零副作用**：只做 ``importlib`` 探测与文件存在性检查，不下载、不创建文件。
-- **可确定性验证**：查找路径可经参数或环境变量 ``NEKOROUTER_MIHOMO_BIN`` 覆盖，因此
-  「缺二进制提示」的取证不依赖机器上是否真的装了 mihomo。
+- **可确定性验证**：查找路径可经参数或环境变量 ``NEKO_MIHOMO_BIN``（兼容旧名
+  ``NEKOROUTER_MIHOMO_BIN``）覆盖，因此「缺二进制提示」的取证不依赖机器上是否真的装了 mihomo。
 - **绝不回显凭证**：本模块不读取任何配置值（secret 在 ``run/state.json``，此处不碰）。
 
 mihomo 二进制查找路径（按优先级）
 ---------------------------------
-1. 环境变量 ``NEKOROUTER_MIHOMO_BIN`` 指定的路径（显式覆盖，供运维与测试使用）；
-2. ``~/.local/share/nekorouter/bin/mihomo``（计划 todo 4 ``bin/get-mihomo.sh`` 的安装位置）；
-3. ``~/.local/share/nekorouter/mihomo/mihomo``（``store.mihomo_dir()`` 既有布局，向后兼容）；
-4. ``PATH`` 中名为 ``mihomo`` 的可执行文件（``shutil.which``）。
+1. 环境变量 ``NEKO_MIHOMO_BIN``（旧名 ``NEKOROUTER_MIHOMO_BIN`` 兼容）指定的路径；
+2. ``constants.MIHOMO_BIN``（默认 ``/usr/bin/mihomo``，与 constants/netctl 统一）；
+3. ``~/.local/share/nekorouter/bin/mihomo``（计划 todo 4 ``bin/get-mihomo.sh`` 的安装位置）；
+4. ``~/.local/share/nekorouter/mihomo/mihomo``（``store.mihomo_dir()`` 既有布局，向后兼容）；
+5. ``PATH`` 中名为 ``mihomo`` 的可执行文件（``shutil.which``）。
 
 > 注：计划 todo 4 的安装路径是 ``.../nekorouter/bin/mihomo``，而 ``store.ensure_runtime_dirs()``
 > 建的是 ``.../nekorouter/mihomo/`` 子目录。两处布局不一致（已记录，本 todo 不修改 store.py），
@@ -35,11 +36,13 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import constants
 from .store import data_dir
 
 __all__ = [
     "MIHOMO_BINARY_NAME",
     "MIHOMO_BIN_ENV",
+    "LEGACY_MIHOMO_BIN_ENV",
     "GET_MIHOMO_SCRIPT",
     "RUNTIME_REQUIREMENTS",
     "DEV_REQUIREMENTS",
@@ -55,8 +58,10 @@ __all__ = [
 
 # 外部二进制名（计划 todo 4 下载的即为该文件）
 MIHOMO_BINARY_NAME = "mihomo"
-# 显式覆盖查找路径的环境变量（运维 + 测试用）
-MIHOMO_BIN_ENV = "NEKOROUTER_MIHOMO_BIN"
+# 显式覆盖查找路径的环境变量（运维 + 测试用）；与 constants/netctl 统一为 NEKO_MIHOMO_BIN
+MIHOMO_BIN_ENV = "NEKO_MIHOMO_BIN"
+# 旧环境变量名（兼容保留，新名优先）
+LEGACY_MIHOMO_BIN_ENV = "NEKOROUTER_MIHOMO_BIN"
 # 缺失时引导用户执行的脚本（仓库内相对路径）
 GET_MIHOMO_SCRIPT = "bin/get-mihomo.sh"
 
@@ -111,16 +116,37 @@ def _venv_python() -> str:
 def mihomo_candidate_paths(explicit: str | os.PathLike[str] | None = None) -> tuple[Path, ...]:
     """返回按优先级排列的 mihomo 查找路径（去重、保序）。
 
-    :param explicit: 显式指定路径；给出时**只查它**（供确定性测试与 ``NEKOROUTER_MIHOMO_BIN``）。
+    :param explicit: 显式指定路径；给出时**只查它**（供确定性测试与 ``NEKO_MIHOMO_BIN``）。
+        未给参数时依次看 ``NEKO_MIHOMO_BIN`` → 旧名 ``NEKOROUTER_MIHOMO_BIN``（兼容）；
+        都未设置则先回落 ``constants.MIHOMO_BIN``（默认 ``/usr/bin/mihomo``），再查旧
+        nekorouter 数据目录布局。
     """
     if explicit is None:
-        explicit = os.environ.get(MIHOMO_BIN_ENV) or None
+        explicit = (
+            os.environ.get(MIHOMO_BIN_ENV)
+            or os.environ.get(LEGACY_MIHOMO_BIN_ENV)
+            or None
+        )
     if explicit:
         return (Path(explicit).expanduser(),)
-    return (
-        data_dir() / "bin" / MIHOMO_BINARY_NAME,
-        data_dir() / "mihomo" / MIHOMO_BINARY_NAME,
+    candidates: list[Path] = []
+    const_bin = getattr(constants, "MIHOMO_BIN", None)
+    if const_bin:
+        candidates.append(Path(str(const_bin)).expanduser())
+    candidates.extend(
+        (
+            data_dir() / "bin" / MIHOMO_BINARY_NAME,
+            data_dir() / "mihomo" / MIHOMO_BINARY_NAME,
+        )
     )
+    ordered: list[Path] = []
+    seen: set[str] = set()
+    for path in candidates:
+        key = str(path)
+        if key not in seen:
+            seen.add(key)
+            ordered.append(path)
+    return tuple(ordered)
 
 
 def find_mihomo_binary(explicit: str | os.PathLike[str] | None = None) -> Path | None:
