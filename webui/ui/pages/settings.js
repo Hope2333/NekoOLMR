@@ -27,10 +27,172 @@ function showSetPane(name) {
   requestAnimationFrame(() => positionMtabInd());
 }
 
-function renderExtPane() {
+/* 扩展 pane：multi-tool 六模态（图像理解 / 视频理解 / 生成类）。
+   key 一律取自 GET /api/ui/settings 的真实 items，不自造。 */
+function mtItem(cache, key) {
+  for (const g of cache?.groups || []) for (const i of g.items || []) if (i.key === key) return i;
+  return null;
+}
+
+// 原图模式禁用全部体积控制；码率/压制比二选一，未选中滑条禁用。
+function extImgDisables(mode, sizeMode) {
+  const original = mode === "original";
+  return { sizeMode: original, bitrate: original || sizeMode !== "bitrate", ratio: original || sizeMode !== "ratio" };
+}
+
+// 抽帧方式 fps|frames 未选中禁用；码率/压制比二选一，未选中滑条禁用。
+function extVideoDisables(frameMode, sizeMode) {
+  return {
+    fps: frameMode !== "fps",
+    frames: frameMode !== "frames",
+    bitrate: sizeMode !== "bitrate",
+    ratio: sizeMode !== "ratio",
+  };
+}
+
+function mtSelectRow(item, cur, options) {
+  const opts = options || item?.options || [];
+  const val = cur ?? item?.value ?? item?.default ?? "";
+  return `<label class="set-row" title="${esc(item?.desc || "")}">
+    <span class="set-key"><b>${esc(item?.label || "")}</b><small class="mono">${esc(item?.key || "")}</small></span>
+    <select class="sel" data-setkey="${esc(item?.key || "")}" aria-label="${esc(item?.label || "")}">
+      ${opts.map((o) => `<option value="${esc(o)}"${String(o) === String(val) ? " selected" : ""}>${esc(o)}</option>`).join("")}
+    </select>
+    <span class="hint">${esc(item?.unit || "")}</span>
+  </label>`;
+}
+
+function mtNumRow(item, cur) {
+  const val = cur ?? item?.value ?? item?.default ?? "";
+  return `<label class="set-row" title="${esc(item?.desc || "")}">
+    <span class="set-key"><b>${esc(item?.label || "")}</b><small class="mono">${esc(item?.key || "")}</small></span>
+    <input class="set-input" type="number" data-setkey="${esc(item?.key || "")}" value="${esc(val)}" min="${item?.min}" max="${item?.max}" step="${item?.step}" aria-label="${esc(item?.label || "")}">
+    <span class="hint">${esc(item?.unit || "")} · 默认 ${item?.default ?? "—"}</span>
+  </label>`;
+}
+
+function mtRangeRow(item, cur, disabled) {
+  const val = cur ?? item?.value ?? item?.default ?? 0;
+  return `<label class="set-row" title="${esc(item?.desc || "")}">
+    <span class="set-key"><b>${esc(item?.label || "")}</b><small class="mono">${esc(item?.key || "")}</small></span>
+    <div class="ext-range${disabled ? " is-locked" : ""}">
+      <input type="range" data-setkey="${esc(item?.key || "")}" value="${esc(val)}" min="${item?.min}" max="${item?.max}" step="${item?.step}" aria-label="${esc(item?.label || "")}"${disabled ? " disabled" : ""}>
+      <output class="hint" data-range-out="${esc(item?.key || "")}">${esc(val)} ${esc(item?.unit || "")}</output>
+    </div>
+  </label>`;
+}
+
+function mtSegRow(item, cur, vals) {
+  const val = cur ?? item?.value ?? item?.default ?? "";
+  return `<div class="set-row" title="${esc(item?.desc || "")}">
+    <span class="set-key"><b>${esc(item?.label || "")}</b><small class="mono">${esc(item?.key || "")}</small></span>
+    <div class="seg" id="ext-seg-${esc(item?.key || "")}" role="tablist" aria-label="${esc(item?.label || "")}">
+      ${vals.map(([v, t]) => `<button type="button" role="tab" data-val="${esc(v)}"${String(v) === String(val) ? ' class="is-on" aria-selected="true"' : ' aria-selected="false"'}>${esc(t)}</button>`).join("")}
+    </div>
+    <input type="hidden" data-setkey="${esc(item?.key || "")}" value="${esc(val)}">
+  </div>`;
+}
+
+function mtCard(title, sub, body) {
+  return `<section class="set-sec"><h3>${esc(title)}</h3>${sub ? `<p class="hint">${esc(sub)}</p>` : ""}${body}</section>`;
+}
+
+function mtModelOptions(item, registry) {
+  const keys = registry?.image_models && typeof registry.image_models === "object" ? Object.keys(registry.image_models) : [];
+  return keys.length ? ["inherit", ...keys] : item?.options || [];
+}
+
+async function renderExtPane() {
   const host = $("#ext-tools-body");
-  if (!host || host.childElementCount) return;
-  host.innerHTML = `<div class="set-row"><span class="set-key"><b>工具（multi-tool）</b><small>mcp</small></span><span class="hint">六模态分组：图像理解 · 视频理解 · 文生图 · 图生图 · 文生视频 · 图生视频</span></div>`;
+  if (!host) return;
+  if (!settingsCache) {
+    host.innerHTML = '<div class="hint">读取设置中…</div>';
+    try {
+      settingsCache = await jsonFetch("/api/ui/settings");
+    } catch {
+      host.innerHTML = '<div class="hint">设置读取失败</div>';
+      return;
+    }
+  }
+  let reg = null;
+  try {
+    reg = (await jsonFetch("/api/ui/registry"))?.registry || null;
+  } catch {
+    reg = null;
+  }
+  const it = (k) => mtItem(settingsCache, k);
+  const v = settingsCache.values || {};
+  const img = extImgDisables(v.img_mode, v.img_size_mode);
+  const vid = extVideoDisables(v.vid_frame_mode, v.vid_size_mode);
+  const regImg = mtModelOptions(it("gen_img_model"), reg);
+  host.innerHTML = `
+    ${mtCard("图像理解", "上传图像经 multi-looker 转述；压制模式按码率 / 压制比二选一控制体积", `
+      ${mtSegRow(it("img_mode"), v.img_mode, [["compressed", "压制"], ["original", "原图"]])}
+      ${mtSelectRow(it("img_format"), v.img_format)}
+      ${mtSelectRow(it("img_container"), v.img_container)}
+      ${mtSelectRow(it("img_encoder"), v.img_encoder)}
+      ${mtSegRow(it("img_size_mode"), v.img_size_mode, [["bitrate", "码率"], ["ratio", "压制比"]])}
+      ${mtRangeRow(it("img_bitrate_kbps"), v.img_bitrate_kbps, img.bitrate)}
+      ${mtRangeRow(it("img_ratio_pct"), v.img_ratio_pct, img.ratio)}
+      ${mtNumRow(it("img_original_max_mib"), v.img_original_max_mib)}
+      <p class="hint">选择「原图」时体积控制全部禁用，仅受原图体积上限约束</p>
+    `)}
+    ${mtCard("视频理解", "抽帧理解；无 ffmpeg 时降级为抽帧 JPEG", `
+      ${mtSegRow(it("vid_frame_mode"), v.vid_frame_mode, [["fps", "按帧率"], ["frames", "按帧数"]])}
+      ${mtRangeRow(it("vid_fps"), v.vid_fps, vid.fps)}
+      ${mtRangeRow(it("vid_frames"), v.vid_frames, vid.frames)}
+      ${mtSelectRow(it("vid_container"), v.vid_container)}
+      ${mtSelectRow(it("vid_encoder"), v.vid_encoder)}
+      ${mtSegRow(it("vid_size_mode"), v.vid_size_mode, [["bitrate", "码率"], ["ratio", "压制比"]])}
+      ${mtRangeRow(it("vid_bitrate_kbps"), v.vid_bitrate_kbps, vid.bitrate)}
+      ${mtRangeRow(it("vid_ratio_pct"), v.vid_ratio_pct, vid.ratio)}
+      ${mtNumRow(it("vid_source_max_mib"), v.vid_source_max_mib)}
+      ${mtNumRow(it("vid_process_timeout_s"), v.vid_process_timeout_s)}
+      <p class="hint">无 ffmpeg 时容器 / 编码器不可用，自动降级为抽帧 JPEG</p>
+    `)}
+    ${mtCard("文生图", "文本生成图像；模型来自网关 image_models", `
+      ${mtSelectRow(it("gen_img_model"), v.gen_img_model, regImg)}
+      ${mtSelectRow(it("gen_img_size"), v.gen_img_size)}
+      ${mtNumRow(it("gen_img_n"), v.gen_img_n)}
+    `)}
+    ${mtCard("图生图", "参考图编辑；尺寸 / 数量沿用文生图设置", `
+      ${mtSelectRow(it("gen_edit_model"), v.gen_edit_model, regImg)}
+    `)}
+    ${mtCard("文生视频", "文本生成视频；视频模型暂无独立设置键，走网关生成端点", `
+      ${mtNumRow(it("gen_vid_duration"), v.gen_vid_duration)}
+      ${mtNumRow(it("gen_vid_fps"), v.gen_vid_fps)}
+      ${mtSelectRow(it("gen_vid_resolution"), v.gen_vid_resolution)}
+    `)}
+    ${mtCard("图生视频", "暂无独立设置键；走网关 image edit 端点，模型见「图生图」", "")}
+  `;
+  syncExtControls();
+}
+
+function syncExtControls() {
+  const host = $("#ext-tools-body");
+  if (!host) return;
+  const v = (k) => host.querySelector(`[data-setkey="${k}"]`)?.value;
+  const img = extImgDisables(v("img_mode"), v("img_size_mode"));
+  const vid = extVideoDisables(v("vid_frame_mode"), v("vid_size_mode"));
+  const lockSeg = (key, on) => {
+    const seg = host.querySelector(`#ext-seg-${key}`);
+    if (!seg) return;
+    seg.classList.toggle("is-locked", on);
+    seg.querySelectorAll("button").forEach((b) => { b.disabled = on; });
+  };
+  const lockInput = (key, on) => {
+    const el = host.querySelector(`[data-setkey="${key}"]`);
+    if (!el) return;
+    el.disabled = on;
+    el.closest(".ext-range")?.classList.toggle("is-locked", on);
+  };
+  lockSeg("img_size_mode", img.sizeMode);
+  lockInput("img_bitrate_kbps", img.bitrate);
+  lockInput("img_ratio_pct", img.ratio);
+  lockInput("vid_fps", vid.fps);
+  lockInput("vid_frames", vid.frames);
+  lockInput("vid_bitrate_kbps", vid.bitrate);
+  lockInput("vid_ratio_pct", vid.ratio);
 }
 
 async function refreshSettings() {
@@ -59,18 +221,20 @@ async function refreshSettings() {
   }
 }
 
-async function saveSettings() {
+async function saveSettings(statusEl, root) {
+  const scope = root || document;
   const changes = {};
-  document.querySelectorAll("[data-setkey]").forEach((el) => {
+  scope.querySelectorAll("[data-setkey]").forEach((el) => {
     changes[el.dataset.setkey] = el.value;
   });
-  const out = $("#set-status");
+  const out = statusEl || $("#set-status");
   try {
     const d = await jsonFetch("/api/ui/settings", { method: "POST", body: JSON.stringify({ changes }) });
     const n = Object.keys(d.applied || {}).length;
     if (out) out.textContent = `已应用 ${n} 项（热生效，已写入 registry）`;
     toast("设置已保存");
     settingsCache = { ...(settingsCache || {}), values: d.values };
+    syncExtControls();
   } catch (err) {
     if (out) out.textContent = String(err.message || err);
     toast(`保存失败：${err.message}`, "error");
@@ -406,7 +570,29 @@ function wireSettings() {
   wireSeg($("#rail-seg"), (val) => applyRailMode(val));
   wireSeg($("#nav-seg"), (val) => applyNavMode(val));
   wireSeg($("#brand-seg"), (val) => applyBrandPos(val));
-  $("#set-save")?.addEventListener("click", saveSettings);
+  $("#set-save")?.addEventListener("click", () => saveSettings($("#set-status"), $("#set-form")));
+  // 扩展 pane：段控 / 滑条 / 保存（与系统 pane 同一保存端点，作用域隔离避免 data-setkey 串味）
+  const extHost = $("#ext-tools-body");
+  extHost?.addEventListener("click", (ev) => {
+    const b = ev.target.closest(".seg [data-val]");
+    if (!b || b.disabled) return;
+    const seg = b.closest(".seg");
+    const key = seg.id.replace(/^ext-seg-/, "");
+    const hidden = extHost.querySelector(`[data-setkey="${key}"]`);
+    if (hidden) hidden.value = b.dataset.val;
+    syncSeg(seg, b.dataset.val);
+    syncExtControls();
+  });
+  extHost?.addEventListener("input", (ev) => {
+    const el = ev.target.closest("input[type=range][data-setkey]");
+    if (!el) return;
+    const out = extHost.querySelector(`[data-range-out="${el.dataset.setkey}"]`);
+    if (out) {
+      const item = mtItem(settingsCache, el.dataset.setkey);
+      out.textContent = `${el.value} ${item?.unit || ""}`.trim();
+    }
+  });
+  $("#ext-save")?.addEventListener("click", () => saveSettings($("#ext-status"), $("#ext-tools-body")));
   $("#set-apply-body")?.addEventListener("click", async (ev) => {
     const btn = ev.target.closest("[data-bp-apply]");
     if (!btn) return;

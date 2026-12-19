@@ -1029,12 +1029,9 @@
             </div>
           </section>
           <section class="set-pane" data-setpane="ext" hidden>
-            <div class="toolbar"><h2>扩展</h2><span class="hint">multi-tool（MCP）六模态设置 · 热生效，持久化 registry.settings</span></div>
-            <section class="set-sec">
-              <h3>工具（multi-tool）</h3>
-              <p class="hint">图像理解 · 视频理解 · 生成类 · 网络绕行 分组参数；具体控件由后续任务填充</p>
-              <div id="ext-tools-body" class="set-form"></div>
-            </section>
+            <div class="toolbar"><h2>扩展</h2><span class="hint">multi-tool（MCP）六模态设置 · 热生效，持久化 registry.settings</span><span class="spacer"></span><button type="button" class="btn primary" id="ext-save">保存设置</button></div>
+            <div id="ext-tools-body" class="set-form"></div>
+            <div class="hint" id="ext-status" role="status"></div>
           </section>
           <section class="set-pane" data-setpane="plugins" hidden>
             <div class="toolbar"><span class="hint">可选能力开关；启停即时生效，无需重启网关</span></div>

@@ -2842,6 +2842,12 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: not-al
 .set-form { display: grid; gap: 10px; }
 .set-form .frow { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: center; }
 .set-form .frow > span { color: var(--on-surface-variant); font-size: 12px; }
+/* 扩展 pane：滑条 + 实时数值标签 */
+.ext-range { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ext-range input[type="range"] { flex: 1 1 auto; min-width: 0; accent-color: var(--primary); }
+.ext-range output { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+.ext-range.is-locked { opacity: .48; }
+.set-form .set-sec { margin-bottom: 6px; }
 .plugin-card { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--outline-variant); border-radius: var(--r-lg); background: var(--surface-container-low); }
 .plugin-head { display: flex; gap: 12px; align-items: flex-start; }
 .plugin-name { font-weight: 650; font-size: 14px; display: flex; gap: 8px; align-items: center; }
