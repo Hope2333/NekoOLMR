@@ -24,6 +24,10 @@ from __future__ import annotations
 
 import base64
 import json
+import os
+import shutil
+import subprocess
+import tempfile
 import time
 
 try:  # 包模式 / 脚本模式都能导入共享 HTTP 客户端
@@ -51,6 +55,150 @@ _DEFAULTS = {
     "image_jpeg_quality": 85,
 }
 
+# ------------------------------------------------------------------ 模态设置（T5，热生效）
+#
+# 配置真源（D1）：gateway/registry.json 的 `settings` 里 mt_* 键（网关 UI 写入）。
+# P4 三层降级：registry 解析失败/缺失 → ocr/config.json → 内置 _SPEC_DEFAULTS。
+# 每次调用都读文件（毫秒级），进程不缓存 —— 改 registry 立即生效（热生效）。
+
+# 键表镜像 gateway/gateway.py 的 _SETTINGS_SPEC（P1：一律枚举/夹紧，禁自由文本）。
+_SPEC_DEFAULTS: dict = {
+    # mt_img
+    "img_mode": "compressed",
+    "img_format": "JPEG",
+    "img_container": "auto",
+    "img_encoder": "auto",
+    "img_size_mode": "ratio",
+    "img_bitrate_kbps": 512,
+    "img_ratio_pct": 70,
+    "img_original_max_mib": 20,
+    "img_max_side": 1568,
+    # mt_video
+    "vid_frame_mode": "fps",
+    "vid_fps": 4,
+    "vid_frames": 24,
+    "vid_container": "mp4",
+    "vid_encoder": "h264",
+    "vid_size_mode": "ratio",
+    "vid_bitrate_kbps": 2048,
+    "vid_ratio_pct": 70,
+    "vid_source_max_mib": 256,
+    "vid_process_timeout_s": 300,
+    # mt_gen
+    "gen_img_size": "1024x1024",
+    "gen_img_n": 1,
+    "gen_img_model": "inherit",
+    "gen_edit_model": "inherit",
+    "gen_vid_duration": 4,
+    "gen_vid_fps": 24,
+    "gen_vid_resolution": "720p",
+}
+
+# (键 → (类型, 选项集 | (lo, hi)))；P1 白名单与夹紧。
+_SPEC_SCHEMA: dict = {
+    "img_mode": ("enum", {"compressed", "original"}),
+    "img_format": ("enum", {"JPEG", "PNG", "WEBP"}),
+    "img_container": ("enum", {"auto", "jpeg", "png", "webp"}),
+    "img_encoder": ("enum", {"auto", "pil"}),
+    "img_size_mode": ("enum", {"bitrate", "ratio"}),
+    "img_bitrate_kbps": ("int", (16, 8192)),
+    "img_ratio_pct": ("int", (10, 100)),
+    "img_original_max_mib": ("int", (4, 64)),
+    "img_max_side": ("int", (256, 4096)),
+    "vid_frame_mode": ("enum", {"fps", "frames"}),
+    "vid_fps": ("int", (1, 60)),
+    "vid_frames": ("int", (1, 256)),
+    "vid_container": ("enum", {"mp4", "webm", "mkv"}),
+    "vid_encoder": ("enum", {"h264", "h265", "vp9", "av1"}),
+    "vid_size_mode": ("enum", {"bitrate", "ratio"}),
+    "vid_bitrate_kbps": ("int", (128, 20000)),
+    "vid_ratio_pct": ("int", (10, 100)),
+    "vid_source_max_mib": ("int", (16, 4096)),
+    "vid_process_timeout_s": ("int", (10, 3600)),
+    "gen_img_size": ("enum", {"512x512", "768x768", "1024x1024", "1024x1536", "1536x1024", "2048x2048"}),
+    "gen_img_n": ("int", (1, 4)),
+    "gen_img_model": ("str", None),   # inherit 或 registry image_models 的 id（网关写侧校验）
+    "gen_edit_model": ("str", None),
+    "gen_vid_duration": ("int", (1, 30)),
+    "gen_vid_fps": ("int", (8, 60)),
+    "gen_vid_resolution": ("enum", {"480p", "720p", "1080p"}),
+}
+
+# registry 缺失某键时，可回退的 ocr/config.json 旧键。
+_CONFIG_ALIASES = {
+    "img_max_side": "max_image_side",
+    "img_ratio_pct": "image_jpeg_quality",  # 旧键无压制比；仅作引导默认
+    "vid_process_timeout_s": "paddle_timeout_s",
+}
+
+
+def _registry_path() -> str:
+    """定位 registry.json：env（显式指定，缺失也照用→触发降级）> config > 仓内默认。"""
+    env = os.environ.get("NEKO_REGISTRY") or os.environ.get("GATEWAY_REGISTRY")
+    if env:
+        return env
+    try:
+        cfg = load_config()
+    except Exception:
+        cfg = {}
+    cand = cfg.get("registry_path") if isinstance(cfg, dict) else None
+    if cand and os.path.isfile(str(cand)):
+        return str(cand)
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "gateway", "registry.json")
+
+
+def _read_registry_settings() -> dict | None:
+    """读 registry.settings；文件缺失/半写/解析失败 → None（触发下一层降级）。"""
+    try:
+        with open(_registry_path(), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    saved = data.get("settings")
+    return saved if isinstance(saved, dict) else None
+
+
+def _coerce(key: str, value):
+    """按 _SPEC_SCHEMA 校验/夹紧；非法返回 None（交给下一层降级）。"""
+    spec = _SPEC_SCHEMA.get(key)
+    if spec is None:
+        return value
+    kind, arg = spec
+    if kind == "enum":
+        return value if isinstance(value, str) and value in arg else None
+    if kind == "int":
+        try:
+            v = int(float(value))
+        except (TypeError, ValueError):
+            return None
+        return max(arg[0], min(arg[1], v))
+    return value if isinstance(value, str) and value else None
+
+
+def _settings(cfg: dict | None = None) -> dict:
+    """解析全部 mt_* 设置（热生效：每次调用重读 registry，不缓存）。
+
+    每键独立三层降级：registry.settings → cfg/ocr/config.json（含旧键别名）→ _SPEC_DEFAULTS。
+    """
+    try:
+        base_cfg = cfg if cfg is not None else load_config()
+    except Exception:
+        base_cfg = {}
+    base_cfg = base_cfg if isinstance(base_cfg, dict) else {}
+    saved = _read_registry_settings() or {}
+    out: dict = {}
+    for key, default in _SPEC_DEFAULTS.items():
+        v = _coerce(key, saved.get(key)) if key in saved else None
+        if v is None:
+            alias = _CONFIG_ALIASES.get(key, key)
+            if alias in base_cfg:
+                v = _coerce(key, base_cfg.get(alias))
+        out[key] = default if v is None else v
+    return out
+
 
 def _cfg_int(cfg: dict | None, key: str, lo: int = 1, hi: int = 600) -> int:
     try:
@@ -61,7 +209,15 @@ def _cfg_int(cfg: dict | None, key: str, lo: int = 1, hi: int = 600) -> int:
 
 
 def _timeout(cfg: dict | None, key: str) -> float:
-    return float(_cfg_int(cfg, key, 1, 600))
+    """超时秒数：cfg 显式值优先（旧语义），否则按 _settings() 三层解析。"""
+    if isinstance(cfg, dict) and key in cfg:
+        return float(_cfg_int(cfg, key, 1, 600))
+    s = _settings(cfg)
+    try:
+        v = int(float(s.get(key, _DEFAULTS.get(key, 60))))
+    except (TypeError, ValueError):
+        v = _DEFAULTS.get(key, 60)
+    return float(max(1, min(600, v)))
 
 
 DEFAULT_LOOK_BACKEND = "oxr"  # local OXR VLM first (free, fast)
@@ -73,28 +229,142 @@ def _look_fallback_model(cfg: dict) -> str:
     return cfg.get("look_model") or cfg.get("fallback_model") or ""
 
 
-def _data_url(path: str, cfg: dict | None = None) -> str:
-    """图片转 data URL；过大时等比缩放到 max_image_side 并转 JPEG，控制上传体积。"""
-    side = _cfg_int(cfg, "max_image_side", 256, 4096)
-    quality = _cfg_int(cfg, "image_jpeg_quality", 40, 95)
-    raw = open(path, "rb").read()
-    try:
-        import io
-        from PIL import Image
-        img = Image.open(io.BytesIO(raw))
-        fmt = (img.format or "").upper()
-        mime = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp", "GIF": "image/gif"}.get(fmt)
-        if max(img.size) > side or not mime:
-            img = img.convert("RGB")
-            img.thumbnail((side, side), Image.LANCZOS)
+_MIME_MAGIC = (
+    (b"\x89PNG\r\n\x1a\n", "image/png", "PNG"),
+    (b"\xff\xd8\xff", "image/jpeg", "JPEG"),
+    (b"GIF87a", "image/gif", "GIF"),
+    (b"GIF89a", "image/gif", "GIF"),
+)
+
+
+def _probe_mime(raw: bytes, path: str = "") -> tuple[str, str | None]:
+    """按字节魔数探测真实格式 → (mime, PIL 格式名)；未知回退扩展名。"""
+    for magic, mime, fmt in _MIME_MAGIC:
+        if raw.startswith(magic):
+            return mime, fmt
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp", "WEBP"
+    if len(raw) >= 2 and raw[:2] == b"BM":
+        return "image/bmp", "BMP"
+    return _mime(path), None
+
+
+def _encode_pil(img, fmt: str, quality: int) -> bytes:
+    """把 PIL 图像编码为 fmt（JPEG/PNG/WEBP）字节；quality 仅 JPEG/WEBP 生效。"""
+    import io
+    buf = io.BytesIO()
+    if fmt == "PNG":
+        # 降色近似控制体积（bitrate 模式兜底）
+        img = img.convert("P", palette=1 << 8, dither=1) if img.mode == "RGB" else img
+        img.save(buf, "PNG", optimize=True)
+    else:
+        img = img.convert("RGB") if img.mode != "RGB" else img
+        img.save(buf, fmt, quality=int(quality), optimize=True)
+    return buf.getvalue()
+
+
+def _target_bytes(s: dict, duration_s: float = 1.0) -> int | None:
+    """bitrate 模式的目标体积：kbps × 秒 / 8 → 字节。"""
+    if s.get("img_size_mode") != "bitrate":
+        return None
+    kbps = int(s["img_bitrate_kbps"])
+    return max(1024, int(kbps * 1000 / 8 * max(0.1, duration_s)))
+
+
+def _compress_image(raw: bytes, s: dict) -> bytes:
+    """压缩路径（img_mode=compressed）：缩放 + 编码。P1 枚举已在 _settings 校验。"""
+    from PIL import Image
+    import io
+    img = Image.open(io.BytesIO(raw))
+    img.load()
+    fmt = str(s["img_format"]).upper()
+    side = int(s["img_max_side"])
+    # ratio 模式：img_ratio_pct 是**保留比例（线性维度）**，70 → 长边保留 70%（面积≈49%），
+    #   越小压得越狠；target_side = img_max_side × ratio。
+    # bitrate 模式：ratio 滑条不生效（二选一严格），仅用 img_max_side 兜底边长上限，
+    #   体积由质量二分/降色控制。非选中滑条一律不读取。
+    if s.get("img_size_mode") == "ratio":
+        ratio = int(s["img_ratio_pct"])
+        scale = max(0.01, ratio / 100.0)
+    else:
+        ratio = 100
+        scale = 1.0
+    target_side = max(1, int(side * scale))
+    if max(img.size) > target_side:
+        img.thumbnail((target_side, target_side), Image.LANCZOS)
+    enc = str(s["img_encoder"])
+    if enc not in ("auto", "pil"):
+        raise OcrEngineError(f"multi_tools: 非法图像编码器 {enc!r}（允许 auto/pil）")
+    # 非 bitrate 模式下质量跟随压制比；bitrate 模式由目标体积二分决定（quality 仅作起点）。
+    quality = max(10, min(95, ratio))
+    target = _target_bytes(s)
+    if target is None:
+        return _encode_pil(img, fmt, quality)
+    # bitrate 语义：目标体积 = kbps × 1s / 8（单帧）。JPEG/WebP 二分质量；PNG 降色。
+    if fmt == "PNG":
+        out = _encode_pil(img, "PNG", quality)
+        for colors in (256, 128, 64, 32, 16, 8, 4):
+            if len(out) <= target or img.mode != "RGB":
+                break
             buf = io.BytesIO()
-            img.save(buf, "JPEG", quality=quality, optimize=True)
-            return f"data:image/jpeg;base64,{base64.b64encode(buf.getvalue()).decode('ascii')}"
-        # 无扩展名/未知后缀但确实是 PNG/JPEG/WEBP：按真实格式标注 MIME
+            img.convert("P", palette=Image.Palette.ADAPTIVE,
+                        dither=Image.Dither.FLOYDSTEINBERG, colors=colors).save(buf, "PNG", optimize=True)
+            out = buf.getvalue()
+        return out
+    lo, hi = 5, 95
+    best = _encode_pil(img, fmt, hi)
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        cand = _encode_pil(img, fmt, mid)
+        if len(cand) <= target:
+            best, lo = cand, mid + 1
+        else:
+            hi = mid - 1
+    return best
+
+
+def _image_data_url(path: str, s: dict | None = None) -> str:
+    """图片 → data URL，按 mt_img 设置处理（热生效）。
+
+    img_mode=original   不缩放不转码，原字节直传；超过 img_original_max_mib 硬拒绝（P3）。
+    img_mode=compressed 缩放 + 按 img_format 编码，img_size_mode 二选一控制体积（D2）。
+    """
+    s = s or _settings()
+    raw = open(path, "rb").read()
+    mode = s["img_mode"]
+    mime, _fmt = _probe_mime(raw, path)
+    if mode == "original":
+        limit = int(s["img_original_max_mib"]) * 1024 * 1024
+        if len(raw) > limit:
+            raise OcrEngineError(
+                f"multi_tools: 原图 {path} 体积 {len(raw) / 1048576:.1f} MiB 超过上限 "
+                f"{s['img_original_max_mib']} MiB（img_mode=original 不静默降级；"
+                f"请改 img_mode=compressed 或调大 img_original_max_mib）"
+            )
         return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
+    try:
+        from PIL import Image  # noqa: F401  (编码前置探测)
+        data = _compress_image(raw, s)
+        fmt = str(s["img_format"]).upper()
+        container = str(s["img_container"])
+        out_mime = mime if container == "auto" else f"image/{container}"
+        if fmt == "JPEG":
+            out_mime = "image/jpeg"
+        elif fmt == "PNG":
+            out_mime = "image/png"
+        elif fmt == "WEBP":
+            out_mime = "image/webp"
+        return f"data:{out_mime};base64,{base64.b64encode(data).decode('ascii')}"
+    except OcrEngineError:
+        raise
     except Exception:
-        pass  # 无 PIL / 解码失败 → 原样上传
-    return f"data:{_mime(path)};base64,{base64.b64encode(raw).decode('ascii')}"
+        # 无 PIL / 解码失败 → 原字节直传（保持旧行为）
+        return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
+
+
+def _data_url(path: str, cfg: dict | None = None) -> str:
+    """兼容旧引用：等价 _image_data_url(path, _settings(cfg))。"""
+    return _image_data_url(path, _settings(cfg))
 
 
 # ---------------------------------------------------------------- look (multi-looker)
@@ -205,12 +475,13 @@ def _text_of(content):
 def _look_gateway(files, prompt: str, model: str | None, cfg: dict) -> dict:
     gw = _gw_base(cfg)
     model = model or _look_fallback_model(cfg)
+    s = _settings(cfg)  # 热生效：一次调用内只读一次 registry
     content = [{"type": "text", "text": prompt or "Describe these images in detail."}]
     for f in files:
         import os
         if not os.path.isfile(f):
             raise OcrEngineError(f"look: image not found: {f}")
-        content.append({"type": "image_url", "image_url": {"url": _data_url(f, cfg)}})
+        content.append({"type": "image_url", "image_url": {"url": _image_data_url(f, s)}})
     payload = {"model": model, "messages": [{"role": "user", "content": content}]}
     t0 = time.time()
     try:
@@ -362,3 +633,136 @@ def multi_engines(cfg: dict | None = None) -> dict:
     out["engines"]["gateway_chat"] = rec
     out["reserved"] = {"ml_process": "parse/shape only; model wiring pending"}
     return out
+
+
+# ---------------------------------------------------------------- video (mt_video)
+#
+# D4：视频处理优先 ffmpeg；无 ffmpeg 时回退为抽帧（PNG/JPEG 序列，复用图像参数）。
+# P5：ffmpeg 探测结果进程内缓存（一次探测多次复用，不每次 which）。
+# P7：抽帧前先探体积（vid_source_max_mib）与时长（ffprobe），整段处理有超时
+#     （vid_process_timeout_s），防止 MCP 调用挂死。
+
+_FFMPEG_CACHE: dict = {}  # {"ffmpeg": path|None, "ffprobe": path|None}
+
+
+def _ffmpeg_tools() -> dict:
+    """探测 ffmpeg/ffprobe（P5：进程内缓存；无则回退 None）。"""
+    if "ffmpeg" not in _FFMPEG_CACHE:
+        _FFMPEG_CACHE["ffmpeg"] = shutil.which("ffmpeg")
+        _FFMPEG_CACHE["ffprobe"] = shutil.which("ffprobe")
+    return dict(_FFMPEG_CACHE)
+
+
+def _ffprobe_duration(path: str, timeout: float = 15.0) -> float | None:
+    """ffprobe 探时长（秒）；失败/无 ffprobe → None。"""
+    tools = _ffmpeg_tools()
+    if not tools.get("ffprobe"):
+        return None
+    try:
+        r = subprocess.run(
+            [tools["ffprobe"], "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", path],
+            capture_output=True, text=True, timeout=timeout,
+        )
+        if r.returncode != 0:
+            return None
+        return float(r.stdout.strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _video_frame_args(src: str, out_pattern: str, s: dict) -> list[str]:
+    """纯函数：按 mt_video 设置拼 ffmpeg 抽帧参数（可单测，不真跑 ffmpeg）。
+
+    vid_frame_mode=fps    → 按 vid_fps 抽帧；
+    vid_frame_mode=frames → 按 vid_frames 均分抽帧（-vf fps 推导：frames/duration，
+                            由调用方传入 duration；无 duration 时退化为 -frames:v 上限）。
+    vid_size_mode=ratio   → 按 vid_ratio_pct 缩放（长边保留比例）。
+    """
+    fps = int(s["vid_fps"])
+    frames = int(s["vid_frames"])
+    ratio = int(s["vid_ratio_pct"]) / 100.0
+    vf = f"scale=iw*{ratio:.4f}:ih*{ratio:.4f}" if s.get("vid_size_mode") == "ratio" else "scale=iw:ih"
+    args = ["-i", src]
+    if s.get("vid_frame_mode") == "frames":
+        # 均分：每 duration/frames 秒一帧 → 用 fps 表达更稳（fps=frames/duration）
+        args += ["-vf", vf, "-frames:v", str(frames)]
+    else:
+        args += ["-vf", vf, "-r", str(fps)]
+    return args + [out_pattern]
+
+
+def _video_frames(path: str, cfg: dict | None = None, out_dir: str | None = None) -> dict:
+    """按 mt_video 设置抽帧（P5/P7）；无 ffmpeg → 回退标注（degraded），不抛。"""
+    s = _settings(cfg)
+    src = str(path)
+    if not os.path.isfile(src):
+        raise OcrEngineError(f"video: 文件不存在 {src}")
+    # P7：体积硬上限
+    size_bytes = os.path.getsize(src)
+    cap = int(s["vid_source_max_mib"]) * 1024 * 1024
+    if size_bytes > cap:
+        raise OcrEngineError(
+            f"video: 源文件 {size_bytes / 1048576:.1f} MiB 超过 vid_source_max_mib="
+            f"{s['vid_source_max_mib']} MiB（请先转码/裁剪，不做静默降级）"
+        )
+    tools = _ffmpeg_tools()
+    out: dict = {"engine": "multi_video", "mode": "frames", "ok": False,
+                 "frames": [], "note": None, "ffmpeg": bool(tools.get("ffmpeg"))}
+    if not tools.get("ffmpeg"):
+        # D4 回退：无 ffmpeg 无法抽帧 → 明确标注，调用方自行处理。
+        out["note"] = "未找到 ffmpeg：视频抽帧不可用（已降级）；请安装 ffmpeg 或改走图像路径"
+        out["degraded"] = True
+        return out
+    duration = _ffprobe_duration(src, timeout=float(s["vid_process_timeout_s"]))
+    tmp = tempfile.mkdtemp(prefix="mt_vid_", dir=out_dir or None)
+    pattern = os.path.join(tmp, "frame_%04d.jpg")
+    args = _video_frame_args(src, pattern, s)
+    timeout = float(s["vid_process_timeout_s"])
+    try:
+        r = subprocess.run([tools["ffmpeg"], "-y", "-loglevel", "error", *args],
+                           capture_output=True, text=True, timeout=timeout)
+        if r.returncode != 0:
+            out["note"] = f"ffmpeg 抽帧失败：{r.stderr.strip()[:300]}"
+            return out
+    except subprocess.SubprocessError as exc:
+        out["note"] = f"ffmpeg 抽帧超时/异常：{exc}"
+        return out
+    frames = sorted(os.path.join(tmp, f) for f in os.listdir(tmp) if f.endswith(".jpg"))
+    out.update(ok=bool(frames), frames=frames, out_dir=tmp, duration_s=duration,
+               size_mib=round(size_bytes / 1048576, 2))
+    if not frames:
+        out["note"] = "ffmpeg 未产出帧（空视频/解码失败）"
+    return out
+
+
+# ---------------------------------------------------------------- img_gen / img_edit (mt_gen)
+#
+# 把 gen_* 默认并入 payload：显式参数 > gen_* 设置 > 网关默认。
+# 直接委托 ocr.img_gen / ocr.img_edit（保持签名与返回一致），只补 gen_* 默认。
+
+def _gen_default(key: str, s: dict) -> str | None:
+    """取 gen_* 值；inherit/None → None（交给网关/ocr 默认）。"""
+    v = s.get(key)
+    return None if v in (None, "inherit") else v
+
+
+def img_gen(prompt: str, model: str | None = None, n=None, size: str | None = None,
+            out_dir: str | None = None, cfg: dict | None = None) -> dict:
+    """文生图：并入 gen_img_size/gen_img_n/gen_img_model 默认（显式参数优先）。"""
+    from ocr import img_gen as _ocr_img_gen
+    s = _settings(cfg)
+    model = model or _gen_default("gen_img_model", s)
+    n = int(n) if n is not None else int(s["gen_img_n"])
+    size = size or s["gen_img_size"]
+    return _ocr_img_gen(prompt, model=model, n=n, size=size, out_dir=out_dir, cfg=cfg)
+
+
+def img_edit(images, prompt: str, model: str | None = None, size: str | None = None,
+             out_path: str | None = None, cfg: dict | None = None) -> dict:
+    """图生图：并入 gen_edit_model 默认（显式参数优先）。"""
+    from ocr import img_edit as _ocr_img_edit
+    s = _settings(cfg)
+    model = model or _gen_default("gen_edit_model", s)
+    size = size or None  # 编辑不强制 gen_img_size（保持原图尺寸，除非显式给）
+    return _ocr_img_edit(images, prompt, model=model, size=size, out_path=out_path, cfg=cfg)

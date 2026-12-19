@@ -255,10 +255,11 @@ def _tool_call(name: str, args: dict) -> dict:
         prompt = args.get("prompt")
         if not prompt:
             raise ValueError("img_gen: 'prompt' is required")
-        return ocr.img_gen(
+        # 走 multi_tools 包装：并入 gen_img_size/gen_img_n/gen_img_model 默认（显式优先）
+        return multi_tools.img_gen(
             prompt,
             model=args.get("model"),
-            n=int(args.get("n") or 1),
+            n=args.get("n"),
             size=args.get("size"),
             out_dir=args.get("out_dir"),
         )
@@ -269,7 +270,8 @@ def _tool_call(name: str, args: dict) -> dict:
             raise ValueError("img_edit: 'files' (non-empty array) is required")
         if not prompt:
             raise ValueError("img_edit: 'prompt' is required")
-        return ocr.img_edit(
+        # 走 multi_tools 包装：并入 gen_edit_model 默认（显式优先）
+        return multi_tools.img_edit(
             files, prompt,
             model=args.get("model"),
             size=args.get("size"),
