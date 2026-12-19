@@ -120,7 +120,7 @@ Your next move: 用户已要求「插入拟订新计划（执行中计划不受�
   Commit: Y | feat(settings): 视频理解与生成类模态设置
   Recommended task executor category: visual-engineering
 
-- [ ] 5. multi_tools 消费新配置
+- [x] 5. multi_tools 消费新配置
   What to do / Must NOT do: `ocr/multi_tools.py` 新增 `_settings()`（读 registry.json settings，回退 ocr/config.json）；`_data_url` 按 img_* 实现：mode=original 直传、format/container/encoder 选择、size_mode=bitrate 目标体积反推质量或 ratio 直接缩放（二选一语义严格）；视频理解抽帧按 vid_*；`img_gen/img_edit` 将 gen_* 默认参数并入 payload（用户显式参数优先）。不改工具签名。
   Closes: GAP-6
   Parallelization: Wave 3 | Blocked by: 2,3,4 | Blocks: 6
@@ -129,7 +129,7 @@ Your next move: 用户已要求「插入拟订新计划（执行中计划不受�
   Commit: Y | feat(mcp): multi-tools 按模态配置处理上传/生成
   Recommended task executor category: deep-low
 
-- [ ] 6. 网关提供者绕行（proxy_mode 四态 + on_error 重试）
+- [x] 6. 网关提供者绕行（proxy_mode 四态 + on_error 重试）
   What to do / Must NOT do: Backend 增 `proxy_mode`（registry 后端 cfg，默认 inherit）；集中一个 `_client_for(backend, timeout)`/`_with_proxy_fallback(backend, fn)`，把 8 处 `httpx.AsyncClient(proxy=backend.proxy)` 调用点收敛（2038/2043/2325/2337/4176/5285/8467 等）；on_error 网络异常重试一次带代理（连接/超时/DNS 类，不重试 4xx/5xx）；direct 忽略 cfg.proxy；always 无 proxy 返回配置错误。不得改变重试/整流既有语义。
   Closes: GAP-7
   Parallelization: Wave 4 | Blocked by: 2（spec 含 mt_net 全局默认） | Blocks: 8
