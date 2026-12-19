@@ -2,6 +2,8 @@
 /**
  * UI 审计：真实 Chromium 跑全页面 × 主题 × 视口，检查
  *   溢出(横向) / 骨架残留 / 空磁贴空卡 / console 异常 / 交互控件无可访问名称
+ * 另加「结构卫生」每页一次（与主题/视口无关）：img 缺 alt / 可访问名称(含链接+图标按钮) /
+ *   重复 id / 表单控件无标签 / 标题层级跳级 / landmark(main 缺失仅告警) / h1 存在
  *
  * 用法:
  *   bun tools/ui-audit.mjs                          # 全量（暗/亮/跟随系统 × 桌面/移动）
@@ -141,6 +143,50 @@ const PROBE = `(() => {
   };
 })()`;
 
+/* 结构卫生探针：每页跑一次（与主题/视口无关）。全部作用域限定在「当前激活页」，
+ * 避免把隐藏页（CSS display:none、未初始化）里的控件/标题算进来造成误报。
+ * 返回各违例计数，0 = 通过。landmark(main) 缺失只记录告警，不计失败。 */
+const STRUCT = `(() => {
+  const a = document.querySelector(".page[data-active]");
+  if (!a) return { error: "no active page" };
+  // 1) 图片替代文本：所有 img 必须有 alt 属性（装饰性也应 alt=""）
+  const imgNoAlt = [...document.querySelectorAll("img")]
+    .filter((el) => el.getAttribute("alt") === null).length;
+  // 2) 可访问名称：交互控件需有可见文本或 aria-label/title（图标按钮必须有 aria-label/title）
+  const ctrl = [...a.querySelectorAll("button,a,input,select,textarea")]
+    .filter((el) => el.type !== "hidden" && el.getAttribute("aria-hidden") !== "true")
+    .filter((el) => !el.closest("[hidden]"));
+  const a11yNoName = ctrl.filter((el) => {
+    const name = (el.getAttribute("aria-label") || el.getAttribute("title") || el.textContent || "").trim();
+    if (name) return false;
+    if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
+      return !el.labels?.length && !el.getAttribute("placeholder");
+    }
+    return true;
+  }).length;
+  const iconNoLabel = [...a.querySelectorAll("button")]
+    .filter((b) => !b.textContent.trim() && b.querySelector("svg"))
+    .filter((b) => !(b.getAttribute("aria-label") || b.getAttribute("title"))).length;
+  // 3) 重复 id（同页唯一）
+  const seen = {}, dupIds = [];
+  for (const el of a.querySelectorAll("[id]")) {
+    if (seen[el.id]) { if (!dupIds.includes(el.id)) dupIds.push(el.id); } else seen[el.id] = 1;
+  }
+  // 4) 表单控件标签（放宽：aria-label / placeholder / labels 任一即可）
+  const formUnlabeled = [...a.querySelectorAll("input,select,textarea")]
+    .filter((el) => el.type !== "hidden" && !el.closest("[hidden]"))
+    .filter((el) => !(el.getAttribute("aria-label") || el.getAttribute("placeholder")) && !(el.labels && el.labels.length))
+    .length;
+  // 5) 标题层级：激活页内不得向上跳级（h2→h4 之类）；h1 至少存在一个（document 级）
+  const lv = [...a.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((h) => +h.tagName[1]);
+  let headingSkip = 0, prev = 0;
+  for (const l of lv) { if (prev && l - prev > 1) headingSkip++; prev = l; }
+  const h1 = document.querySelectorAll("h1").length;
+  // 6) landmark：main / role=main（缺失仅告警）
+  const hasMain = !!document.querySelector("main,[role=main]");
+  return { imgNoAlt, a11yNoName, iconNoLabel, dupIds, formUnlabeled, headingSkip, h1, hasMain };
+})()`;
+
 async function evaluate(cdp, sessionId, expr) {
   const r = await cdp.send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }, sessionId);
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.text || "eval failed");
@@ -159,6 +205,8 @@ async function main() {
   if (keepShots) fs.mkdirSync(outDir, { recursive: true });
   const rows = [];
   const results = [];
+  const warnings = [];
+  let structDone = false; // 结构卫生每页只跑一次（首个主题×视口组合内）
   for (const vp of VIEWPORTS) {
     await cdp.send("Emulation.setDeviceMetricsOverride",
       { width: vp.w, height: vp.h, deviceScaleFactor: 1, mobile: vp.mobile }, sessionId);
@@ -205,7 +253,40 @@ async function main() {
           ].filter(Boolean).join(" ");
           console.log(`${themeName.padEnd(5)} ${String(vp.w).padEnd(4)} ${name.padEnd(12)} ${String(r.page || "-").padEnd(16)} sw=${r.sw} cw=${r.cw} ${flags}${flags ? "  <<<" : ""}`);
         }
+        if (!structDone) {
+          let s;
+          try {
+            s = await Promise.race([
+              evaluate(cdp, sessionId, STRUCT),
+              new Promise((_, rej) => setTimeout(() => rej(new Error("struct 超时")), timeoutMs)),
+            ]);
+          } catch (e) {
+            s = { error: String(e.message) };
+          }
+          const dupN = Array.isArray(s.dupIds) ? s.dupIds.length : 0;
+          const sbad = !!s.error || s.imgNoAlt > 0 || s.a11yNoName > 0 || s.iconNoLabel > 0
+            || dupN > 0 || s.formUnlabeled > 0 || s.headingSkip > 0 || s.h1 === 0;
+          const srow = { theme: themeName, viewport: vp.w, name, check: "struct", ...s, warn: !s.hasMain, bad: !!sbad };
+          rows.push(srow);
+          results.push(srow);
+          if (!s.hasMain) warnings.push(`${themeName}/${vp.w}/${name} 缺 main landmark`);
+          if (!asJson) {
+            const sflags = [
+              s.error ? `ERR=${s.error}` : "",
+              s.imgNoAlt > 0 ? `IMG=${s.imgNoAlt}` : "",
+              s.a11yNoName > 0 ? `NAME=${s.a11yNoName}` : "",
+              s.iconNoLabel > 0 ? `ICON=${s.iconNoLabel}` : "",
+              dupN > 0 ? `DUP=${dupN}` : "",
+              s.formUnlabeled > 0 ? `FORM=${s.formUnlabeled}` : "",
+              s.headingSkip > 0 ? `HEAD=${s.headingSkip}` : "",
+              s.h1 === 0 ? "H1=0" : "",
+            ].filter(Boolean).join(" ");
+            const wflag = s.hasMain ? "" : "MAIN!";
+            console.log(`${themeName.padEnd(5)} ${String(vp.w).padEnd(4)} ${name.padEnd(12)} STRUCT img=${s.imgNoAlt} name=${s.a11yNoName} icon=${s.iconNoLabel} dup=${dupN} form=${s.formUnlabeled} head=${s.headingSkip} h1=${s.h1} main=${s.hasMain ? "ok" : "WARN"}${sbad || wflag ? "  <<<" : ""}${sflags ? " " + sflags : ""}`);
+          }
+        }
       }
+      if (!structDone) structDone = true;
       if (!asJson) console.log(`${themeName} ${vp.w} console_errors=${cdp.errors.length}`, cdp.errors.slice(0, 4));
       if (cdp.errors.length) {
         rows.push({ theme: themeName, viewport: vp.w, name: "__console__", errors: cdp.errors.slice(0, 8), bad: true });
@@ -223,7 +304,16 @@ async function main() {
     fs.writeFileSync(path.join(outDir, "report.json"), JSON.stringify(summary, null, 2));
     if (updateBaseline) fs.writeFileSync(path.join(outDir, "baseline.json"), JSON.stringify(summary, null, 2));
   }
-  if (asJson) console.log(JSON.stringify({ bad: bad.length, rows: results }, null, 2));
+  if (asJson) console.log(JSON.stringify({ bad: bad.length, warnings, rows: results }, null, 2));
+  else {
+    const structRows = results.filter((r) => r.check === "struct");
+    const st = structRows.reduce((m, r) => {
+      m.img += r.imgNoAlt || 0; m.name += r.a11yNoName || 0; m.icon += r.iconNoLabel || 0;
+      m.dup += (r.dupIds?.length || 0); m.form += r.formUnlabeled || 0; m.head += r.headingSkip || 0;
+      if (r.h1 === 0) m.h1zero++; return m;
+    }, { img: 0, name: 0, icon: 0, dup: 0, form: 0, head: 0, h1zero: 0 });
+    console.log(`\n结构卫生（${structRows.length} 项，每页 1 次）: img缺alt=${st.img} 无名称=${st.name} 图标无label=${st.icon} 重复id=${st.dup} 表单无标签=${st.form} 标题跳级=${st.head} 无h1页=${st.h1zero} | 告警: ${warnings.length ? warnings.join("; ") : "无"}`);
+  }
   console.log(`\n${bad.length === 0 ? "AUDIT OK" : `AUDIT FAIL: ${bad.length} 项违例`}（${results.length} 检查）`);
   cdp.sock.close();
   proc.kill("SIGKILL");
