@@ -468,7 +468,26 @@
 
       <section class="page" id="page-providers">
         <div class="section-title">
-          <h2>后端模型</h2>
+          <h2>提供者</h2>
+          <div class="row-actions">
+            <span class="hint">内置提供者不可删除；启用 / 禁用与分组即时热加载</span>
+            <input type="text" id="prov-search" class="ctrl" aria-label="搜索提供者" placeholder="搜索 名称 / ID / base_url" size="24"/>
+            <button class="btn primary" id="prov-add" type="button">＋ 注册提供者</button>
+            <button class="btn" id="prov-groups-open" type="button">分组管理</button>
+            <button class="btn" id="prov-name-open" type="button" title="编辑提供者显示名（弹窗）">提供者显示名</button>
+          </div>
+        </div>
+        <div class="card flush">
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th scope="col">提供者</th><th scope="col">类型</th><th scope="col">分组</th><th scope="col">base_url</th><th scope="col">模型数</th><th scope="col">状态</th><th class="ta-r" scope="col">操作</th></tr></thead>
+              <tbody id="prov-body"><tr><td colspan="7" class="empty">加载中</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="section-title">
+          <h2>模型明细</h2>
           <div class="row-actions">
             <span class="hint">编辑即时热加载并持久化 registry.json（自动备份 .bak）</span>
             <label class="ctrl-wrap" title="非文本工具注入：纯文本模型可调用网关的图像/视频端点">
@@ -481,7 +500,6 @@
             </label>
             <input type="text" id="apis-filter" class="ctrl" aria-label="搜索 API" placeholder="搜索 名称 / 类型 / 说明 / 在线组" size="24"/>
             <button class="btn primary" id="apis-add">＋ 添加 API</button>
-            <button class="btn" id="prov-name-open" type="button" title="编辑提供者显示名（弹窗）">提供者显示名</button>
           </div>
         </div>
         <div class="group-chips" id="groups-row">
@@ -1181,6 +1199,93 @@
       <button type="button" class="btn" data-model-close>取消</button>
       <button type="button" class="btn primary" id="model-editor-save">保存覆盖</button>
     </div>
+  </div>
+</div>
+
+<!-- t937：钥匙页帐号弹窗 / 提供者页编辑与分组 -->
+<div class="drawer" id="key-account-modal" hidden>
+  <div class="drawer-card" role="dialog" aria-modal="true" aria-labelledby="kam-title">
+    <div class="drawer-head">
+      <h3 id="kam-title">添加帐号</h3>
+      <span class="hint" id="kam-sub">key 文件只在仓外（~/.secrets）</span>
+      <span class="spacer"></span>
+      <button type="button" class="modal-x" data-kam-close aria-label="关闭">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body">
+      <form id="kam-form" class="modal-form" autocomplete="off">
+        <div class="frow"><label for="kam-provider">提供者</label><select id="kam-provider" class="ctrl"></select></div>
+        <div class="frow"><label for="kam-name">帐号名</label><input id="kam-name" type="text" placeholder="如 主 / GH:DLL2333" required/></div>
+        <div class="frow"><label for="kam-keypath">钥匙文件</label><input id="kam-keypath" type="text" placeholder="~/.secrets/xxx-api-key（多个用 ; 分隔）" required/></div>
+        <div class="fhint" id="kam-status"></div>
+      </form>
+    </div>
+    <div class="drawer-foot"><span class="spacer"></span><button class="btn" data-kam-close type="button">取消</button><button class="btn primary" id="kam-save" type="button">保存</button></div>
+  </div>
+</div>
+
+<div class="drawer" id="prov-edit-modal" hidden>
+  <div class="drawer-card" role="dialog" aria-modal="true" aria-labelledby="pem-title">
+    <div class="drawer-head">
+      <h3 id="pem-title">编辑提供者</h3>
+      <span class="hint" id="pem-id"></span>
+      <span class="spacer"></span>
+      <button type="button" class="modal-x" data-pem-close aria-label="关闭">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body">
+      <form id="pem-form" class="modal-form" autocomplete="off">
+        <div class="frow"><label for="pem-pid">提供者 ID</label><input id="pem-pid" type="text" placeholder="如 agnes" required/></div>
+        <div class="frow"><label for="pem-name">显示名</label><input id="pem-name" type="text" placeholder="留空 = 回落 ID"/></div>
+        <div class="frow"><label for="pem-base">base_url</label><input id="pem-base" type="text" placeholder="https://…/v1"/></div>
+        <div class="frow"><label for="pem-key">key 文件</label><input id="pem-key" type="text" placeholder="~/.secrets/xxx-api-key"/></div>
+        <div class="frow"><label for="pem-proxy">proxy</label><input id="pem-proxy" type="text" placeholder="http://127.0.0.1:7890"/></div>
+        <div class="frow"><label for="pem-proxy-mode">proxy_mode</label><select id="pem-proxy-mode" class="ctrl"></select></div>
+        <div class="frow"><label for="pem-group">分组</label><select id="pem-group" class="ctrl"></select></div>
+        <div class="frow"><label for="pem-enabled">启用</label><input id="pem-enabled" type="checkbox" checked/></div>
+        <div class="fhint" id="pem-status"></div>
+      </form>
+    </div>
+    <div class="drawer-foot"><span class="spacer"></span><button class="btn" data-pem-close type="button">取消</button><button class="btn primary" id="pem-save" type="button">保存</button></div>
+  </div>
+</div>
+
+<div class="drawer" id="prov-groups-modal" hidden>
+  <div class="drawer-card" role="dialog" aria-modal="true" aria-labelledby="pgm-title">
+    <div class="drawer-head">
+      <h3 id="pgm-title">提供者分组</h3>
+      <span class="hint">用于钥匙页 / 提供者页下拉分组</span>
+      <span class="spacer"></span>
+      <button type="button" class="modal-x" data-pgm-close aria-label="关闭">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body">
+      <div id="pgm-rows" class="pn-rows"></div>
+      <div class="pgm-add">
+        <label class="ctrl-wrap"><span class="inp-prefix">新分组</span><input type="text" id="pgm-new" placeholder="如 主力 / 备用" size="20" maxlength="40" aria-label="新分组名"/></label>
+        <button class="btn mini" id="pgm-add" type="button">＋ 添加分组</button>
+      </div>
+      <div id="pgm-preview" class="hint pgm-preview"></div>
+    </div>
+    <div class="drawer-foot"><span class="hint" id="pgm-status"></span><span class="spacer"></span><button class="btn" type="button" data-pgm-close>完成</button></div>
+  </div>
+</div>
+
+<div class="drawer" id="prov-models-modal" hidden>
+  <div class="drawer-card" role="dialog" aria-modal="true" aria-labelledby="pmm-title">
+    <div class="drawer-head">
+      <h3 id="pmm-title">提供者模型</h3>
+      <span class="hint" id="pmm-sub"></span>
+      <span class="spacer"></span>
+      <button type="button" class="modal-x" data-pmm-close aria-label="关闭">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body"><div id="pmm-rows" class="pn-rows"></div></div>
+    <div class="drawer-foot"><span class="hint">编辑走模型属性弹窗；图像模型请到「图像模型」表</span><span class="spacer"></span><button class="btn" type="button" data-pmm-close>完成</button></div>
   </div>
 </div>
 

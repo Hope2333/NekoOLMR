@@ -3383,6 +3383,19 @@ td.mono > .pill { margin-left: 8px; }
 .pn-row { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(0, 2fr) auto; gap: 8px; align-items: center; }
 .pn-row code { color: var(--on-surface-variant); font-size: 12px; }
 
+/* t937：提供者页（提供者卡片 / 分组管理 / 模型明细）与钥匙页帐号弹窗 */
+.prov-name { font-weight: 600; }
+.prov-name code { font-weight: 400; margin-left: 4px; color: var(--on-surface-variant); font-size: 11px; }
+#prov-groups-modal .pn-rows, #prov-models-modal .pn-rows { display: grid; gap: 8px; padding: 0 20px; }
+.pgm-add { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 0 20px; }
+.pgm-preview { display: block; margin-top: 10px; padding: 0 20px; }
+.pgm-preview select { max-width: 100%; }
+.gm-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr) auto auto; gap: 8px; align-items: center; }
+.pmm-row { display: grid; grid-template-columns: minmax(160px, 1.6fr) minmax(0, 1.4fr) auto auto; gap: 8px; align-items: center; }
+.pmm-row .mono { font-size: 12px; }
+@media (max-width: 600px) { .gm-row, .pmm-row { grid-template-columns: 1fr; } }
+#key-account-modal .modal-form, #prov-edit-modal .modal-form { padding: 6px 20px 12px; }
+
 /* 带内嵌前缀的输入（替代无标签空框） */
 .ctrl-group { display: inline-flex; align-items: center; gap: 0; height: 32px; border: 1px solid var(--outline-variant); border-radius: var(--r-md); background: var(--surface-container-low); overflow: hidden; }
 .ctrl-group .inp-prefix { padding: 0 8px 0 10px; font-size: 11px; color: var(--on-surface-variant); white-space: nowrap; border-right: 1px solid var(--outline-variant); height: 100%; display: inline-flex; align-items: center; background: color-mix(in srgb, var(--surface-container) 70%, transparent); }
