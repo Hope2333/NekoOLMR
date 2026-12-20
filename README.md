@@ -149,7 +149,7 @@ UI 后端 API（全部只读 GET + 单个 POST 动作入口）：
 | 服务 | 旧位置 | 新位置 | 状态 |
 |---|---|---|---|
 | Gateway | `~/models/llm_gateway` | `gateway/` | ✅ active, T1 路由验证 |
-| OCR 工具链 | `~/models/ocr_tools` | `ocr/` | ✅ 11 工具（OCR×5 + 图像生成/编辑 + Multi-Tools：look/nl_process/ml_process/multi_engines；逻辑见 `ocr/multi_tools.py`，MCP server 依赖同批入库） |
+| OCR 工具链 | `~/models/ocr_tools` | `ocr/` | ✅ 17 工具（OCR×5 + 图像生成/编辑×2 + Multi-Tools：look / look_video / nl_process / ml_process / multi_engines / vid_gen / vid_status / media_models / settings_get / settings_set；逻辑见 `ocr/multi_tools.py`，命令行见 `ocr/mt_cli.py`） |
 | PVL server | `~/models/pvl` | `pvl/` | ✅ /ocr 验证 |
 | OXR serving | `~/models/oxr`(wrapper) | `oxr-serving/` | ✅ 8090 验证 |
 
@@ -201,6 +201,22 @@ bun test tests/ui/                      # 主题纯函数单测
 
 配置在 `ocr/config.json`：`look_backend`（`oxr` 本地优先）、`look_model`/`fallback_model`（默认 `gemini-2.5-flash`）、`look_oxr_timeout_s`/`look_gateway_timeout_s`/`nl_timeout_s`/`paddle_timeout_s`、`max_image_side`（长图缩到该边长再传）。
 本地 OXR OOM（GPU 被 T1 占满）会自动回退网关并熔断 60s；探活走 `GET /health`。
+
+### CLI（multi-tools）
+
+`ocr/mt_cli.py` 只覆盖 multi-tools lane（OCR 批量仍走 `python ocr/ocr.py`）：stdout 只输出 JSON，错误进 stderr 并返回 1，用法错误返回 2。
+
+```bash
+python ocr/mt_cli.py engines
+python ocr/mt_cli.py look a.png --prompt "描述这张图" --backend gateway
+python ocr/mt_cli.py look-video demo.mp4 --frames 8 --out-dir /tmp/frames
+python ocr/mt_cli.py img-gen "赛博朋克城市夜景" --n 1 --size 1024x1024 --out-dir /tmp/out
+python ocr/mt_cli.py img-edit a.png --prompt "改成水彩" --out /tmp/out/edit.png
+python ocr/mt_cli.py vid-gen "海边日落" --duration 5 --ratio 16:9
+python ocr/mt_cli.py vid-status <video_id>
+python ocr/mt_cli.py settings-get
+python ocr/mt_cli.py settings-set vid_process_timeout_s=300 mt_video_mode=auto
+```
 
 ## 扩展设置（multi-tool 六模态）
 

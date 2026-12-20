@@ -38,7 +38,7 @@ GitHub Actions 门禁（`.github/workflows/ci.yml`，push/PR 触发）只跑离�
 |---|---|
 | `gateway/` | 多方言路由（OpenAI/Anthropic/Ollama/Gemini）、registry、限流/failover、netctl 生命周期 |
 | `net/` | mihomo 网络层：订阅解析、配置生成、节点健康、进程监管、出口核查（见 `docs/NET-LAYER.md`） |
-| `ocr/` | OCR 工具链：OXR int8 / PaddleOCR-VL / paddle 批量 + CLI + MCP server |
+| `ocr/` | OCR 工具链：OXR int8 / PaddleOCR-VL / paddle 批量 + CLI（`ocr/ocr.py`；multi-tools lane 走 `ocr/mt_cli.py`）+ MCP server |
 | `webui/` | vanilla HTML/CSS/JS 控制台（`/ui`），无构建链 |
 | `tools/` | 运维与门禁脚本（`check.sh`、`ui-audit.mjs`、`modelsync.py` 等） |
 | `tests/` | pytest 全量用例；`tests/ui/` 为 bun 前端单测 |
