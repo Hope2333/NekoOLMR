@@ -205,7 +205,7 @@ def test_exec_unknown_model_returns_available_list():
     result = asyncio.run(gw._exec_modality_tool("generate_image", {"prompt": "x", "model": "nope"}))
     assert result["ok"] is False
     assert "nope" in result["error"]
-    assert result["available"] == sorted(gw.IMAGE_MODELS)
+    assert result["available"] == sorted(gw._image_catalog())
 
 
 def test_set_tool_mode_endpoint_validates_and_persists(monkeypatch: pytest.MonkeyPatch, tmp_path):

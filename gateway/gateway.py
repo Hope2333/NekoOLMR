@@ -4412,9 +4412,9 @@ async def anthropic_count_tokens(request: Request):
 def _media_only_kind(name: str | None) -> str | None:
     """图像/视频专用模型被拿来做 chat 时给出明确 400，而不是让上游报 model_missing。"""
     key = str(name or "")
-    if key in IMAGE_MODELS:
+    if key in _image_catalog():
         return "图像"
-    if key in VIDEO_MODELS:
+    if key in _video_catalog():
         return "视频"
     return None
 
@@ -4437,6 +4437,55 @@ VIDEO_MODELS: dict[str, dict[str, str]] = {
     "agnes-video-2.5":       {"provider": "agnes", "upstream_model": "agnes-video-2.5"},
     "agnes-video-2.5-flash": {"provider": "agnes", "upstream_model": "agnes-video-2.5-flash"},
 }
+
+
+def _provider_label_enabled(label: str, providers: dict[str, Any]) -> bool:
+    """展示标签（sensenova/agnes/google-aistudio）是否仍有启用的 provider 承载。"""
+    if not label:
+        return False
+    low = label.lower()
+    matches = [p for p in providers
+               if str(p).lower() == low or low in str(p).lower()]
+    return not matches or any(bool((providers[p] or {}).get("enabled", True)) for p in matches)
+
+
+def _media_catalog(static: dict[str, dict[str, str]], section: str) -> dict[str, dict[str, str]]:
+    """静态模态目录 + registry.<section> 合并（registry 胜出）。
+
+    registry 条目转成 {provider, upstream_model}；禁用 provider 的条目不可见，
+    静态条目的展示标签没有启用 provider 承载时同样过滤。
+    """
+    data = getattr(REG, "data", None) or (REG if isinstance(REG, dict) else {})
+    providers = data.get("providers") or {}
+    catalog: dict[str, dict[str, str]] = {}
+    for name, ent in static.items():
+        if providers and not _provider_label_enabled(str(ent.get("provider") or ""), providers):
+            continue
+        catalog[name] = dict(ent)
+    for name, cfg in (data.get(section) or {}).items():
+        cfg = cfg or {}
+        pid = str(cfg.get("provider_id") or "")
+        provider = str(cfg.get("provider") or pid or "")
+        if not provider:
+            continue
+        if pid and pid in providers:
+            if not bool((providers[pid] or {}).get("enabled", True)):
+                continue
+        elif providers and not _provider_label_enabled(provider, providers):
+            continue
+        ent = {"provider": provider, "upstream_model": str(cfg.get("upstream_model") or name)}
+        if pid:
+            ent["provider_id"] = pid
+        catalog[name] = ent
+    return catalog
+
+
+def _image_catalog() -> dict[str, dict[str, str]]:
+    return _media_catalog(IMAGE_MODELS, "image_models")
+
+
+def _video_catalog() -> dict[str, dict[str, str]]:
+    return _media_catalog(VIDEO_MODELS, "video_models")
 
 
 def _provider_conn(provider: str) -> Backend | None:
@@ -4599,10 +4648,11 @@ async def images_generations(request: Request):
     body = await request.json()
     if not isinstance(body, dict):
         return JSONResponse({"error": {"message": "请求体必须是 JSON 对象", "type": "invalid_request_error"}}, status_code=400)
-    backend, payload, ent = _modal_target(body, IMAGE_MODELS)
+    catalog = _image_catalog()
+    backend, payload, ent = _modal_target(body, catalog)
     if backend is None:
         if ent is None:
-            return _modal_unknown(body.get("model"), IMAGE_MODELS)
+            return _modal_unknown(body.get("model"), catalog)
         return _modal_no_provider(ent["provider"])
     t0 = time.monotonic()
     resp = await _modal_policy_call(
@@ -4618,10 +4668,11 @@ async def images_edits(request: Request):
     body = await request.json()
     if not isinstance(body, dict):
         return JSONResponse({"error": {"message": "请求体必须是 JSON 对象", "type": "invalid_request_error"}}, status_code=400)
-    backend, payload, ent = _modal_target(body, IMAGE_MODELS)
+    catalog = _image_catalog()
+    backend, payload, ent = _modal_target(body, catalog)
     if backend is None:
         if ent is None:
-            return _modal_unknown(body.get("model"), IMAGE_MODELS)
+            return _modal_unknown(body.get("model"), catalog)
         return _modal_no_provider(ent["provider"])
     t0 = time.monotonic()
     resp = await _modal_policy_call(
@@ -4637,10 +4688,11 @@ async def videos_create(request: Request):
     body = await request.json()
     if not isinstance(body, dict):
         return JSONResponse({"error": {"message": "请求体必须是 JSON 对象", "type": "invalid_request_error"}}, status_code=400)
-    backend, payload, ent = _modal_target(body, VIDEO_MODELS)
+    catalog = _video_catalog()
+    backend, payload, ent = _modal_target(body, catalog)
     if backend is None:
         if ent is None:
-            return _modal_unknown(body.get("model"), VIDEO_MODELS)
+            return _modal_unknown(body.get("model"), catalog)
         return _modal_no_provider(ent["provider"])
     t0 = time.monotonic()
     resp = await _modal_policy_call(
@@ -4654,9 +4706,10 @@ async def videos_create(request: Request):
 async def videos_status(video_id: str, model: str = "agnes-video-2.5"):
     """查询视频任务状态。网关代为轮询上游 GET {root}/agnesapi?video_id=..&model_name=..，
     返回原始任务对象（status=completed 时含 url）。客户端每 1-2s 调一次直到 completed/failed。"""
-    ent = VIDEO_MODELS.get(model)
+    catalog = _video_catalog()
+    ent = catalog.get(model)
     if ent is None:
-        return _modal_unknown(model, VIDEO_MODELS)
+        return _modal_unknown(model, catalog)
     backend = _provider_conn(ent["provider"])
     if backend is None:
         return _modal_no_provider(ent["provider"])
@@ -4703,8 +4756,8 @@ def _tool_mode() -> str:
 
 
 def _modality_tool_specs() -> list[dict[str, Any]]:
-    image_choices = sorted(IMAGE_MODELS)
-    video_choices = sorted(VIDEO_MODELS)
+    image_choices = sorted(_image_catalog())
+    video_choices = sorted(_video_catalog())
     return [
         {
             "type": "function",
@@ -4843,7 +4896,7 @@ def _with_modality_tools(body: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     """返回 (payload, injected)；不改动入参。"""
     if body.get("stream") or _tool_mode() != "inject":
         return body, False
-    if not IMAGE_MODELS and not VIDEO_MODELS:
+    if not _image_catalog() and not _video_catalog():
         return body, False
     if not _model_is_online(body.get("model")):
         return body, False
@@ -4896,7 +4949,7 @@ async def _exec_modality_tool(name: str, args: dict[str, Any], sid: str | None =
         sid = _TOOL_CALL_SID.get()
     try:
         if name in ("generate_image", "edit_image"):
-            catalog = IMAGE_MODELS
+            catalog = _image_catalog()
             model = str(args.get("model") or next(iter(catalog), ""))
             ent = catalog.get(model)
             if ent is None:
@@ -4954,7 +5007,7 @@ async def _exec_modality_tool(name: str, args: dict[str, Any], sid: str | None =
             return out
 
         if name == "generate_video":
-            catalog = VIDEO_MODELS
+            catalog = _video_catalog()
             model = str(args.get("model") or next(iter(catalog), ""))
             ent = catalog.get(model)
             if ent is None:
@@ -4983,7 +5036,7 @@ async def _exec_modality_tool(name: str, args: dict[str, Any], sid: str | None =
             return {"ok": True, "model": model, **{k: data[k] for k in keep if k in data}}
 
         if name == "video_status":
-            catalog = VIDEO_MODELS
+            catalog = _video_catalog()
             model = str(args.get("model") or next(iter(catalog), ""))
             ent = catalog.get(model)
             if ent is None:
@@ -6690,7 +6743,8 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
 
     def _provider_of(backend_name: str) -> str:
         b = BACKENDS.get(backend_name)
-        cfg = getattr(b, "cfg", None) or MODELS.get(backend_name) or IMAGE_MODELS.get(backend_name) or {}
+        cfg = (getattr(b, "cfg", None) or MODELS.get(backend_name)
+               or _image_catalog().get(backend_name) or {})
         return str(cfg.get("provider") or cfg.get("source") or backend_name or "?")
 
     def _account_of(backend_name: str) -> str:
