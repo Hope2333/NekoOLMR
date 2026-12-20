@@ -29,6 +29,8 @@ MAX_NEW_TOKENS = int(os.environ.get("PVL_MAX_NEW_TOKENS", "1024"))
 
 _state = {"model": None, "proc": None, "active": 0, "last_used": time.monotonic(), "loading": None, "served": False}
 _lock = threading.Lock()
+# 单飞加载锁：重加载只由一个线程做，并发请求等同一结果；加载期间不持有 _lock。
+_load_lock = threading.Lock()
 app = FastAPI(title="pvl-serve", version="1.0")
 
 
@@ -62,10 +64,25 @@ def _trim_heap():
         pass
 
 
+def _ensure_loaded():
+    """确保模型已加载：检查/置位在 _lock 内，重加载在锁外，并发请求单飞。"""
+    with _lock:
+        if _state["model"] is not None:
+            return
+    with _load_lock:
+        with _lock:
+            if _state["model"] is not None:
+                return
+        _load()
+        with _lock:
+            _state["last_used"] = time.monotonic()
+
+
 def _unload():
-    if _state["model"] is None:
-        return
-    _state["model"] = _state["proc"] = None
+    with _lock:
+        if _state["model"] is None:
+            return
+        _state["model"] = _state["proc"] = None
     if torch is not None and torch.cuda.is_available():
         torch.cuda.empty_cache()
     _trim_heap()
@@ -102,24 +119,27 @@ def _extract_images(content):
 
 
 def _infer(images, prompt, max_new_tokens):
-    with _lock:
-        _load()
-        _state["active"] += 1
-        try:
-            messages = [{"role": "user", "content": [
-                {"type": "image", "image": im} for im in images
-            ] + [{"type": "text", "text": prompt}]}]
-            proc, model = _state["proc"], _state["model"]
-            inputs = proc.apply_chat_template(messages, tokenize=True, add_generation_prompt=True,
-                                              return_dict=True, return_tensors="pt")
-            inputs = {k: v.to(model.device) if torch.is_tensor(v) else v for k, v in inputs.items()}
-            with torch.inference_mode():
-                out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
-            text = proc.batch_decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)[0]
-            _state["last_used"] = time.monotonic()
-            return text
-        finally:
-            _state["active"] -= 1
+    while True:
+        _ensure_loaded()
+        with _lock:
+            if _state["model"] is None:  # 极端竞态：刚加载完就被空闲卸载，重来
+                continue
+            _state["active"] += 1
+            try:
+                messages = [{"role": "user", "content": [
+                    {"type": "image", "image": im} for im in images
+                ] + [{"type": "text", "text": prompt}]}]
+                proc, model = _state["proc"], _state["model"]
+                inputs = proc.apply_chat_template(messages, tokenize=True, add_generation_prompt=True,
+                                                  return_dict=True, return_tensors="pt")
+                inputs = {k: v.to(model.device) if torch.is_tensor(v) else v for k, v in inputs.items()}
+                with torch.inference_mode():
+                    out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+                text = proc.batch_decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)[0]
+                _state["last_used"] = time.monotonic()
+                return text
+            finally:
+                _state["active"] -= 1
 
 
 @app.get("/health")

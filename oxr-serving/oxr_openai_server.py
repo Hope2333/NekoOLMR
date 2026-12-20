@@ -83,6 +83,9 @@ _state: dict[str, Any] = {
     "served": False,  # 是否真正服务过：避免"重启后的空进程"再触发空闲退出
 }
 _state_lock = threading.Lock()
+# 单飞加载锁：重 GPU 加载只允许一个线程做，其余并发请求在此排队等同一结果；
+# 加载期间不持有 _state_lock，健康检查/其它无锁路径不受阻塞。
+_load_lock = threading.Lock()
 
 
 def _load_model():
@@ -126,35 +129,54 @@ class ModelLoadError(RuntimeError):
         self.status = status
 
 
-def _acquire():
+def _load_with_oom_retry():
+    """重 GPU 加载（调用方不得持有 _state_lock）。OOM 时清缓存、锁外 sleep 后重试一次。"""
+    try:
+        return _load_model()
+    except Exception as exc:  # noqa: BLE001
+        torch = _runtime.get("torch")
+        oom = torch is not None and isinstance(exc, torch.OutOfMemoryError)
+        if not oom:
+            raise ModelLoadError(f"模型加载失败：{exc}", status=500) from exc
+        # 显存被其它模型占用：清缓存后重试一次，仍失败则给明确 503 而不是 500
+        print("[oxr] CUDA OOM on load, retrying once after cache clear", flush=True)
+        try:
+            torch.cuda.empty_cache()
+            torch.cuda.ipc_collect()
+            time.sleep(3)
+            return _load_model()
+        except Exception as exc2:  # noqa: BLE001
+            raise ModelLoadError(
+                "GPU 显存不足：OXR 需要约 3.5 GiB，当前被其它模型（llama/OCR）占用。"
+                "请等空闲释放或手动卸载后重试。",
+            ) from exc2
+
+
+def _ensure_model():
+    """确保模型已加载：检查/置位在 _state_lock 内，重加载在锁外，并发请求单飞。"""
     with _state_lock:
-        if _state["model"] is None:
-            try:
-                net, tok = _load_model()
-            except Exception as exc:  # noqa: BLE001
-                torch = _runtime.get("torch")
-                oom = torch is not None and isinstance(exc, torch.OutOfMemoryError)
-                if oom:
-                    # 显存被其它模型占用：清缓存后重试一次，仍失败则给明确 503 而不是 500
-                    print("[oxr] CUDA OOM on load, retrying once after cache clear", flush=True)
-                    try:
-                        torch.cuda.empty_cache()
-                        torch.cuda.ipc_collect()
-                        time.sleep(3)
-                        net, tok = _load_model()
-                    except Exception as exc2:  # noqa: BLE001
-                        raise ModelLoadError(
-                            "GPU 显存不足：OXR 需要约 3.5 GiB，当前被其它模型（llama/OCR）占用。"
-                            "请等空闲释放或手动卸载后重试。",
-                        ) from exc2
-                else:
-                    raise ModelLoadError(f"模型加载失败：{exc}", status=500) from exc
+        if _state["model"] is not None:
+            return
+    with _load_lock:
+        with _state_lock:
+            if _state["model"] is not None:
+                return
+        net, tok = _load_with_oom_retry()
+        with _state_lock:
             _state["model"], _state["tokenizer"] = net, tok
             _state["served"] = True
-            print(f"[oxr] ready on {DEVICE}", flush=True)
-        _state["active"] += 1
-        _state["last_used"] = time.monotonic()
-        return _state["model"], _state["tokenizer"]
+        print(f"[oxr] ready on {DEVICE}", flush=True)
+
+
+def _acquire():
+    while True:
+        _ensure_model()
+        with _state_lock:
+            if _state["model"] is None:  # 极端竞态：刚加载完就被空闲卸载，重来
+                continue
+            _state["active"] += 1
+            _state["last_used"] = time.monotonic()
+            return _state["model"], _state["tokenizer"]
 
 
 def _release():
