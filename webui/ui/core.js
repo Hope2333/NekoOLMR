@@ -49,6 +49,7 @@ const state = {
 const TITLES = {
   overview: ["总览", "NekoOLMR · 本地 + 在线统一路由"],
   models: ["模型", "全部注册档位与运行状态"],
+  media: ["生成", "图像 / 视频生成模型（Agnes · SenseNova · Gemini）"],
   sessions: ["会话", "亲和与失败学习"],
   metrics: ["指标", "调用延迟与分布"],
   providers: ["提供者", "在线提供者 · 后端模型 · 模板与探活"],
@@ -923,7 +924,7 @@ function applyPage(name) {
     if (page.id === `page-${name}`) page.dataset.active = "1";
     else delete page.dataset.active;
   });
-  const railKey = name === "providers" || name === "keys" ? "models"
+  const railKey = name === "providers" || name === "keys" || name === "media" ? "models"
     : name === "metrics" || name === "analysis" || name === "investigate" ? "sessions" : name;
   $$(".rail-btn[data-nav]").forEach((btn) => {
     if (btn.dataset.nav === railKey) btn.setAttribute("aria-current", "page");
@@ -951,7 +952,7 @@ function applyPage(name) {
     }
   }
   const tabs = $("#models-tabs");
-  if (tabs) tabs.hidden = !(name === "models" || name === "providers" || name === "keys");
+  if (tabs) tabs.hidden = !(name === "models" || name === "providers" || name === "keys" || name === "media");
   const SESS_PAGES = ["sessions", "metrics", "analysis", "investigate"];
   const sessTabs = $("#sess-tabs");
   if (sessTabs) {
@@ -964,9 +965,9 @@ function applyPage(name) {
     });
   }
   $$(".mtab[data-mtab]").forEach((tab) => {
-    const cur = name === "providers" ? "providers" : name === "keys" ? "keys" : "models";
+    const cur = name === "providers" ? "providers" : name === "keys" ? "keys" : name === "media" ? "media" : "models";
     const on = tab.dataset.mtab === cur;
-    const tabOn = on && (name === "models" || name === "providers" || name === "keys");
+    const tabOn = on && (name === "models" || name === "providers" || name === "keys" || name === "media");
     tab.classList.toggle("is-on", tabOn);
     tab.setAttribute("aria-selected", tabOn ? "true" : "false");
   });
@@ -1001,6 +1002,7 @@ function applyPage(name) {
     renderModels();
     refreshProviders();
   }
+  if (name === "media") import("./pages/media.js").then((m) => m.refreshMedia()).catch(() => {});
   if (name === "net") refreshNet();
   if (name === "wsprobe") import("./pages/wsprobe.js").then((m) => m.refreshWsprobe()).catch(() => {});
   if (name === "nr") import("./pages/nr.js").then((m) => m.refreshNr()).catch(() => {});
