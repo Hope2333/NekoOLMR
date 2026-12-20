@@ -77,6 +77,11 @@ EXTRA_SEAMS: frozenset[str] = frozenset({
     "_LOCAL_LAUNCH_LOCK",
     "_tier_plan",
     "_MAX_BODY_BYTES",  # 审计 R4#8：请求体上限（测试 patch 小值验证 413）
+    # Round12 回归测试（tests/test_round12_fixes.py）patch 的 seam
+    "resolve",
+    "pick_online_backend",
+    "_online_fallback_name",
+    "_maybe_auto_prune",
 })
 
 # 全集：必须覆盖测试里全部被 patch 的 gw 属性名。
