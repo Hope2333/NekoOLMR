@@ -34,7 +34,9 @@ def test_emit_elastic_keeps_non_model_provider_passthrough(tmp_path, monkeypatch
 def test_keys_view_lists_all_providers():
     v = gw._keys_view()
     assert isinstance(v.get("providers"), list) and v["providers"]
-    assert "token-sensenova-cn" in v["providers"]
+    assert all(isinstance(p, dict) and {"id", "label", "group", "enabled", "builtin"} <= set(p)
+               for p in v["providers"])
+    assert "token-sensenova-cn" in [p["id"] for p in v["providers"]]
 
 
 class _FakeBackend:

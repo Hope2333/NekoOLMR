@@ -3500,6 +3500,9 @@ async def openai_chat(request: Request):
     _kind = _media_only_kind(body.get("model"))
     if _kind:
         return JSONResponse({"error": {"message": _media_only_message(str(body.get("model")), _kind), "type": "invalid_request_error"}}, status_code=400)
+    _derr = _disabled_model_error(body.get("model"))
+    if _derr:
+        return JSONResponse({"error": {"message": _derr, "type": "invalid_request_error"}}, status_code=404)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = _est_tokens(body) + (body.get("max_tokens") or 0)
     member, gp_err = _gp_translate(body.get("model"), ctx_hint)
@@ -3937,6 +3940,9 @@ async def openai_completions(request: Request):
     _kind = _media_only_kind(body.get("model"))
     if _kind:
         return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": _media_only_message(str(body.get("model")), _kind)}}, status_code=400)
+    _derr = _disabled_model_error(body.get("model"))
+    if _derr:
+        return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": _derr}}, status_code=404)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = body.get("max_tokens") or 0
     if body.get("stream"):
@@ -3990,6 +3996,9 @@ async def openai_responses(request: Request):
     _kind = _media_only_kind(body.get("model"))
     if _kind:
         return JSONResponse({"error": {"message": _media_only_message(str(body.get("model")), _kind), "type": "invalid_request_error"}}, status_code=400)
+    _derr = _disabled_model_error(body.get("model"))
+    if _derr:
+        return JSONResponse({"error": {"message": _derr, "type": "invalid_request_error"}}, status_code=404)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = body.get("max_output_tokens") or 0
     member, gp_err = _gp_translate(body.get("model"), ctx_hint)
@@ -4215,6 +4224,9 @@ async def anthropic_messages(request: Request):
     _kind = _media_only_kind(body.get("model"))
     if _kind:
         return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": _media_only_message(str(body.get("model")), _kind)}}, status_code=400)
+    _derr = _disabled_model_error(body.get("model"))
+    if _derr:
+        return JSONResponse({"type": "error", "error": {"type": "not_found_error", "message": _derr}}, status_code=404)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = body.get("max_tokens") or 0
     requested_model = str(body.get("model") or "")
@@ -5159,6 +5171,9 @@ async def ollama_chat(request: Request):
     _kind = _media_only_kind(body.get("model"))
     if _kind:
         return JSONResponse(error_payload("anthropic", _media_only_message(str(body.get("model")), _kind)), status_code=400)
+    _derr = _disabled_model_error(body.get("model"))
+    if _derr:
+        return JSONResponse({"error": _derr}, status_code=404)
     ctx_hint = (body.get("options") or {}).get("num_predict") or 0
     name, upstream, _ = await route(body.get("model"), ctx_hint, sid)
     payload: dict[str, Any] = {"model": upstream, "messages": ollama_messages(body)}
@@ -5216,6 +5231,9 @@ async def ollama_generate(request: Request):
     _kind = _media_only_kind(body.get("model"))
     if _kind:
         return JSONResponse(error_payload("ollama", _media_only_message(str(body.get("model")), _kind)), status_code=400)
+    _derr = _disabled_model_error(body.get("model"))
+    if _derr:
+        return JSONResponse({"error": _derr}, status_code=404)
     ctx_hint = (body.get("options") or {}).get("num_predict") or 0
     name, upstream, _ = await route(body.get("model"), ctx_hint, sid)
     payload: dict[str, Any] = {
@@ -5403,6 +5421,9 @@ async def gemini_generate(model_path: str, request: Request):
     _kind = _media_only_kind(raw_name)
     if _kind:
         return JSONResponse({"error": {"code": 400, "message": _media_only_message(raw_name, _kind), "status": "INVALID_ARGUMENT"}}, status_code=400)
+    _derr = _disabled_model_error(raw_name)
+    if _derr:
+        return JSONResponse({"error": {"code": 404, "message": _derr, "status": "NOT_FOUND"}}, status_code=404)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
     ctx_hint = (body.get("generationConfig") or body.get("generation_config") or {}).get("maxOutputTokens") or 0
     member, gp_err = _gp_translate(raw_name, ctx_hint)
@@ -7353,10 +7374,65 @@ def _provider_health(children: list[str]) -> dict[str, Any] | None:
     }
 
 
+#: 内置提供者（不落盘：恒为 builtin=True，不可删除，可禁用）。
+_BUILTIN_PROVIDERS = {
+    "token-sensenova-cn",
+    "apihub-agnes-ai-com",
+    "generativelanguage-googleapis-com",
+    "api-agnes-ai-cn",
+}
+
+
+def _provider_groups() -> list[dict[str, str]]:
+    """provider_groups 规范化视图（缺省/非法 → []）。"""
+    raw = REG.data.get("provider_groups") if isinstance(getattr(REG, "data", None), dict) else None
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, str]] = []
+    for g in raw:
+        if isinstance(g, dict) and g.get("id"):
+            out.append({"id": str(g.get("id")), "name": str(g.get("name") or g.get("id"))})
+    return out
+
+
+def _disabled_model_error(name: Any) -> str | None:
+    """模型是否属于被禁用的 provider（用户可见的明确 404 文案；不是 500）。"""
+    mid = str(name or "").strip()
+    if not mid:
+        return None
+    data = getattr(REG, "data", None)
+    if not isinstance(data, dict):
+        return None
+    provs = data.get("providers")
+    if not isinstance(provs, dict):
+        return None
+    for pid, pv in provs.items():
+        if not isinstance(pv, dict) or bool(pv.get("enabled", True)):
+            continue
+        children = pv.get("models") or {}
+        if mid in children or any(str(k).lower() == mid.lower() for k in children):
+            return f"模型 {mid} 所属提供者 {pid} 已禁用（请先在提供者设置中启用）"
+    return None
+
+
+def _keys_provider_label(pid: str, pv: dict[str, Any]) -> str:
+    return str(pv.get("provider_display_name") or pv.get("display_name") or pid)
+
+
 def _keys_view() -> dict:
     """API 钥匙清单：provider × 帐号 × 钥匙文件（只显示路径与存在性，绝不回显 key）。"""
+    providers_raw = (REG.data.get("providers") or {}) if isinstance(getattr(REG, "data", None), dict) else {}
     keys = []
-    for pid, pv in sorted(REG.data.get("providers", {}).items()):
+    providers = []
+    for pid, pv in sorted(providers_raw.items()):
+        label = _keys_provider_label(pid, pv)
+        grp = str(pv.get("provider_group") or "")
+        enabled = bool(pv.get("enabled", True))
+        builtin = pid in _BUILTIN_PROVIDERS
+        providers.append({
+            "id": pid, "label": label, "group": grp,
+            "enabled": enabled, "builtin": builtin,
+        })
         accounts = pv.get("accounts") or (
             [{"name": "主", "key_path": pv.get("key_path")}] if pv.get("key_path") else []
         )
@@ -7368,8 +7444,12 @@ def _keys_view() -> dict:
                 "key_path": kp or "",
                 "exists": bool(kp and os.path.exists(os.path.expanduser(kp))),
                 "models": len(pv.get("models") or {}),
+                "provider_label": label,
+                "provider_group": grp,
+                "provider_enabled": enabled,
+                "provider_builtin": builtin,
             })
-    return {"keys": keys, "providers": sorted((REG.data.get("providers") or {}).keys())}
+    return {"keys": keys, "providers": providers, "groups": _provider_groups()}
 
 
 @app.get("/api/ui/keys")
@@ -7516,6 +7596,38 @@ async def ui_keys_op(request: Request):
             return JSONResponse({"error": "base_url 不允许（私网/回环/元数据地址）"}, status_code=400)
         res = await _sync_provider_models(pid)
         return {"ok": True, "sync": res, "keys": _keys_view()["keys"]}
+    elif op == "update-account":
+        name = str(body.get("name") or "").strip()
+        if not name:
+            return JSONResponse({"error": "name 必填"}, status_code=400)
+        accs = pv.get("accounts")
+        if not accs and pv.get("key_path"):
+            accs = [{"name": "主", "key_path": pv.get("key_path")}]
+            pv["accounts"] = accs
+        accs = pv.get("accounts") or []
+        acc = next((a for a in accs if isinstance(a, dict) and a.get("name") == name), None)
+        if acc is None:
+            return JSONResponse({"error": f"帐号 {name} 不存在"}, status_code=404)
+        new_name = str(body.get("new_name") or "").strip()
+        kp = str(body.get("key_path") or "").strip()
+        # 先校验再改内存，避免 400/409 后留下半更新状态
+        if new_name and new_name != name:
+            if any(isinstance(a, dict) and a.get("name") == new_name for a in accs):
+                return JSONResponse({"error": "帐号名重复"}, status_code=409)
+        if kp:
+            kp_err = _key_path_error(kp)
+            if kp_err is not None:
+                return JSONResponse({"error": kp_err}, status_code=400)
+        if new_name and new_name != name:
+            acc["name"] = new_name
+        if kp:
+            acc["key_path"] = kp
+        try:
+            _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        view = _keys_view()
+        return {"ok": True, "keys": view["keys"], "providers": view["providers"]}
     elif op == "remove-account":
         name = str(body.get("name") or "").strip()
         accs = pv.get("accounts") or []
@@ -7533,7 +7645,7 @@ async def ui_keys_op(request: Request):
 async def ui_providers() -> dict[str, Any]:
     """providers 视图（t5）：每 provider 带解析后的子模型 + 覆盖字段名 + 健康聚合。"""
     view = REG.providers_view()
-    for provider in view.values():
+    for pid, provider in view.items():
         children = provider.get("models") or {}
         enriched: dict[str, Any] = {}
         for child in children:
@@ -7545,7 +7657,10 @@ async def ui_providers() -> dict[str, Any]:
             enriched[child] = resolved
         provider["models"] = enriched
         provider["health"] = _provider_health(list(enriched))
-    return {"providers": view, "count": len(view)}
+        provider["builtin"] = pid in _BUILTIN_PROVIDERS
+        provider["enabled"] = bool(provider.get("enabled", True))
+        provider["provider_group"] = str(provider.get("provider_group") or "")
+    return {"providers": view, "count": len(view), "groups": _provider_groups()}
 
 
 @app.get("/api/ui/gp/propose")
@@ -8776,6 +8891,101 @@ async def ui_providers_edit(request: Request):
     """
     body = await request.json()
     op = str(body.get("op", "")).strip()
+    if op == "add-group":
+        gname = str(body.get("name") or "").strip()
+        if not gname:
+            return JSONResponse({"error": "name 必填"}, status_code=400)
+        try:
+            grp = REG.add_provider_group(gname)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        try:
+            backup = _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        return {"ok": True, "group": grp, "backup": backup}
+    if op == "rename-group":
+        gid = str(body.get("id") or "").strip()
+        gname = str(body.get("name") or "").strip()
+        if not gid or not gname:
+            return JSONResponse({"error": "id 与 name 必填"}, status_code=400)
+        try:
+            grp = REG.rename_provider_group(gid, gname)
+        except _RegistryMissing as exc:
+            return JSONResponse({"error": f"{exc}"}, status_code=404)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        try:
+            backup = _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        return {"ok": True, "group": grp, "backup": backup}
+    if op == "remove-group":
+        gid = str(body.get("id") or "").strip()
+        if not gid:
+            return JSONResponse({"error": "id 必填"}, status_code=400)
+        try:
+            REG.remove_provider_group(gid)
+        except _RegistryMissing as exc:
+            return JSONResponse({"error": f"{exc}"}, status_code=404)
+        try:
+            backup = _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        return {"ok": True, "id": gid, "backup": backup}
+    if op == "set-group":
+        pid = str(body.get("name") or body.get("id") or "").strip()
+        if not pid:
+            return JSONResponse({"error": "provider name 必填"}, status_code=400)
+        group = str(body.get("group") or "").strip()
+        try:
+            REG.set_provider_group(pid, group)
+        except _RegistryMissing as exc:
+            return JSONResponse({"error": f"{exc}"}, status_code=404)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        try:
+            backup = _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        return {"ok": True, "op": op, "name": pid, "group": group, "backup": backup}
+    if op == "set-enabled":
+        pid = str(body.get("name") or body.get("id") or "").strip()
+        if not pid:
+            return JSONResponse({"error": "provider name 必填"}, status_code=400)
+        enabled = body.get("enabled")
+        if not isinstance(enabled, bool):
+            return JSONResponse({"error": "enabled 须为布尔值"}, status_code=400)
+        before_view = REG.providers_view().get(pid)
+        if before_view is None:
+            return JSONResponse({"error": f"provider {pid} 不存在"}, status_code=404)
+        children = list((before_view.get("models") or {}).keys())
+        try:
+            REG.set_provider_enabled(pid, enabled)
+        except _RegistryMissing as exc:
+            return JSONResponse({"error": f"{exc}"}, status_code=404)
+        try:
+            backup = _registry_save()
+        except OSError as exc:
+            return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
+        if enabled:
+            for child in children:
+                try:
+                    resolved = REG.resolve_model(child)
+                except KeyError:
+                    continue
+                old_be = BACKENDS.get(child)
+                MODELS[child] = resolved
+                BACKENDS[child] = Backend(child, resolved)
+                if old_be is not None:
+                    _stop_backend_process(old_be)
+        else:
+            for child in children:
+                MODELS.pop(child, None)
+                old_be = BACKENDS.pop(child, None)
+                if old_be is not None:
+                    _stop_backend_process(old_be)
+        return {"ok": True, "op": op, "name": pid, "enabled": enabled, "backup": backup}
     raw_cfg = body.get("cfg")
     if not isinstance(raw_cfg, dict):
         raw_cfg = body.get("provider") if isinstance(body.get("provider"), dict) else {}
@@ -8835,6 +9045,9 @@ async def ui_providers_edit(request: Request):
     pid = str(body.get("name") or body.get("id") or "").strip()
     if not pid or "/" in pid:
         return JSONResponse({"error": "provider name 必填且不可含 /"}, status_code=400)
+    if op == "remove" and pid in _BUILTIN_PROVIDERS:
+        return JSONResponse({"error": "内置提供者不可删除（可禁用）"}, status_code=409)
+    # 注意：update 是整对象替换（cfg 未携带的 provider 字段如 enabled/provider_group 会被清回缺省）
     if op in ("add", "update"):
         kp_err = _cfg_key_path_error(cfg)
         if kp_err is not None:
@@ -8869,13 +9082,16 @@ async def ui_providers_edit(request: Request):
     except OSError as exc:
         return JSONResponse({"error": f"写盘失败: {exc}"}, status_code=500)
     view_after = REG.providers_view()
-    after = set((view_after.get(pid) or {}).get("models") or {})
-    for child in before - after:
+    after_pv = view_after.get(pid) or {}
+    after = set(after_pv.get("models") or {})
+    enabled_after = bool(after_pv.get("enabled", True))
+    live_after = after if enabled_after else set()
+    for child in before - live_after:
         MODELS.pop(child, None)
         old = BACKENDS.pop(child, None)
         if old is not None:
             _stop_backend_process(old)
-    for child in after:
+    for child in live_after:
         resolved = REG.resolve_model(child)
         MODELS[child] = resolved
         old = BACKENDS.get(child)

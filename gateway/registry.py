@@ -38,7 +38,12 @@ _log = logging.getLogger(__name__)
 #: 子条目出现这些键 → ValueError（否则一个模型就能改写连接目标，继承语义失效）。
 FROZEN_FIELDS = frozenset({"base_url", "key_path", "proxy", "dialect"})
 
-_META_KEYS = ("id", "models")
+_META_KEYS = ("id", "models", "enabled", "provider_group")
+
+
+def _provider_enabled(provider: dict[str, Any]) -> bool:
+    """provider 是否启用（缺省 true；仅显式 false 才禁用）。"""
+    return bool(provider.get("enabled", True))
 
 
 def _stamp() -> str:
@@ -237,6 +242,8 @@ class Registry:
             if str((cfg or {}).get("backend") or "").lower() != "online":
                 out[name] = cfg
         for provider in (self.data.get("providers") or {}).values():
+            if not _provider_enabled(provider):
+                continue
             base = _base_fields(provider)
             for child, override in (provider.get("models") or {}).items():
                 merged = dict(base)
@@ -291,7 +298,10 @@ class Registry:
         online = {n: c for n, c in mirror.items()
                   if str((c or {}).get("backend") or "").lower() == "online"}
         # 1) 已归属的子条目：按当前镜像更新 override；镜像中消失的移除
+        #    禁用 provider 的子条目不在镜像中 → 原样保留（避免禁用即丢模型定义）
         for pid, p in providers.items():
+            if not _provider_enabled(p):
+                continue
             base = _base_fields(p)
             kept = {}
             for child in list((p.get("models") or {}).keys()):
@@ -305,6 +315,8 @@ class Registry:
                 continue
             owner = None
             for pid, p in providers.items():
+                if not _provider_enabled(p):
+                    continue
                 base = _base_fields(p)
                 if all(base.get(k) == cfg.get(k) for k in ("base_url", "key_path", "proxy")) \
                         and name not in (p.get("models") or {}):
@@ -336,6 +348,8 @@ class Registry:
             if str((cfg or {}).get("backend") or "").lower() != "online":
                 out[name] = cfg
         for provider in (self.data.get("providers") or {}).values():
+            if not _provider_enabled(provider):
+                continue
             base = _base_fields(provider)
             for child, override in (provider.get("models") or {}).items():
                 merged = dict(base)
@@ -425,6 +439,8 @@ class Registry:
 
     def _provider_for_triple(self, cfg: dict[str, Any]) -> str | None:
         for pid, provider in (self.data.get("providers") or {}).items():
+            if not _provider_enabled(provider):
+                continue
             base = _base_fields(provider)
             if all(base.get(k) == cfg.get(k)
                    for k in ("base_url", "key_path", "proxy")):
@@ -526,6 +542,8 @@ class Registry:
         self._assert_children_unique(models)
         for child, override in (models or {}).items():
             self._check_override(child, override or {})
+        if "provider_group" in cfg:
+            cfg["provider_group"] = self._check_provider_group(cfg.get("provider_group"))
         base: dict[str, Any] = {"id": pid}
         base.update({k: v for k, v in cfg.items() if k != "id"})
         base.setdefault("backend", "online")
@@ -539,6 +557,8 @@ class Registry:
         old = providers[pid]
         cfg = deepcopy(cfg or {})
         models = cfg.pop("models", None)
+        if "provider_group" in cfg:
+            cfg["provider_group"] = self._check_provider_group(cfg.get("provider_group"))
         base: dict[str, Any] = {"id": pid}
         base.update({k: v for k, v in cfg.items() if k != "id"})
         base.setdefault("backend", old.get("backend", "online"))
@@ -547,6 +567,84 @@ class Registry:
         providers[pid] = {**base, "models": new_models}
         for child, override in (providers[pid]["models"] or {}).items():
             self._check_override(child, override or {})
+        self._rebuild_mirror()
+
+    def _check_provider_group(self, group: Any) -> str:
+        """校验 provider_group：空串或必须存在于 provider_groups；返回归一化值。"""
+        g = str(group or "").strip()
+        if not g:
+            return ""
+        raw = self.data.get("provider_groups")
+        ids = {str(x.get("id")) for x in raw if isinstance(x, dict)} if isinstance(raw, list) else set()
+        if g not in ids:
+            raise ValueError(f"provider_group {g!r} 不存在于 provider_groups")
+        return g
+
+    def provider_groups(self) -> list[dict[str, str]]:
+        """规范化后的分组列表（缺省/非列表 → []）。"""
+        raw = self.data.get("provider_groups")
+        if not isinstance(raw, list):
+            return []
+        out: list[dict[str, str]] = []
+        for g in raw:
+            if isinstance(g, dict) and g.get("id"):
+                out.append({"id": str(g.get("id")), "name": str(g.get("name") or g.get("id"))})
+        return out
+
+    def add_provider_group(self, name: str) -> dict[str, str]:
+        gname = str(name or "").strip()
+        if not gname:
+            raise ValueError("name 必填")
+        groups = self.data.get("provider_groups")
+        if not isinstance(groups, list):
+            groups = []
+            self.data["provider_groups"] = groups
+        taken = {str(g.get("id")) for g in groups if isinstance(g, dict)}
+        n = 1
+        while f"g-{n}" in taken:
+            n += 1
+        grp = {"id": f"g-{n}", "name": gname}
+        groups.append(grp)
+        return dict(grp)
+
+    def rename_provider_group(self, gid: str, name: str) -> dict[str, str]:
+        gname = str(name or "").strip()
+        if not gname:
+            raise ValueError("name 必填")
+        groups = self.data.get("provider_groups")
+        for g in groups if isinstance(groups, list) else []:
+            if isinstance(g, dict) and str(g.get("id")) == str(gid):
+                g["name"] = gname
+                return {"id": str(g.get("id")), "name": gname}
+        raise RegistryMissing(gid)
+
+    def remove_provider_group(self, gid: str) -> None:
+        groups = self.data.get("provider_groups")
+        if not isinstance(groups, list):
+            raise RegistryMissing(gid)
+        before = len(groups)
+        self.data["provider_groups"] = [
+            g for g in groups if not (isinstance(g, dict) and str(g.get("id")) == str(gid))
+        ]
+        if len(self.data["provider_groups"]) == before:
+            raise RegistryMissing(gid)
+        for provider in (self.data.get("providers") or {}).values():
+            if isinstance(provider, dict) and str(provider.get("provider_group") or "") == str(gid):
+                provider["provider_group"] = ""
+
+    def set_provider_group(self, pid: str, group: str | None) -> str:
+        providers = self._ensure_providers()
+        if pid not in providers:
+            raise RegistryMissing(pid)
+        g = self._check_provider_group(group)
+        providers[pid]["provider_group"] = g
+        return g
+
+    def set_provider_enabled(self, pid: str, enabled: bool) -> None:
+        providers = self._ensure_providers()
+        if pid not in providers:
+            raise RegistryMissing(pid)
+        providers[pid]["enabled"] = bool(enabled)
         self._rebuild_mirror()
 
     def set_provider_display_name(self, pid: str, display_name: str | None) -> None:

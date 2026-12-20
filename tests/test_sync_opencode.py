@@ -58,7 +58,7 @@ def test_dry_run_does_not_write_and_diff_is_zero(fake_home: Path, capsys) -> Non
     assert so.main([]) == 0
     out = capsys.readouterr().out
     assert target.read_bytes() == before
-    assert ("diff: 0" in out) or ("+3 新增" in out)
+    assert ("diff: 0" in out) or ("+6 新增" in out)
     assert "dry-run: 未写盘" in out
 
 
