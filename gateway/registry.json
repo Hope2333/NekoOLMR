@@ -2445,7 +2445,8 @@
           "key_path": "~/.secrets/sensenova-cat2333-api-key"
         }
       ],
-      "provider_display_name": "SenseNova · Token Plan"
+      "provider_display_name": "SenseNova · Token Plan",
+      "provider_group": ""
     },
     "apihub-agnes-ai-com": {
       "id": "apihub-agnes-ai-com",
@@ -3558,5 +3559,6 @@
     "model_hide_ttl_s": 600.0,
     "t1_reserve_mib": 384,
     "net_proxy_mode": "inherit"
-  }
+  },
+  "provider_groups": []
 }
