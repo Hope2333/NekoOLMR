@@ -65,7 +65,7 @@ _DEFAULTS = {
 _SPEC_DEFAULTS: dict = {
     # mt_img
     "img_mode": "compressed",
-    "img_format": "JPEG",
+    "img_format": "WEBP",
     "img_container": "auto",
     "img_encoder": "auto",
     "img_size_mode": "ratio",
@@ -99,7 +99,7 @@ _SPEC_SCHEMA: dict = {
     "img_mode": ("enum", {"compressed", "original"}),
     "img_format": ("enum", {"JPEG", "PNG", "WEBP"}),
     "img_container": ("enum", {"auto", "jpeg", "png", "webp"}),
-    "img_encoder": ("enum", {"auto", "pil"}),
+    "img_encoder": ("enum", {"auto", "ffmpeg", "pil"}),
     "img_size_mode": ("enum", {"bitrate", "ratio"}),
     "img_bitrate_kbps": ("int", (16, 8192)),
     "img_ratio_pct": ("int", (10, 100)),
@@ -271,18 +271,17 @@ def _target_bytes(s: dict, duration_s: float = 1.0) -> int | None:
     return max(1024, int(kbps * 1000 / 8 * max(0.1, duration_s)))
 
 
-def _compress_image(raw: bytes, s: dict) -> bytes:
-    """压缩路径（img_mode=compressed）：缩放 + 编码。P1 枚举已在 _settings 校验。"""
-    from PIL import Image
-    import io
-    img = Image.open(io.BytesIO(raw))
-    img.load()
-    fmt = str(s["img_format"]).upper()
+def _img_target_side(s: dict) -> tuple[int, int]:
+    """共享缩放/质量计算（PIL 与 ffmpeg 两条路径同一套语义，避免分叉）。
+
+    返回 (target_side, quality)：
+    - ratio 模式：img_ratio_pct 是**保留比例（线性维度）**，70 → 长边保留 70%（面积≈49%），
+      越小压得越狠；target_side = img_max_side × ratio。
+    - bitrate 模式：ratio 滑条不生效（二选一严格），仅用 img_max_side 兜底边长上限，
+      体积由质量二分/降色控制。非选中滑条一律不读取。
+    quality 起点跟随 ratio（非 bitrate 模式即最终质量；bitrate 模式仅作搜索起点）。
+    """
     side = int(s["img_max_side"])
-    # ratio 模式：img_ratio_pct 是**保留比例（线性维度）**，70 → 长边保留 70%（面积≈49%），
-    #   越小压得越狠；target_side = img_max_side × ratio。
-    # bitrate 模式：ratio 滑条不生效（二选一严格），仅用 img_max_side 兜底边长上限，
-    #   体积由质量二分/降色控制。非选中滑条一律不读取。
     if s.get("img_size_mode") == "ratio":
         ratio = int(s["img_ratio_pct"])
         scale = max(0.01, ratio / 100.0)
@@ -290,13 +289,21 @@ def _compress_image(raw: bytes, s: dict) -> bytes:
         ratio = 100
         scale = 1.0
     target_side = max(1, int(side * scale))
+    quality = max(10, min(95, ratio))
+    return target_side, quality
+
+
+def _compress_image(raw: bytes, s: dict) -> bytes:
+    """PIL 压缩路径（img_mode=compressed）：缩放 + 编码。P1 枚举已在 _settings 校验。"""
+    from PIL import Image
+    import io
+    img = Image.open(io.BytesIO(raw))
+    img.load()
+    fmt = str(s["img_format"]).upper()
+    target_side, quality = _img_target_side(s)
     if max(img.size) > target_side:
         img.thumbnail((target_side, target_side), Image.LANCZOS)
-    enc = str(s["img_encoder"])
-    if enc not in ("auto", "pil"):
-        raise OcrEngineError(f"multi_tools: 非法图像编码器 {enc!r}（允许 auto/pil）")
     # 非 bitrate 模式下质量跟随压制比；bitrate 模式由目标体积二分决定（quality 仅作起点）。
-    quality = max(10, min(95, ratio))
     target = _target_bytes(s)
     if target is None:
         return _encode_pil(img, fmt, quality)
@@ -323,6 +330,71 @@ def _compress_image(raw: bytes, s: dict) -> bytes:
     return best
 
 
+def _ffmpeg_encode_once(ffmpeg: str, path: str, fmt: str, target_side: int,
+                        quality: int, timeout: float = 10.0) -> bytes:
+    """单次 ffmpeg 编码到 stdout（image2pipe）。fmt 已由调用方归一（JPEG/PNG/WEBP）。"""
+    vf = (f"scale='min({target_side},iw)':'min({target_side},ih)'"
+          f":force_original_aspect_ratio=decrease")
+    if fmt == "WEBP":
+        # 高压 WebP：libwebp + 最高压缩级别 + 质量档
+        codec = ["-c:v", "libwebp", "-compression_level", "6", "-quality", str(int(quality))]
+    elif fmt == "PNG":
+        codec = ["-c:v", "png", "-compression_level", "9", "-pred", "mixed"]
+    else:  # JPEG（mjpeg）：quality 10..95 → qscale 31..2（线性整数，越大质量越高）
+        qscale = max(2, min(31, int(round(31 - (int(quality) - 10) * 29 / 85))))
+        codec = ["-c:v", "mjpeg", "-q:v", str(qscale)]
+    args = [ffmpeg, "-y", "-loglevel", "error", "-i", path,
+            "-vf", vf, *codec, "-f", "image2pipe", "-"]
+    r = subprocess.run(args, capture_output=True, timeout=timeout)
+    if r.returncode != 0 or not r.stdout:
+        msg = r.stderr.decode("utf-8", "replace").strip()[:300] or "ffmpeg 编码失败"
+        raise RuntimeError(msg)
+    return r.stdout
+
+
+def _encode_ffmpeg(path: str, s: dict) -> bytes | None:
+    """用 ffmpeg 编码（高压 WebP/JPEG/PNG）；无 ffmpeg 或失败 → None（调用方回落 PIL）。
+
+    缩放/质量与 PIL 路径共用 _img_target_side（同一套语义）。
+    bitrate 模式：对同一输入多次编码二分质量，取 ≤target 的最大质量（最终再编一次取结果）；
+    最多约 7 次 spawn，可接受。JPEG/WebP 按质量调；PNG 无质量档 → 单次。
+    """
+    ffmpeg = _ffmpeg_tools().get("ffmpeg")
+    if not ffmpeg:
+        return None
+    fmt = str(s["img_format"]).upper()
+    target_side, quality = _img_target_side(s)
+    target = _target_bytes(s)
+    try:
+        if target is None or fmt == "PNG":
+            return _ffmpeg_encode_once(ffmpeg, path, fmt, target_side, quality)
+        lo, hi = 5, 95
+        best = _ffmpeg_encode_once(ffmpeg, path, fmt, target_side, hi)
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            cand = _ffmpeg_encode_once(ffmpeg, path, fmt, target_side, mid)
+            if len(cand) <= target:
+                best, lo = cand, mid + 1
+            else:
+                hi = mid - 1
+        return best
+    except (OSError, subprocess.SubprocessError, RuntimeError):
+        return None
+
+
+def _encode_image(path: str, raw: bytes, s: dict) -> bytes:
+    """编码分派：auto/ffmpeg 优先 ffmpeg（无则回落 PIL），pil 保持旧行为。"""
+    enc = str(s["img_encoder"])
+    if enc not in ("auto", "ffmpeg", "pil"):
+        raise OcrEngineError(f"multi_tools: 非法图像编码器 {enc!r}（允许 auto/ffmpeg/pil）")
+    if enc in ("auto", "ffmpeg"):
+        data = _encode_ffmpeg(path, s)
+        if data is not None:
+            return data
+        # 无 ffmpeg / 编码失败 → 回落 PIL（auto 与 ffmpeg 均回落，保持兼容不抛）
+    return _compress_image(raw, s)
+
+
 def _image_data_url(path: str, s: dict | None = None) -> str:
     """图片 → data URL，按 mt_img 设置处理（热生效）。
 
@@ -344,7 +416,7 @@ def _image_data_url(path: str, s: dict | None = None) -> str:
         return f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
     try:
         from PIL import Image  # noqa: F401  (编码前置探测)
-        data = _compress_image(raw, s)
+        data = _encode_image(path, raw, s)
         fmt = str(s["img_format"]).upper()
         container = str(s["img_container"])
         out_mime = mime if container == "auto" else f"image/{container}"

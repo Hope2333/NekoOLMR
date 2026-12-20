@@ -46,7 +46,7 @@ def test_registry_missing_falls_back_to_config(reg, tmp_path):
     # registry 文件不存在 → 回退 cfg（旧键别名 max_image_side）→ 默认
     s = mt._settings({"max_image_side": 800})
     assert s["img_max_side"] == 800
-    assert s["img_format"] == "JPEG"          # config 无此键 → 内置默认
+    assert s["img_format"] == "WEBP"          # config 无此键 → 内置默认（高压 WebP）
 
 
 def test_registry_parse_fail_falls_back(reg):
@@ -61,7 +61,7 @@ def test_three_layer_chain(reg):
     s = mt._settings({"max_image_side": 900})  # 第2层 config（别名）
     assert s["img_mode"] == "original"         # registry 命中
     assert s["img_max_side"] == 900            # config 命中
-    assert s["img_format"] == "JPEG"           # 第3层内置默认
+    assert s["img_format"] == "WEBP"           # 第3层内置默认（高压 WebP）
 
 
 def test_settings_hot_effect(reg):

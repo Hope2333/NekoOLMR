@@ -31,7 +31,7 @@ def test_data_url_downscales_large_image(tmp_path):
     p = tmp_path / "big.png"
     Image.new("RGB", (3200, 2000), "#ffffff").save(p)
     url = mt._data_url(str(p), {"max_image_side": 800, "image_jpeg_quality": 80})
-    assert url.startswith("data:image/jpeg;base64,")
+    assert url.startswith("data:image/webp;base64,")   # 默认格式已改高压 WebP
     raw = base64.b64decode(url.split(",", 1)[1])
     assert Image.open(__import__("io").BytesIO(raw)).size[0] <= 800
 
