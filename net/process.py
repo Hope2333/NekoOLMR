@@ -40,8 +40,10 @@ __all__ = [
     "LOG_BACKUPS",
     "ProcessError",
     "ProcessHandle",
+    "MIHOMO_RESTART_LOCK",
     "start_mihomo",
     "stop_mihomo",
+    "restart_mihomo",
 ]
 
 MIHOMO_LOG_FILENAME = "mihomo.log"
@@ -49,6 +51,11 @@ START_TIMEOUT = 15.0  # 秒；轮询 GET /version 至 external-controller 就绪
 STOP_GRACE = 5.0  # 秒；SIGTERM 后宽限，超时 SIGKILL
 LOG_MAX_BYTES = 5242880  # mihomo.log 轮转阈值（与 net.log 同语义）
 LOG_BACKUPS = 3
+
+# 模块级重启锁（Round12 P1-1）：串行化 mihomo 的 stop/start 组合，杜绝订阅热刷回退
+# （net.subscriptions）与网关 ensure_running（gateway.netctl）并发双起产生孤儿进程。
+# 用 RLock 以便 ``restart_mihomo`` 内部调用同样持锁的 ``start_mihomo`` 时可重入。
+MIHOMO_RESTART_LOCK = threading.RLock()
 
 
 class ProcessError(RuntimeError):
@@ -194,12 +201,12 @@ def _logs_dir() -> Path:
     return constants.STATE_DIR / "logs"
 
 
-def start_mihomo(
+def _start_mihomo_unlocked(
     path: Path | str | None = None,
     mihomo: Path | str | None = None,
     *extra_args: str,
 ) -> ProcessHandle:
-    """启动 mihomo 子进程（进程组，cwd=run）。
+    """启动 mihomo 子进程（进程组，cwd=run）——**调用方须持** :data:`MIHOMO_RESTART_LOCK`。
 
     - ``path`` 缺省时经 ``genconfig.write_config`` 自动生成 ``STATE_DIR/run/mihomo.yaml``
     - ``mihomo`` 缺省时经 ``preflight.find_mihomo_binary`` 查找
@@ -242,6 +249,37 @@ def start_mihomo(
     )
     handle._emit("start")
     return handle
+
+
+def start_mihomo(
+    path: Path | str | None = None,
+    mihomo: Path | str | None = None,
+    *extra_args: str,
+) -> ProcessHandle:
+    """启动 mihomo 子进程（进程组，cwd=run）；全程持 :data:`MIHOMO_RESTART_LOCK`。
+
+    锁保护使任意两条启动/重启路径串行：同一时刻不会有两个 mihomo 被同时拉起。
+    """
+    with MIHOMO_RESTART_LOCK:
+        return _start_mihomo_unlocked(path, mihomo, *extra_args)
+
+
+def restart_mihomo(
+    handle: ProcessHandle | None,
+    path: Path | str | None = None,
+    mihomo: Path | str | None = None,
+    *extra_args: str,
+) -> ProcessHandle:
+    """持 :data:`MIHOMO_RESTART_LOCK` 停止旧句柄并启动新实例（Round12 P1-1）。
+
+    订阅热刷失败回退与 ``gateway.netctl`` 的启动/重启路径共用这把锁：stop/start
+    序列在锁内完成，避免并发两次 ``start_mihomo`` 产生孤儿进程。``handle`` 为
+    None 时只起新实例。
+    """
+    with MIHOMO_RESTART_LOCK:
+        if handle is not None:
+            stop_mihomo(handle)
+        return start_mihomo(path=path, mihomo=mihomo, *extra_args)
 
 
 def stop_mihomo(handle: ProcessHandle) -> None:

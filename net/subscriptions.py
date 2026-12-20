@@ -577,8 +577,11 @@ async def refresh_subscriptions(
             from net import process as _process
 
             def _restart() -> Any:
-                _process.stop_mihomo(process_handle)
-                return _process.start_mihomo(path=str(target), mihomo=mihomo_bin)
+                # 与 gateway.netctl 的启动路径共用 net.process.MIHOMO_RESTART_LOCK：
+                # 停旧 + 起新在锁内完成，杜绝并发双起 mihomo 产生孤儿（Round12 P1-1）。
+                return _process.restart_mihomo(
+                    process_handle, path=str(target), mihomo=mihomo_bin
+                )
 
             new_handle = await asyncio.to_thread(_restart)
             if new_handle is not None and on_restart is not None:

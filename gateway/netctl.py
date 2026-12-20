@@ -138,15 +138,25 @@ class NetLayer:
         所有 store/genconfig 调用**显式传本仓路径**，杜绝写向上游 nekorouter 目录。
         :raises Exception: 任一步失败（由 ensure_running 统一捕获降级）。
         """
-        store.ensure_runtime_dirs(constants.STATE_DIR)
-        state = store.load_state(self._state_path)  # 本仓 state.json
-        config = store.load_config(self._config_path)  # 本仓 config.yaml（缺省生成模板）
-        # 显式传 config/state/path，generate_config 不会回落 store 的上游缺省路径
-        cfg_path = genconfig.write_config(
-            config=config, state=state, path=self._mihomo_yaml
-        )
-        binary = self._resolve_binary()
-        handle = process.start_mihomo(path=cfg_path, mihomo=binary)
+        # 与 net.subscriptions 的回退重启共用模块级重启锁（Round12 P1-1）：
+        # 持锁期间完成「停残留旧实例 + 起新实例」，任意时刻最多一个 mihomo 存活。
+        with process.MIHOMO_RESTART_LOCK:
+            if self._available and self._handle is not None and self._handle.alive:
+                return self._handle  # 并发路径（订阅回退重启）已拉起可用实例
+            prev = self._handle
+            if prev is not None and prev.alive:
+                # start 之前若已有存活实例（就绪轮询失败但进程仍活着）→ 先停，避免双实例
+                process.stop_mihomo(prev)
+                self._handle = None
+            store.ensure_runtime_dirs(constants.STATE_DIR)
+            state = store.load_state(self._state_path)  # 本仓 state.json
+            config = store.load_config(self._config_path)  # 本仓 config.yaml（缺省生成模板）
+            # 显式传 config/state/path，generate_config 不会回落 store 的上游缺省路径
+            cfg_path = genconfig.write_config(
+                config=config, state=state, path=self._mihomo_yaml
+            )
+            binary = self._resolve_binary()
+            handle = process.start_mihomo(path=cfg_path, mihomo=binary)
 
         # 自持 readiness 轮询（生产不调用 wait_ready）：用本仓 state.secret 构造 client，轮询 GET /version。
         client = MihomoClient(base_url=constants.EC_URL, secret=state["secret"])
