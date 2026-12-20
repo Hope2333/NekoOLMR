@@ -65,7 +65,7 @@ def test_modality_tool_records_catalog_model_and_session(monkeypatch):
     ))
     assert out["ok"] is True
     e = gw.METRICS[-1]
-    assert e["backend"] == "agnes-image-2.5-flash"
+    assert e["backend"] == "agnes-3.0-pro"  # Round11 P2-1：backend 是真实连接 Backend 名，catalog 键走 requested
     assert e["requested"] == "agnes-image-2.5-flash"
     assert e["model"] == "agnes-image-2.5-flash"
     assert e["tool"] == "generate_image"

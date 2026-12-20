@@ -16,6 +16,13 @@ import httpx
 import pytest
 
 import gateway.gateway as gw
+from gateway.notify import NotifyStore
+
+
+@pytest.fixture(autouse=True)
+def _isolate_notifications(tmp_path, monkeypatch):
+    """Round11 P1-1：413 耗尽测试会走 _emit_elastic，隔离掉真实 NOTIFY_STORE 防污染用户通知文件。"""
+    monkeypatch.setattr(gw, "NOTIFY_STORE", NotifyStore(path=str(tmp_path / "notifications.jsonl")))
 
 
 class _FakeBackend:

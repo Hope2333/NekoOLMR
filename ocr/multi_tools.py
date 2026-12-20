@@ -366,8 +366,11 @@ def _encode_ffmpeg(path: str, s: dict) -> bytes | None:
     target_side, quality = _img_target_side(s)
     target = _target_bytes(s)
     try:
-        if target is None or fmt == "PNG":
+        if target is None:
             return _ffmpeg_encode_once(ffmpeg, path, fmt, target_side, quality)
+        if fmt == "PNG":
+            # Round11 P2-2：PNG 无质量档，bitrate 模式下 ffmpeg 单次全质量会远超目标 → 交回 PIL 降色路径
+            return None
         lo, hi = 5, 95
         best = _ffmpeg_encode_once(ffmpeg, path, fmt, target_side, hi)
         while lo <= hi:

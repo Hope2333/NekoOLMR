@@ -4923,7 +4923,7 @@ async def _exec_modality_tool(name: str, args: dict[str, Any], sid: str | None =
             t0 = time.monotonic()
             # 与直通端点同策略链（限流准入/令牌返还/有限重试/429 自撰 503），不裸连。
             resp = await _modal_policy_call(backend, ent, backend.base() + path, payload, timeout=360.0)
-            _record_call(model, payload["model"], resp, t0, requested=model, tool=name)
+            _record_call(backend.name, payload["model"], resp, t0, requested=model, tool=name)
             _note_session(sid, 0)
             try:
                 data = resp.json()
@@ -4969,7 +4969,7 @@ async def _exec_modality_tool(name: str, args: dict[str, Any], sid: str | None =
                 payload["ratio"] = args["ratio"]
             t0 = time.monotonic()
             resp = await _modal_policy_call(backend, ent, backend.base() + "/videos", payload, timeout=120.0)
-            _record_call(model, payload["model"], resp, t0, requested=model, tool=name)
+            _record_call(backend.name, payload["model"], resp, t0, requested=model, tool=name)
             _note_session(sid, 0)
             try:
                 data = resp.json()
@@ -5001,7 +5001,7 @@ async def _exec_modality_tool(name: str, args: dict[str, Any], sid: str | None =
                 timeout=60.0, get=True,
                 params={"video_id": video_id, "model_name": ent["upstream_model"]},
             )
-            _record_call(model, f"{ent['upstream_model']}:poll", resp, t0, requested=model, tool=name)
+            _record_call(backend.name, f"{ent['upstream_model']}:poll", resp, t0, requested=model, tool=name)
             _note_session(sid, 0)
             try:
                 data = resp.json()
