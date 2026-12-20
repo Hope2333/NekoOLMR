@@ -215,9 +215,9 @@ bun test tests/ui/                      # 主题纯函数单测
 | 键 | 取值范围 | 默认 |
 |---|---|---|
 | `img_mode` | `compressed` / `original` | `compressed` |
-| `img_format` | `JPEG` / `PNG` / `WEBP` | `JPEG` |
+| `img_format` | `JPEG` / `PNG` / `WEBP` | `WEBP`（省流量） |
 | `img_container` | `auto` / `jpeg` / `png` / `webp` | `auto` |
-| `img_encoder` | `auto` / `pil` | `auto` |
+| `img_encoder` | `auto` / `ffmpeg` / `pil` | `auto`（ffmpeg 高压 webp/jpeg，缺 ffmpeg 回落 PIL） |
 | `img_size_mode` | `bitrate` / `ratio`（二选一） | `ratio` |
 | `img_bitrate_kbps` | 16–8192 | 512 |
 | `img_ratio_pct` | 10–100 | 70 |
