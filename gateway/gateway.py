@@ -615,6 +615,18 @@ _T1_STATE: dict[str, Any] = {"tier": None}
 #   2) 连续 2 票 + 冷却窗口才换档，避免抖动；
 #   3) 有在飞本地请求时锁定当前档，不在请求中途换档。
 T1_STABLE: dict[str, Any] = {"tier": None, "ctx": 0, "candidate": None, "votes": 0, "last_change": 0.0}
+# Round12 P0-1：route() 在 async 上下文用 asyncio.to_thread 预取一次 _tier_decision，
+# 把结果放进本请求的 ContextVar；_pick_tier → _tier_decision 读到预取即不再 spawn nvidia-smi
+# （原实现每个 T1 请求在事件循环线程同步 subprocess.run，阻塞全站）。
+_T1_DECISION_CTX: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar("neko_t1_decision", default=None)
+
+
+async def _prefetch_t1_decision(raw_model: str | None, ctx_hint: int) -> contextvars.Token | None:
+    low = str(raw_model or "").lower()
+    if low in ("bonsai2-t1", "t1"):
+        d = await asyncio.to_thread(_tier_decision, ctx_hint, True)
+        return _T1_DECISION_CTX.set(d)
+    return None
 T1_DEBOUNCE_VOTES = 2
 T1_CHANGE_COOLDOWN_S = 20.0
 # 全局本地启动锁：所有本地档共一把，杜绝并发 ensure 交错启动/互相 terminate 多个 llama 进程。
@@ -668,6 +680,10 @@ def _running_local_count() -> int:
 
 
 def _tier_decision(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
+    if quiet:
+        pre = _T1_DECISION_CTX.get()
+        if pre is not None and int(pre.get("ctx_hint", -1) or 0) == int(ctx_hint or 0):
+            return pre  # Round12 P0-1：本请求已由 route() 在线程里预取，不再事件循环内 spawn
     try:
         out = subprocess.run(
             ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
@@ -1003,7 +1019,12 @@ async def route(
         if pinned:
             _route_log(f"[route] sid={sid} pinned={pinned} (reuse)")
             return pinned, raw_model, sid
-    local = resolve(raw_model, ctx_hint, vision)
+    _t1_tok = await _prefetch_t1_decision(raw_model, ctx_hint)
+    try:
+        local = resolve(raw_model, ctx_hint, vision)
+    finally:
+        if _t1_tok is not None:
+            _T1_DECISION_CTX.reset(_t1_tok)
     if local is not None and not BACKENDS[local].online:
         upstream = local if (raw_model and raw_model.lower() in ("bonsai2-t1", "t1")) else raw_model
         if sid:
@@ -1827,19 +1848,24 @@ async def _reaper() -> None:
     while True:
         await asyncio.sleep(10)
         now = time.monotonic()
-        for backend in BACKENDS.values():
-            if backend.static or backend.online or backend.proc is None or backend.proc.poll() is not None:
-                continue
-            if backend.active == 0 and now - backend.last_used > IDLE:
-                backend.proc.terminate()
-                try:
-                    # 同步 wait 会占住事件循环最多 10s（全站请求停摆）；放到线程，
-                    # cancel 时也能及时退出。
-                    await asyncio.wait_for(asyncio.to_thread(backend.proc.wait, 10), timeout=11)
-                except (subprocess.TimeoutExpired, asyncio.TimeoutError):
-                    backend.proc.kill()
-                backend.proc = None
-                backend.port = None
+        # Round12 P1-1：快照迭代（循环体 await 期间 UI 热重载会改 BACKENDS → 原迭代器
+        # RuntimeError 使 reaper 任务永久死亡）；每后端独立 try 兜底。
+        for backend in list(BACKENDS.values()):
+            try:
+                if backend.static or backend.online or backend.proc is None or backend.proc.poll() is not None:
+                    continue
+                if backend.active == 0 and now - backend.last_used > IDLE:
+                    backend.proc.terminate()
+                    try:
+                        # 同步 wait 会占住事件循环最多 10s（全站请求停摆）；放到线程，
+                        # cancel 时也能及时退出。
+                        await asyncio.wait_for(asyncio.to_thread(backend.proc.wait, 10), timeout=11)
+                    except (subprocess.TimeoutExpired, asyncio.TimeoutError):
+                        backend.proc.kill()
+                    backend.proc = None
+                    backend.port = None
+            except Exception as exc:  # noqa: BLE001 - 单个后端异常不得拖死 reaper
+                log.warning(f"[reaper] backend {getattr(backend, 'name', '?')} 回收失败: {exc}")
         try:
             _maybe_auto_prune(now)
         except Exception:
@@ -2876,6 +2902,12 @@ async def _hedge_open_stream(
             timeout = None
             if len(inflight) < cap and (not max_launches or launches < max_launches) and delay > 0:
                 timeout = max(0.0, next_at - time.monotonic())
+            if max_wall_s:
+                # Round12 P2-2：墙钟上限同时约束 asyncio.wait（原实现只在 wait 返回后才检查）。
+                rem = t0 + max_wall_s - time.monotonic()
+                if rem <= 0:
+                    break
+                timeout = rem if timeout is None else min(timeout, rem)
             done, _ = await asyncio.wait(inflight, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
                 inflight.discard(task)
@@ -2941,6 +2973,12 @@ async def _hedge_post_json(
             timeout = None
             if len(inflight) < cap and (not max_launches or launches < max_launches) and delay > 0:
                 timeout = max(0.0, next_at - time.monotonic())
+            if max_wall_s:
+                # Round12 P2-2：墙钟上限同时约束 asyncio.wait（原实现只在 wait 返回后才检查）。
+                rem = t0 + max_wall_s - time.monotonic()
+                if rem <= 0:
+                    break
+                timeout = rem if timeout is None else min(timeout, rem)
             done, _ = await asyncio.wait(inflight, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
                 inflight.discard(task)
@@ -3797,7 +3835,10 @@ async def _open_stream_with_retry(
         backend.active -= 1
         backend.last_used = time.monotonic()
         if response.status_code < 400:
-            _release_lease(bucket, lease, _usage_tokens(response))
+            # Round12 P2-3：流式响应尚未消费，response.json() 必失败 → 原 _usage_tokens 返回 0
+            # 把 lease 的 est 覆写成 0（tpm 对整条流式路径失效）。保留 est 作为 TPM 记账。
+            _est = int(getattr(lease, "est_tokens", 0) or 0) or int(ctx_hint or 0)
+            _release_lease(bucket, lease, _est)
             _note_model_ok(raw_model or name)
             # 流式调用由 _relay_sse 在收尾时补记（带 usage）；此处不重复计数
             return _tap_stream(client, response, upstream, name, t0,
@@ -7303,7 +7344,7 @@ def _validate_model_op(core: str, name: str, cfg: dict, *, is_image: bool):
     return None
 
 
-def _registry_model_write(core: str, name: str, cfg: dict, *, is_image: bool) -> Any:
+async def _registry_model_write(core: str, name: str, cfg: dict, *, is_image: bool) -> Any:
     """模型写操作唯一实现：旧 /api/ui/registry 与 /api/ui/providers 共用（t5）。
 
     非 image 模型在 v2 下走 Registry.add_model/update_model/remove_model
@@ -7365,13 +7406,13 @@ def _registry_model_write(core: str, name: str, cfg: dict, *, is_image: bool) ->
         MODELS.pop(name, None)
         BACKENDS.pop(name, None)
         if old is not None:
-            _stop_backend_process(old)
+            await asyncio.to_thread(_stop_backend_process, old)
     else:
         resolved = REG.resolve_model(name)
         MODELS[name] = resolved
         BACKENDS[name] = Backend(name, resolved)
         if old is not None:
-            _stop_backend_process(old)
+            await asyncio.to_thread(_stop_backend_process, old)
     return {"ok": True, "op": f"{core}-model", "name": name,
             "section": "models", "backup": backup}
 
@@ -7407,7 +7448,7 @@ async def ui_registry_edit(request: Request):
     err = _validate_model_op(core, name, cfg, is_image=is_image)
     if err is not None:
         return err
-    return _registry_model_write(core, name, cfg, is_image=is_image)
+    return await _registry_model_write(core, name, cfg, is_image=is_image)
 
 
 def _provider_health(children: list[str]) -> dict[str, Any] | None:
@@ -9032,13 +9073,13 @@ async def ui_providers_edit(request: Request):
                 MODELS[child] = resolved
                 BACKENDS[child] = Backend(child, resolved)
                 if old_be is not None:
-                    _stop_backend_process(old_be)
+                    await asyncio.to_thread(_stop_backend_process, old_be)
         else:
             for child in children:
                 MODELS.pop(child, None)
                 old_be = BACKENDS.pop(child, None)
                 if old_be is not None:
-                    _stop_backend_process(old_be)
+                    await asyncio.to_thread(_stop_backend_process, old_be)
         return {"ok": True, "op": op, "name": pid, "enabled": enabled, "backup": backup}
     raw_cfg = body.get("cfg")
     if not isinstance(raw_cfg, dict):
@@ -9050,7 +9091,7 @@ async def ui_providers_edit(request: Request):
         err = _validate_model_op(core, model, cfg, is_image=False)
         if err is not None:
             return err
-        return _registry_model_write(core, model, cfg, is_image=False)
+        return await _registry_model_write(core, model, cfg, is_image=False)
     if op == "restore-inherit":
         model = str(body.get("model") or body.get("name") or "").strip()
         if not model:
@@ -9073,7 +9114,7 @@ async def ui_providers_edit(request: Request):
             old = BACKENDS.get(model)
             BACKENDS[model] = Backend(model, resolved)
             if old is not None:
-                _stop_backend_process(old)
+                await asyncio.to_thread(_stop_backend_process, old)
         return {"ok": True, "op": op, "model": model,
                 "removed": sorted(removed), "backup": backup}
     if op == "set-provider-display":
@@ -9144,14 +9185,14 @@ async def ui_providers_edit(request: Request):
         MODELS.pop(child, None)
         old = BACKENDS.pop(child, None)
         if old is not None:
-            _stop_backend_process(old)
+            await asyncio.to_thread(_stop_backend_process, old)
     for child in live_after:
         resolved = REG.resolve_model(child)
         MODELS[child] = resolved
         old = BACKENDS.get(child)
         BACKENDS[child] = Backend(child, resolved)
         if old is not None:
-            _stop_backend_process(old)
+            await asyncio.to_thread(_stop_backend_process, old)
     return {"ok": True, "op": op, "name": pid, "models": sorted(after),
             "removed": sorted(before - after), "backup": backup}
 
