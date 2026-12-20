@@ -23,6 +23,7 @@ Contract (matches ocr.py):
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import shutil
@@ -846,3 +847,211 @@ def img_edit(images, prompt: str, model: str | None = None, size: str | None = N
     model = model or _gen_default("gen_edit_model", s)
     size = size or None  # 编辑不强制 gen_img_size（保持原图尺寸，除非显式给）
     return _ocr_img_edit(images, prompt, model=model, size=size, out_path=out_path, cfg=cfg)
+
+
+# ---------------------------------------------------------------- look_video (video -> LM text)
+#
+# 视频 → 抽帧（_video_frames）→ 均匀取最多 5 帧 → look() 得文本。
+# frames/fps 显式参数只做本次调用的临时覆盖（不写 registry/配置文件）。
+
+_VIDEO_LOOK_MAX_FRAMES = 5
+
+
+def _pick_frames(frames, limit: int = _VIDEO_LOOK_MAX_FRAMES) -> list:
+    """从帧序列里均匀取最多 limit 帧（索引 round(i*(n-1)/(limit-1))，去重保序）。"""
+    n = len(frames)
+    if n <= limit:
+        return list(frames)
+    idx: list = []
+    for i in range(limit):
+        j = int(round(i * (n - 1) / (limit - 1)))
+        if j not in idx:
+            idx.append(j)
+    return [frames[j] for j in idx]
+
+
+def _settings_override(frames=None, fps=None):
+    """临时覆盖 vid_frames/vid_fps（只作用于本次抽帧，不改盘）。
+
+    通过包裹模块级 _read_registry_settings 实现：_video_frames 内部会经
+    _settings(cfg) 重新读 registry，覆盖必须插在那一层才生效。
+    """
+    if frames is None and fps is None:
+        return contextlib.nullcontext()
+
+    @contextlib.contextmanager
+    def _cm():
+        orig = globals()["_read_registry_settings"]
+
+        def patched():
+            base = dict(orig() or {})
+            if frames is not None:
+                base["vid_frames"] = frames
+            if fps is not None:
+                base["vid_fps"] = fps
+            return base
+
+        globals()["_read_registry_settings"] = patched
+        try:
+            yield
+        finally:
+            globals()["_read_registry_settings"] = orig
+
+    return _cm()
+
+
+def look_video(files, prompt: str = "Describe this video in detail.", model: str | None = None,
+               frames: int | None = None, fps: int | None = None,
+               out_dir: str | None = None, cfg: dict | None = None) -> dict:
+    """视频理解：抽帧后均匀取最多 5 帧交给 look（multi-looker），返回 LM 文本。
+
+    逐文件隔离（单个视频失败不影响其余）。frames/fps 给出时临时覆盖 mt_video
+    的 vid_frames/vid_fps（仅本次调用，不写盘）。
+    """
+    files = [str(f) for f in (files or [])]
+    if not files:
+        raise OcrEngineError("look_video: at least one video is required")
+    cfg = cfg or load_config()
+    results = []
+    with _settings_override(frames, fps):
+        for path in files:
+            rec: dict = {"video": path, "ok": False, "frames_total": 0, "frames_used": 0,
+                         "text": None, "note": None, "degraded": False}
+            try:
+                vf = _video_frames(path, cfg, out_dir)
+            except OcrEngineError as exc:
+                rec["note"] = str(exc)
+                results.append(rec)
+                continue
+            frames_all = vf.get("frames") or []
+            rec["frames_total"] = len(frames_all)
+            rec["degraded"] = bool(vf.get("degraded"))
+            if not vf.get("ok") or not frames_all:
+                rec["note"] = vf.get("note") or "no frames extracted"
+                results.append(rec)
+                continue
+            selected = _pick_frames(frames_all)
+            rec["frames_used"] = len(selected)
+            try:
+                lk = look(selected, prompt, model=model, cfg=cfg)
+            except OcrEngineError as exc:
+                rec["note"] = str(exc)
+                results.append(rec)
+                continue
+            rec["ok"] = bool(lk.get("ok"))
+            rec["text"] = lk.get("text")
+            if not rec["ok"]:
+                rec["note"] = lk.get("error") or "look failed"
+            if vf.get("note"):
+                rec["note"] = rec["note"] or vf.get("note")
+            results.append(rec)
+    ok_count = sum(1 for r in results if r.get("ok"))
+    return {"engine": "multi_video_look", "ok": ok_count == len(results),
+            "total": len(results), "ok_count": ok_count, "results": results}
+
+
+# ---------------------------------------------------------------- vid_gen / vid_status (mt_vid)
+
+DEFAULT_VIDEO_MODEL = "agnes-video-2.5"
+
+
+def _gw_root(cfg: dict) -> str:
+    """网关根地址（config.gateway 常带 /v1；/v1/videos 与 /api/ui/* 都挂在根上）。"""
+    base = _gw_base(cfg)
+    return base[:-3] if base.endswith("/v1") else base
+
+
+def vid_gen(prompt: str, model: str | None = None, duration=None, ratio: str | None = None,
+            image_url: str | None = None, extra: dict | None = None,
+            cfg: dict | None = None) -> dict:
+    """文生视频（/v1/videos）：duration 缺省取 mt_gen 的 gen_vid_duration（显式优先）。"""
+    if not prompt:
+        raise OcrEngineError("vid_gen: 'prompt' is required")
+    cfg = cfg or load_config()
+    s = _settings(cfg)
+    body: dict = {"model": model or DEFAULT_VIDEO_MODEL, "prompt": prompt}
+    body["duration"] = duration if duration is not None else int(s["gen_vid_duration"])
+    if ratio:
+        body["ratio"] = ratio
+    if image_url:
+        body["image_url"] = image_url
+    if isinstance(extra, dict):
+        for k, v in extra.items():
+            if k not in ("model", "prompt"):
+                body[k] = v
+    url = f"{_gw_root(cfg)}/v1/videos"
+    r = requests.post(url, json=body, timeout=120)
+    if not (200 <= r.status_code < 300):
+        raise OcrEngineError(f"videos API HTTP {r.status_code}: {r.text[:300]}")
+    return _safe_json(r)
+
+
+def vid_status(video_id: str, model: str | None = None, cfg: dict | None = None) -> dict:
+    """查询视频任务状态（GET /v1/videos/{id}?model=...）。"""
+    if not video_id:
+        raise OcrEngineError("vid_status: 'video_id' is required")
+    from urllib.parse import quote
+    cfg = cfg or load_config()
+    url = f"{_gw_root(cfg)}/v1/videos/{quote(str(video_id), safe="")}?model={model or DEFAULT_VIDEO_MODEL}"
+    r = requests.get(url, timeout=60)
+    if not (200 <= r.status_code < 300):
+        raise OcrEngineError(f"videos API HTTP {r.status_code}: {r.text[:300]}")
+    return _safe_json(r)
+
+
+# ---------------------------------------------------------------- media_models / settings (UI)
+
+def _registry_models(kind: str) -> dict:
+    """读 registry 的 image_models / video_models 段；文件缺失/坏 → {}（不抛）。"""
+    try:
+        with open(_registry_path(), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    seg = data.get(kind)
+    return seg if isinstance(seg, dict) else {}
+
+
+def _model_details(seg: dict) -> dict:
+    out = {}
+    for mid, spec in seg.items():
+        spec = spec if isinstance(spec, dict) else {}
+        out[str(mid)] = {
+            "provider": spec.get("provider"),
+            "upstream_model": spec.get("upstream_model"),
+            "kind": spec.get("kind"),
+        }
+    return out
+
+
+def media_models(cfg: dict | None = None) -> dict:
+    """汇总 registry 的 image_models / video_models（只读；缺失不抛）。"""
+    images = _registry_models("image_models")
+    videos = _registry_models("video_models")
+    return {"ok": True,
+            "image": sorted(images),
+            "video": sorted(videos),
+            "image_details": _model_details(images),
+            "video_details": _model_details(videos)}
+
+
+def settings_get(cfg: dict | None = None) -> dict:
+    """读网关 UI 设置（GET /api/ui/settings）。"""
+    cfg = cfg or load_config()
+    r = requests.get(f"{_gw_root(cfg)}/api/ui/settings", timeout=60)
+    if not (200 <= r.status_code < 300):
+        raise OcrEngineError(f"settings API HTTP {r.status_code}: {r.text[:300]}")
+    return _safe_json(r)
+
+
+def settings_set(changes, cfg: dict | None = None) -> dict:
+    """写网关 UI 设置（POST /api/ui/settings，body={"changes": changes}）。"""
+    if not isinstance(changes, dict):
+        raise OcrEngineError("settings_set: 'changes' must be an object")
+    cfg = cfg or load_config()
+    r = requests.post(f"{_gw_root(cfg)}/api/ui/settings", json={"changes": changes}, timeout=60)
+    if not (200 <= r.status_code < 300):
+        raise OcrEngineError(f"settings API HTTP {r.status_code}: {r.text[:300]}")
+    return _safe_json(r)

@@ -154,8 +154,11 @@ def test_mcp_tools_list_and_dispatch(ocrmod):
     ocr, mt, mcp, fake = ocrmod
     r = mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     names = [t["name"] for t in r["result"]["tools"]]
-    assert len(names) == 11
+    assert len(names) == 17
     assert "look" in names and "ml_process" in names and "multi_engines" in names
+    for extra in ("look_video", "vid_gen", "vid_status", "media_models",
+                  "settings_get", "settings_set"):
+        assert extra in names, extra
     # ml_process 预留标注
     ml = [t for t in r["result"]["tools"] if t["name"] == "ml_process"][0]
     assert "RESERVED" in ml["description"] and "wired=false" in ml["description"]

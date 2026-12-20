@@ -25,6 +25,14 @@ Multi-modal lane (language-model-paired) — logic in multi_tools.py:
   nl_process   {text: string (required), instruction?: string, model?: string}  reserved NL
   ml_process   {data: any (required), task?: string, model?: string}          reserved ML
   multi_engines {}                                                            multi-lane health
+  look_video   {files: array<string> (required, videos), prompt?: string, model?: string,
+                frames?: number, fps?: number, out_dir?: string}             video -> LM text
+  vid_gen      {prompt: string (required), model?: string, duration?: number, ratio?: string,
+                image_url?: string}                                          text/image -> video
+  vid_status   {video_id: string (required), model?: string}                 video job status
+  media_models {}                                                            registry image/video models
+  settings_get {}                                                            gateway UI settings (read)
+  settings_set {changes: object (required)}                                  gateway UI settings (write)
 
 Engine logic is NOT duplicated here: ocr.py and multi_tools.py (same directory) are
 imported as modules and their functions are reused directly.
@@ -210,6 +218,85 @@ TOOLS = [
                         "look) reachability, plus which NL/look default models are configured. Read-only."),
         "inputSchema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "look_video",
+        "description": ("Video understanding: extract frames from video file(s) and send up to 5 evenly "
+                        "sampled frames to the multi-looker (look), returning the language-model text.\n\n"
+                        "Per-file isolation: one bad video does not fail the rest. frames/fps override "
+                        "the mt_video settings (vid_frames/vid_fps) for this call only. Requires "
+                        "absolute video paths; needs ffmpeg for frame extraction."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "files": {"type": "array", "items": {"type": "string"},
+                          "description": "Absolute paths of video files."},
+                "prompt": {"type": "string", "description": "What to ask about the video."},
+                "model": {"type": "string",
+                          "description": "Gateway vision model (routes look through the gateway)."},
+                "frames": {"type": "number", "description": "Override vid_frames for this call."},
+                "fps": {"type": "number", "description": "Override vid_fps for this call."},
+                "out_dir": {"type": "string", "description": "Where extracted frames are written."},
+            },
+            "required": ["files"],
+        },
+    },
+    {
+        "name": "vid_gen",
+        "description": ("Generate a video via the local NekoOLMR gateway (POST /v1/videos).\n\n"
+                        "prompt required; model defaults to 'agnes-video-2.5'. duration defaults to "
+                        "the gen_vid_duration setting; explicit duration wins. ratio and image_url "
+                        "(image-to-video) are passed through when given. Returns the gateway JSON "
+                        "(typically a job id; poll it with vid_status)."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "prompt": {"type": "string", "description": "Text prompt for video generation."},
+                "model": {"type": "string", "description": "Gateway video model (default agnes-video-2.5)."},
+                "duration": {"type": "number", "description": "Duration in seconds (default from settings)."},
+                "ratio": {"type": "string", "description": "Aspect ratio, e.g. '16:9'."},
+                "image_url": {"type": "string", "description": "Reference image URL/data-URL (image-to-video)."},
+            },
+            "required": ["prompt"],
+        },
+    },
+    {
+        "name": "vid_status",
+        "description": ("Poll a video generation job (GET /v1/videos/{video_id}?model=...).\n\n"
+                        "model defaults to 'agnes-video-2.5'. Read-only."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "video_id": {"type": "string", "description": "Job id returned by vid_gen."},
+                "model": {"type": "string", "description": "Gateway video model (default agnes-video-2.5)."},
+            },
+            "required": ["video_id"],
+        },
+    },
+    {
+        "name": "media_models",
+        "description": ("List media models registered in gateway/registry.json.\n\n"
+                        "Returns image/video model ids (sorted) plus per-id provider, upstream_model "
+                        "and kind. Missing/broken registry yields empty lists, never an error."),
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "settings_get",
+        "description": "Read the gateway UI settings (GET /api/ui/settings). Read-only.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "settings_set",
+        "description": ("Update gateway UI settings (POST /api/ui/settings with {changes}).\n\n"
+                        "`changes` is an object of key -> value; the gateway validates/enforces the "
+                        "settings schema and returns the resulting settings."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "changes": {"type": "object", "description": "Settings key -> value changes."},
+            },
+            "required": ["changes"],
+        },
+    },
 ]
 
 
@@ -306,6 +393,43 @@ def _tool_call(name: str, args: dict) -> dict:
         )
     if name == "multi_engines":
         return multi_tools.multi_engines()
+    if name == "look_video":
+        files = args.get("files")
+        if not files:
+            raise ValueError("look_video: 'files' (non-empty array) is required")
+        return multi_tools.look_video(
+            files,
+            prompt=args.get("prompt") or "Describe this video in detail.",
+            model=args.get("model"),
+            frames=args.get("frames"),
+            fps=args.get("fps"),
+            out_dir=args.get("out_dir"),
+        )
+    if name == "vid_gen":
+        prompt = args.get("prompt")
+        if not prompt:
+            raise ValueError("vid_gen: 'prompt' is required")
+        return multi_tools.vid_gen(
+            prompt,
+            model=args.get("model"),
+            duration=args.get("duration"),
+            ratio=args.get("ratio"),
+            image_url=args.get("image_url"),
+        )
+    if name == "vid_status":
+        video_id = args.get("video_id")
+        if not video_id:
+            raise ValueError("vid_status: 'video_id' is required")
+        return multi_tools.vid_status(video_id, model=args.get("model"))
+    if name == "media_models":
+        return multi_tools.media_models()
+    if name == "settings_get":
+        return multi_tools.settings_get()
+    if name == "settings_set":
+        changes = args.get("changes")
+        if not isinstance(changes, dict):
+            raise ValueError("settings_set: 'changes' (object) is required")
+        return multi_tools.settings_set(changes)
     raise ValueError(f"unknown tool: {name}")
 
 
@@ -335,7 +459,7 @@ def handle(req: dict):
         return _result(rid, {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "multi-tools", "version": "2.0"},
+            "serverInfo": {"name": "multi-tools", "version": "2.1"},
         })
     if method == "tools/list":
         return _result(rid, {"tools": TOOLS})
