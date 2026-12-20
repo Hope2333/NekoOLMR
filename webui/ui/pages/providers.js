@@ -590,15 +590,17 @@ export async function refreshKeys() {
   const sel = $("#keys-provider");
   if (!body) return;
   let rows = [];
+  let allPids = [];
   try {
     const data = await jsonFetch("/api/ui/keys");
     rows = data.keys || [];
+    allPids = data.providers || [];
   } catch {
     rows = [];
   }
   if (sel) {
     const cur = sel.value;
-    const pids = [...new Set(rows.map((k) => k.provider))];
+    const pids = [...new Set([...allPids, ...rows.map((k) => k.provider)])];
     sel.innerHTML = pids.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
     if (pids.includes(cur)) sel.value = cur;
   }

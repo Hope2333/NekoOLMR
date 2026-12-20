@@ -17,6 +17,7 @@ import socket
 import subprocess
 import sys
 import threading
+import contextvars
 import time
 import uuid
 from collections import deque
@@ -1349,12 +1350,25 @@ def _bump_retry(kind: str, cls: str | None = None, n: int = 1) -> None:
         pass
 
 
+def _notify_provider_label(name: str) -> str:
+    """模型名 → 提供者展示名（通知/事件展示用）。传进来的不是模型名（如已直接传 provider）则原样返回。"""
+    s = str(name or "")
+    if not s:
+        return s
+    cfg = MODELS.get(s) or {}
+    label = cfg.get("provider_display_name") or cfg.get("provider_display")
+    return str(label) if label else s
+
+
 def _emit_elastic(event: str, severity: str, provider: str, model: str | None, detail: dict) -> None:
     """Task 8：弹性事件入库。把 attempts/waves/class 等结构化字段写进通知 message，
-    复用 notify 的 jsonl ring（不另建存储）。绝对 best-effort，不进请求失败路径。"""
+    复用 notify 的 jsonl ring（不另建存储）。绝对 best-effort，不进请求失败路径。
+    第三参兼容两种入参：模型名（Backend.name 口径，多数调用点）→ 转提供者展示名；已是提供者则原样。"""
     try:
+        prov = str(provider)
+        mdl = str(model or provider or "")
         bits = " ".join(f"{k}={v}" for k, v in detail.items() if v is not None)
-        _notify_store().emit(event, severity, str(provider), str(model or ""), bits)
+        _notify_store().emit(event, severity, _notify_provider_label(prov), mdl, bits)
     except Exception:
         pass
 
@@ -1615,7 +1629,7 @@ def _compact_metrics(overflow: int) -> None:
 
 
 def _record_call(name: str, upstream: str | None, response: Any, t0: float,
-                 requested: str | None = None) -> Any:
+                 requested: str | None = None, tool: str | None = None) -> Any:
     """Best-effort call ledger for the WebUI. Never raises into the request path."""
     try:
         u = _extract_usage(response)
@@ -1624,6 +1638,7 @@ def _record_call(name: str, upstream: str | None, response: Any, t0: float,
             "backend": name,
             "model": upstream,
             "requested": requested,
+            "tool": tool,
             "status": int(getattr(response, "status_code", 0) or 0),
             "ms": round((time.monotonic() - t0) * 1000.0, 1),
             "online": bool(BACKENDS[name].online) if name in BACKENDS else False,
@@ -2068,7 +2083,7 @@ async def _run_policy_actions(
                 pass  # 全局规则排除该事件：不入收件箱也不发 webhook
             else:
                 try:
-                    item = _notify_store().emit(event, "warn", name, upstream, f"{cls} terminal after {attempt} attempts")
+                    item = _notify_store().emit(event, "warn", _notify_provider_label(name), upstream, f"{cls} terminal after {attempt} attempts")
                     hook = str(((cfg.get("notify") or {}).get("webhook") or "").strip()
                               or (gnotify.get("webhook") or "").strip())
                     if hook and _url_allowed(hook):
@@ -3213,7 +3228,7 @@ async def _post_json_with_retry(
             _release_lease(bucket, lease, ctx_hint or 0)
             _rotate_on_auth_fail(name)
             try:
-                NOTIFY_STORE.emit("auth_fail", "warn", name, upstream, f"HTTP {response.status_code}")
+                NOTIFY_STORE.emit("auth_fail", "warn", _notify_provider_label(name), upstream, f"HTTP {response.status_code}")
             except Exception:
                 pass
             return _record_call(name, upstream, response, t0, requested=raw_model)
@@ -3789,7 +3804,7 @@ async def _open_stream_with_retry(
             _release_lease(bucket, lease, ctx_hint or 0)
             _rotate_on_auth_fail(name)
             try:
-                NOTIFY_STORE.emit("auth_fail", "warn", name, upstream, f"HTTP {response.status_code}")
+                NOTIFY_STORE.emit("auth_fail", "warn", _notify_provider_label(name), upstream, f"HTTP {response.status_code}")
             except Exception:
                 pass
             _record_call(name, upstream, response, t0, requested=raw_model)
@@ -4532,7 +4547,7 @@ async def _modal_policy_call(
                 _bump_retry("key_rotated")
                 log.warning(f"[route] {backend.name} auth fail -> rotated to API key #{backend._key_idx}")
             try:
-                NOTIFY_STORE.emit("auth_fail", "warn", backend.name, upstream_model, f"HTTP {resp.status_code}")
+                NOTIFY_STORE.emit("auth_fail", "warn", _notify_provider_label(backend.name), upstream_model, f"HTTP {resp.status_code}")
             except Exception:
                 pass
             return resp
@@ -4860,8 +4875,13 @@ def _exec_error(message: str, **extra: Any) -> dict[str, Any]:
     return {"ok": False, "error": message, **extra}
 
 
-async def _exec_modality_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
-    """永不抛出；失败也返回结构化 {ok: false, error}。"""
+_TOOL_CALL_SID: contextvars.ContextVar[str | None] = contextvars.ContextVar("neko_tool_sid", default=None)
+
+
+async def _exec_modality_tool(name: str, args: dict[str, Any], sid: str | None = None) -> dict[str, Any]:
+    """永不抛出；失败也返回结构化 {ok: false, error}。工具驱动的模型调用按 catalog 模型键记账并入会话。"""
+    if sid is None:
+        sid = _TOOL_CALL_SID.get()
     try:
         if name in ("generate_image", "edit_image"):
             catalog = IMAGE_MODELS
@@ -4891,7 +4911,8 @@ async def _exec_modality_tool(name: str, args: dict[str, Any]) -> dict[str, Any]
             t0 = time.monotonic()
             # 与直通端点同策略链（限流准入/令牌返还/有限重试/429 自撰 503），不裸连。
             resp = await _modal_policy_call(backend, ent, backend.base() + path, payload, timeout=360.0)
-            _record_call(backend.name, payload["model"], resp, t0)
+            _record_call(model, payload["model"], resp, t0, requested=model, tool=name)
+            _note_session(sid, 0)
             try:
                 data = resp.json()
             except ValueError:
@@ -4936,7 +4957,8 @@ async def _exec_modality_tool(name: str, args: dict[str, Any]) -> dict[str, Any]
                 payload["ratio"] = args["ratio"]
             t0 = time.monotonic()
             resp = await _modal_policy_call(backend, ent, backend.base() + "/videos", payload, timeout=120.0)
-            _record_call(backend.name, payload["model"], resp, t0)
+            _record_call(model, payload["model"], resp, t0, requested=model, tool=name)
+            _note_session(sid, 0)
             try:
                 data = resp.json()
             except ValueError:
@@ -4967,7 +4989,8 @@ async def _exec_modality_tool(name: str, args: dict[str, Any]) -> dict[str, Any]
                 timeout=60.0, get=True,
                 params={"video_id": video_id, "model_name": ent["upstream_model"]},
             )
-            _record_call(backend.name, f"{ent['upstream_model']}:poll", resp, t0)
+            _record_call(model, f"{ent['upstream_model']}:poll", resp, t0, requested=model, tool=name)
+            _note_session(sid, 0)
             try:
                 data = resp.json()
             except ValueError:
@@ -5005,7 +5028,11 @@ async def _modality_tool_loop(
         for call in ours:
             fn = call.get("function") or {}
             tool_name = str(fn.get("name"))
-            result = await _exec_modality_tool(tool_name, _parse_tool_args(fn.get("arguments")))
+            tok = _TOOL_CALL_SID.set(sid)
+            try:
+                result = await _exec_modality_tool(tool_name, _parse_tool_args(fn.get("arguments")))
+            finally:
+                _TOOL_CALL_SID.reset(tok)
             history.append(
                 {
                     "role": "tool",
@@ -6642,7 +6669,7 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
 
     def _provider_of(backend_name: str) -> str:
         b = BACKENDS.get(backend_name)
-        cfg = getattr(b, "cfg", None) or {}
+        cfg = getattr(b, "cfg", None) or MODELS.get(backend_name) or IMAGE_MODELS.get(backend_name) or {}
         return str(cfg.get("provider") or cfg.get("source") or backend_name or "?")
 
     def _account_of(backend_name: str) -> str:
@@ -6660,6 +6687,8 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
             return backend or "?"
         if dim == "account":
             return _account_of(backend) or "—"
+        if dim == "tool":
+            return str(e.get("tool") or "—")
         if dim == "status":
             try:
                 st = int(e.get("status") or 0)
@@ -7340,7 +7369,7 @@ def _keys_view() -> dict:
                 "exists": bool(kp and os.path.exists(os.path.expanduser(kp))),
                 "models": len(pv.get("models") or {}),
             })
-    return {"keys": keys}
+    return {"keys": keys, "providers": sorted((REG.data.get("providers") or {}).keys())}
 
 
 @app.get("/api/ui/keys")

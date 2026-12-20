@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from types import ModuleType
 
-# 15 个稳定「函数 seam」——测试通过 patch 这些名字注入 fake 上游/策略/缓存。
+# 17 个稳定「函数 seam」——测试通过 patch 这些名字注入 fake 上游/策略/缓存。
 FUNCTION_SEAMS: frozenset[str] = frozenset({
     "route",
     "_upstream_post",
@@ -27,6 +27,8 @@ FUNCTION_SEAMS: frozenset[str] = frozenset({
     "_probe_all",
     "_fetch_upstream_models",
     "_exec_modality_tool",
+    "_provider_conn",
+    "_modal_policy_call",
     "iter_openai_chunks",
     "_registry_save",
     "_registry_backup",

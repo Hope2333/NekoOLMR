@@ -16,9 +16,10 @@ from gateway.seams import (
 )
 
 
-# 勘探得到的「测试实际 patch 的 gw 属性名」并集（38 个）。
+# 勘探得到的「测试实际 patch 的 gw 属性名」并集（40 个）。
 KNOWN_PATCHED = {
-    "asyncio", "BACKENDS", "ensure", "_exec_modality_tool", "_fetch_upstream_models",
+    "asyncio", "BACKENDS", "ensure", "_exec_modality_tool", "_provider_conn",
+    "_modal_policy_call", "_fetch_upstream_models",
     "_gpu_snapshot", "_hedge_plan", "iter_openai_chunks", "_limits_mgr",
     "LOG_POLICY_DEFAULT", "_LOG_PRUNE_LAST", "METRICS", "_metrics_flush",
     "METRICS_FLUSH_MIN_S", "METRICS_STATE", "MODALITY_OUTPUT_DIR", "MODEL_HEALTH",
@@ -33,7 +34,7 @@ KNOWN_PATCHED = {
 def test_seam_names_cover_all_patched_attributes():
     """SEAM_NAMES 必须覆盖全部已知被 patch 的 gw 属性名。"""
     assert KNOWN_PATCHED <= SEAM_NAMES
-    assert len(FUNCTION_SEAMS) == 15
+    assert len(FUNCTION_SEAMS) == 17
     assert len(DATA_SEAMS) == 15  # +_reg_data / _plugin_on / FAILOVER_ENABLED（插件侧载 + 413 重试测试）
     assert SEAM_NAMES == FUNCTION_SEAMS | DATA_SEAMS | EXTRA_SEAMS
 
