@@ -8477,9 +8477,9 @@ _SETTINGS_SPEC: list[dict[str, Any]] = [
     # --- multi-tool 六模态（plan: multi-tools-settings-and-proxy-bypass D1/D2/P1）---
     # 枚举一律白名单（P1）；数值一律 min/max 夹紧；mt_* 键只持久化，由网关/MCP 读取。
     {"key": "img_mode", "label": "图像模式", "group": "mt_img", "type": "select", "options": ["compressed", "original"], "default": "compressed", "desc": "original=原图直传，受 img_original_max_mib 上限保护（P3）"},
-    {"key": "img_format", "label": "图像格式", "group": "mt_img", "type": "select", "options": ["JPEG", "PNG", "WEBP"], "default": "JPEG"},
+    {"key": "img_format", "label": "图像格式", "group": "mt_img", "type": "select", "options": ["JPEG", "PNG", "WEBP"], "default": "WEBP"},
     {"key": "img_container", "label": "图像容器", "group": "mt_img", "type": "select", "options": ["auto", "jpeg", "png", "webp"], "default": "auto", "desc": "auto=跟随格式"},
-    {"key": "img_encoder", "label": "图像编码器", "group": "mt_img", "type": "select", "options": ["auto", "pil"], "default": "auto"},
+    {"key": "img_encoder", "label": "图像编码器", "group": "mt_img", "type": "select", "options": ["auto", "ffmpeg", "pil"], "default": "auto"},
     {"key": "img_size_mode", "label": "体积控制方式", "group": "mt_img", "type": "select", "options": ["bitrate", "ratio"], "default": "ratio", "desc": "bitrate=目标码率；ratio=压制比（D2 二选一）"},
     {"key": "img_bitrate_kbps", "label": "图像目标码率", "group": "mt_img", "type": "int", "min": 16, "max": 8192, "step": 16, "unit": "kbps", "default": 512},
     {"key": "img_ratio_pct", "label": "图像压制比", "group": "mt_img", "type": "int", "min": 10, "max": 100, "step": 5, "unit": "%", "default": 70},
