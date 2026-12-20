@@ -117,6 +117,10 @@ def test_image_models_get_provider_id_and_keep_values(real_doc: dict) -> None:
         "gemini-3-pro-image": "generativelanguage-googleapis-com",
         "gemini-3.1-flash-image": "generativelanguage-googleapis-com",
         "gemini-nano-banana-2.1": "generativelanguage-googleapis-com",
+        # Agnes 生成模型条目不带连接字段（连接由 provider 实体决定）→ v1 迁移归 local
+        "agnes-image-2.0-flash": "local",
+        "agnes-image-2.1-flash": "local",
+        "agnes-image-2.5-flash": "local",
     }
     assert report["image_models"] == expected
     assert {n: c["provider_id"] for n, c in new["image_models"].items()} == expected

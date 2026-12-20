@@ -14,6 +14,7 @@ NekoOLMR 网关（8100）的模型注册表 `gateway/registry.json`。v2 起，�
 | `port_pool` | list[int] | 本地后端端口池 |
 | `models` | dict[str, cfg] | **派生镜像**：v2 下由 `providers` 合成（`Registry.models()`）；v1 文件直接读活 dict |
 | `image_models` | dict[str, cfg] | 图像模型注册表（`/v1beta` 域；v2 条目带 `provider_id`） |
+| `video_models` | dict[str, cfg] | 视频模型注册表（Agnes 等；字段同 `image_models`，条目 `kind` 为 `video`） |
 | `templates` | dict | 配置模板（`/api/ui/registry` 管理） |
 | `tool_mode` | `"inject"` \| `"passthrough"` \| `"none"` | 非文本模态工具注入开关（默认 `inject`） |
 | `providers` | dict[str, provider] | **v2 实体**：在线后端按连接三元组归并 |
@@ -63,6 +64,24 @@ retry, limits, notify, accounts)` 归并到基座；**`model_prefix` 故意不�
 只能由 provider 基座决定，子条目携带即 400（`/api/ui/providers` update-model
 拦截；`Registry` 层宽容 + 注释指路，端点为校验层）。改连接目标走
 provider `update`。
+
+## 生成模型条目（`image_models` / `video_models` 每项）
+
+生成模态模型不进 `models` 派生镜像，按两个顶层键独立注册；网关目录由静态内置项
+（`gateway.py` 的 `IMAGE_MODELS` / `VIDEO_MODELS`）与这两个顶层键合并而成，同名时
+registry 胜出（`_image_catalog()` / `_video_catalog()`）。
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `kind` | `image` / `video` | 模态标记 |
+| `provider` | str | 后端展示标签（`sensenova` / `agnes` / `google-aistudio`）；`_modal_target` 据此经 `_provider_conn` 找在线后端 |
+| `provider_id` | str | provider 实体 id（如 `apihub-agnes-ai-com`）；命中后精确继承该 provider 的 `retry` / `limits` / `account` 与 `enabled` 开关 |
+| `upstream_model` | str | 真实上游模型名（兼容别名如 `sensenova-u1.5-lite` → `sensenova-u1.6-lite`） |
+
+条目**不携带连接字段**（`base_url` / `key_path` / `proxy` / `dialect`）：连接与代理
+计划由 provider 实体唯一决定。生成端点 POST 走 `_upstream_post` →
+`_with_proxy_fallback`，GET 直接走 `_with_proxy_fallback`（`proxy_mode=always` /
+`on_error` 均生效）；provider `enabled:false` 时其条目从目录消失。
 
 ## 模型字段（镜像 / image_models 每项，参与路由的加粗）
 
