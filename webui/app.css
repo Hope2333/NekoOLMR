@@ -756,6 +756,19 @@ table.data input[type="checkbox"] { accent-color: var(--primary); width: 15px; h
   font-weight: 600;
 }
 
+.models-table td.model-name .dim {
+  display: block;
+  margin-top: 1px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--on-surface-variant);
+  letter-spacing: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .models-table td.provider-cell,
 .models-table td.mods-cell { color: var(--on-surface-variant); }
 

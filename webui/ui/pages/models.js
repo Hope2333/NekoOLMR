@@ -114,7 +114,7 @@ function modelRow(model, meta, onlineRow) {
   return `
       <tr data-model="${esc(model.id)}">
         <td class="chk"><input type="checkbox" data-models-sel="${esc(model.id)}"${stateModels.sel.has(model.id) ? " checked" : ""} aria-label="选择 ${esc(model.id)}"></td>
-        <td class="mono model-name" title="${esc(model.id)}">${esc(model.display_name || model.name || model.id)}${(model.display_name || model.name) ? `<small class="dim">${esc(model.id)}</small>` : ""}</td>
+        <td class="mono model-name" title="${esc(model.id)}">${esc(model.display_name || model.name || model.id)}${(model.display_name || model.name) && (model.display_name || model.name) !== model.id ? `<small class="dim">${esc(model.id)}</small>` : ""}</td>
         <td class="mono provider-cell">${model.plugin ? `<span class="pill plugin" title="由 NekoRouter 插件侧载">${esc(model.provider_label || "插件")}</span>` : esc(provider)}</td>
         <td class="mono ctx-cell">${esc(fmtCtx(model.cfg.ctx || model.context_length))}</td>
         <td class="mods-cell">${mods.length ? esc(mods.map((m) => MODALITY_LABEL[m] || m).join(" / ")) : "—"}</td>
