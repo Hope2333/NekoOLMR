@@ -17,6 +17,8 @@ NekoOLMR 网关（8100）的模型注册表 `gateway/registry.json`。v2 起，�
 | `templates` | dict | 配置模板（`/api/ui/registry` 管理） |
 | `tool_mode` | `"inject"` \| `"passthrough"` \| `"none"` | 非文本模态工具注入开关（默认 `inject`） |
 | `providers` | dict[str, provider] | **v2 实体**：在线后端按连接三元组归并 |
+| `provider_groups` | list[{id,name}] | 提供者分组（WebUI 提供者页/钥匙页 optgroup；可增改删，删除只清空成员 `provider_group`） |
+| `online_groups` | — | 旧键，已迁为 teams 壳（不再读取） |
 | `teams` | dict[str, team] | 团组：`policy` / `vram-tier`（T1）/ `gp`（自动编组） |
 | `policy_global` | object | 全局错误矩阵 / 限流默认 / 通知回落（可缺省 = 内置默认） |
 | `settings` | dict[str, scalar] | WebUI「设置 → 系统与存储」热改持久化项（13 键 spec 见下节；registry 侧仅存已覆盖项） |
@@ -31,6 +33,10 @@ NekoOLMR 网关（8100）的模型注册表 `gateway/registry.json`。v2 起，�
 |------|------|------|
 | `id` | str | provider id（host-slug，如 `apihub-agnes-ai-com`） |
 | `backend` | `"online"` | 固定 |
+| `provider_group` | str | 所属 `provider_groups.id`（空 = 未分组；仅展示/筛选，不影响路由） |
+| `enabled` | bool | 缺省 true；false → 子模型从路由/`/v1/models` 移除（WebUI 提供者页开关，builtin 不可删但可禁） |
+| `provider_display_name` | str | 提供者显示名（WebUI/钥匙下拉优先展示，缺则回退 id） |
+| `proxy_mode` | `"inherit"`/`"direct"`/`"always"`/`"on_error"` | 绕行模式（缺省 inherit；语义见 `gateway/proxy_mode.py`） |
 | `base_url` | str | 上游 OpenAI 兼容根 URL |
 | `key_path` | str | API key 文件路径（`~` 展开；缺失 = 匿名） |
 | `proxy` | str \| null | 出站代理（仅在线后端生效；本地恒 None） |
@@ -45,6 +51,13 @@ NekoOLMR 网关（8100）的模型注册表 `gateway/registry.json`。v2 起，�
 retry, limits, notify, accounts)` 归并到基座；**`model_prefix` 故意不自动上移**
 （pin 语义：被 registry 精确键或前缀钉住的模型不可 failover，上移会改变
 路由行为，违反零回归）。
+
+**provider 管理（`POST /api/ui/providers`）**：内置提供者集合 `_BUILTIN_PROVIDERS`
+（当前 4 个）不可 `remove`（409），但可 `set-enabled`/`set-group`/`set-provider-display`。
+分组：`add-group`/`rename-group`/`remove-group`/`set-group`（provider_group 赋值）。
+`/api/ui/keys`：`providers` 为对象数组 `{id,label,group,enabled,builtin}`（label = 显示名 > id），
+每行 key 带 `provider_label/group/enabled/builtin`，顶层 `groups`；
+新 op `update-account {provider, name, new_name?, key_path?}`（隐式「主」先实体化）。
 
 **FROZEN 字段** `FROZEN_FIELDS = {base_url, key_path, proxy, dialect}`：
 只能由 provider 基座决定，子条目携带即 400（`/api/ui/providers` update-model
@@ -130,9 +143,9 @@ registry.settings → `ocr/config.json` 含旧键别名 → 内置 `_SPEC_DEFAUL
 | 组 | 键 | 取值 | 默认 |
 |----|----|------|------|
 | `mt_img` | `img_mode` | `compressed`/`original` | `compressed` |
-| | `img_format` | `JPEG`/`PNG`/`WEBP` | `JPEG` |
+| | `img_format` | `JPEG`/`PNG`/`WEBP` | `WEBP` |
 | | `img_container` | `auto`/`jpeg`/`png`/`webp` | `auto` |
-| | `img_encoder` | `auto`/`pil` | `auto` |
+| | `img_encoder` | `auto`/`ffmpeg`/`pil` | `auto`（ffmpeg 高压 webp/jpeg 省流量，缺 ffmpeg 回落 PIL；实测 1200×900 JPEG 397KB → webp 62KB / jpeg 105KB） |
 | | `img_size_mode` | `bitrate`/`ratio` | `ratio` |
 | | `img_bitrate_kbps` | 16–8192 | 512 |
 | | `img_ratio_pct` | 10–100 | 70 |
