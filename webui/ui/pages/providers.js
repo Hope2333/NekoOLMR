@@ -1,6 +1,7 @@
 /* NekoOLMR WebUI · pages/providers.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, askConfirm, askText, closeOverlay, emptyRow, esc, fmtCtx, jsonFetch, openOverlay, pill, refreshOverview, state, toast } from "../core.js";
 import { PROXY_MODES, PROXY_MODE_LABELS, PROXY_MODE_NOTES, normalizeProxyMode, providerProxyModeCfg, proxyModeHint } from "../proxy-mode.js";
+import { refreshProvidersData } from "./models.js";  // 审计 R10 P0-1：显示名保存后重渲（原调用未定义变量）
 /* --------------------------------------------------------------- APIs 管理（registry 热编辑） */
 
 const REG_FIELD_DEFS = {
@@ -961,10 +962,12 @@ export async function refreshKeys() {
   }
   if (sel) {
     const cur = sel.value;
-    sel.innerHTML = providerOptgroupsHtml(stateKeys.groups, stateKeys.providers, cur);
-    if (stateKeys.providers.some((p) => p.id === cur)) sel.value = cur;
+    sel.innerHTML = `<option value="">全部提供者</option>` + providerOptgroupsHtml(stateKeys.groups, stateKeys.providers, cur);
+    if (cur === "" || stateKeys.providers.some((p) => p.id === cur)) sel.value = cur;
   }
-  body.innerHTML = rows.map((k) => {
+  const filt = sel ? sel.value : "";
+  const shown = filt ? rows.filter((k) => k.provider === filt) : rows;
+  body.innerHTML = shown.map((k) => {
     const label = k.provider_label || providerDisplayName(k.provider);
     const idHint = label !== k.provider ? ` <code class="mono-sm">${esc(k.provider)}</code>` : "";
     const pair = keyBtnAttr(k.provider, k.account);
@@ -996,14 +999,14 @@ export function openProviderNames() {
       <button type="button" class="btn mini" data-pnm-save="${esc(pid)}">保存</button>
     </div>`;
   }).join("");
-  ov.hidden = false;
+  openOverlay(ov, "#pnm-rows input");  // 审计 R10 P2-1：走 overlay 栈（焦点陷阱/Esc/滚动锁）
 }
 
 export function wireProviderNameModal() {
   const ov = $("#prov-name-modal");
   if (!ov) return;
   ov.addEventListener("click", async (event) => {
-    if (event.target === ov || event.target.closest("[data-pnm-close]")) { ov.hidden = true; return; }
+    if (event.target === ov || event.target.closest("[data-pnm-close]")) { closeOverlay(ov); return; }
     const btn = event.target.closest("[data-pnm-save]");
     if (!btn) return;
     const pid = btn.dataset.pnmSave;
@@ -1078,6 +1081,7 @@ async function saveKeyAccount() {
 export function wireKeys() {
   const add = $("#keys-add");
   if (add) add.addEventListener("click", () => openKeyAccountModal("add", $("#keys-provider")?.value || ""));
+  $("#keys-provider")?.addEventListener("change", () => refreshKeys());  // 审计 R10 P2-2：按选中提供者筛选（"全部提供者"= ""）
   const ov = $("#key-account-modal");
   if (ov) {
     ov.addEventListener("click", (ev) => {

@@ -12,7 +12,11 @@ import { describe, expect, test, mock } from "bun:test";
 
 mock.module("../../webui/ui/core.js", () => ({
   $: () => null,
+  $$: () => [],
+  act: () => 0,
   askConfirm: async () => false,
+  skeleton: () => "",
+  fmtInt: (n) => String(n),
   askText: async () => "",
   closeOverlay: () => {},
   emptyRow: () => "",

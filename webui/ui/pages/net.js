@@ -233,13 +233,23 @@ async function refreshBypass() {
 }
 
 async function refreshNet() {
-  const [status, nodes, groups, subs, binds] = await Promise.all([
-    netFetch("/api/net/status"),
-    netFetch("/api/net/nodes"),
-    netFetch("/api/net/groups"),
-    netFetch("/api/net/subscriptions"),
-    netFetch("/api/net/bindings"),
-  ]);
+  let rs;
+  try {
+    rs = await Promise.all([
+      netFetch("/api/net/status"),
+      netFetch("/api/net/nodes"),
+      netFetch("/api/net/groups"),
+      netFetch("/api/net/subscriptions"),
+      netFetch("/api/net/bindings"),
+    ]);
+  } catch (e) {  // 审计 R10 P2-5：网关重启/断连时不再裸抛 + 页面不死占「加载中」
+    const m = $("#net-degraded-msg");
+    if (m) m.textContent = `网络层读取失败：${e?.message || e}`;
+    const deg = $("#net-degraded");
+    if (deg) deg.hidden = false;
+    return;
+  }
+  const [status, nodes, groups, subs, binds] = rs;
 
   const s = (status.ok && status.body) || {};
   const available = Boolean(s.available);

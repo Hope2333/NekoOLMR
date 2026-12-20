@@ -67,7 +67,7 @@ const ANA_COLUMNS = [
 
 function exportAnalysis() {
   const rows = anaData?.rows || [];
-  if (!rows.length) return;
+  if (!rows.length) return toast("无数据可导出", "warn");  // 审计 R10 P2-7
   const csv = toCsv(rows, ANA_COLUMNS);
   downloadText(timestampName(`analysis-${anaState.dim}`), csv);
 }

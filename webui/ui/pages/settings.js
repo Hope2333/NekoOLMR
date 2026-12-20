@@ -99,7 +99,12 @@ function mtCard(title, sub, body) {
 
 function mtModelOptions(item, registry) {
   const keys = registry?.image_models && typeof registry.image_models === "object" ? Object.keys(registry.image_models) : [];
-  return keys.length ? ["inherit", ...keys] : item?.options || [];
+  // 审计 R10 P2-6：与后端 _mt_image_model_ids 对齐（image_models ∪ models 中 kind==image）
+  const extra = Object.entries(registry?.models || {})
+    .filter(([, m]) => m && m.kind === "image")
+    .map(([id]) => id);
+  const uniq = [...new Set([...keys, ...extra])];
+  return uniq.length ? ["inherit", ...uniq] : item?.options || [];
 }
 
 async function renderExtPane() {
@@ -202,6 +207,7 @@ async function refreshSettings() {
     const d = await jsonFetch("/api/ui/settings");
     settingsCache = d;
     host.innerHTML = (d.groups || [])
+      .filter((g) => !String(g.id || "").startsWith("mt_"))  // 审计 R10 P1-1：mt_* 组归「扩展」pane，系统 pane 不再渲染成 number 假输入
       .map(
         (g) => `<section class="set-sec"><h4>${esc(g.label)}</h4>
         ${(g.items || [])

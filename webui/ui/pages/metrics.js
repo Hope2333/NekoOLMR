@@ -372,15 +372,25 @@ async function loadHistory() {
   try {
     let d = await jsonFetch(`/api/ui/metrics/history?${qs}`);
     if (!d.n) d = await jsonFetch(`/api/ui/metrics/history?${qs}&kind=raw`).catch(() => d);
-    histSeries = Array.isArray(d.series) ? d.series : [];
-    renderHistoryChart(d);
+    // 审计 R10 P1-2：rollup 块行只有 ms_sum/ms[]（无 avg_ms/p95_ms）→ 前端补齐派生值，图与 CSV 才不为零线
+    const norm = (arr) => (Array.isArray(arr) ? arr : []).map((p) => {
+      if (!p || typeof p !== "object") return p;
+      if (p.avg_ms == null && p.ms_sum != null && Number(p.n) > 0) {
+        const ms = Array.isArray(p.ms) ? [...p.ms].sort((a, b) => a - b) : [];
+        const p95 = ms.length ? ms[Math.min(ms.length - 1, Math.floor(ms.length * 0.95))] : 0;
+        return { ...p, avg_ms: Math.round((Number(p.ms_sum) / Number(p.n)) * 10) / 10, p95_ms: p95 };
+      }
+      return p;
+    });
+    histSeries = norm(d.series);
+    renderHistoryChart({ ...d, series: histSeries });
     if (hintEl) {
       const cfg = d.stats?.cfg || {};
       const days = cfg.raw_keep_s ? (cfg.raw_keep_s / 86400).toFixed(1) : "?";
       hintEl.textContent = `${d.n} 点 · ${d.kind} · 桶 ${d.bucket}s · 原始保留 ${days} 天 / ${cfg.raw_max_mib ?? "?"} MiB`;
     }
   } catch (e) {
-    toast(`历史查询失败：${e.message}`, "err");
+    toast(`历史查询失败：${e.message}`, "error");  // 审计 R10 P2-3：样式表只认 ok|error|warn
   }
 }
 
@@ -396,7 +406,7 @@ const HIST_COLUMNS = [
 ];
 
 function exportHistory() {
-  if (!histSeries.length) return;
+  if (!histSeries.length) return toast("无数据可导出", "warn");  // 审计 R10 P2-7
   const csv = toCsv(histSeries, HIST_COLUMNS);
   downloadText(timestampName("metrics-history"), csv);
 }
