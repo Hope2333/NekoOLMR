@@ -213,10 +213,12 @@ python ocr/mt_cli.py look-video demo.mp4 --frames 8 --out-dir /tmp/frames
 python ocr/mt_cli.py img-gen "赛博朋克城市夜景" --n 1 --size 1024x1024 --out-dir /tmp/out
 python ocr/mt_cli.py img-edit a.png --prompt "改成水彩" --out /tmp/out/edit.png
 python ocr/mt_cli.py vid-gen "海边日落" --duration 5 --ratio 16:9
-python ocr/mt_cli.py vid-status <video_id>
+python ocr/mt_cli.py vid-status <video_id> --wait-s 120 --poll-interval 3
 python ocr/mt_cli.py settings-get
 python ocr/mt_cli.py settings-set vid_process_timeout_s=300 mt_video_mode=auto
 ```
+
+`vid-status` 支持 `--wait-s`（最多轮询等待秒数，0=只查一次）与 `--poll-interval`（间隔秒，最小 0.2）；MCP `vid_status` 对应参数 `wait_s`（0–600）与 `poll_interval`（0.2–30）。超时未到终态也正常返回最后一次 payload 并带 `timed_out: true`，返回体另含 `polls`/`wait_s`/`elapsed_s`。
 
 ## 扩展设置（multi-tool 六模态）
 

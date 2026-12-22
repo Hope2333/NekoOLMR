@@ -986,17 +986,60 @@ def vid_gen(prompt: str, model: str | None = None, duration=None, ratio: str | N
     return _safe_json(r)
 
 
-def vid_status(video_id: str, model: str | None = None, cfg: dict | None = None) -> dict:
-    """查询视频任务状态（GET /v1/videos/{id}?model=...）。"""
+_VIDEO_TERMINAL_WORDS = ("success", "complete", "done", "fail", "error", "cancel")
+_VIDEO_ACTIVE_WORDS = ("running", "queued", "pending", "processing")
+
+
+def _video_terminal(payload) -> bool:
+    """纯函数：payload 是否已到终态（status 命中终态词，或 url 出现且 status 非进行中）。"""
+    if not isinstance(payload, dict):
+        return False
+    status = str(payload.get("status") or "").lower()
+    if any(w in status for w in _VIDEO_TERMINAL_WORDS):
+        return True
+    return bool(payload.get("url")) and not any(w in status for w in _VIDEO_ACTIVE_WORDS)
+
+
+def vid_status(video_id: str, model: str | None = None, wait_s=0, poll_interval=2.0,
+               cfg: dict | None = None) -> dict:
+    """查询视频任务状态（GET /v1/videos/{id}?model=...）。
+
+    wait_s > 0 时按 poll_interval（最小 0.2s）轮询，直到终态或超时；超时未终态
+    也正常返回并加 `timed_out: True`。返回最后一次 payload + polls/wait_s/elapsed_s。
+    """
     if not video_id:
         raise OcrEngineError("vid_status: 'video_id' is required")
     from urllib.parse import quote
     cfg = cfg or load_config()
     url = f"{_gw_root(cfg)}/v1/videos/{quote(str(video_id), safe="")}?model={model or DEFAULT_VIDEO_MODEL}"
-    r = requests.get(url, timeout=60)
-    if not (200 <= r.status_code < 300):
-        raise OcrEngineError(f"videos API HTTP {r.status_code}: {r.text[:300]}")
-    return _safe_json(r)
+    try:
+        wait = max(0.0, float(wait_s or 0))
+    except (TypeError, ValueError):
+        wait = 0.0
+    try:
+        interval = max(0.2, float(poll_interval if poll_interval is not None else 2.0))
+    except (TypeError, ValueError):
+        interval = 2.0
+    started = time.monotonic()
+    polls = 0
+    payload: dict = {}
+    while True:
+        r = requests.get(url, timeout=60)
+        if not (200 <= r.status_code < 300):
+            raise OcrEngineError(f"videos API HTTP {r.status_code}: {r.text[:300]}")
+        payload = _safe_json(r)
+        polls += 1
+        elapsed = time.monotonic() - started
+        if _video_terminal(payload) or elapsed >= wait:
+            break
+        time.sleep(min(interval, max(0.0, wait - elapsed)))
+    out = dict(payload)
+    out["polls"] = polls
+    out["wait_s"] = wait
+    out["elapsed_s"] = round(time.monotonic() - started, 3)
+    if wait > 0 and not _video_terminal(payload):
+        out["timed_out"] = True
+    return out
 
 
 # ---------------------------------------------------------------- media_models / settings (UI)

@@ -29,7 +29,8 @@ Multi-modal lane (language-model-paired) — logic in multi_tools.py:
                 frames?: number, fps?: number, out_dir?: string}             video -> LM text
   vid_gen      {prompt: string (required), model?: string, duration?: number, ratio?: string,
                 image_url?: string}                                          text/image -> video
-  vid_status   {video_id: string (required), model?: string}                 video job status
+  vid_status   {video_id: string (required), model?: string,
+                wait_s?: integer (0-600), poll_interval?: number (0.2-30)}   video job status
   media_models {}                                                            registry image/video models
   settings_get {}                                                            gateway UI settings (read)
   settings_set {changes: object (required)}                                  gateway UI settings (write)
@@ -246,7 +247,7 @@ TOOLS = [
                         "prompt required; model defaults to 'agnes-video-2.5'. duration defaults to "
                         "the gen_vid_duration setting; explicit duration wins. ratio and image_url "
                         "(image-to-video) are passed through when given. Returns the gateway JSON "
-                        "(typically a job id; poll it with vid_status)."),
+                        "(typically a job id; poll with vid_status (wait_s) to wait for the result)."),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -262,12 +263,18 @@ TOOLS = [
     {
         "name": "vid_status",
         "description": ("Poll a video generation job (GET /v1/videos/{video_id}?model=...).\n\n"
-                        "model defaults to 'agnes-video-2.5'. Read-only."),
+                        "model defaults to 'agnes-video-2.5'. With wait_s > 0 it polls every "
+                        "poll_interval seconds until a terminal state or the timeout; a timed-out "
+                        "poll still returns the last payload plus timed_out: true. Read-only."),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "video_id": {"type": "string", "description": "Job id returned by vid_gen."},
                 "model": {"type": "string", "description": "Gateway video model (default agnes-video-2.5)."},
+                "wait_s": {"type": "integer", "minimum": 0, "maximum": 600,
+                           "description": "Poll up to N seconds until terminal (0 = single check)."},
+                "poll_interval": {"type": "number", "minimum": 0.2, "maximum": 30,
+                                  "description": "Seconds between polls (default 2.0, min 0.2)."},
             },
             "required": ["video_id"],
         },
@@ -420,7 +427,12 @@ def _tool_call(name: str, args: dict) -> dict:
         video_id = args.get("video_id")
         if not video_id:
             raise ValueError("vid_status: 'video_id' is required")
-        return multi_tools.vid_status(video_id, model=args.get("model"))
+        return multi_tools.vid_status(
+            video_id,
+            model=args.get("model"),
+            wait_s=args.get("wait_s") or 0,
+            poll_interval=args.get("poll_interval"),
+        )
     if name == "media_models":
         return multi_tools.media_models()
     if name == "settings_get":

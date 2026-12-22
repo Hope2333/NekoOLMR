@@ -9,6 +9,7 @@ stdout 只输出 JSON；错误进 stderr 并返回 1；argparse 用法错误返�
   python ocr/mt_cli.py engines
   python ocr/mt_cli.py look a.png b.png --prompt "描述" --backend oxr
   python ocr/mt_cli.py vid-gen "海边日落" --duration 5 --ratio 16:9
+  python ocr/mt_cli.py vid-status <video_id> --wait-s 120 --poll-interval 3
   python ocr/mt_cli.py settings-set vid_process_timeout_s=300 mt_video_mode=auto
 """
 from __future__ import annotations
@@ -104,9 +105,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--image-url", default=None, help="首帧图 URL/data-URL")
     p.add_argument("--extra", default=None, help="额外参数 JSON 对象")
 
-    p = sub.add_parser("vid-status", help="查询视频生成任务状态")
+    p = sub.add_parser("vid-status", help="查询视频生成任务状态（可轮询等待）")
     p.add_argument("video_id", help="任务 id")
     p.add_argument("--model", default=None, help="视频模型")
+    p.add_argument("--wait-s", type=float, default=None,
+                   help="最多轮询等待秒数（0=只查一次，默认 0）")
+    p.add_argument("--poll-interval", type=float, default=None,
+                   help="轮询间隔秒（默认 2.0，最小 0.2）")
 
     sub.add_parser("settings-get", help="读取 multi-tools 设置（mt_*）")
 
@@ -156,7 +161,8 @@ def _dispatch(args: argparse.Namespace) -> dict:
             model=args.model, duration=args.duration, ratio=args.ratio,
             image_url=args.image_url, extra=extra))
     if cmd == "vid-status":
-        return _resolve("vid_status")(args.video_id, **_opt(model=args.model))
+        return _resolve("vid_status")(args.video_id, **_opt(
+            model=args.model, wait_s=args.wait_s, poll_interval=args.poll_interval))
     if cmd == "settings-get":
         return _resolve("settings_get")()
     if cmd == "settings-set":
