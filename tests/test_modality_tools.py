@@ -66,10 +66,11 @@ def test_inject_does_not_mutate_input():
     assert "tools" not in body
 
 
-def test_inject_skips_stream():
+def test_inject_includes_stream():
     payload, injected = gw._with_modality_tools({"stream": True, "model": ONLINE, "messages": []})
-    assert injected is False
-    assert "tools" not in payload
+    assert injected is True
+    assert payload.get("stream") is True
+    assert len(payload["tools"]) == 4
 
 
 @pytest.mark.parametrize("mode", ["passthrough", "none"])

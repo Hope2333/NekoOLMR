@@ -3549,13 +3549,34 @@ async def openai_chat(request: Request):
     if member:
         body["model"] = member
     if body.get("stream"):
+        body, injected = _with_modality_tools(body)
+        ctx_hint = _est_tokens(body) + (body.get("max_tokens") or 0)
         client, response, _up = await _open_stream_with_retry("/chat/completions", body, sid, body.get("model"), ctx_hint)
+        if injected and response.status_code == 400:
+            # 上游不接受注入的工具：退回裸流（不重试工具循环）。
+            try:
+                await response.aread()
+            except Exception:
+                pass
+            await response.aclose()
+            await _stream_client_close(client)
+            body = _strip_modality_tools(body)
+            injected = False
+            ctx_hint = _est_tokens(body) + (body.get("max_tokens") or 0)
+            client, response, _up = await _open_stream_with_retry("/chat/completions", body, sid, body.get("model"), ctx_hint)
         if response.status_code >= 400:
             raw = await response.aread()
             await response.aclose()
             await _stream_client_close(client)
             return _json_error_response(raw, response.status_code, "openai")
-        return StreamingResponse(_relay_sse(response, client), media_type="text/event-stream")
+        if injected:
+            gen = _relay_sse_with_tools(
+                response, client, body, sid, MODALITY_MAX_ROUNDS - 1,
+                raw_model=body.get("model"), ctx_hint=ctx_hint,
+            )
+        else:
+            gen = _relay_sse(response, client)
+        return StreamingResponse(gen, media_type="text/event-stream")
     body, injected = _with_modality_tools(body)
     ctx_hint = _est_tokens(body) + (body.get("max_tokens") or 0)
     response = await _post_json_with_retry("/chat/completions", body, sid, body.get("model"), ctx_hint)
@@ -3749,6 +3770,253 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
                 pass
         await response.aclose()
         await _stream_client_close(client)
+
+
+def _accumulate_stream_tool_call(acc: dict[int, dict[str, Any]], tc: dict[str, Any], pos: int) -> None:
+    idx = tc.get("index", pos)
+    try:
+        idx = int(idx)
+    except (TypeError, ValueError):
+        idx = pos
+    slot = acc.setdefault(idx, {"id": None, "type": "function", "function": {"name": "", "arguments": ""}})
+    if tc.get("id"):
+        slot["id"] = str(tc["id"])
+    if tc.get("type"):
+        slot["type"] = str(tc["type"])
+    fn = tc.get("function") or {}
+    if isinstance(fn, dict):
+        if fn.get("name"):
+            slot["function"]["name"] += str(fn["name"])
+        if fn.get("arguments"):
+            slot["function"]["arguments"] += str(fn["arguments"])
+
+
+def _materialize_tool_calls(acc: dict[int, dict[str, Any]]) -> list[dict[str, Any]]:
+    calls: list[dict[str, Any]] = []
+    for idx in sorted(acc):
+        slot = acc[idx]
+        calls.append(
+            {
+                "id": slot.get("id") or f"call_{uuid.uuid4().hex[:12]}",
+                "type": slot.get("type") or "function",
+                "function": {
+                    "name": slot["function"]["name"],
+                    "arguments": slot["function"]["arguments"],
+                },
+            }
+        )
+    return calls
+
+
+async def _relay_sse_with_tools(
+    response: Any,
+    client: Any,
+    body: dict[str, Any],
+    sid: str | None,
+    rounds_left: int | None = None,
+    *,
+    raw_model: str | None = None,
+    ctx_hint: int = 0,
+):
+    """带模态工具的流式 SSE 转发器。
+
+    正文/role 增量即时转发；tool_calls 增量先缓冲。若全部属于我方模态工具，
+    不向客户端转发 tool_call，代执行后追加 messages 再开下一轮流。若含客户端
+    工具则不接管：把缓冲的 tool_calls + finish + [DONE] 补发给客户端。
+    退化保护/细节守护未搬自 _relay_sse（TODO: 如需可对齐）。
+    """
+    if rounds_left is None:
+        rounds_left = MODALITY_MAX_ROUNDS - 1
+    while True:
+        started = False
+        usage: dict[str, Any] = {}
+        content_parts: list[str] = []
+        acc: dict[int, dict[str, Any]] = {}
+        finish_reason: str | None = None
+        raw_meta = getattr(response, "_neko", None)
+        meta = raw_meta if isinstance(raw_meta, dict) else {}
+        try:
+            async for line in response.aiter_lines():
+                s = line.strip()
+                if not s:
+                    continue
+                started = True
+                if not s.startswith("data:"):
+                    continue
+                chunk = s[5:].strip()
+                if not chunk or chunk == "[DONE]":
+                    if chunk == "[DONE]":
+                        break
+                    continue
+                try:
+                    obj = json.loads(chunk)
+                except (TypeError, ValueError):
+                    continue
+                if not isinstance(obj, dict):
+                    continue
+                got = obj.get("usage")
+                if not isinstance(got, dict):
+                    got = obj.get("usageMetadata")
+                if isinstance(got, dict) and got:
+                    usage = got
+                choices = obj.get("choices")
+                ch0 = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
+                delta = ch0.get("delta") if isinstance(ch0.get("delta"), dict) else {}
+                d_tcs = delta.get("tool_calls")
+                if isinstance(d_tcs, list):
+                    for pos, tc in enumerate(d_tcs):
+                        if isinstance(tc, dict):
+                            _accumulate_stream_tool_call(acc, tc, pos)
+                    delta = {k: v for k, v in delta.items() if k != "tool_calls"}
+                fr = ch0.get("finish_reason")
+                if fr:
+                    finish_reason = str(fr)
+                text = _sse_delta_text(obj)
+                if text:
+                    content_parts.append(text)
+                if delta:
+                    out_obj = dict(obj)
+                    ch_list = list(choices) if isinstance(choices, list) else []
+                    new_ch0 = dict(ch0)
+                    new_ch0["delta"] = delta
+                    new_ch0["finish_reason"] = None
+                    ch_list[0] = new_ch0
+                    out_obj["choices"] = ch_list
+                    yield f"data: {json.dumps(out_obj, ensure_ascii=False)}\n\n".encode()
+        except Exception as exc:  # noqa: BLE001 - 流中断按 OpenAI 错误帧干净收尾
+            log.warning(f"[stream-tools] upstream broken ({type(exc).__name__}: {exc}) -> error chunk")
+            err = {"error": {"message": f"upstream stream interrupted: {exc}", "type": "upstream_error"}}
+            yield f"data: {json.dumps(err, ensure_ascii=False)}\n\n".encode()
+            yield b"data: [DONE]\n\n"
+            return
+        finally:
+            if isinstance(raw_meta, dict):
+                try:
+                    _record_call(
+                        meta.get("backend") or "?",
+                        meta.get("upstream"),
+                        _StreamResult(usage),
+                        float(meta.get("t0") or time.monotonic()),
+                        requested=meta.get("raw_model"),
+                    )
+                except Exception:
+                    pass
+            try:
+                await response.aclose()
+            except Exception:
+                pass
+            await _stream_client_close(client)
+
+        if not started:
+            log.warning("[stream-tools] SSE zero-byte stream -> emitting error chunk")
+            err = {"error": {"message": "upstream stream closed without data", "type": "upstream_error"}}
+            yield f"data: {json.dumps(err, ensure_ascii=False)}\n\n".encode()
+            yield b"data: [DONE]\n\n"
+            return
+
+        final_finish = finish_reason or ("stop" if not acc else "tool_calls")
+        calls = _materialize_tool_calls(acc)
+        if not calls:
+            fin = {"choices": [{"index": 0, "delta": {}, "finish_reason": final_finish}]}
+            yield f"data: {json.dumps(fin, ensure_ascii=False)}\n\n".encode()
+            yield b"data: [DONE]\n\n"
+            return
+
+        ours = [c for c in calls if c["function"]["name"] in MODALITY_TOOL_NAMES]
+        if not ours or len(ours) != len(calls):
+            # 客户端自己的工具（或混合）：不接管，补发完整 tool_calls + finish + DONE。
+            for pos, call in enumerate(calls):
+                ev = {
+                    "choices": [
+                        {
+                            "index": 0,
+                            "delta": {
+                                "tool_calls": [
+                                    {
+                                        "index": pos,
+                                        "id": call["id"],
+                                        "type": call["type"],
+                                        "function": {
+                                            "name": call["function"]["name"],
+                                            "arguments": call["function"]["arguments"],
+                                        },
+                                    }
+                                ]
+                            },
+                            "finish_reason": None,
+                        }
+                    ]
+                }
+                yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n".encode()
+            fin = {"choices": [{"index": 0, "delta": {}, "finish_reason": final_finish}]}
+            yield f"data: {json.dumps(fin, ensure_ascii=False)}\n\n".encode()
+            yield b"data: [DONE]\n\n"
+            return
+
+        if rounds_left <= 0:
+            mark = {"neko": {"tool_rounds_exhausted": True},
+                    "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+            yield f"data: {json.dumps(mark, ensure_ascii=False)}\n\n".encode()
+            yield b"data: [DONE]\n\n"
+            return
+
+        history = list(body.get("messages") or [])
+        history.append(
+            {"role": "assistant", "content": "".join(content_parts) or None, "tool_calls": calls}
+        )
+        for call in ours:
+            fn = call["function"]
+            tool_name = str(fn.get("name"))
+            tok = _TOOL_CALL_SID.set(sid)
+            try:
+                result = await _exec_modality_tool(tool_name, _parse_tool_args(fn.get("arguments")))
+            finally:
+                _TOOL_CALL_SID.reset(tok)
+            history.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call["id"],
+                    "name": tool_name,
+                    "content": json.dumps(result, ensure_ascii=False)[:8000],
+                }
+            )
+        payload = dict(body)
+        payload["messages"] = history
+        payload["stream"] = True
+        ctx2 = _est_tokens(payload) + (payload.get("max_tokens") or 0)
+        try:
+            new_client, new_resp, _up = await _open_stream_with_retry(
+                "/chat/completions", payload, sid, payload.get("model"), ctx2
+            )
+        except Exception as exc:  # noqa: BLE001
+            err = {"error": {"message": f"upstream stream reopen failed: {exc}", "type": "upstream_error"}}
+            yield f"data: {json.dumps(err, ensure_ascii=False)}\n\n".encode()
+            yield b"data: [DONE]\n\n"
+            return
+        if getattr(new_resp, "status_code", 200) >= 400:
+            try:
+                raw = await new_resp.aread()
+            except Exception:
+                raw = b""
+            try:
+                await new_resp.aclose()
+            except Exception:
+                pass
+            await _stream_client_close(new_client)
+            try:
+                err_obj = json.loads(raw.decode("utf-8", "replace")) if raw else {}
+            except Exception:
+                err_obj = {}
+            if not isinstance(err_obj, dict) or not err_obj.get("error"):
+                err_obj = {"error": {"message": "upstream error during tool loop", "type": "upstream_error"}}
+            yield f"data: {json.dumps(err_obj, ensure_ascii=False)}\n\n".encode()
+            yield b"data: [DONE]\n\n"
+            return
+        body, client, response = payload, new_client, new_resp
+        raw_model = payload.get("model")
+        ctx_hint = ctx2
+        rounds_left -= 1
+        continue
 
 
 async def _open_stream_with_retry(
@@ -4846,7 +5114,7 @@ def _modality_tool_specs() -> list[dict[str, Any]]:
                 "name": "generate_video",
                 "description": (
                     "Start an asynchronous video generation job. Returns video_id; "
-                    "poll it with video_status."
+                    "poll with video_status (wait_s)."
                 ),
                 "parameters": {
                     "type": "object",
@@ -4870,6 +5138,12 @@ def _modality_tool_specs() -> list[dict[str, Any]]:
                     "properties": {
                         "video_id": {"type": "string"},
                         "model": {"type": "string", "enum": video_choices},
+                        "wait_s": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 600,
+                            "description": "Poll until terminal or seconds elapsed (0=one shot)",
+                        },
                     },
                     "required": ["video_id"],
                 },
@@ -4934,8 +5208,8 @@ def _strip_modality_tools(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _with_modality_tools(body: dict[str, Any]) -> tuple[dict[str, Any], bool]:
-    """返回 (payload, injected)；不改动入参。"""
-    if body.get("stream") or _tool_mode() != "inject":
+    """返回 (payload, injected)；不改动入参。流式同样注入（由带工具转发器代执行）。"""
+    if _tool_mode() != "inject":
         return body, False
     if not _image_catalog() and not _video_catalog():
         return body, False
@@ -4975,6 +5249,51 @@ def _save_output(data: bytes, ext: str) -> str:
     name = f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}{ext}"
     (MODALITY_OUTPUT_DIR / name).write_bytes(data)
     return f"/outputs/{name}"
+
+
+def _sniff_image_ext(data: bytes) -> str | None:
+    if not data:
+        return None
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png"
+    if data[:3] == b"\xff\xd8\xff":
+        return ".jpg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return ".gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+async def _fetch_output_url(backend: Any, url: str, timeout: float = 30.0) -> tuple[bytes, str] | None:
+    """下载生成结果 URL -> (bytes, ext)；仅接受图片魔数。失败返回 None（静默保留 url）。"""
+    try:
+        async def _send(client: Any) -> Any:
+            return await client.get(url)
+
+        resp = await _with_proxy_fallback(backend, _send, timeout=timeout)
+        if not (200 <= int(getattr(resp, "status_code", 0) or 0) < 300):
+            return None
+        data = getattr(resp, "content", b"") or b""
+        ext = _sniff_image_ext(data)
+        if ext is None:
+            return None
+        return data, ext
+    except Exception:
+        return None
+
+
+def _video_status_terminal(data: Any) -> bool:
+    if not isinstance(data, dict):
+        return False
+    status = str(data.get("status") or "").strip().lower()
+    if any(m in status for m in ("success", "complete", "done", "fail", "error", "cancel")):
+        return True
+    if data.get("url") and status not in (
+        "running", "queued", "pending", "processing", "submitted", "in_progress",
+    ):
+        return True
+    return False
 
 
 def _exec_error(message: str, **extra: Any) -> dict[str, Any]:
@@ -5041,7 +5360,15 @@ async def _exec_modality_tool(name: str, args: dict[str, Any], sid: str | None =
                     except Exception:
                         pass
                 if item.get("url"):
-                    urls.append(str(item["url"]))
+                    url = str(item["url"])
+                    urls.append(url)
+                    got = await _fetch_output_url(backend, url)
+                    if got is not None:
+                        data_bytes, ext = got
+                        try:
+                            files.append(_save_output(data_bytes, ext))
+                        except Exception:
+                            pass
             out: dict[str, Any] = {"ok": True, "model": model, "files": files, "urls": urls}
             if data.get("usage"):
                 out["usage"] = data["usage"]
@@ -5089,24 +5416,44 @@ async def _exec_modality_tool(name: str, args: dict[str, Any], sid: str | None =
             if not video_id:
                 return _exec_error("video_id 必填")
             root = backend.base()[:-3] if backend.base().endswith("/v1") else backend.base()
-            t0 = time.monotonic()
-            resp = await _modal_policy_call(
-                backend, ent, root + "/agnesapi", {},
-                timeout=60.0, get=True,
-                params={"video_id": video_id, "model_name": ent["upstream_model"]},
-            )
-            _record_call(backend.name, f"{ent['upstream_model']}:poll", resp, t0, requested=model, tool=name)
-            _note_session(sid, 0)
             try:
-                data = resp.json()
-            except ValueError:
-                return _exec_error(
-                    f"upstream {resp.status_code} non-JSON", status=resp.status_code
+                wait_s = int(args.get("wait_s") or 0)
+            except (TypeError, ValueError):
+                wait_s = 0
+            wait_s = max(0, min(600, wait_s))
+            started_at = time.monotonic()
+            deadline = started_at + wait_s
+            polls = 0
+            data: dict[str, Any] = {}
+            while True:
+                polls += 1
+                t0 = time.monotonic()
+                resp = await _modal_policy_call(
+                    backend, ent, root + "/agnesapi", {},
+                    timeout=60.0, get=True,
+                    params={"video_id": video_id, "model_name": ent["upstream_model"]},
                 )
-            if resp.status_code >= 400:
-                return {"ok": False, "status": resp.status_code, "error": data}
+                _record_call(backend.name, f"{ent['upstream_model']}:poll", resp, t0, requested=model, tool=name)
+                _note_session(sid, 0)
+                try:
+                    data = resp.json()
+                except ValueError:
+                    return _exec_error(
+                        f"upstream {resp.status_code} non-JSON", status=resp.status_code
+                    )
+                if resp.status_code >= 400:
+                    return {"ok": False, "status": resp.status_code, "error": data}
+                if _video_status_terminal(data):
+                    break
+                remain = deadline - time.monotonic()
+                if remain <= 0:
+                    break
+                await asyncio.sleep(min(2.0, remain))
             keep = ("id", "video_id", "status", "progress", "url", "error")
-            return {"ok": True, "model": model, **{k: data[k] for k in keep if k in data}}
+            out = {"ok": True, "model": model, **{k: data[k] for k in keep if k in data}}
+            out["polls"] = polls
+            out["waited_s"] = round(time.monotonic() - started_at, 2)
+            return out
 
         return _exec_error(f"unknown modality tool {name!r}")
     except Exception as exc:  # noqa: BLE001 - 工具层绝不让网关 500
