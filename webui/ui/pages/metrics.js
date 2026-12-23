@@ -1,7 +1,8 @@
 /* NekoOLMR WebUI · pages/metrics.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, esc, fmtCtx, fmtInt, jsonFetch, metricsWindow, reduceMotion, refreshMetrics, statTile, toast } from "../core.js";
+import { $, $$, esc, fmtCtx, fmtInt, jsonFetch, metricsWindow, reduceMotion, refreshMetrics, state, statTile, syncSeg, toast, wireSeg } from "../core.js";
 import { smoothPath } from "../../ui.js";
-import { histGeometry, histSummary, mqHistoryQuery, mqRangeSecs, parseMqRange, seriesToBuckets } from "../chart-data.js";
+import { fmtMoney, histGeometry, histSummary, mqHistoryQuery, mqRangeSecs, parseMqRange, seriesToBuckets } from "../chart-data.js";
+import { fmtRangeLabel, mountRangePicker } from "../calendar-picker.js";
 import { downloadText, timestampName, toCsv } from "../export.js";
 /* --------------------------------------------------------------- metrics */
 
@@ -55,6 +56,22 @@ function windowLabel(seconds) {
   return `-${Math.max(1, Math.round(seconds / 60))}m`;
 }
 
+/* 指标类型偏好：次数(count) / Tokens(tokens)，持久化 olmr.mqMetric。 */
+function mqMetric() {
+  return localStorage.getItem("olmr.mqMetric") === "tokens" ? "tokens" : "count";
+}
+
+function saveMqMetric(val) {
+  localStorage.setItem("olmr.mqMetric", val === "tokens" ? "tokens" : "count");
+}
+
+function setCallsChipLabel(tokMode) {
+  const chip = document.querySelector('#chart-series .series-chip[data-series="calls"]');
+  if (!chip) return;
+  const i = chip.querySelector("i");
+  chip.innerHTML = `${i ? i.outerHTML : ""}${tokMode ? "Tokens" : "调用量"}`;
+}
+
 function renderChart(metrics) {
   const svg = $("#chart");
   const width = Math.max(320, Math.round(svg.clientWidth || 720));
@@ -68,7 +85,10 @@ function renderChart(metrics) {
   const buckets = seriesToBuckets(metrics?.series) || bucketize(metrics?.calls || [], winSec, 15);
   const values = buckets.map((b) => b.p95);
   const peak = Math.max(60, ...values) * 1.18;
-  const peakCalls = Math.max(1, ...buckets.map((b) => b.n));
+  const tokMode = mqMetric() === "tokens";
+  const barVal = (b) => (tokMode ? (Number(b.tin || 0) + Number(b.tout || 0)) || b.n : b.n);
+  const peakCalls = Math.max(1, ...buckets.map(barVal));
+  setCallsChipLabel(tokMode);
   const stepX = (width - padRight) / Math.max(1, buckets.length - 1);
   const plotH = height - padTop - padBottom;
   const y = (value) => padTop + (1 - value / peak) * plotH;
@@ -81,8 +101,9 @@ function renderChart(metrics) {
   const callsBars = series.has("calls")
     ? buckets
         .map((b, i) => {
-          if (!b.n) return "";
-          const top = yCalls(b.n);
+          const v = barVal(b);
+          if (!v) return "";
+          const top = yCalls(v);
           return `<rect x="${(i * stepX - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, baseY - top).toFixed(1)}" rx="1" fill="var(--prism-violet)" opacity="0.18"/>`;
         })
         .join("")
@@ -146,11 +167,11 @@ function renderChart(metrics) {
     ${axisR}
     <text x="0" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${windowLabel(winSec)}</text>
     <text x="${width - padRight}" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" text-anchor="end" font-family="var(--font-mono)">now</text>
-    <text x="0" y="11" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${series.has("latency") ? `延迟(ms) · 左轴` : ""}${series.has("latency") && series.has("calls") ? "　" : ""}${series.has("calls") ? `调用/桶 · 右轴` : ""}${series.has("errors") ? "　▨ 错误" : ""}</text>
+    <text x="0" y="11" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${series.has("latency") ? `延迟(ms) · 左轴` : ""}${series.has("latency") && series.has("calls") ? "　" : ""}${series.has("calls") ? (tokMode ? "Tokens/桶 · 右轴" : "调用/桶 · 右轴") : ""}${series.has("errors") ? "　▨ 错误" : ""}</text>
     <line class="chart-cross" x1="0" x2="0" y1="${padTop}" y2="${baseY}" style="display:none"/>
     <rect class="chart-hit" x="0" y="0" width="${width}" height="${height}" fill="transparent"/>
   `;
-  svg._chart = { buckets, width, height, padRight, stepX };
+  svg._chart = { buckets, width, height, padRight, stepX, tokMode };
   $("#p95-value").textContent = fmtInt(metrics.summary.p95_ms);
 
   if (!svg.dataset.drawn) {
@@ -286,14 +307,21 @@ function renderMetricStats(metrics) {
   const cache = metrics?.cache || {};
   const sess = metrics?.sessions || {};
   const retry = metrics?.retry || {};
+  const billing = metrics?.billing || null;
+  const money = (v) => fmtMoney(v, billing);
+  const tokMode = mqMetric() === "tokens";
+  const tokSum = Number(summary?.tokens_in || 0) + Number(summary?.tokens_out || 0);
   const pctFmt = (v) => `${(Number(v || 0) * 100).toFixed(1)}%`;
   const classBits = Object.entries(retry.by_class || {}).map(([k, v]) => `${k}×${v}`).join(" · ") || "无";
+  const winFoot = `窗口 ${Math.round((metrics?.window_seconds || 0) / 60)} 分钟`;
   const items = [
-    { label: "调用", value: fmtInt(summary?.total ?? 0), unit: "次", foot: `窗口 ${Math.round((metrics?.window_seconds || 0) / 60)} 分钟` },
+    tokMode
+      ? { label: "Tokens", value: fmtInt(tokSum), unit: "", foot: winFoot }
+      : { label: "调用", value: fmtInt(summary?.total ?? 0), unit: "次", foot: winFoot },
     { label: "错误", value: fmtInt(summary?.errors ?? 0), unit: "次", foot: summary?.total ? `${((summary.errors / summary.total) * 100).toFixed(1)}% 失败率 · 429×${summary?.status_buckets?.rate_limited ?? 0}` : "—" },
     { label: "缓存命中", value: pctFmt(cache.hit_ratio), unit: "", foot: `${fmtInt(cache.cached_tokens ?? 0)} / ${fmtInt(cache.prompt_tokens ?? 0)} prompt tokens` +
         (cache.saved_tokens > 0 ? ` · 已省 ≈ ${fmtInt(cache.saved_tokens)} token` : "") },
-    { label: "参考费用", value: `$${Number(metrics?.cost?.actual_usd || 0).toFixed(4)}`, unit: "", foot: `理论 $${Number(metrics?.cost?.theoretical_usd || 0).toFixed(4)} · 省 $${Number(metrics?.cost?.saved_usd || 0).toFixed(4)}（${fmtInt(metrics?.cost?.priced_calls ?? 0)} 次有价）` },
+    { label: "参考费用", value: money(metrics?.cost?.actual_usd), unit: "", foot: `理论 ${money(metrics?.cost?.theoretical_usd)} · 省 ${money(metrics?.cost?.saved_usd)}（${fmtInt(metrics?.cost?.priced_calls ?? 0)} 次有价）` },
     { label: "会话", value: `${fmtInt(sess.active ?? 0)}/${fmtInt(sess.tracked ?? 0)}`, unit: "活跃/总", foot: `最大 ctx ${fmtCtx(sess.max_ctx || 0)}` },
     { label: "重试", value: fmtInt(retry.retries ?? 0), unit: "次", foot: `对冲胜 ${retry.hedge_wins ?? 0}/${retry.hedge_waves ?? 0} · 免冷却 ${retry.cooldown_disabled ?? 0}` },
     { label: "重试分类", value: String(Object.keys(retry.by_class || {}).length), unit: "类", foot: classBits },
@@ -302,6 +330,20 @@ function renderMetricStats(metrics) {
     { label: "P95", value: fmtInt(summary?.p95_ms ?? 0), unit: "ms", foot: "尾部延迟" },
     { label: "Max", value: fmtInt(summary?.max_ms ?? 0), unit: "ms", foot: "窗口内峰值" },
   ];
+  // 时段制计费：非「标准」时段额外渲染 tile（USD 换算为当前币种）
+  const tiers = metrics?.cost?.by_time_tier || {};
+  const tierTiles = Object.entries(tiers)
+    .filter(([name]) => name && name !== "标准")
+    .map(([name, t]) => ({
+      label: `时段 · ${name}`,
+      value: money(t?.actual_usd),
+      unit: "",
+      foot: `${fmtInt(t?.calls ?? 0)} 次 · 理论 ${money(t?.theoretical_usd)}`,
+    }));
+  if (tierTiles.length) {
+    const at = items.findIndex((it) => it.label === "参考费用");
+    items.splice(at >= 0 ? at + 1 : items.length, 0, ...tierTiles);
+  }
   $("#metric-stats").innerHTML = items.map(statTile).join("");
 }
 
@@ -365,11 +407,15 @@ function renderHistTable(pts) {
 
 function renderHistChips(pts) {
   const sum = histSummary(pts);
+  const tokMode = mqMetric() === "tokens";
+  const tokTotal = (pts || []).reduce((s, p) => s + (Number(p?.tokens_in) || 0) + (Number(p?.tokens_out) || 0), 0);
+  const label = document.querySelector('[data-hist-label="calls"]');
+  if (label) label.textContent = tokMode ? "Tokens" : "调用量";
   const set = (key, text) => {
     const el = document.querySelector(`[data-hist-sum="${key}"]`);
     if (el) el.textContent = text;
   };
-  set("calls", fmtInt(sum.total));
+  set("calls", fmtInt(tokMode ? tokTotal : sum.total));
   set("latency", `${fmtInt(sum.avg)}ms`);
   set("p95", `${fmtInt(sum.p95Peak)}ms`);
   set("errors", fmtInt(sum.errTotal));
@@ -401,9 +447,15 @@ function renderHistoryChart(d) {
     })
     .join("");
   const barW = Math.max(1.5, Math.min(14, (g.plotW / Math.max(1, pts.length)) * 0.55));
+  const tokMode = mqMetric() === "tokens";
+  const tokTotal = pts.reduce((s, p) => s + (Number(p.tokens_in) || 0) + (Number(p.tokens_out) || 0), 0);
+  const useTok = tokMode && tokTotal > 0;
+  const barVal = (p) => (useTok ? (Number(p.tokens_in) || 0) + (Number(p.tokens_out) || 0) : Number(p.n) || 0);
+  const maxV = Math.max(1, ...pts.map(barVal));
+  const YV = (v) => g.padT + (1 - (Number(v) || 0) / maxV) * g.plotH;
   const callsBars = S.has("calls")
-    ? pts.map((p, i) => {
-        const top = g.YN(p.n);
+    ? pts.map((p) => {
+        const top = YV(barVal(p));
         return `<rect x="${(g.X(p.ts) - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, g.baseY - top).toFixed(1)}" rx="1" fill="var(--prism-violet)" opacity="0.32"/>`;
       }).join("")
     : "";
@@ -497,7 +549,8 @@ function wireChartHover() {
       cross.style.display = "";
     }
     if (tip) {
-      tip.innerHTML = `<b>${histFmtTs(b.t)}</b> 调用 ${fmtInt(b.n)} · P95 ${fmtInt(Math.round(b.p95))}ms · 错 ${fmtInt(b.err)}`;
+      const tv = d.tokMode ? (Number(b.tin || 0) + Number(b.tout || 0)) || b.n : b.n;
+      tip.innerHTML = `<b>${histFmtTs(b.t)}</b> ${d.tokMode ? "Tokens" : "调用"} ${fmtInt(tv)} · P95 ${fmtInt(Math.round(b.p95))}ms · 错 ${fmtInt(b.err)}`;
       tip.style.left = `${((x / d.width) * 100).toFixed(2)}%`;
       tip.classList.add("on");
     }
@@ -511,32 +564,29 @@ function mqLabel(range) {
   return `${windowLabel(until - since)} · 整窗`;
 }
 
+function presetLabel(preset) {
+  return preset?.selectedOptions?.[0]?.textContent || windowLabel(86400);
+}
+
 function applyMqRange() {
   const preset = $("#mq-preset");
   const hint = $("#mq-hint");
   let range;
   if (preset && preset.value === "custom") {
-    const sinceEl = $("#mq-since");
-    const untilEl = $("#mq-until");
-    const since = sinceEl?.value ? Math.floor(new Date(sinceEl.value).getTime() / 1000) : 0;
-    const until = untilEl?.value ? Math.floor(new Date(untilEl.value).getTime() / 1000) : 0;
-    if (!since || !until || until <= since) {
-      toast("自定义区间无效：请填写有效的起止时间", "warn");
+    const cur = mqState();
+    if (cur.mode !== "custom") {
+      toast("请点「时间范围」按钮选择起止时间", "warn");
       return;
     }
-    range = { mode: "custom", since, until };
+    range = { mode: "custom", since: cur.since, until: cur.until };
   } else {
     range = { mode: "preset", window: Number(preset?.value || 86400) };
   }
   localStorage.setItem("olmr.mqRange", JSON.stringify(range));
   if (hint) hint.textContent = mqLabel(range);
+  if (range.mode === "preset") window.__mqPicker?.setLabel(presetLabel(preset));
   refreshMetrics();
   loadHistory();
-}
-
-function toggleCustom(preset) {
-  const custom = preset.value === "custom";
-  $$(".mq-custom").forEach((el) => { el.hidden = !custom; });
 }
 
 function wireHist() {
@@ -547,20 +597,39 @@ function wireHist() {
   if (preset) {
     preset.value = range.mode === "custom" ? "custom" : String(range.window);
     if (!preset.value) preset.value = "86400";
-    toggleCustom(preset);
     preset.addEventListener("change", () => {
-      toggleCustom(preset);
       if (preset.value !== "custom") applyMqRange();
+      else toast("点「时间范围」按钮选择自定义区间", "info");
     });
-  }
-  if (range.mode === "custom") {
-    const sinceEl = $("#mq-since");
-    const untilEl = $("#mq-until");
-    if (sinceEl) sinceEl.value = new Date(range.since * 1000).toISOString().slice(0, 16);
-    if (untilEl) untilEl.value = new Date(range.until * 1000).toISOString().slice(0, 16);
   }
   const hint = $("#mq-hint");
   if (hint) hint.textContent = mqLabel(range);
+  // 指标类型（次数 / Tokens）
+  const metricSeg = $("#mq-metric");
+  if (metricSeg) {
+    syncSeg(metricSeg, mqMetric());
+    wireSeg(metricSeg, (val) => {
+      saveMqMetric(val);
+      if (state.metrics) {
+        renderChart(state.metrics);
+        renderMetricStats(state.metrics);
+      }
+      renderHistoryChart({ series: histPoints });
+    });
+  }
+  // 日历 + 时间范围选择器（自定义区间）
+  const picker = mountRangePicker(document, {
+    onChange: (since, until) => {
+      const r = { mode: "custom", since, until };
+      localStorage.setItem("olmr.mqRange", JSON.stringify(r));
+      if (preset) preset.value = "custom";
+      if (hint) hint.textContent = mqLabel(r);
+      refreshMetrics();
+      loadHistory();
+    },
+  });
+  window.__mqPicker = picker;
+  picker.setRange(range, range.mode === "custom" ? "" : presetLabel(preset));
   $("#mq-apply")?.addEventListener("click", applyMqRange);
   $("#mq-export")?.addEventListener("click", exportHistory);
   const box = $("#hist-series");

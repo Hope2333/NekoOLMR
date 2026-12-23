@@ -1,12 +1,13 @@
 /* NekoOLMR WebUI · pages/analysis.js — 按维度展开真实调用记账。 */
-import { $, esc, fmtInt, jsonFetch, statTile, syncSeg, wireSeg } from "../core.js";
+import { $, esc, fmtInt, jsonFetch, statTile, syncSeg, wireSeg, toast } from "../core.js";
 import { downloadText, timestampName, toCsv } from "../export.js";
+import { fmtMoney } from "../chart-data.js";
 
 const anaState = { dim: "model", window: 3600 };
 let anaData = null;
 
-function fmtUsd(v) {
-  return `$${Number(v || 0).toFixed(4)}`;
+function fmtUsd(v, billing) {
+  return fmtMoney(v, billing);
 }
 
 function fmtMs(v) {
@@ -16,11 +17,12 @@ function fmtMs(v) {
 
 function anaRows(d) {
   const rows = d.rows || [];
+  const billing = d.billing || null;
   if (!rows.length) return '<tr><td colspan="8" class="empty">该窗口无调用</td></tr>';
   return rows
     .map((r) => {
       const rate = r.n ? (r.errors / r.n) * 100 : 0;
-      return `<tr><td class="mono">${esc(String(r.key))}</td><td>${fmtInt(r.n)}</td><td>${fmtInt(r.errors)}</td><td>${rate.toFixed(rate < 10 ? 1 : 0)}%</td><td>${fmtMs(r.avg_ms)}</td><td>${fmtMs(r.p95_ms)}</td><td class="mono-sm">${fmtInt(r.tokens_in)} / ${fmtInt(r.tokens_out)}</td><td class="mono-sm" title="理论（全价） / 实际（含缓存折扣）">${fmtUsd(r.cost_theoretical)} / ${fmtUsd(r.cost_actual)}</td></tr>`;
+      return `<tr><td class="mono">${esc(String(r.key))}</td><td>${fmtInt(r.n)}</td><td>${fmtInt(r.errors)}</td><td>${rate.toFixed(rate < 10 ? 1 : 0)}%</td><td>${fmtMs(r.avg_ms)}</td><td>${fmtMs(r.p95_ms)}</td><td class="mono-sm">${fmtInt(r.tokens_in)} / ${fmtInt(r.tokens_out)}</td><td class="mono-sm" title="理论（全价） / 实际（含缓存折扣） · USD 原值 ${Number(r.cost_theoretical || 0).toFixed(6)} / ${Number(r.cost_actual || 0).toFixed(6)}">${fmtUsd(r.cost_theoretical, billing)} / ${fmtUsd(r.cost_actual, billing)}</td></tr>`;
     })
     .join("");
 }
@@ -36,17 +38,20 @@ async function refreshAnalysis() {
     return;
   }
   const tiles = $("#ana-tiles");
+  const billing = d.billing || null;
   if (tiles) {
     tiles.innerHTML = [
       { label: "调用", value: fmtInt(d.total || 0), foot: `${d.window}s 窗口` },
       { label: "错误", value: fmtInt(d.errors || 0) },
       { label: "平均耗时", value: fmtMs(d.avg_ms) },
       { label: "P95", value: fmtMs(d.p95_ms) },
-      { label: "理论费用", value: fmtUsd(d.cost?.theoretical_usd), foot: `官方价全价 · ${fmtInt(d.cost?.priced_calls || 0)} 次有价` },
-      { label: "实际花费", value: fmtUsd(d.cost?.actual_usd), foot: `含缓存折扣 · 已省 ${fmtUsd(d.cost?.saved_usd)}` },
+      { label: "理论费用", value: fmtUsd(d.cost?.theoretical_usd, billing), foot: `官方价全价 · ${fmtInt(d.cost?.priced_calls || 0)} 次有价` },
+      { label: "实际花费", value: fmtUsd(d.cost?.actual_usd, billing), foot: `含缓存折扣 · 已省 ${fmtUsd(d.cost?.saved_usd, billing)}` },
     ].map(statTile).join("");
   }
   anaData = d;
+  const th = document.querySelector("#ana-table thead th:last-child");
+  if (th) th.textContent = `费用 理论 / 实际 (${d.billing?.currency || "USD"})`;
   if (body) body.innerHTML = anaRows(d);
   const hint = $("#ana-hint");
   if (hint) hint.textContent = `${d.dim} · ${d.window}s 窗口 · ${fmtInt(d.total || 0)} 次调用（真实记账，受内存保留上限约束）`;

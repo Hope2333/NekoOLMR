@@ -217,11 +217,21 @@ async function refreshSettings() {
         (g) => `<section class="set-sec"><h4>${esc(g.label)}</h4>
         ${(g.items || [])
           .map(
-            (i) => `<label class="set-row" title="${esc(i.desc || "")}">
-          <span class="set-key"><b>${esc(i.label)}</b><small class="mono">${esc(i.key)}</small></span>
-          <input class="set-input" type="number" data-setkey="${esc(i.key)}" value="${esc(i.value ?? "")}" min="${esc(i.min ?? "")}" max="${esc(i.max ?? "")}" step="${esc(i.step ?? "")}">
-          <span class="hint">${esc(i.unit || "")} · 默认 ${esc(i.default ?? "—")} · ${esc(i.min ?? "")}..${esc(i.max ?? "")}</span>
-        </label>`
+            (i) => {
+              const key = `<span class="set-key"><b>${esc(i.label)}</b><small class="mono">${esc(i.key)}</small></span>`;
+              const foot = `<span class="hint">${esc(i.unit || "")} · 默认 ${esc(i.default ?? "—")}${i.type === "select" ? "" : ` · ${esc(i.min ?? "")}..${esc(i.max ?? "")}`}</span>`;
+              if (i.type === "select") {
+                const opts = (i.options || [])
+                  .map((o) => {
+                    const val = o && typeof o === "object" ? o.value : o;
+                    const txt = o && typeof o === "object" ? o.label ?? o.value : o;
+                    return `<option value="${esc(val)}"${String(val) === String(i.value) ? " selected" : ""}>${esc(txt)}</option>`;
+                  })
+                  .join("");
+                return `<label class="set-row" title="${esc(i.desc || "")}">${key}<select class="sel" data-setkey="${esc(i.key)}" aria-label="${esc(i.label)}">${opts}</select>${foot}</label>`;
+              }
+              return `<label class="set-row" title="${esc(i.desc || "")}">${key}<input class="set-input" type="number" data-setkey="${esc(i.key)}" value="${esc(i.value ?? "")}" min="${esc(i.min ?? "")}" max="${esc(i.max ?? "")}" step="${esc(i.step ?? "")}">${foot}</label>`;
+            }
           )
           .join("")}
       </section>`

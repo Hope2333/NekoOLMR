@@ -338,8 +338,17 @@
               <option value="2592000">近 30 天</option>
               <option value="custom">自定义</option>
             </select>
-            <label class="hint mq-custom" hidden>从 <input type="datetime-local" id="mq-since" aria-label="起始时间"></label>
-            <label class="hint mq-custom" hidden>到 <input type="datetime-local" id="mq-until" aria-label="结束时间"></label>
+            <div class="seg mq-metric" id="mq-metric" role="tablist" aria-label="指标类型">
+              <button type="button" role="tab" data-val="count" class="is-on" aria-selected="true">次数</button>
+              <button type="button" role="tab" data-val="tokens" aria-selected="false">Tokens</button>
+            </div>
+            <div class="mq-range-wrap">
+              <button class="btn mq-range-btn" id="mq-range-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="mq-cal">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                <span id="mq-range-text">近 24 小时</span>
+              </button>
+              <div class="cal-pop" id="mq-cal" role="dialog" aria-label="选择时间范围" hidden></div>
+            </div>
             <button class="btn primary" id="mq-apply" type="button">查询</button>
             <button class="mini" id="mq-export" type="button" title="导出当前历史查询为 CSV（时间/次数/错误/耗时/p95/tokens）">导出 CSV</button>
             <span class="hint mq-state" id="mq-hint" aria-live="polite"></span>
@@ -364,7 +373,7 @@
         <div class="card chart-card">
           <div class="card-head"><h3>历史查询</h3><span class="hint">与上方查询联动 · 旧遥测按块保留</span></div>
           <div class="legend series hist-legend" id="hist-series" role="group" aria-label="历史图系列">
-            <button class="series-chip is-on" type="button" data-series="calls" aria-pressed="true"><i style="background:var(--prism-violet)"></i>调用量 <b data-hist-sum="calls">0</b></button>
+            <button class="series-chip is-on" type="button" data-series="calls" aria-pressed="true"><i style="background:var(--prism-violet)"></i><span data-hist-label="calls">调用量</span> <b data-hist-sum="calls">0</b></button>
             <button class="series-chip is-on" type="button" data-series="latency" aria-pressed="true"><i style="background:var(--primary)"></i>平均耗时 <b data-hist-sum="latency">0</b></button>
             <button class="series-chip is-on" type="button" data-series="p95" aria-pressed="true"><i style="background:var(--prism-amber)"></i>P95 <b data-hist-sum="p95">0</b></button>
             <button class="series-chip is-on" type="button" data-series="errors" aria-pressed="true"><i style="background:var(--error)"></i>错误 <b data-hist-sum="errors">0</b></button>
@@ -434,7 +443,7 @@
         <div class="tiles" id="ana-tiles"></div>
         <div class="card flush">
           <div class="table-wrap">
-            <table class="data">
+            <table class="data" id="ana-table">
               <thead><tr><th scope="col">维度</th><th scope="col">调用</th><th scope="col">错误</th><th scope="col">错误率</th><th scope="col">平均耗时</th><th scope="col">P95</th><th scope="col">token 入 / 出</th><th scope="col">费用 理论 / 实际</th></tr></thead>
               <tbody id="ana-body"><tr><td colspan="8" class="empty">暂无数据</td></tr></tbody>
             </table>

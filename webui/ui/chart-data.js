@@ -10,7 +10,42 @@ export function seriesToBuckets(series) {
     n: Number(p.n) || 0,
     err: Number(p.errors) || 0,
     p95: Number(p.p95_ms) || 0,
+    tin: Number(p.tokens_in) || 0,
+    tout: Number(p.tokens_out) || 0,
   }));
+}
+
+/* ---- 计费/汇率换算（纯函数，可单测）。billing = {currency, rate, rates, symbol} ---- */
+/** 当前币种相对 USD 的汇率；rate 缺失回退 rates[currency]；再缺失回退 1。 */
+export function fxRate(billing) {
+  if (!billing) return 1;
+  const r = Number(billing.rate);
+  if (Number.isFinite(r) && r > 0) return r;
+  const cur = billing.currency;
+  if (cur && billing.rates && Number.isFinite(Number(billing.rates[cur])) && Number(billing.rates[cur]) > 0) {
+    return Number(billing.rates[cur]);
+  }
+  return 1;
+}
+
+/** USD 金额 → 目标币种金额。 */
+export function fxAmount(usd, billing) {
+  return (Number(usd) || 0) * fxRate(billing);
+}
+
+/** 目标币种符号；缺失回退 currency，再缺失回退 "$"。 */
+export function fxSymbol(billing) {
+  if (billing && billing.symbol) return billing.symbol;
+  if (billing && billing.currency) return billing.currency;
+  return "$";
+}
+
+/** 金额格式化：USD 保留 4 位，其余币种保留 2 位。 */
+export function fmtMoney(usd, billing) {
+  const v = fxAmount(usd, billing);
+  const sym = fxSymbol(billing);
+  const dec = sym === "$" ? 4 : 2;
+  return `${sym}${v.toFixed(dec)}`;
 }
 
 /** 服务端 24h series → 总览 spark 的 48 桶形状；无 series 返回 null。 */

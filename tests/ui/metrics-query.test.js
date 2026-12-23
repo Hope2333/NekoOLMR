@@ -85,7 +85,7 @@ describe("histSummary", () => {
 describe("静态锚点", () => {
   test("index.html 查询栏 + 历史图/表，无旧 metrics-window", () => {
     const html = read("webui/index.html");
-    for (const id of ["mq-preset", "mq-apply", "mq-export", "hist-series", "hist-table", "mq-since", "mq-until"]) {
+    for (const id of ["mq-preset", "mq-apply", "mq-export", "hist-series", "hist-table", "mq-range-btn", "mq-cal"]) {
       expect(html).toContain(`id="${id}"`);
     }
     expect(html).not.toContain('id="metrics-window"');

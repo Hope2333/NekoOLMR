@@ -4401,6 +4401,28 @@ body[data-audience="novice"] #page-settings .hint { line-height: 1.5; }
 .mq-row input[type="datetime-local"]:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent); border-color: var(--primary); }
 .mq-custom[hidden] { display: none; }
 .mq-state { margin-left: auto; font-family: var(--font-mono); font-size: 11px; }
+/* 日历时间范围选择器 */
+.mq-range-wrap { position: relative; display: inline-flex; }
+.mq-range-btn { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.cal-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; width: 300px; max-width: calc(100vw - 24px); background: var(--surface-container-high); border: 1px solid var(--outline-variant); border-radius: var(--radius-md, 12px); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28); padding: 10px; }
+.cal-pop[hidden] { display: none; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+.cal-title { font-weight: 600; font-size: 13px; }
+.cal-nav { width: 28px; height: 28px; border-radius: var(--radius-sm); border: 1px solid var(--outline-variant); background: var(--surface-2); color: var(--text); cursor: pointer; font-size: 15px; line-height: 1; }
+.cal-nav:hover { border-color: var(--outline); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-week span { text-align: center; font-size: 11px; color: var(--on-surface-variant); padding: 2px 0; }
+.cal-day { aspect-ratio: 1; border: 1px solid transparent; background: transparent; color: var(--text); border-radius: var(--radius-sm); cursor: pointer; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cal-day:hover { background: var(--surface-2); }
+.cal-day.out { color: var(--on-surface-variant); opacity: 0.45; }
+.cal-day.is-today { border-color: var(--primary); }
+.cal-day.in-range { background: color-mix(in srgb, var(--primary) 16%, transparent); }
+.cal-day.is-start, .cal-day.is-end { background: var(--primary); color: var(--on-primary-fill, #fff); font-weight: 600; }
+.cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cal-times { display: flex; gap: 10px; margin: 10px 0 8px; flex-wrap: wrap; }
+.cal-times input[type="time"] { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); padding: 4px 6px; font: inherit; }
+.cal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 600px) { .cal-pop { width: 280px; } }
 .hist-legend { margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
 .hist-legend .series-chip b { font-weight: 600; color: var(--on-surface); font-variant-numeric: tabular-nums; margin-left: 2px; }
 .chart-wrap, .hist-wrap { position: relative; }
