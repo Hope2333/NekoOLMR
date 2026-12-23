@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/metrics.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, esc, fmtCtx, fmtInt, jsonFetch, metricsWindow, reduceMotion, refreshMetrics, state, statTile, syncSeg, toast, wireSeg } from "../core.js";
+import { $, $$, esc, fmtCtx, fmtInt, jsonFetch, metricsWindow, positionSegHl, reduceMotion, refreshMetrics, state, statTile, syncSeg, toast, wireSeg } from "../core.js";
 import { smoothPath } from "../../ui.js";
 import { DS_DAILY_COLUMNS, dsDailyMax, dsDailySeries, dsKeyRows, dsModelRows, dsTotals, fmtMoney, histGeometry, histSummary, mqHistoryQuery, mqRangeSecs, parseMqRange, seriesToBuckets } from "../chart-data.js";
 import { fmtRangeLabel, mountRangePicker } from "../calendar-picker.js";
@@ -69,7 +69,7 @@ function setCallsChipLabel(tokMode) {
   const chip = document.querySelector('#chart-series .series-chip[data-series="calls"]');
   if (!chip) return;
   const i = chip.querySelector("i");
-  chip.innerHTML = `${i ? i.outerHTML : ""}${tokMode ? "Tokens" : "调用量"}`;
+  chip.innerHTML = `${i ? i.outerHTML : ""}${tokMode ? "复合 Tokens" : "调用量"}`;
 }
 
 function renderChart(metrics) {
@@ -86,7 +86,7 @@ function renderChart(metrics) {
   const values = buckets.map((b) => b.p95);
   const peak = Math.max(60, ...values) * 1.18;
   const tokMode = mqMetric() === "tokens";
-  const barVal = (b) => (tokMode ? (Number(b.tin || 0) + Number(b.tout || 0)) || b.n : b.n);
+  const barVal = (b) => (tokMode ? (Number(b.ttotal) || (Number(b.tin || 0) + Number(b.tout || 0)) || b.n) : b.n);
   const peakCalls = Math.max(1, ...buckets.map(barVal));
   setCallsChipLabel(tokMode);
   const stepX = (width - padRight) / Math.max(1, buckets.length - 1);
@@ -167,7 +167,7 @@ function renderChart(metrics) {
     ${axisR}
     <text x="0" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${windowLabel(winSec)}</text>
     <text x="${width - padRight}" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" text-anchor="end" font-family="var(--font-mono)">now</text>
-    <text x="0" y="11" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${series.has("latency") ? `延迟(ms) · 左轴` : ""}${series.has("latency") && series.has("calls") ? "　" : ""}${series.has("calls") ? (tokMode ? "Tokens/桶 · 右轴" : "调用/桶 · 右轴") : ""}${series.has("errors") ? "　▨ 错误" : ""}</text>
+    <text x="0" y="11" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${series.has("latency") ? `延迟(ms) · 左轴` : ""}${series.has("latency") && series.has("calls") ? "　" : ""}${series.has("calls") ? (tokMode ? "复合 Tokens/桶 · 右轴" : "调用/桶 · 右轴") : ""}${series.has("errors") ? "　▨ 错误" : ""}</text>
     <line class="chart-cross" x1="0" x2="0" y1="${padTop}" y2="${baseY}" style="display:none"/>
     <rect class="chart-hit" x="0" y="0" width="${width}" height="${height}" fill="transparent"/>
   `;
@@ -310,13 +310,17 @@ function renderMetricStats(metrics) {
   const billing = metrics?.billing || null;
   const money = (v) => fmtMoney(v, billing);
   const tokMode = mqMetric() === "tokens";
-  const tokSum = Number(summary?.tokens_in || 0) + Number(summary?.tokens_out || 0);
+  const tokIn = Number(summary?.tokens_prompt ?? summary?.tokens_in ?? 0);
+  const tokOut = Number(summary?.tokens_out ?? 0);
+  const tokCached = Number(summary?.tokens_cached ?? 0);
+  const tokReasoning = Number(summary?.tokens_reasoning ?? 0);
+  const tokSum = Number(summary?.tokens_total ?? (tokIn + tokOut));
   const pctFmt = (v) => `${(Number(v || 0) * 100).toFixed(1)}%`;
   const classBits = Object.entries(retry.by_class || {}).map(([k, v]) => `${k}×${v}`).join(" · ") || "无";
   const winFoot = `窗口 ${Math.round((metrics?.window_seconds || 0) / 60)} 分钟`;
   const items = [
     tokMode
-      ? { label: "Tokens", value: fmtInt(tokSum), unit: "", foot: winFoot }
+      ? { label: "Tokens（复合）", value: fmtInt(tokSum), unit: "", foot: `入 ${fmtInt(tokIn)}（缓存命中 ${fmtInt(tokCached)}）· 出 ${fmtInt(tokOut)}（推理 ${fmtInt(tokReasoning)}）` }
       : { label: "调用", value: fmtInt(summary?.total ?? 0), unit: "次", foot: winFoot },
     { label: "错误", value: fmtInt(summary?.errors ?? 0), unit: "次", foot: summary?.total ? `${((summary.errors / summary.total) * 100).toFixed(1)}% 失败率 · 429×${summary?.status_buckets?.rate_limited ?? 0}` : "—" },
     { label: "缓存命中", value: pctFmt(cache.hit_ratio), unit: "", foot: `${fmtInt(cache.cached_tokens ?? 0)} / ${fmtInt(cache.prompt_tokens ?? 0)} prompt tokens` +
@@ -408,9 +412,9 @@ function renderHistTable(pts) {
 function renderHistChips(pts) {
   const sum = histSummary(pts);
   const tokMode = mqMetric() === "tokens";
-  const tokTotal = (pts || []).reduce((s, p) => s + (Number(p?.tokens_in) || 0) + (Number(p?.tokens_out) || 0), 0);
+  const tokTotal = (pts || []).reduce((s, p) => s + (Number(p?.tokens_total) || (Number(p?.tokens_in) || 0) + (Number(p?.tokens_out) || 0)), 0);
   const label = document.querySelector('[data-hist-label="calls"]');
-  if (label) label.textContent = tokMode ? "Tokens" : "调用量";
+  if (label) label.textContent = tokMode ? "复合 Tokens" : "调用量";
   const set = (key, text) => {
     const el = document.querySelector(`[data-hist-sum="${key}"]`);
     if (el) el.textContent = text;
@@ -448,9 +452,9 @@ function renderHistoryChart(d) {
     .join("");
   const barW = Math.max(1.5, Math.min(14, (g.plotW / Math.max(1, pts.length)) * 0.55));
   const tokMode = mqMetric() === "tokens";
-  const tokTotal = pts.reduce((s, p) => s + (Number(p.tokens_in) || 0) + (Number(p.tokens_out) || 0), 0);
+  const tokTotal = pts.reduce((s, p) => s + (Number(p.tokens_total) || (Number(p.tokens_in) || 0) + (Number(p.tokens_out) || 0)), 0);
   const useTok = tokMode && tokTotal > 0;
-  const barVal = (p) => (useTok ? (Number(p.tokens_in) || 0) + (Number(p.tokens_out) || 0) : Number(p.n) || 0);
+  const barVal = (p) => (useTok ? (Number(p.tokens_total) || (Number(p.tokens_in) || 0) + (Number(p.tokens_out) || 0)) : Number(p.n) || 0);
   const maxV = Math.max(1, ...pts.map(barVal));
   const YV = (v) => g.padT + (1 - (Number(v) || 0) / maxV) * g.plotH;
   const callsBars = S.has("calls")
@@ -523,7 +527,10 @@ function wireHistHover() {
       cross.style.display = "";
     }
     if (tip) {
-      tip.innerHTML = `<b>${histFmtTs(p.ts)}</b> 调用 ${fmtInt(p.n || 0)} · 均 ${fmtInt(Math.round(p.avg_ms || 0))}ms · P95 ${fmtInt(Math.round(p.p95_ms || 0))}ms · 错 ${fmtInt(p.errors || 0)} · token ${fmtInt(p.tokens_in || 0)}/${fmtInt(p.tokens_out || 0)}`;
+      const tin = Number(p.tokens_in) || 0, tout = Number(p.tokens_out) || 0;
+      const tcached = Number(p.tokens_cached) || 0, tcw = Number(p.tokens_cache_write) || 0, treason = Number(p.tokens_reasoning) || 0;
+      const ttotal = Number(p.tokens_total) || tin + tout;
+      tip.innerHTML = `<b>${histFmtTs(p.ts)}</b> 调用 ${fmtInt(p.n || 0)} · 均 ${fmtInt(Math.round(p.avg_ms || 0))}ms · P95 ${fmtInt(Math.round(p.p95_ms || 0))}ms · 错 ${fmtInt(p.errors || 0)} · 复合 Tokens 合计 ${fmtInt(ttotal)} · 入 ${fmtInt(tin)} · 出 ${fmtInt(tout)} · 缓存命中 ${fmtInt(tcached)} · 缓存写入 ${fmtInt(tcw)} · 推理 ${fmtInt(treason)}`;
       tip.style.left = `${((x / d.g.W) * 100).toFixed(2)}%`;
       tip.classList.add("on");
     }
@@ -559,8 +566,14 @@ function wireChartHover() {
       cross.style.display = "";
     }
     if (tip) {
-      const tv = d.tokMode ? (Number(b.tin || 0) + Number(b.tout || 0)) || b.n : b.n;
-      tip.innerHTML = `<b>${histFmtTs(b.t)}</b> ${d.tokMode ? "Tokens" : "调用"} ${fmtInt(tv)} · P95 ${fmtInt(Math.round(b.p95))}ms · 错 ${fmtInt(b.err)}`;
+      if (d.tokMode) {
+        const tin = Number(b.tin) || 0, tout = Number(b.tout) || 0;
+        const tcached = Number(b.tcached) || 0, tcw = Number(b.tcacheWrite) || 0, treason = Number(b.treasoning) || 0;
+        const ttotal = Number(b.ttotal) || tin + tout;
+        tip.innerHTML = `<b>${histFmtTs(b.t)}</b> 复合 Tokens 合计 ${fmtInt(ttotal)} · 入 ${fmtInt(tin)} · 出 ${fmtInt(tout)} · 缓存命中 ${fmtInt(tcached)} · 缓存写入 ${fmtInt(tcw)} · 推理 ${fmtInt(treason)} · P95 ${fmtInt(Math.round(b.p95))}ms · 错 ${fmtInt(b.err)}`;
+      } else {
+        tip.innerHTML = `<b>${histFmtTs(b.t)}</b> 调用 ${fmtInt(b.n)} · P95 ${fmtInt(Math.round(b.p95))}ms · 错 ${fmtInt(b.err)}`;
+      }
       tip.style.left = `${((x / d.width) * 100).toFixed(2)}%`;
       tip.classList.add("on");
     }
@@ -858,7 +871,11 @@ function renderDeepSeekUsage(data) {
 
   const series = dsDailySeries(snap.daily);
   setHidden("#ds-daily-wrap", !series.length);
-  if (series.length) renderDsDailyChart(series);
+  if (series.length) {
+    // 首次揭示该面板时高亮层尚未定位（隐藏期 syncSeg 的 width 为 0），揭示后补一次
+    requestAnimationFrame(() => positionSegHl($("#ds-daily-metric")));
+    renderDsDailyChart(series);
+  }
 
   if (status) {
     status.textContent = data?.stale

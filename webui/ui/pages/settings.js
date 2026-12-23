@@ -1,5 +1,5 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
-import { $, $$, positionMtabInd, DESIGNS, applyAudience, applyDesign, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, state, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS , detailVars, DETAIL_DEFAULT } from "../core.js";
+import { $, $$, positionMtabInd, positionSegHl, DESIGNS, applyAudience, applyDesign, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, state, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS , detailVars, DETAIL_DEFAULT } from "../core.js";
 import { SKINS, SKIN_IDS, skinById } from "../skins.js";
 import { refreshAbout, refreshStorage, wireStorage } from "./storage.js";
 
@@ -91,7 +91,7 @@ function mtSegRow(item, cur, vals) {
   const val = cur ?? item?.value ?? item?.default ?? "";
   return `<div class="set-row" title="${esc(item?.desc || "")}">
     <span class="set-key"><b>${esc(item?.label || "")}</b><small class="mono">${esc(item?.key || "")}</small></span>
-    <div class="seg" id="ext-seg-${esc(item?.key || "")}" role="tablist" aria-label="${esc(item?.label || "")}">
+    <div class="seg" id="ext-seg-${esc(item?.key || "")}" role="tablist" aria-label="${esc(item?.label || "")}"><span class="seg-hl" aria-hidden="true"></span>
       ${vals.map(([v, t]) => `<button type="button" role="tab" data-val="${esc(v)}"${String(v) === String(val) ? ' class="is-on" aria-selected="true"' : ' aria-selected="false"'}>${esc(t)}</button>`).join("")}
     </div>
     <input type="hidden" data-setkey="${esc(item?.key || "")}" value="${esc(val)}">
@@ -203,6 +203,8 @@ function syncExtControls() {
   lockInput("vid_frames", vid.frames);
   lockInput("vid_bitrate_kbps", vid.bitrate);
   lockInput("vid_ratio_pct", vid.ratio);
+  // 动态生成的 .seg 在模板里直接带 is-on，但高亮层需在此定位（面板此时已可见）
+  host.querySelectorAll(".seg").forEach((s) => { if (s.offsetParent !== null) positionSegHl(s); });
 }
 
 async function refreshSettings() {

@@ -5,14 +5,23 @@ export function seriesToBuckets(series) {
   if (!Array.isArray(series) || !series.length) return null;
   const pts = series.filter((p) => p && p.ts != null);
   if (!pts.length) return null;
-  return pts.map((p) => ({
-    t: Number(p.ts) || 0,
-    n: Number(p.n) || 0,
-    err: Number(p.errors) || 0,
-    p95: Number(p.p95_ms) || 0,
-    tin: Number(p.tokens_in) || 0,
-    tout: Number(p.tokens_out) || 0,
-  }));
+  return pts.map((p) => {
+    const tin = Number(p.tokens_in) || 0;
+    const tout = Number(p.tokens_out) || 0;
+    return {
+      t: Number(p.ts) || 0,
+      n: Number(p.n) || 0,
+      err: Number(p.errors) || 0,
+      p95: Number(p.p95_ms) || 0,
+      tin,
+      tout,
+      // 复合 Tokens：后端 tokens_total 优先，未上线时回退 in+out
+      ttotal: Number(p.tokens_total) || tin + tout,
+      tcached: Number(p.tokens_cached) || 0,
+      tcacheWrite: Number(p.tokens_cache_write) || 0,
+      treasoning: Number(p.tokens_reasoning) || 0,
+    };
+  });
 }
 
 /* ---- 计费/汇率换算（纯函数，可单测）。billing = {currency, rate, rates, symbol} ---- */

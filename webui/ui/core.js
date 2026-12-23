@@ -1044,6 +1044,7 @@ function applyPage(name) {
   syncModelsTabs();
   positionMtabInd();
   renderAtlasToc(document.querySelector('.page[data-active="1"]'));
+  positionAllSegs();
 }
 
 /* ------------------------------------------- 模型 / 提供者切换器滚动联动 */
@@ -1066,8 +1067,21 @@ function positionMtabInd() {
 }
 
 /* 通用分段药丸（设置/分析等复用；与 mtabs 同一视觉与滑动动画） */
+/* 兜底：容器缺 .seg-hl 时自动注入高亮层（首个子节点），避免激活按钮落透明底低对比 */
+function ensureSegHl(seg) {
+  if (!seg) return null;
+  let hl = seg.querySelector(":scope > .seg-hl");
+  if (!hl) {
+    hl = document.createElement("span");
+    hl.className = "seg-hl";
+    hl.setAttribute("aria-hidden", "true");
+    seg.insertBefore(hl, seg.firstChild);
+  }
+  return hl;
+}
 function positionSegHl(seg) {
-  const hl = seg.querySelector(".seg-hl");
+  if (!seg) return;
+  const hl = ensureSegHl(seg);
   const on = seg.querySelector("button.is-on");
   if (!hl || !on) return;
   const first = !hl.offsetWidth;
@@ -1075,6 +1089,15 @@ function positionSegHl(seg) {
   hl.style.left = `${on.offsetLeft}px`;
   hl.style.width = `${on.offsetWidth}px`;
   if (first) requestAnimationFrame(() => { hl.style.transition = ""; });
+}
+
+/* 重定位所有可见药丸组（resize / 字体加载 / 页面切换后调用） */
+function positionAllSegs() {
+  $$(".seg").forEach((seg) => {
+    if (seg.hidden || seg.offsetParent === null) return;
+    positionSegHl(seg);
+  });
+  positionMtabInd();
 }
 
 function syncSeg(seg, val) {
@@ -1089,6 +1112,7 @@ function syncSeg(seg, val) {
 
 function wireSeg(seg, cb) {
   if (!seg) return;
+  ensureSegHl(seg);
   seg.addEventListener("click", (ev) => {
     const b = ev.target.closest("button[data-val]");
     if (!b) return;
@@ -1164,6 +1188,11 @@ function syncModelsTabs() {
 
 window.addEventListener("scroll", syncModelsTabs, { passive: true });
 window.addEventListener("resize", syncModelsTabs);
+/* 药丸高亮层重定位：视口变化 + 字体就绪（字宽变化会让高亮错位） */
+window.addEventListener("resize", positionAllSegs);
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => positionAllSegs()).catch(() => {});
+}
 
 /* --------------------------------------------------------------- data loop */
 
@@ -1318,7 +1347,7 @@ async function refreshPluginState() {
 
 export { detailVars, DETAIL_DEFAULT,
   MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, mqRange, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, refreshPluginState, rel, renderAtlasToc, resetThemeCfg, saveMqRange, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys };
-export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl };
+export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl, positionAllSegs, ensureSegHl };
 export { NOVICE_PAGES, isNovicePage, audienceGate, normalizeAudience } from "./audience.js";
 export { ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp };
 export { DESIGNS, applyDesign };
