@@ -114,14 +114,16 @@ def test_free_model_is_priced_with_zero_cost():
     est = costing.estimate(MODELS, "free", prompt_tokens=1_000_000,
                            output_tokens=1_000_000, cached_tokens=500_000)
     assert est == {"theoretical_usd": 0.0, "actual_usd": 0.0,
-                   "saved_usd": 0.0, "priced": True}
+                   "saved_usd": 0.0, "priced": True,
+                   "time_tier": None, "discount": 1.0}
 
 
 def test_unpriced_model_reports_priced_false():
     for model in ("no-cost", "bad-cost", "does-not-exist"):
         est = costing.estimate(MODELS, model, prompt_tokens=1_000_000)
         assert est == {"theoretical_usd": 0.0, "actual_usd": 0.0,
-                       "saved_usd": 0.0, "priced": False}
+                       "saved_usd": 0.0, "priced": False,
+                       "time_tier": None, "discount": 1.0}
 
 
 def test_aggregate_sums_totals_and_by_model():

@@ -448,7 +448,16 @@
         "input": 0.15,
         "output": 0.6,
         "reasoning": 0.6,
-        "cache_read": 0.003
+        "cache_read": 0.003,
+        "time_tiers": [
+          {
+            "name": "夜间优惠",
+            "start": "00:30",
+            "end": "08:30",
+            "tz": "Asia/Shanghai",
+            "multiplier": 0.5
+          }
+        ]
       },
       "aliases": [
         {
@@ -2359,7 +2368,16 @@
             "input": 0.15,
             "output": 0.6,
             "reasoning": 0.6,
-            "cache_read": 0.003
+            "cache_read": 0.003,
+            "time_tiers": [
+              {
+                "name": "夜间优惠",
+                "start": "00:30",
+                "end": "08:30",
+                "tz": "Asia/Shanghai",
+                "multiplier": 0.5
+              }
+            ]
           },
           "aliases": [
             {

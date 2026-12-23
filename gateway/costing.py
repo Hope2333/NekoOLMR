@@ -19,7 +19,10 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 __all__ = ["lookup_cost", "estimate", "aggregate"]
 
@@ -100,12 +103,85 @@ def _select_prices(cost: Mapping, prompt_tokens: int):
     return prices, tier_name
 
 
-def lookup_cost(models: Mapping, model_id: str, prompt_tokens: int = 0) -> dict | None:
+def _parse_hhmm(value):
+    """把 ``"HH:MM"`` 转成当日分钟数；非法返回 None。"""
+    try:
+        hh, mm = str(value).split(":", 1)
+        hour, minute = int(hh), int(mm)
+    except (TypeError, ValueError):
+        return None
+    if not (0 <= hour <= 24 and 0 <= minute < 60):
+        return None
+    return hour * 60 + minute
+
+
+def _time_tier(cost: Mapping, at_ts):
+    """返回 (命中时段名, 折扣系数, 覆盖价 dict)；无命中返回 (None, 1.0, None)。
+
+    时段窗口含 start 不含 end；``start > end`` 视为跨午夜；``days`` 为当地星期
+    （0=周一），给出时仅这些天生效。``tz`` 缺省取 ``cost.time_tz`` 或 Asia/Shanghai。
+    """
+    tiers = cost.get("time_tiers")
+    if not isinstance(tiers, (list, tuple)) or not tiers:
+        return None, 1.0, None
+    try:
+        ts = float(at_ts)
+    except (TypeError, ValueError):
+        ts = time.time()
+    for tier in tiers:
+        if not isinstance(tier, Mapping):
+            continue
+        start = _parse_hhmm(tier.get("start"))
+        end = _parse_hhmm(tier.get("end"))
+        if start is None or end is None:
+            continue
+        tz_name = tier.get("tz") or cost.get("time_tz") or "Asia/Shanghai"
+        try:
+            tz = ZoneInfo(str(tz_name))
+        except Exception:
+            tz = timezone.utc
+        local = datetime.fromtimestamp(ts, tz)
+        cur = local.hour * 60 + local.minute
+        days = tier.get("days")
+        if isinstance(days, (list, tuple)) and days:
+            try:
+                wanted = [int(d) for d in days]
+            except (TypeError, ValueError):
+                wanted = []
+            if wanted and local.weekday() not in wanted:
+                continue
+        if start <= end:
+            hit = start <= cur < end
+        else:
+            hit = cur >= start or cur < end
+        if not hit:
+            continue
+        overrides = None
+        raw_prices = tier.get("prices")
+        if isinstance(raw_prices, Mapping):
+            overrides = {}
+            for key in _PRICE_KEYS:
+                value = _num(raw_prices.get(key))
+                if value is not None:
+                    overrides[key] = value
+        try:
+            multiplier = float(tier.get("multiplier", 1.0))
+        except (TypeError, ValueError):
+            multiplier = 1.0
+        name = tier.get("name") or "时段"
+        return name, multiplier, overrides
+    return None, 1.0, None
+
+
+def lookup_cost(models: Mapping, model_id: str, prompt_tokens: int = 0,
+                at_ts=None) -> dict | None:
     """解析某模型在某 prompt 长度下的有效单价（per 1M USD）。
 
-    返回 ``{input, output, cache_read, cache_write, reasoning, input_audio, tier}``：
-    ``input``/``output`` 缺省 0.0，其余缺省 None；未命中 context 档时 ``tier`` 为 None。
-    模型不存在或没有 cost（或 cost 不是 dict）时返回 None。
+    返回 ``{input, output, cache_read, cache_write, reasoning, input_audio, tier,
+    time_tier, discount}``：``input``/``output`` 缺省 0.0，其余缺省 None；
+    未命中 context 档时 ``tier`` 为 None。``at_ts``（epoch 秒，缺省当前）用于
+    命中 ``cost.time_tiers`` 时段价；命中时 ``time_tier`` 为时段名，``discount``
+    为时段折扣系数（缺省 1.0）。模型不存在或无 cost 时返回 None。
     """
     cfg = _resolve_model(models, model_id)
     if cfg is None:
@@ -114,7 +190,18 @@ def lookup_cost(models: Mapping, model_id: str, prompt_tokens: int = 0) -> dict 
     if not isinstance(cost, Mapping):
         return None
     prices, tier_name = _select_prices(cost, _count(prompt_tokens))
+    tier_name_hit, multiplier, overrides = _time_tier(
+        cost, at_ts if at_ts is not None else time.time())
+    if overrides:
+        for key, value in overrides.items():
+            prices[key] = value
+    if multiplier != 1.0:
+        for key in _PRICE_KEYS:
+            if prices.get(key) is not None:
+                prices[key] = prices[key] * multiplier
     prices["tier"] = tier_name
+    prices["time_tier"] = tier_name_hit
+    prices["discount"] = multiplier
     return prices
 
 
@@ -129,11 +216,13 @@ def _output_cost(output_tokens: int, reasoning_tokens: int, output_price: float,
 
 def estimate(models: Mapping, model_id: str, prompt_tokens: int = 0,
              output_tokens: int = 0, cached_tokens: int = 0,
-             cache_write_tokens: int = 0, reasoning_tokens: int = 0) -> dict:
+             cache_write_tokens: int = 0, reasoning_tokens: int = 0,
+             at_ts=None) -> dict:
     """估算一次调用的理论费用（全价）与实际费用（含缓存折扣）。
 
-    ``prompt_tokens`` 为总 prompt（包含 cached 与 cache_write）。
-    返回 ``{theoretical_usd, actual_usd, saved_usd, priced}``（金额 round 6）。
+    ``prompt_tokens`` 为总 prompt（包含 cached 与 cache_write）。``at_ts`` 透传给
+    ``lookup_cost`` 以命中时段价。返回 ``{theoretical_usd, actual_usd, saved_usd,
+    priced, time_tier, discount}``（金额 round 6）。
     """
     prompt = _count(prompt_tokens)
     output = _count(output_tokens)
@@ -141,10 +230,11 @@ def estimate(models: Mapping, model_id: str, prompt_tokens: int = 0,
     cache_write = _count(cache_write_tokens)
     reasoning = _count(reasoning_tokens)
 
-    cost = lookup_cost(models, model_id, prompt)
+    cost = lookup_cost(models, model_id, prompt, at_ts=at_ts)
     if cost is None:
         return {"theoretical_usd": 0.0, "actual_usd": 0.0,
-                "saved_usd": 0.0, "priced": False}
+                "saved_usd": 0.0, "priced": False,
+                "time_tier": None, "discount": 1.0}
 
     input_price = cost["input"] or 0.0
     output_price = cost["output"] or 0.0
@@ -166,6 +256,8 @@ def estimate(models: Mapping, model_id: str, prompt_tokens: int = 0,
         "actual_usd": round(actual / _PER_MILLION, 6),
         "saved_usd": round(max(0.0, theoretical - actual) / _PER_MILLION, 6),
         "priced": True,
+        "time_tier": cost.get("time_tier"),
+        "discount": cost.get("discount", 1.0),
     }
 
 
@@ -187,11 +279,14 @@ def aggregate(models: Mapping, rows) -> dict:
     """累加多行调用记录的费用估算。
 
     ``rows`` 每行含 ``model`` 与 ``tokens_prompt/tokens_out/tokens_cached/
-    tokens_cache_write/tokens_reasoning``（缺键按 0）。返回总桶与 ``by_model``。
-    ``priced`` 表示至少一次调用命中了价格表；``priced_calls`` 为命中的调用数。
+    tokens_cache_write/tokens_reasoning``（缺键按 0）；``ts`` 作为时段判定的
+    ``at_ts``（缺省按当前时间）。返回总桶、``by_model`` 与 ``by_time_tier``
+    （键为时段名，无时段记 ``"标准"``）。``priced`` 表示至少一次调用命中了价格表；
+    ``priced_calls`` 为命中的调用数。
     """
     total = _empty_bucket()
     by_model: dict = {}
+    by_time_tier: dict = {}
     total_raw = {"theoretical_usd": 0.0, "actual_usd": 0.0, "saved_usd": 0.0}
     raw_by_model: dict = {}
 
@@ -202,13 +297,20 @@ def aggregate(models: Mapping, rows) -> dict:
         kwargs = {}
         for src, dst in _ROW_KEYS:
             kwargs[dst] = _count(row.get(src))
-        est = estimate(models, model, **kwargs)
+        est = estimate(models, model, at_ts=row.get("ts"), **kwargs)
 
         bucket = by_model.setdefault(model, _empty_bucket())
         raw = raw_by_model.setdefault(model, {"theoretical_usd": 0.0, "actual_usd": 0.0,
                                               "saved_usd": 0.0})
         for key in raw:
             raw[key] += est[key]
+        tier_key = est.get("time_tier") or "标准"
+        tier_bucket = by_time_tier.setdefault(
+            tier_key, {"calls": 0, "theoretical_usd": 0.0,
+                       "actual_usd": 0.0, "saved_usd": 0.0})
+        tier_bucket["calls"] += 1
+        for key in ("theoretical_usd", "actual_usd", "saved_usd"):
+            tier_bucket[key] += est[key]
         if est["priced"]:
             bucket["priced"] = True
             bucket["priced_calls"] += 1
@@ -224,5 +326,9 @@ def aggregate(models: Mapping, rows) -> dict:
         bucket = by_model[model]
         for key in raw:
             bucket[key] = round(raw[key], 6)
+    for tier_key, bucket in by_time_tier.items():
+        for key in ("theoretical_usd", "actual_usd", "saved_usd"):
+            bucket[key] = round(bucket[key], 6)
     total["by_model"] = by_model
+    total["by_time_tier"] = by_time_tier
     return total

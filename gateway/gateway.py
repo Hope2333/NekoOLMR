@@ -7236,7 +7236,8 @@ def _series_points(rows: list[dict], rolls: list[dict], eff_window: int,
     start_ts = int((start if start is not None else now - eff_window) // bucket * bucket)
     count = max(1, int(math.ceil((now - start_ts) / bucket)) + 1)
     start = start_ts  # 下方桶索引以 start_ts 为原点
-    buckets = [{"ts": start + i * bucket, "n": 0, "errors": 0, "ms_sum": 0.0, "ms": []} for i in range(count)]
+    buckets = [{"ts": start + i * bucket, "n": 0, "errors": 0, "ms_sum": 0.0, "ms": [],
+                "tokens_in": 0, "tokens_out": 0} for i in range(count)]
     for m in rows:
         try:
             ts = float(m.get("ts") or 0)
@@ -7249,6 +7250,11 @@ def _series_points(rows: list[dict], rolls: list[dict], eff_window: int,
         b["n"] += 1
         if int(m.get("status") or 0) >= 400:
             b["errors"] += 1
+        try:
+            b["tokens_in"] += int(m.get("tokens_in") or 0)
+            b["tokens_out"] += int(m.get("tokens_out") or 0)
+        except (TypeError, ValueError):
+            pass
         ms_v = float(m.get("ms") or 0)
         b["ms_sum"] += ms_v
         if len(b["ms"]) < 64:
@@ -7265,6 +7271,8 @@ def _series_points(rows: list[dict], rolls: list[dict], eff_window: int,
         b["n"] += int(r.get("n") or 0)
         b["errors"] += int(r.get("errors") or 0)
         b["ms_sum"] += float(r.get("ms_sum") or 0)
+        b["tokens_in"] += int(r.get("tokens_in") or 0)
+        b["tokens_out"] += int(r.get("tokens_out") or 0)
         for x in (r.get("ms") or [])[:64]:
             if len(b["ms"]) < 64:
                 try:
@@ -7277,7 +7285,8 @@ def _series_points(rows: list[dict], rolls: list[dict], eff_window: int,
         p95 = ms[min(len(ms) - 1, int(len(ms) * 0.95))] if ms else 0.0
         out.append({"ts": b["ts"], "n": b["n"], "errors": b["errors"],
                     "avg_ms": round(b["ms_sum"] / b["n"], 1) if b["n"] else 0.0,
-                    "p95_ms": p95})
+                    "p95_ms": p95, "tokens_in": b["tokens_in"],
+                    "tokens_out": b["tokens_out"]})
     return out
 
 
@@ -7291,8 +7300,10 @@ def _metrics_agg(eff_window: int, since: float | None = None, until: float | Non
     """
     end = until if until is not None else time.time()
     cutoff = since if since is not None else end - eff_window
-    rows = [m for m in METRICS if cutoff <= float(m.get("ts") or 0) <= end]
-    rolls = [r for r in METRICS_ROLLUP.values() if cutoff <= float(r.get("ts") or 0) <= end]
+    # 行 ts 按毫秒 round（可向上取整最多 0.5ms），加 1ms 容差避免「刚记的行落在窗口外」。
+    end_hi = end + 0.001
+    rows = [m for m in METRICS if cutoff <= float(m.get("ts") or 0) <= end_hi]
+    rolls = [r for r in METRICS_ROLLUP.values() if cutoff <= float(r.get("ts") or 0) <= end_hi]
     latencies = sorted(m["ms"] for m in rows)
     for r in rolls:
         latencies.extend(float(x) for x in (r.get("ms") or []))
@@ -7314,11 +7325,13 @@ def _metrics_agg(eff_window: int, since: float | None = None, until: float | Non
     prompt_tokens = sum(int(m.get("tokens_prompt") or 0) for m in rows)
     cached_tokens = sum(int(m.get("tokens_cached") or 0) for m in rows)
     out_tokens = sum(int(m.get("tokens_out") or 0) for m in rows)
+    in_tokens = sum(int(m.get("tokens_in") or 0) for m in rows)
     total_ms = sum(float(m.get("ms") or 0) for m in rows)
     for r in rolls:
         prompt_tokens += int(r.get("tokens_prompt") or 0)
         cached_tokens += int(r.get("tokens_cached") or 0)
         out_tokens += int(r.get("tokens_out") or 0)
+        in_tokens += int(r.get("tokens_in") or 0)
         total_ms += float(r.get("ms_sum") or 0)
 
     # 缓存经济学（Task 7）：按每个调用行的上游模型查 registry cost.cache_read（per 1M token）
@@ -7413,6 +7426,8 @@ def _metrics_agg(eff_window: int, since: float | None = None, until: float | Non
             "by_backend": by_backend,
             "status_buckets": status_buckets,
             "tokens_per_sec": round(out_tokens / (total_ms / 1000.0), 1) if total_ms > 0 else 0.0,
+            "tokens_in": in_tokens,
+            "tokens_out": out_tokens,
         },
         "cache": {
             "cached_tokens": cached_tokens,
@@ -7440,6 +7455,7 @@ def _metrics_agg(eff_window: int, since: float | None = None, until: float | Non
             "net_bypass_retries": _proxy_mode.bypass_retries(),
         },
         "usage": _usage_rollup(rows, roll_model_rows),
+        "billing": _billing_cfg(),
     }
 
 
@@ -7694,6 +7710,7 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
             "saved_usd": round(sum(r["cost_saved"] for r in rows), 6),
             "priced_calls": sum(r["priced_calls"] for r in rows),
         },
+        "billing": _billing_cfg(),
         "rows": rows[:200],
     }
 
@@ -9353,6 +9370,13 @@ _SETTINGS_SPEC: list[dict[str, Any]] = [
     {"key": "rollup_keep_s", "label": "分钟聚合保留时长", "group": "telemetry", "type": "float", "min": 86400, "max": 31536000, "step": 86400, "unit": "秒", "default": 2592000, "desc": "历史查询可回到此时长之前"},
     {"key": "rollup_max_mib", "label": "分钟聚合容量上限", "group": "telemetry", "type": "int", "min": 8, "max": 2048, "step": 8, "unit": "MiB", "default": 64},
     {"key": "telemetry_block_mib", "label": "遥测块大小", "group": "telemetry", "type": "int", "min": 1, "max": 64, "step": 1, "unit": "MiB", "default": 1, "desc": "每块写满即滚动新块"},
+    # --- 计费与结算汇率（billing：只持久化，由 _billing_cfg 读取）---
+    {"key": "billing_currency", "label": "结算货币", "group": "billing", "type": "select", "options": ["USD", "CNY", "EUR", "JPY", "HKD", "GBP"], "default": "USD"},
+    {"key": "fx_usd_cny", "label": "USD→CNY 汇率", "group": "billing", "type": "float", "min": 0.0001, "max": 100, "step": 0.0001, "default": 7.2, "desc": "1 USD 折合 X"},
+    {"key": "fx_usd_eur", "label": "USD→EUR 汇率", "group": "billing", "type": "float", "min": 0.0001, "max": 100, "step": 0.0001, "default": 0.92, "desc": "1 USD 折合 X"},
+    {"key": "fx_usd_jpy", "label": "USD→JPY 汇率", "group": "billing", "type": "float", "min": 0.0001, "max": 100, "step": 0.0001, "default": 150, "desc": "1 USD 折合 X"},
+    {"key": "fx_usd_hkd", "label": "USD→HKD 汇率", "group": "billing", "type": "float", "min": 0.0001, "max": 100, "step": 0.0001, "default": 7.8, "desc": "1 USD 折合 X"},
+    {"key": "fx_usd_gbp", "label": "USD→GBP 汇率", "group": "billing", "type": "float", "min": 0.0001, "max": 100, "step": 0.0001, "default": 0.79, "desc": "1 USD 折合 X"},
     # --- multi-tool 六模态（plan: multi-tools-settings-and-proxy-bypass D1/D2/P1）---
     # 枚举一律白名单（P1）；数值一律 min/max 夹紧；mt_* 键只持久化，由网关/MCP 读取。
     {"key": "img_mode", "label": "图像模式", "group": "mt_img", "type": "select", "options": ["compressed", "original"], "default": "compressed", "desc": "original=原图直传，受 img_original_max_mib 上限保护（P3）"},
@@ -9385,6 +9409,7 @@ _SETTINGS_SPEC: list[dict[str, Any]] = [
 ]
 _SETTINGS_GROUP_LABELS: list[tuple[str, str]] = [
     ("system", "遥测与存储"),
+    ("billing", "计费与汇率"),
     ("local", "本地模型"),
     ("mt_img", "图像理解（multi-tool）"),
     ("mt_video", "视频理解（multi-tool）"),
@@ -9419,7 +9444,7 @@ def _settings_values() -> dict[str, Any]:
     if not isinstance(saved, dict):
         saved = {}
     for item in _SETTINGS_SPEC:
-        if item["group"].startswith("mt_"):
+        if item["group"].startswith("mt_") or item["group"] == "billing":
             values[item["key"]] = saved.get(item["key"], item.get("default"))
     return values
 
@@ -9485,8 +9510,8 @@ def _apply_settings(changes: dict[str, Any], *, persist: bool = True) -> dict[st
             continue
         if key in _telemetry.DEFAULTS:
             continue  # 遥测存储参数在下方统一下发到 BlockStore
-        if spec[key]["group"].startswith("mt_"):
-            continue  # multi-tool 键只落 registry.settings，由网关/MCP 运行时读取
+        if spec[key]["group"].startswith("mt_") or spec[key]["group"] == "billing":
+            continue  # multi-tool / billing 键只落 registry.settings，由网关/MCP 运行时读取
         name, typ = _SETTING_TARGETS[key]
         globals()[name] = typ(value)
     if "metrics_max" in applied and len(METRICS) > METRICS_MAX:
@@ -9515,6 +9540,39 @@ def _apply_persisted_settings() -> None:
             _apply_settings({k: v for k, v in saved.items() if k in keys}, persist=False)
     except Exception as exc:  # noqa: BLE001
         log.warning(f"[settings] 忽略无效持久设置: {exc}")
+
+
+_BILLING_SYMBOLS: dict[str, str] = {
+    "USD": "US$", "CNY": "¥", "EUR": "€", "JPY": "JP¥", "HKD": "HK$", "GBP": "£",
+}
+
+
+def _billing_cfg() -> dict[str, Any]:
+    """结算货币配置：读 registry.settings（缺省 USD，汇率取 fx_usd_*）。"""
+    values = _settings_values()
+    currency = str(values.get("billing_currency") or "USD")
+    rates: dict[str, float] = {"USD": 1.0}
+    for cur, key, fallback in (
+        ("CNY", "fx_usd_cny", 7.2), ("EUR", "fx_usd_eur", 0.92),
+        ("JPY", "fx_usd_jpy", 150.0), ("HKD", "fx_usd_hkd", 7.8),
+        ("GBP", "fx_usd_gbp", 0.79),
+    ):
+        try:
+            rates[cur] = float(values.get(key))
+        except (TypeError, ValueError):
+            rates[cur] = fallback
+    try:
+        rate = float(rates.get(currency, 1.0))
+    except (TypeError, ValueError):
+        rate = 1.0
+    return {"currency": currency, "rate": rate, "rates": rates,
+            "symbol": _BILLING_SYMBOLS.get(currency, "$")}
+
+
+@app.get("/api/ui/billing")
+async def ui_billing() -> dict[str, Any]:
+    """当前结算货币与汇率（供前端金额换算）。"""
+    return _billing_cfg()
 
 
 @app.get("/api/ui/settings")
