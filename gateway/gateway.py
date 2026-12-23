@@ -13,6 +13,7 @@ import logging
 import math
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -6761,6 +6762,336 @@ def _metrics_file_summary(path: str) -> tuple[int, float]:
         return 0, 0.0
 
 
+# --------------------------------------------------------------------------- #
+# 存储概览 / 透明压缩探测 / 版本信息（/api/ui/storage、/api/ui/about）
+# --------------------------------------------------------------------------- #
+def _fs_info(path: str) -> dict[str, Any]:
+    """数据根所在文件系统容量与挂载点（best-effort，永不抛）。"""
+    try:
+        usage = shutil.disk_usage(path)
+        total, free, used = usage.total, usage.free, usage.used
+    except OSError:
+        total = free = used = 0
+    fstype, mount = "unknown", path
+    try:
+        real = os.path.realpath(path)
+        best = ""
+        with open("/proc/mounts", "r", encoding="utf-8") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) < 3:
+                    continue
+                mp = parts[1]
+                if real == mp or real.startswith(mp.rstrip("/") + "/"):
+                    if len(mp) >= len(best):
+                        best = mp
+                        fstype = parts[2]
+                        mount = mp
+    except OSError:
+        pass
+    return {"path": path, "fstype": fstype, "mount": mount,
+            "total_bytes": total, "free_bytes": free, "used_bytes": used}
+
+
+def _compression_probe(fstype: str) -> dict[str, Any]:
+    """透明压缩探测：按文件系统判断并采集可计量数据（best-effort，永不抛）。"""
+    supported = ["btrfs", "zfs", "ntfs", "ntfs3"]
+    out: dict[str, Any] = {
+        "fstype": fstype, "transparent_compression": "unknown", "tool": None,
+        "available": False, "note": "", "detail": {}, "supported_fstypes": supported,
+    }
+    fs = str(fstype or "").lower()
+    try:
+        if fs == "btrfs":
+            out["tool"] = "compsize"
+            out["available"] = shutil.which("compsize") is not None
+            out["transparent_compression"] = "available" if out["available"] else "unsupported"
+            out["note"] = ("btrfs 透明压缩需 compsize 统计；当前环境已安装 compsize。"
+                           if out["available"] else
+                           "btrfs 透明压缩需 compsize 统计；当前未安装 compsize。")
+            if out["available"]:
+                try:
+                    proc = subprocess.run(["compsize", "-b", _REPO],
+                                          capture_output=True, text=True, timeout=5)
+                    out["detail"] = {"stdout": (proc.stdout or "")[-4000:],
+                                     "returncode": proc.returncode}
+                except Exception:
+                    out["detail"] = {}
+        elif fs == "zfs":
+            out["tool"] = "zfs"
+            out["available"] = shutil.which("zfs") is not None
+            out["transparent_compression"] = "available" if out["available"] else "unsupported"
+            out["note"] = ("zfs 透明压缩用 zfs get compressratio/used/logicalused 统计。"
+                           if out["available"] else
+                           "zfs 透明压缩需 zfs 工具；当前未安装 zfs。")
+            if out["available"]:
+                try:
+                    proc = subprocess.run(
+                        ["zfs", "get", "-H", "-p", "-o", "value,property",
+                         "compressratio,used,logicalused", _REPO],
+                        capture_output=True, text=True, timeout=5)
+                    out["detail"] = {"stdout": (proc.stdout or "")[-4000:],
+                                     "returncode": proc.returncode}
+                except Exception:
+                    out["detail"] = {}
+        elif fs in ("ntfs", "ntfs3"):
+            out["transparent_compression"] = "unsupported"
+            out["note"] = "NTFS 在 Linux 下无透明压缩；Windows 的 Compact(WOF) 不适用于 Linux。"
+        elif fs in ("ext4", "xfs", "tmpfs", "overlay"):
+            out["transparent_compression"] = "unsupported"
+            out["note"] = f"{fs} 不支持透明压缩。"
+        else:
+            out["note"] = f"未知文件系统 {fs or '?'}，无法判断透明压缩支持情况。"
+    except Exception:
+        pass
+    return out
+
+
+def _storage_snapshot() -> dict[str, Any]:
+    """存储总览：文件系统容量 + 各可清理目标占用 + 透明压缩探测（永不抛）。"""
+    root = _REPO
+    try:
+        fs = _fs_info(root)
+    except Exception:
+        fs = {"path": root, "fstype": "unknown", "mount": root,
+              "total_bytes": 0, "free_bytes": 0, "used_bytes": 0}
+    targets: list[dict[str, Any]] = []
+    try:
+        o = _dir_stats(str(MODALITY_OUTPUT_DIR))
+        targets.append({"id": "outputs", "label": "生成产物", "path": o.get("path"),
+                        "kind": "files", "files": int(o.get("files") or 0),
+                        "bytes": int(o.get("bytes") or 0), "oldest": o.get("oldest"),
+                        "clearable": True})
+    except Exception:
+        targets.append({"id": "outputs", "label": "生成产物",
+                        "path": str(MODALITY_OUTPUT_DIR), "kind": "files",
+                        "files": 0, "bytes": 0, "oldest": None, "clearable": True})
+    try:
+        b = _backup_stats()
+        targets.append({"id": "backups", "label": "配置备份", "path": b.get("path"),
+                        "kind": "files", "files": int(b.get("files") or 0),
+                        "bytes": int(b.get("bytes") or 0), "oldest": b.get("oldest"),
+                        "clearable": True})
+    except Exception:
+        targets.append({"id": "backups", "label": "配置备份", "path": "",
+                        "kind": "files", "files": 0, "bytes": 0, "oldest": None,
+                        "clearable": True})
+    try:
+        notify_path = str(getattr(_notify_store(), "path", "") or "")
+        n = _notify_stats(notify_path)
+        targets.append({"id": "notifications", "label": "通知流", "path": n.get("path"),
+                        "kind": "lines", "bytes": int(n.get("bytes") or 0),
+                        "lines": int(n.get("lines") or 0),
+                        "oldest": (_iso_epoch(n["oldest"]) if n.get("oldest") else None),
+                        "clearable": True})
+    except Exception:
+        targets.append({"id": "notifications", "label": "通知流", "path": "",
+                        "kind": "lines", "bytes": 0, "lines": 0, "oldest": None,
+                        "clearable": True})
+    try:
+        entries, oldest = _metrics_file_summary(METRICS_STATE)
+        f = _file_stats(METRICS_STATE)
+        targets.append({"id": "metrics_snapshot", "label": "遥测快照",
+                        "path": f.get("path"), "kind": "entries",
+                        "bytes": int(f.get("bytes") or 0), "entries": int(entries),
+                        "oldest": (oldest or None), "clearable": True})
+    except Exception:
+        targets.append({"id": "metrics_snapshot", "label": "遥测快照",
+                        "path": METRICS_STATE, "kind": "entries", "bytes": 0,
+                        "entries": 0, "oldest": None, "clearable": True})
+    for tid, label, store in (("telemetry_raw", "遥测原始块", TELEM_RAW),
+                              ("telemetry_rollup", "遥测指标块", TELEM_ROLL)):
+        try:
+            st = store.stats()
+        except Exception:
+            st = {}
+        targets.append({"id": tid, "label": label,
+                        "path": str(getattr(store, "root", "") or ""), "kind": "files",
+                        "files": int(st.get("blocks") or 0),
+                        "bytes": int(st.get("bytes") or 0),
+                        "oldest": st.get("oldest"), "clearable": True})
+    try:
+        experimental = _compression_probe(fs.get("fstype", "unknown"))
+    except Exception:
+        experimental = {"fstype": fs.get("fstype", "unknown"),
+                        "transparent_compression": "unknown", "tool": None,
+                        "available": False, "note": "探测失败", "detail": {},
+                        "supported_fstypes": ["btrfs", "zfs", "ntfs", "ntfs3"]}
+    return {"fs": fs, "targets": targets, "experimental": experimental}
+
+
+@app.get("/api/ui/storage")
+async def ui_storage():
+    try:
+        return _storage_snapshot()
+    except Exception:
+        return {"fs": {"path": _REPO, "fstype": "unknown", "mount": _REPO,
+                       "total_bytes": 0, "free_bytes": 0, "used_bytes": 0},
+                "targets": [],
+                "experimental": {"fstype": "unknown", "transparent_compression": "unknown",
+                                 "tool": None, "available": False, "note": "探测失败",
+                                 "detail": {}, "supported_fstypes": ["btrfs", "zfs", "ntfs", "ntfs3"]}}
+
+
+_STORAGE_TARGETS = ("all", "outputs", "backups", "notifications",
+                    "metrics_snapshot", "telemetry_raw", "telemetry_rollup")
+
+
+def _prune_telemetry_store(store: Any) -> dict[str, Any]:
+    """按保留策略剪枝遥测块存储，返回释放的 bytes/files。"""
+    try:
+        before = store.stats()
+        res = store.prune(time.time())
+        after = store.stats()
+        return {
+            "removed_blocks": int(res.get("removed") or 0),
+            "files": max(0, int(before.get("blocks") or 0) - int(after.get("blocks") or 0)),
+            "bytes": max(0, int(before.get("bytes") or 0) - int(after.get("bytes") or 0)),
+        }
+    except Exception:
+        return {"removed_blocks": 0, "files": 0, "bytes": 0}
+
+
+@app.post("/api/ui/storage")
+async def ui_storage_op(request: Request):
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="body 必须是 JSON 对象")
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="body 必须是 JSON 对象")
+    op = str(payload.get("op") or "")
+    if op != "prune":
+        raise HTTPException(status_code=400, detail="未知操作")
+    target = str(payload.get("target") or "all")
+    if target not in _STORAGE_TARGETS:
+        raise HTTPException(status_code=400, detail="未知目标")
+    try:
+        days = int(payload.get("keep_days") or _log_policy()["keep_days"])
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="keep_days 必须是整数")
+    before = _storage_snapshot()
+    removed: dict[str, Any] = {}
+    try:
+        if target == "all":
+            removed.update(_prune_logs("all", days))
+        elif target == "metrics_snapshot":
+            removed.update(_prune_logs("metrics", days))
+        elif target in ("outputs", "backups", "notifications"):
+            removed.update(_prune_logs(target, days))
+    except Exception:
+        pass
+    if "metrics" in removed:
+        removed["metrics_snapshot"] = removed.pop("metrics")
+    if target in ("all", "telemetry_raw"):
+        removed["telemetry_raw"] = _prune_telemetry_store(TELEM_RAW)
+    if target in ("all", "telemetry_rollup"):
+        removed["telemetry_rollup"] = _prune_telemetry_store(TELEM_ROLL)
+    after = _storage_snapshot()
+    try:
+        before_bytes = sum(int(t.get("bytes") or 0) for t in before.get("targets", []))
+        after_bytes = sum(int(t.get("bytes") or 0) for t in after.get("targets", []))
+        freed = max(0, before_bytes - after_bytes)
+    except Exception:
+        freed = 0
+    return {"removed": removed, "freed_bytes": freed, "storage": after}
+
+
+_ABOUT_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
+
+
+def _git_run(args: list[str]) -> subprocess.CompletedProcess | None:
+    try:
+        return subprocess.run(["git", "-C", _REPO, *args],
+                              capture_output=True, text=True, timeout=3)
+    except Exception:
+        return None
+
+
+def _git_info() -> dict[str, Any]:
+    info: dict[str, Any] = {"commit": "unknown", "short": "unknown", "branch": "",
+                            "describe": "", "date": "", "subject": "", "dirty": False,
+                            "remote": ""}
+    p = _git_run(["rev-parse", "HEAD"])
+    if p is not None and p.returncode == 0:
+        info["commit"] = p.stdout.strip() or "unknown"
+        info["short"] = info["commit"][:7]
+    p = _git_run(["rev-parse", "--abbrev-ref", "HEAD"])
+    if p is not None and p.returncode == 0:
+        info["branch"] = p.stdout.strip()
+    p = _git_run(["describe", "--tags", "--always", "--dirty"])
+    if p is not None and p.returncode == 0:
+        info["describe"] = p.stdout.strip()
+    p = _git_run(["log", "-1", "--format=%cI|%s"])
+    if p is not None and p.returncode == 0 and "|" in p.stdout:
+        date, subject = p.stdout.strip().split("|", 1)
+        info["date"] = date
+        info["subject"] = subject
+    p = _git_run(["status", "--porcelain"])
+    if p is not None and p.returncode == 0:
+        info["dirty"] = bool(p.stdout.strip())
+    p = _git_run(["remote", "get-url", "origin"])
+    if p is not None and p.returncode == 0:
+        info["remote"] = p.stdout.strip()
+    return info
+
+
+def _about_info() -> dict[str, Any]:
+    now = time.time()
+    cached = _ABOUT_CACHE.get("data")
+    if cached and now - float(_ABOUT_CACHE.get("ts") or 0) < 30:
+        return cached
+    git = _git_info()
+    recent: list[dict[str, Any]] = []
+    p = _git_run(["log", "-10", "--format=%h|%cs|%s"])
+    if p is not None and p.returncode == 0:
+        for line in p.stdout.splitlines():
+            parts = line.split("|", 2)
+            if len(parts) == 3:
+                recent.append({"hash": parts[0], "date": parts[1], "subject": parts[2]})
+    uncommitted: list[str] = []
+    p = _git_run(["status", "--porcelain"])
+    if p is not None and p.returncode == 0:
+        for line in p.stdout.splitlines():
+            f = line[3:].strip()
+            if f:
+                uncommitted.append(f)
+    try:
+        py = sys.version.split()[0]
+    except Exception:
+        py = "unknown"
+    data = {
+        "name": "NekoOLMR",
+        "version": git.get("describe") or git.get("short") or "unknown",
+        "git": git,
+        # patches.count = 最近提交数（与 recent 列表同口径，上限 10）
+        "patches": {"count": len(recent), "recent": recent},
+        "uncommitted": {"count": len(uncommitted), "files": uncommitted[:20]},
+        "runtime": {
+            "python": py,
+            "started_at": STARTED_AT if STARTED_AT else None,
+            "uptime_s": int(now - STARTED_AT) if STARTED_AT else 0,
+        },
+    }
+    _ABOUT_CACHE["ts"] = now
+    _ABOUT_CACHE["data"] = data
+    return data
+
+
+@app.get("/api/ui/about")
+async def ui_about():
+    try:
+        return _about_info()
+    except Exception:
+        return {"name": "NekoOLMR", "version": "unknown",
+                "git": {"commit": "unknown", "short": "unknown", "branch": "",
+                        "describe": "", "date": "", "subject": "", "dirty": False,
+                        "remote": ""},
+                "patches": {"count": 0, "recent": []},
+                "uncommitted": {"count": 0, "files": []},
+                "runtime": {"python": "unknown", "started_at": None, "uptime_s": 0}}
+
+
 @app.get("/api/ui/logs")
 async def ui_logs():
     notify_path = str(getattr(_notify_store(), "path", "") or "")
@@ -6887,12 +7218,24 @@ def _series_bucket(eff_window: int, max_points: int = _SERIES_MAX_POINTS) -> int
     return _SERIES_STEPS[-1]
 
 
-def _series_points(rows: list[dict], rolls: list[dict], eff_window: int) -> list[dict]:
-    """整窗时间桶序列（≤96 点）：图表直接用；修复 calls 裁剪后图表只覆盖末尾一小段。"""
-    bucket = _series_bucket(eff_window)
-    now = time.time()
-    start = int((now - eff_window) // bucket * bucket)
-    count = max(1, int(math.ceil(eff_window / bucket)) + 1)
+def _clamp_bucket(bucket: int | None, eff_window: int) -> int:
+    """序列桶宽：显式 bucket 优先，否则按窗口自动选档；夹到 [1s, 86400s]。"""
+    try:
+        b = int(bucket) if bucket else _series_bucket(eff_window)
+    except (TypeError, ValueError):
+        b = _series_bucket(eff_window)
+    return max(1, min(b, 86400))
+
+
+def _series_points(rows: list[dict], rolls: list[dict], eff_window: int,
+                   start: float | None = None, end: float | None = None,
+                   bucket: int | None = None) -> list[dict]:
+    """整窗时间桶序列（≤96 点）：图表直接用；支持自定义区间 start/end 与桶宽。"""
+    bucket = _clamp_bucket(bucket, eff_window)
+    now = end or time.time()
+    start_ts = int((start if start is not None else now - eff_window) // bucket * bucket)
+    count = max(1, int(math.ceil((now - start_ts) / bucket)) + 1)
+    start = start_ts  # 下方桶索引以 start_ts 为原点
     buckets = [{"ts": start + i * bucket, "n": 0, "errors": 0, "ms_sum": 0.0, "ms": []} for i in range(count)]
     for m in rows:
         try:
@@ -6938,15 +7281,18 @@ def _series_points(rows: list[dict], rolls: list[dict], eff_window: int) -> list
     return out
 
 
-def _metrics_agg(eff_window: int) -> dict[str, Any]:
+def _metrics_agg(eff_window: int, since: float | None = None, until: float | None = None,
+                 bucket: int | None = None) -> dict[str, Any]:
     """指标聚合（原始行 + 分钟 rollup），总览与指标页共用。
 
     calls 为裁剪后的最近 _CALLS_LIMIT 条白名单字段行；聚合字段（summary/cost/
     cache/usage/rollup）仍按窗口内全部原始行 + rollup 计算，不因裁剪失真。
+    自定义区间：since/until 给定时按 [since, until] 过滤；否则沿用 eff_window。
     """
-    cutoff = time.time() - eff_window
-    rows = [m for m in METRICS if m["ts"] >= cutoff]
-    rolls = [r for r in METRICS_ROLLUP.values() if float(r.get("ts") or 0) >= cutoff]
+    end = until if until is not None else time.time()
+    cutoff = since if since is not None else end - eff_window
+    rows = [m for m in METRICS if cutoff <= float(m.get("ts") or 0) <= end]
+    rolls = [r for r in METRICS_ROLLUP.values() if cutoff <= float(r.get("ts") or 0) <= end]
     latencies = sorted(m["ms"] for m in rows)
     for r in rolls:
         latencies.extend(float(x) for x in (r.get("ms") or []))
@@ -7031,12 +7377,14 @@ def _metrics_agg(eff_window: int) -> dict[str, Any]:
         {k: m.get(k) for k in _CALLS_FIELDS}
         for m in rows[-_CALLS_LIMIT:]
     ]
-    series_out = _series_points(rows, rolls, eff_window)
+    eff_bucket = _clamp_bucket(bucket, eff_window)
+    series_out = _series_points(rows, rolls, eff_window, start=since, end=until, bucket=eff_bucket)
     return {
         "window_seconds": eff_window,
+        "range": {"since": since, "until": until},
         "calls": calls_out,
         "series": series_out,
-        "series_meta": {"bucket": _series_bucket(eff_window), "points": len(series_out)},
+        "series_meta": {"bucket": eff_bucket, "points": len(series_out)},
         "calls_meta": {
             "schema": "trimmed-v1",
             "fields": list(_CALLS_FIELDS),
@@ -7095,31 +7443,41 @@ def _metrics_agg(eff_window: int) -> dict[str, Any]:
     }
 
 
+def _parse_ts_arg(v: Any) -> float | None:
+    """解析秒级时间戳或 ISO8601；空值 → None；非法 → HTTPException(400)。"""
+    if v in (None, ""):
+        return None
+    raw = str(v).strip()
+    try:
+        return float(raw)
+    except ValueError:
+        pass
+    try:
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="时间参数需为秒级时间戳或 ISO8601")
+
+
 @app.get("/api/ui/metrics")
-async def ui_metrics(window: int = 900):
-    return _metrics_agg(max(30, min(window, 7 * 86400)))
+async def ui_metrics(window: int = 900, since: str | None = None,
+                     until: str | None = None, bucket: int | None = None):
+    since_ts = _parse_ts_arg(since)
+    until_ts = _parse_ts_arg(until)
+    if since_ts is not None and until_ts is not None:
+        if since_ts > until_ts:
+            since_ts, until_ts = until_ts, since_ts
+        eff = max(30, min(int(until_ts - since_ts), 30 * 86400))
+        return _metrics_agg(eff, since=since_ts, until=until_ts, bucket=bucket)
+    return _metrics_agg(max(30, min(window, 7 * 86400)), bucket=bucket)
 
 
 @app.get("/api/ui/metrics/history")
 async def ui_metrics_history(since: str | None = None, until: str | None = None,
                              kind: str = "rollup", bucket: int = 60):
     """按时间范围查询历史遥测（读磁盘块，支持日历/时钟回看；since/until 接受秒级时间戳或 ISO8601）。"""
-    def _parse_ts(v):
-        if v in (None, ""):
-            return None
-        raw = str(v).strip()
-        try:
-            return float(raw)
-        except ValueError:
-            pass
-        try:
-            return datetime.fromisoformat(raw.replace("Z", "+00:00")).timestamp()
-        except ValueError:
-            raise HTTPException(status_code=400, detail="since/until 需为秒级时间戳或 ISO8601")
-
     now = time.time()
-    until = _parse_ts(until) or now
-    since = _parse_ts(since) or until - 86400
+    until = _parse_ts_arg(until) or now
+    since = _parse_ts_arg(since) or until - 86400
     if since > until:
         since, until = until, since
     bucket = max(60, min(int(bucket or 60), 86400))
