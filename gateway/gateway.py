@@ -6875,6 +6875,69 @@ def _rollup_model_rows(rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+_SERIES_STEPS = (1, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 21600, 43200, 86400)
+_SERIES_MAX_POINTS = 96
+
+
+def _series_bucket(eff_window: int, max_points: int = _SERIES_MAX_POINTS) -> int:
+    """窗口序列桶宽：选使点数 ≤ max_points 的最小档。"""
+    for b in _SERIES_STEPS:
+        if eff_window / b <= max_points:
+            return b
+    return _SERIES_STEPS[-1]
+
+
+def _series_points(rows: list[dict], rolls: list[dict], eff_window: int) -> list[dict]:
+    """整窗时间桶序列（≤96 点）：图表直接用；修复 calls 裁剪后图表只覆盖末尾一小段。"""
+    bucket = _series_bucket(eff_window)
+    now = time.time()
+    start = int((now - eff_window) // bucket * bucket)
+    count = max(1, int(math.ceil(eff_window / bucket)) + 1)
+    buckets = [{"ts": start + i * bucket, "n": 0, "errors": 0, "ms_sum": 0.0, "ms": []} for i in range(count)]
+    for m in rows:
+        try:
+            ts = float(m.get("ts") or 0)
+        except (TypeError, ValueError):
+            continue
+        idx = int((ts - start) // bucket)
+        if idx < 0 or idx >= count:
+            continue
+        b = buckets[idx]
+        b["n"] += 1
+        if int(m.get("status") or 0) >= 400:
+            b["errors"] += 1
+        ms_v = float(m.get("ms") or 0)
+        b["ms_sum"] += ms_v
+        if len(b["ms"]) < 64:
+            b["ms"].append(round(ms_v, 1))
+    for r in rolls:
+        try:
+            ts = float(r.get("ts") or 0)
+        except (TypeError, ValueError):
+            continue
+        idx = int((ts - start) // bucket)
+        if idx < 0 or idx >= count:
+            continue
+        b = buckets[idx]
+        b["n"] += int(r.get("n") or 0)
+        b["errors"] += int(r.get("errors") or 0)
+        b["ms_sum"] += float(r.get("ms_sum") or 0)
+        for x in (r.get("ms") or [])[:64]:
+            if len(b["ms"]) < 64:
+                try:
+                    b["ms"].append(round(float(x), 1))
+                except (TypeError, ValueError):
+                    pass
+    out = []
+    for b in buckets:
+        ms = sorted(b["ms"])
+        p95 = ms[min(len(ms) - 1, int(len(ms) * 0.95))] if ms else 0.0
+        out.append({"ts": b["ts"], "n": b["n"], "errors": b["errors"],
+                    "avg_ms": round(b["ms_sum"] / b["n"], 1) if b["n"] else 0.0,
+                    "p95_ms": p95})
+    return out
+
+
 def _metrics_agg(eff_window: int) -> dict[str, Any]:
     """指标聚合（原始行 + 分钟 rollup），总览与指标页共用。
 
@@ -6968,9 +7031,12 @@ def _metrics_agg(eff_window: int) -> dict[str, Any]:
         {k: m.get(k) for k in _CALLS_FIELDS}
         for m in rows[-_CALLS_LIMIT:]
     ]
+    series_out = _series_points(rows, rolls, eff_window)
     return {
         "window_seconds": eff_window,
         "calls": calls_out,
+        "series": series_out,
+        "series_meta": {"bucket": _series_bucket(eff_window), "points": len(series_out)},
         "calls_meta": {
             "schema": "trimmed-v1",
             "fields": list(_CALLS_FIELDS),
@@ -7117,6 +7183,7 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
         win = 3600
     win = max(60, min(win, 7 * 86400))
     cut = time.time() - win
+    time_step = 3600 if win > 4 * 3600 else 900
     try:
         raw_entries = [e for e in METRICS if float(e.get("ts") or 0) >= cut]
     except Exception:
@@ -7165,9 +7232,8 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
                 return "5xx"
             return "其他"
         if dim == "time":
-            step = 3600 if win > 4 * 3600 else 900
             try:
-                return int(float(e.get("ts") or 0) // step) * step
+                return int(float(e.get("ts") or 0) // time_step) * time_step
             except (TypeError, ValueError):
                 return 0
         return str(e.get("model") or backend or "?")
@@ -7217,8 +7283,20 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
             if _ce.get("priced"):
                 a["priced"] += w
 
+    if dim == "time":
+        # 时间维：整段窗口补空桶 + 按时间升序（修复排序按计数导致的时间跳序/只见局部）
+        cur = int(cut // time_step * time_step)
+        end_ts = time.time() + time_step
+        while cur <= end_ts:
+            agg.setdefault(cur, {"key": cur, "n": 0, "errors": 0, "ms": [], "ms_sum": 0.0,
+                                 "ms_cnt": 0, "tin": 0, "tout": 0,
+                                 "theo": 0.0, "act": 0.0, "sav": 0.0, "priced": 0})
+            cur += time_step
+        ordered = [agg[k] for k in sorted(agg)]
+    else:
+        ordered = list(agg.values())
     rows = []
-    for a in agg.values():
+    for a in ordered:
         ms = sorted(a["ms"])
         n = len(ms)
         p95 = ms[min(n - 1, int(n * 0.95))] if n else 0.0
@@ -7240,7 +7318,8 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
                 "priced_calls": a["priced"],
             }
         )
-    rows.sort(key=lambda r: (-r["n"], r["key"]))
+    if dim != "time":
+        rows.sort(key=lambda r: (-r["n"], r["key"]))
     allms = sorted(_num(e.get("ms")) for e in entries)
     total = sum(a["n"] for a in agg.values())
     total_ms = sum(a["ms_sum"] for a in agg.values())

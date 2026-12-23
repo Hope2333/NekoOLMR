@@ -1,6 +1,7 @@
 /* NekoOLMR WebUI · pages/metrics.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, esc, fmtCtx, fmtInt, jsonFetch, metricsWindow, reduceMotion, statTile, toast } from "../core.js";
 import { smoothPath } from "../../ui.js";
+import { seriesToBuckets } from "../chart-data.js";
 import { downloadText, timestampName, toCsv } from "../export.js";
 /* --------------------------------------------------------------- metrics */
 
@@ -64,7 +65,7 @@ function renderChart(metrics) {
   const padRight = 40; // 右轴计数标签留白
   const series = chartSeries();
   const winSec = metrics?.window_seconds || metricsWindow();
-  const buckets = bucketize(metrics?.calls || [], winSec, 15);
+  const buckets = seriesToBuckets(metrics?.series) || bucketize(metrics?.calls || [], winSec, 15);
   const values = buckets.map((b) => b.p95);
   const peak = Math.max(60, ...values) * 1.18;
   const peakCalls = Math.max(1, ...buckets.map((b) => b.n));

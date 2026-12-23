@@ -1,6 +1,7 @@
 /* NekoOLMR WebUI · pages/overview.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, act, clockLabel, emptyRow, esc, fmtCtx, fmtInt, pill, reduceMotion, rel, state } from "../core.js";
 import { hudLampState } from "../hud.js";
+import { sparkFromSeries } from "../chart-data.js";
 /* --------------------------------------------------------------- overview */
 
 function renderGpu(gpu) {
@@ -101,6 +102,8 @@ function sparkBuckets() {
   const BUCKETS = 48;
   const now = Date.now() / 1000;
   const span = 86400;
+  const fromSeries = sparkFromSeries(state.metrics24h && state.metrics24h.series, now, span, BUCKETS);
+  if (fromSeries) return fromSeries;
   const counts = new Array(BUCKETS).fill(0);
   const errs = new Array(BUCKETS).fill(0);
   const ms = Array.from({ length: BUCKETS }, () => []);
