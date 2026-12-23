@@ -38,8 +38,8 @@ describe("页面子元素交错入场", () => {
 });
 
 describe("每日柱入场", () => {
-  test("ds-bar-in 关键帧只用 transform/opacity", () => {
-    const body = keyframeBody("ds-bar-in");
+  test("usg-bar-in 关键帧只用 transform/opacity", () => {
+    const body = keyframeBody("usg-bar-in");
     expect(body).not.toBeNull();
     expect(body).toContain("transform");
     expect(body).toContain("opacity");
@@ -47,16 +47,16 @@ describe("每日柱入场", () => {
 });
 
 describe("reduced-motion 覆盖新动画", () => {
-  test("prefers-reduced-motion 块关闭 page-child 与 ds-bar 动画", () => {
+  test("prefers-reduced-motion 块关闭 page-child 与 usg-bar 动画", () => {
     // 找到 reduced-motion 块内同时含 page-child 与 ds-bar 的规则
     expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\.page\[data-active\]\.page-enter\s*>\s*\*[^}]*animation:\s*none\s*!important/);
-    expect(css).toMatch(/\.ds-bar[^}]*animation:\s*none\s*!important/);
+    expect(css).toMatch(/\.usg-bar[^}]*animation:\s*none\s*!important/);
   });
 });
 
 describe("不 animate 布局属性", () => {
-  test("page-child-in / ds-bar-in 关键帧 body 不含 width/height/left/top", () => {
-    for (const name of ["page-child-in", "ds-bar-in"]) {
+  test("page-child-in / usg-bar-in 关键帧 body 不含 width/height/left/top", () => {
+    for (const name of ["page-child-in", "usg-bar-in"]) {
       const body = keyframeBody(name);
       expect(body).not.toBeNull();
       expect(body).not.toMatch(/\b(width|height|left|top)\s*:/);

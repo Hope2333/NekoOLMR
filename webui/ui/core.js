@@ -1,7 +1,7 @@
 /* NekoOLMR WebUI · core.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast } from "../ui.js";
 import { refreshBlueprints } from "./pages/blueprints.js";
-import { loadDeepSeekUsage, loadHistory, refreshLogs, renderBars, renderChart, renderMetricStats } from "./pages/metrics.js";
+import { loadHistory, loadUsage, refreshLogs, renderBars, renderChart, renderMetricStats } from "./pages/metrics.js";
 import { refreshProviders, renderModels } from "./pages/models.js";
 import { refreshNet } from "./pages/net.js";
 import { renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, renderStats, renderTierHistory } from "./pages/overview.js";
@@ -1017,7 +1017,7 @@ function applyPage(name) {
     refreshMetrics();
     refreshLogs();
     loadHistory();
-    loadDeepSeekUsage();
+    loadUsage();
   }
   if (name === "models") {
     renderModels();

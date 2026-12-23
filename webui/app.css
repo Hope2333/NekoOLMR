@@ -4457,18 +4457,18 @@ body[data-audience="novice"] #page-settings .hint { line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .chart-tip, .hist-tip { transition: none; } }
 @media (max-width: 600px) { .mq-state { margin-left: 0; width: 100%; } .hist-table td, .hist-table th { padding: 4px 6px; font-size: 11px; } }
 
-/* DeepSeek 平台用量卡（#ds-usage）：副标题 + 表格分组 + 每日柱图 */
-#ds-usage .card-head { flex-wrap: wrap; }
-#ds-usage .card-head .hint { white-space: nowrap; }
-#ds-stats { margin-bottom: var(--sp-4); }
-.ds-sub { margin: var(--sp-4) 0 var(--sp-2); }
-.ds-sub h4 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--on-surface-variant); }
-.ds-sub:first-child { margin-top: 0; }
-.ds-daily { margin-top: var(--sp-4); }
-.ds-daily .card-head { margin-bottom: var(--sp-2); }
-.ds-daily svg.chart { height: 150px; }
-#ds-usage .table-wrap + .ds-sub { margin-top: var(--sp-5); }
-.ds-unavailable {
+/* 平台用量卡（#usage）：本项目自有记账 · 磁贴 + 每日柱图 + 明细表 */
+#usage .card-head { flex-wrap: wrap; }
+#usage .card-head .hint { white-space: nowrap; }
+#usage-stats { margin-bottom: var(--sp-4); }
+.usg-sub { margin: var(--sp-4) 0 var(--sp-2); }
+.usg-sub h4 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--on-surface-variant); }
+.usg-sub:first-child { margin-top: 0; }
+.usg-daily { margin-top: var(--sp-4); }
+.usg-daily .card-head { margin-bottom: var(--sp-2); }
+.usg-daily svg.chart { height: 150px; }
+#usage .table-wrap + .usg-sub { margin-top: var(--sp-5); }
+.usg-empty {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -4476,15 +4476,15 @@ body[data-audience="novice"] #page-settings .hint { line-height: 1.5; }
   color: var(--on-surface-variant);
   font-size: 12.5px;
 }
-.ds-unavailable .hint { font-family: var(--font-mono); font-size: 11.5px; }
+.usg-empty .hint { font-family: var(--font-mono); font-size: 11.5px; }
 /* 每日柱逐条 scaleY 入场（仅 transform/opacity，不用布局属性） */
-.ds-bar { transform-box: fill-box; transform-origin: bottom; animation: ds-bar-in var(--motion-ms, 220ms) var(--ease-decel) both; }
-@keyframes ds-bar-in { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 0.6; } }
+.usg-bar { transform-box: fill-box; transform-origin: bottom; animation: usg-bar-in var(--motion-ms, 220ms) var(--ease-decel) both; }
+@keyframes usg-bar-in { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 0.6; } }
 
 /* 新动效在 reduce-motion 下统一关闭（保留可见最终态） */
 @media (prefers-reduced-motion: reduce) {
   .page[data-active].page-enter > * { animation: none !important; }
-  .ds-bar { animation: none !important; }
+  .usg-bar { animation: none !important; }
 }
 
 /* 设置·系统：存储与缓存管理（Prism：无阴影、无侧条、tabular-nums、主题变量） */

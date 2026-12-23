@@ -31,7 +31,7 @@ function segBlock(src, id) {
 }
 
 describe("HTML .seg 高亮层齐备", () => {
-  for (const id of ["mq-metric", "ds-daily-metric", "net-bypass-seg", "theme-seg", "rail-seg", "nav-seg", "brand-seg", "audience-seg", "ana-dim", "inv-kind", "palette-seg", "edit-seg"]) {
+  for (const id of ["mq-metric", "usage-range", "usage-daily-metric", "net-bypass-seg", "theme-seg", "rail-seg", "nav-seg", "brand-seg", "audience-seg", "ana-dim", "inv-kind", "palette-seg", "edit-seg"]) {
     test(`#${id} 首子节点是 .seg-hl`, () => {
       const blk = segBlock(html, id);
       expect(blk).toContain('<span class="seg-hl"');
@@ -108,8 +108,8 @@ describe("动态揭示路径高亮补位（CDP 实测暴露）", () => {
     const body = settings.slice(settings.indexOf("function syncExtControls"), settings.indexOf("async function refreshSettings"));
     expect(body).toContain("positionSegHl(s)");
   });
-  test("metrics.js ds-daily 面板揭示后补定位高亮层", () => {
-    expect(metrics).toContain('positionSegHl($("#ds-daily-metric"))');
+  test("metrics.js usage 面板揭示后补定位高亮层", () => {
+    expect(metrics).toContain('positionSegHl($("#usage-range"))');
   });
 });
 

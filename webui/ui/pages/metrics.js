@@ -1,7 +1,7 @@
 /* NekoOLMR WebUI · pages/metrics.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, esc, fmtCtx, fmtInt, jsonFetch, metricsWindow, positionSegHl, reduceMotion, refreshMetrics, state, statTile, syncSeg, toast, wireSeg } from "../core.js";
 import { smoothPath } from "../../ui.js";
-import { DS_DAILY_COLUMNS, dsDailyMax, dsDailySeries, dsKeyRows, dsModelRows, dsTotals, fmtMoney, histGeometry, histSummary, mqHistoryQuery, mqRangeSecs, parseMqRange, seriesToBuckets } from "../chart-data.js";
+import { fmtMoney, fxSymbol, histGeometry, histSummary, mqHistoryQuery, mqRangeSecs, parseMqRange, seriesToBuckets, usageDaily, usageDailyColumns, usageDailyMax, usageRows, usageTotals } from "../chart-data.js";
 import { fmtRangeLabel, mountRangePicker } from "../calendar-picker.js";
 import { downloadText, timestampName, toCsv } from "../export.js";
 /* --------------------------------------------------------------- metrics */
@@ -718,101 +718,90 @@ function exportHistory() {
   downloadText(timestampName("metrics-history"), csv);
 }
 
-/* ---- DeepSeek 平台用量卡（/api/ui/billing/deepseek，参考 platform.deepseek.com/usage） ---- */
-let dsSnap = null;
-let dsDailyMetric = "cost"; // cost | tokens
-let dsWarned = false; // 接口未就绪时只提示一次，避免反复报错
+/* ---- 平台用量卡（#usage）：本项目自有记账，非 provider 官方账单 ----
+ * 数据源：/api/ui/metrics（summary/series/cache/cost/billing）+ /api/ui/analysis
+ * （dim=model / dim=account / dim=time）+ /api/ui/billing（币种回退）。 */
+const USAGE_RANGES = { 86400: "24 小时", 259200: "3 日", 604800: "7 日" };
+const USAGE_RANGE_DEFAULT = 259200;
+let usageWindow = USAGE_RANGE_DEFAULT;
+let usageMetric = "cost"; // cost | tokens | count
+let usageData = null; // { metrics, model, account, daily, billing }
 
-function dsMoney(cur, amount) {
-  const v = Number(amount || 0);
-  if (cur === "USD") return `US$${v.toFixed(2)}`;
-  if (cur === "CNY") return `¥${v.toFixed(2)}`;
-  return `${cur} ${v.toFixed(2)}`;
+function usageRange() {
+  const v = Number(localStorage.getItem("olmr.usageRange") || 0);
+  return USAGE_RANGES[v] ? v : USAGE_RANGE_DEFAULT;
 }
 
-/** {CUR:amt} → 「US$0.00 / ¥18.48」（按 prefer 顺序，其余按字母序补后）。 */
-function dsMoneyStr(map, prefer = ["CNY"]) {
-  const src = map && typeof map === "object" ? map : {};
-  const keys = Object.keys(src);
-  const ord = [...prefer.filter((c) => keys.includes(c)), ...keys.filter((c) => !prefer.includes(c)).sort()];
-  return ord.map((c) => dsMoney(c, src[c])).join(" / ") || "—";
+function usageTip(d, billing) {
+  return `${d.label} · ${fmtInt(d.n)} 次 · 入 ${fmtInt(d.tokens_in)} · 出 ${fmtInt(d.tokens_out)} · 缓存命中 ${fmtInt(d.tokens_cached)} · 合计 ${fmtInt(d.tokens_total)} · 费用 ${fmtMoney(d.cost, billing)}`;
 }
 
-const dsCost = (v) => `¥${Number(v || 0).toFixed(2)}`;
-
-function dsDayLabel(ts) {
-  const d = new Date(Number(ts || 0) * 1000);
-  return `${d.getMonth() + 1}/${d.getDate()}`;
-}
-
-function dsDailyTipText(d) {
-  return `${dsDayLabel(d.ts)} · ${fmtInt(d.requests)} 次 · ${fmtInt(d.tokens)} tok · ${dsCost(d.cost)}`;
-}
-
-function renderDsDailyChart(series) {
-  const svg = $("#ds-daily");
+function renderUsageDaily() {
+  const svg = $("#usage-daily");
   if (!svg) return;
+  const daily = usageData?.daily || [];
+  const billing = usageData?.billing;
   const width = Math.max(320, Math.round(svg.clientWidth || 720));
   const height = Math.round(svg.getBoundingClientRect().height || 150);
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-  if (!series.length) {
+  if (!daily.length) {
     svg.innerHTML = "";
-    svg._ds = null;
+    svg._usg = null;
     return;
   }
-  const padL = 42;
+  const padL = 46;
   const padR = 12;
   const padT = 12;
   const padB = 22;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
   const baseY = height - padB;
-  const metric = dsDailyMetric;
-  const max = dsDailyMax(series, metric) || 1;
-  const stepX = plotW / Math.max(1, series.length);
-  const barW = Math.max(2, Math.min(18, stepX * 0.66));
-  const val = (d) => (metric === "tokens" ? d.tokens : d.cost);
+  const rate = Number(billing?.rate) || 1;
+  const max = usageDailyMax(daily, usageMetric, rate) || 1;
+  const stepX = plotW / Math.max(1, daily.length);
+  const barW = Math.max(2, Math.min(22, stepX * 0.66));
+  const val = (d) => (usageMetric === "tokens" ? d.tokens_total : usageMetric === "count" ? d.n : d.cost * rate);
   const y = (v) => padT + (1 - v / max) * plotH;
-  const bars = series.map((d, i) => {
+  const bars = daily.map((d, i) => {
     const top = y(val(d));
     const h = Math.max(0, baseY - top);
     const cx = padL + i * stepX + stepX / 2;
-    return `<rect class="ds-bar" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="var(--prism-violet)" opacity="0.6" data-i="${i}"><title>${dsDailyTipText(d)}</title></rect>`;
+    return `<rect class="usg-bar" x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="var(--prism-violet)" opacity="0.6" data-i="${i}"><title>${esc(usageTip(d, billing))}</title></rect>`;
   }).join("");
   const axis = [0, 0.5, 1].map((f) => {
-    const v = Math.round(max * f);
-    const label = metric === "tokens" ? fmtInt(v) : `¥${v.toFixed(2)}`;
-    return `<text x="${padL - 6}" y="${(baseY - f * plotH + 3).toFixed(1)}" fill="var(--on-surface-variant)" font-size="9" text-anchor="end" font-family="var(--font-mono)">${label}</text>`;
+    const v = max * f;
+    const label = usageMetric === "cost" ? fmtMoney(v / rate, billing) : fmtInt(Math.round(v));
+    return `<text x="${padL - 6}" y="${(baseY - f * plotH + 3).toFixed(1)}" fill="var(--on-surface-variant)" font-size="9" text-anchor="end" font-family="var(--font-mono)">${esc(label)}</text>`;
   }).join("");
-  const first = series[0];
-  const last = series[series.length - 1];
+  const first = daily[0];
+  const last = daily[daily.length - 1];
   svg.innerHTML = `
     <line x1="${padL}" x2="${width - padR}" y1="${baseY}" y2="${baseY}" stroke="var(--outline-variant)" stroke-width="0.5"/>
     ${bars}
     ${axis}
-    <text x="${padL}" y="${height - 6}" fill="var(--on-surface-variant)" font-size="9" font-family="var(--font-mono)">${dsDayLabel(first.ts)}</text>
-    <text x="${width - padR}" y="${height - 6}" text-anchor="end" fill="var(--on-surface-variant)" font-size="9" font-family="var(--font-mono)">${dsDayLabel(last.ts)}</text>
-    <rect class="ds-hit" x="${padL}" y="0" width="${plotW}" height="${height}" fill="transparent"/>`;
-  svg._ds = { series, width, height, padL, plotW, stepX };
+    <text x="${padL}" y="${height - 6}" fill="var(--on-surface-variant)" font-size="9" font-family="var(--font-mono)">${esc(first.label)}</text>
+    <text x="${width - padR}" y="${height - 6}" text-anchor="end" fill="var(--on-surface-variant)" font-size="9" font-family="var(--font-mono)">${esc(last.label)}</text>
+    <rect class="usg-hit" x="${padL}" y="0" width="${plotW}" height="${height}" fill="transparent"/>`;
+  svg._usg = { daily, width, height, padL, plotW, stepX, billing };
 }
 
-function wireDsDailyHover() {
-  const svg = $("#ds-daily");
-  if (!svg || svg._wired) return;
-  svg._wired = "1";
-  const tip = $("#ds-daily-tip");
+function wireUsageDailyHover() {
+  const svg = $("#usage-daily");
+  if (!svg || svg._usgWired) return;
+  svg._usgWired = "1";
+  const tip = $("#usage-daily-tip");
   const hide = () => tip?.classList.remove("on");
   svg.addEventListener("pointermove", (ev) => {
-    const d = svg._ds;
+    const d = svg._usg;
     if (!d || !tip) return;
     const rect = svg.getBoundingClientRect();
     if (!rect.width) return;
     const px = ((ev.clientX - rect.left) / rect.width) * d.width;
     let i = Math.floor((px - d.padL) / Math.max(1, d.stepX));
-    i = Math.max(0, Math.min(d.series.length - 1, i));
-    const day = d.series[i];
+    i = Math.max(0, Math.min(d.daily.length - 1, i));
+    const day = d.daily[i];
     if (!day) return;
-    tip.innerHTML = dsDailyTipText(day);
+    tip.innerHTML = esc(usageTip(day, d.billing));
     const cx = d.padL + i * d.stepX + d.stepX / 2;
     tip.style.left = `${((cx / d.width) * 100).toFixed(2)}%`;
     tip.classList.add("on");
@@ -820,121 +809,124 @@ function wireDsDailyHover() {
   svg.addEventListener("pointerleave", hide);
 }
 
-function renderDeepSeekUsage(data) {
-  const body = $("#ds-usage-body");
-  if (!body) return;
-  const status = $("#ds-status");
-  const snap = data?.snapshot;
-  const setHidden = (id, hidden) => { const el = $(id); if (el) el.hidden = hidden; };
-  if (!snap) {
-    dsSnap = null;
-    body.innerHTML = `<div class="ds-unavailable">平台用量暂不可用（需 OpenCLI 登录态）<span class="hint">${esc(data?.refresh_hint || "opencli 登录 platform.deepseek.com 后点「刷新」重试")}</span></div>`;
-    if (status) status.textContent = "暂不可用";
+function usageEmpty(msg) {
+  const stats = $("#usage-stats");
+  if (stats) stats.innerHTML = `<div class="usg-empty">${esc(msg)}<span class="hint">无法读取本网关用量记账接口</span></div>`;
+  for (const [id, cols] of [["#usage-model-body", 5], ["#usage-account-body", 4]]) {
+    const body = $(id);
+    if (body) body.innerHTML = `<tr><td colspan="${cols}" class="empty">该时段无数据</td></tr>`;
+  }
+  const svg = $("#usage-daily");
+  if (svg) { svg.innerHTML = ""; svg._usg = null; }
+}
+
+function renderUsage(data) {
+  const status = $("#usage-status");
+  if (!data?.metrics) {
+    usageData = null;
+    usageEmpty("用量暂不可用");
     return;
   }
-  dsSnap = snap;
-  const totals = dsTotals(snap);
-  const winDays = Number(snap.window?.days) || totals.days || 30;
+  usageData = data;
+  const t = usageTotals(data.metrics);
+  const billing = data.billing;
   const tiles = [
-    { label: "账户余额", value: dsMoneyStr(snap.balances, ["USD", "CNY"]), unit: "", foot: "平台钱包余额" },
-    { label: "累计消费", value: dsMoneyStr(snap.total_costs, ["CNY"]), unit: "", foot: "平台累计账单" },
-    { label: `近 ${winDays} 天消费`, value: dsMoneyStr(totals.cost, ["CNY"]), unit: "", foot: `${totals.days} 天有数据` },
-    { label: "请求", value: fmtInt(totals.requests), unit: "次", foot: `近 ${winDays} 天` },
-    { label: "Tokens", value: fmtInt(totals.tokens), unit: "", foot: "response + cache 合计" },
+    { label: "调用次数", value: fmtInt(t.calls), unit: "次", foot: `错误 ${fmtInt(t.errors)} · 范围 ${USAGE_RANGES[usageWindow] || ""}` },
+    { label: "Tokens（复合）", value: fmtInt(t.tokensTotal), unit: "", foot: `入 ${fmtInt(t.tokensIn)}（缓存命中 ${fmtInt(t.tokensCached)}）· 出 ${fmtInt(t.tokensOut)}（推理 ${fmtInt(t.tokensReasoning)}）` },
+    { label: "费用", value: fmtMoney(t.costActualUsd, billing), unit: "", foot: `理论 ${fmtMoney(t.costTheoreticalUsd, billing)} · 省 ${fmtMoney(t.costSavedUsd, billing)}` },
+    { label: "缓存命中率", value: `${(t.hitRatio * 100).toFixed(1)}%`, unit: "", foot: `${fmtInt(t.promptTokens)} prompt tokens` },
   ];
-  $("#ds-stats").innerHTML = tiles.map(statTile).join("");
+  const stats = $("#usage-stats");
+  if (stats) stats.innerHTML = tiles.map(statTile).join("");
 
-  const models = dsModelRows(snap.by_model);
-  setHidden("#ds-model-head", !models.length);
-  setHidden("#ds-model-wrap", !models.length);
-  if (models.length) {
-    $("#ds-model-body").innerHTML = models.map((m) => `<tr>
-      <td class="mono">${esc(m.model)}</td>
-      <td class="mono">${fmtInt(m.requests)}</td>
-      <td class="mono" title="response ${fmtInt(m.response)} · cache 命中 ${fmtInt(m.cacheHit)} · 未命中 ${fmtInt(m.cacheMiss)}">${fmtInt(m.tokens)}</td>
-      <td class="mono">${dsCost(m.cost)}</td>
-    </tr>`).join("");
+  const modelBody = $("#usage-model-body");
+  if (modelBody) {
+    modelBody.innerHTML = data.model.length
+      ? data.model.map((r) => `<tr>
+          <td class="mono">${esc(r.key)}</td>
+          <td class="mono">${fmtInt(r.n)}</td>
+          <td class="mono">${fmtInt(r.tokensTotal)}</td>
+          <td class="mono">${fmtInt(r.tokensCached)}</td>
+          <td class="mono">${fmtMoney(r.costUsd, billing)}</td>
+        </tr>`).join("")
+      : `<tr><td colspan="5" class="empty">该时段无调用</td></tr>`;
   }
-
-  const keys = dsKeyRows(snap.by_api_key);
-  setHidden("#ds-key-head", !keys.length);
-  setHidden("#ds-key-wrap", !keys.length);
-  if (keys.length) {
-    $("#ds-key-body").innerHTML = keys.map((k) => `<tr>
-      <td>${esc(k.name)}</td>
-      <td class="mono">${esc(k.project || "—")}</td>
-      <td class="mono">${fmtInt(k.requests)}</td>
-      <td class="mono">${fmtInt(k.tokens)}</td>
-      <td class="mono">${dsCost(k.cost)}</td>
-    </tr>`).join("");
+  const accountBody = $("#usage-account-body");
+  if (accountBody) {
+    accountBody.innerHTML = data.account.length
+      ? data.account.map((r) => `<tr>
+          <td>${esc(r.key)}</td>
+          <td class="mono">${fmtInt(r.n)}</td>
+          <td class="mono">${fmtInt(r.tokensTotal)}</td>
+          <td class="mono">${fmtMoney(r.costUsd, billing)}</td>
+        </tr>`).join("")
+      : `<tr><td colspan="4" class="empty">该时段无调用</td></tr>`;
   }
-
-  const series = dsDailySeries(snap.daily);
-  setHidden("#ds-daily-wrap", !series.length);
-  if (series.length) {
-    // 首次揭示该面板时高亮层尚未定位（隐藏期 syncSeg 的 width 为 0），揭示后补一次
-    requestAnimationFrame(() => positionSegHl($("#ds-daily-metric")));
-    renderDsDailyChart(series);
-  }
-
-  if (status) {
-    status.textContent = data?.stale
-      ? `快照较旧 · 建议刷新（${fmtAge(snap.fetched_at)}）`
-      : `刷新于 ${fmtAge(snap.fetched_at)}`;
-  }
+  const hint = $("#usage-daily-hint");
+  if (hint) hint.textContent = `按本地日期 · 费用 ${fxSymbol(billing)}`;
+  requestAnimationFrame(() => positionSegHl($("#usage-range")));
+  renderUsageDaily();
+  if (status) status.textContent = `更新于 ${new Date().toLocaleTimeString()}`;
 }
 
-async function loadDeepSeekUsage() {
-  if (!$("#ds-usage-body")) return;
-  const status = $("#ds-status");
+async function loadUsage() {
+  if (!$("#usage-stats")) return;
+  const status = $("#usage-status");
   if (status) status.textContent = "读取中…";
+  const win = usageWindow;
   try {
-    const data = await jsonFetch("/api/ui/billing/deepseek");
-    renderDeepSeekUsage(data);
+    const [metrics, model, account, timeRows, billing] = await Promise.all([
+      jsonFetch(`/api/ui/metrics?window=${win}&bucket=3600`),
+      jsonFetch(`/api/ui/analysis?dim=model&window=${win}`),
+      jsonFetch(`/api/ui/analysis?dim=account&window=${win}`),
+      jsonFetch(`/api/ui/analysis?dim=time&window=${win}`),
+      jsonFetch("/api/ui/billing").catch(() => null),
+    ]);
+    const bill = metrics?.billing || billing || { currency: "USD", rate: 1, symbol: "$" };
+    renderUsage({
+      metrics,
+      model: usageRows(model?.rows),
+      account: usageRows(account?.rows),
+      daily: usageDaily(metrics?.series, timeRows?.rows),
+      billing: bill,
+    });
   } catch (err) {
-    renderDeepSeekUsage({ snapshot: null, refresh_hint: "opencli 登录 platform.deepseek.com 后可刷新" });
-    if (!dsWarned) {
-      dsWarned = true;
-      toast("平台用量接口未就绪（需 OpenCLI 登录态）", "warn");
-    }
+    usageEmpty("用量暂不可用");
+    if (status) status.textContent = `读取失败：${err.message}`;
   }
 }
 
-async function refreshDeepSeekUsage() {
-  const btn = $("#ds-refresh");
-  const status = $("#ds-status");
-  if (btn) btn.disabled = true;
-  if (status) status.textContent = "刷新中…";
-  try {
-    const res = await jsonFetch("/api/ui/billing/deepseek", { method: "POST", body: JSON.stringify({ op: "refresh" }) });
-    renderDeepSeekUsage({ ...res, age_s: 0, stale: false });
-    toast("平台用量已刷新");
-  } catch (err) {
-    renderDeepSeekUsage({ snapshot: null, refresh_hint: "opencli 登录 platform.deepseek.com 后可刷新" });
-    toast(`刷新失败：${err.message}`, "error");
-  } finally {
-    if (btn) btn.disabled = false;
-  }
+function exportUsage() {
+  const daily = usageData?.daily || [];
+  if (!daily.length) return toast("无数据可导出", "warn");
+  downloadText(timestampName("usage-daily"), toCsv(daily, usageDailyColumns(usageData.billing)));
 }
 
-function exportDeepSeekUsage() {
-  const series = dsDailySeries(dsSnap?.daily);
-  if (!series.length) return toast("无数据可导出", "warn");
-  downloadText(timestampName("deepseek-usage-daily"), toCsv(series, DS_DAILY_COLUMNS));
-}
-
-function wireDeepSeekUsage() {
-  $("#ds-refresh")?.addEventListener("click", refreshDeepSeekUsage);
-  $("#ds-export")?.addEventListener("click", exportDeepSeekUsage);
-  const seg = $("#ds-daily-metric");
-  if (seg) {
-    syncSeg(seg, dsDailyMetric);
-    wireSeg(seg, (val) => {
-      dsDailyMetric = val === "tokens" ? "tokens" : "cost";
-      if (dsSnap) renderDsDailyChart(dsDailySeries(dsSnap.daily));
+function wireUsage() {
+  const range = $("#usage-range");
+  usageWindow = usageRange();
+  if (range) {
+    syncSeg(range, String(usageWindow));
+    wireSeg(range, (val) => {
+      const v = Number(val);
+      if (!USAGE_RANGES[v]) return;
+      usageWindow = v;
+      localStorage.setItem("olmr.usageRange", String(v));
+      loadUsage();
     });
   }
-  wireDsDailyHover();
+  const metric = $("#usage-daily-metric");
+  if (metric) {
+    syncSeg(metric, usageMetric);
+    wireSeg(metric, (val) => {
+      usageMetric = val === "tokens" || val === "count" ? val : "cost";
+      renderUsageDaily();
+    });
+  }
+  $("#usage-refresh")?.addEventListener("click", loadUsage);
+  $("#usage-export")?.addEventListener("click", exportUsage);
+  wireUsageDailyHover();
 }
 
-export { LOG_TARGETS, applyMqRange, bucketize, chartSeries, exportDeepSeekUsage, exportHistory, fmtAge, fmtBytes, histFmtTs, loadDeepSeekUsage, loadHistory, logPrune, mqState, refreshDeepSeekUsage, refreshLogs, renderBars, renderChart, renderDeepSeekUsage, renderHistTable, renderHistoryChart, renderLogs, renderMetricStats, saveChartSeries, saveLogPolicy, smoothPath, windowLabel, wireDeepSeekUsage, wireHist, wireLogs };
+export { LOG_TARGETS, applyMqRange, bucketize, chartSeries, exportHistory, exportUsage, fmtAge, fmtBytes, histFmtTs, loadHistory, loadUsage, logPrune, mqState, refreshLogs, renderBars, renderChart, renderHistTable, renderHistoryChart, renderLogs, renderMetricStats, renderUsage, saveChartSeries, saveLogPolicy, smoothPath, windowLabel, wireHist, wireLogs, wireUsage };
+
