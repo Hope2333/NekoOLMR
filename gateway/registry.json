@@ -612,7 +612,13 @@
       "upstream_model": "sensenova-6.9-flash",
       "note": "兼容条目：上游已由平台重定向至 sensenova-6.9-flash；下线后失效",
       "ctx_source": "local",
-      "display_name": "SenseNova 6.8 Flash（兼容至 2026-12-28）"
+      "display_name": "SenseNova 6.8 Flash（兼容至 2026-12-28）",
+      "cost": {
+        "currency": "CNY",
+        "input": 1,
+        "output": 4,
+        "cache_read": 0.1
+      }
     },
     "sensenova-6.9-flash": {
       "backend": "online",
@@ -690,7 +696,12 @@
           "name": "SenseNova 6.8 flash（兼容）"
         }
       ],
-      "cost": {}
+      "cost": {
+        "currency": "CNY",
+        "input": 1,
+        "output": 4,
+        "cache_read": 0.1
+      }
     },
     "agnes-3.0-pro": {
       "backend": "online",
@@ -2430,7 +2441,13 @@
           "upstream_model": "sensenova-6.9-flash",
           "note": "兼容条目：上游已由平台重定向至 sensenova-6.9-flash；下线后失效",
           "ctx_source": "local",
-          "display_name": "SenseNova 6.8 Flash（兼容至 2026-12-28）"
+          "display_name": "SenseNova 6.8 Flash（兼容至 2026-12-28）",
+          "cost": {
+            "currency": "CNY",
+            "input": 1,
+            "output": 4,
+            "cache_read": 0.1
+          }
         },
         "sensenova-6.9-flash": {
           "provider": "sensenova",
@@ -2457,7 +2474,12 @@
               "name": "SenseNova 6.8 flash（兼容）"
             }
           ],
-          "cost": {}
+          "cost": {
+            "currency": "CNY",
+            "input": 1,
+            "output": 4,
+            "cache_read": 0.1
+          }
         }
       },
       "retry": {
@@ -3620,7 +3642,8 @@
     "model_hide_after": 3,
     "model_hide_ttl_s": 600.0,
     "t1_reserve_mib": 384,
-    "net_proxy_mode": "inherit"
+    "net_proxy_mode": "inherit",
+    "billing_currency": "USD"
   },
   "provider_groups": []
 }

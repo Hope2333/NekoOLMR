@@ -12,6 +12,10 @@
   ``prompt_tokens > N`` 时用该档价格覆盖基础价（不依赖 ``context_over_200k``）。
 - ``aliases``：别名写在父模型条目上（``models.<父>.aliases=[{id,name}]``），
   以 ``id`` 反查父模型配置。
+- ``currency``：价格定义币种（缺省 ``"USD"``）。价格在该币种下书写，内部统一
+  折算**成 USD**：``usd_price = price / rates[currency]``（``rates`` 为
+  ``{币种: 1 USD 兑该币种数量}``，USD=1；缺失币种/汇率时按 USD/1 处理）。
+  多币种混合聚合时各模型按自身币种折算后求和（USD 口径）。
 
 语义约定：``prompt_tokens`` 是**总** prompt（含 cached 与 cache_write），
 ``theoretical_usd`` 假设全部按全价计，``saved_usd = max(0, 理论 - 实际)``。
@@ -52,6 +56,29 @@ def _count(value):
     except (TypeError, ValueError):
         return 0
     return n if n > 0 else 0
+
+
+def _currency_of(cost: Mapping) -> str:
+    """模型价格定义币种；缺省/空值按 USD。"""
+    cur = cost.get("currency")
+    if cur is None:
+        return "USD"
+    text = str(cur).strip().upper()
+    return text or "USD"
+
+
+def _currency_rate(currency: str, rates: "Mapping | None") -> float:
+    """返回 1 USD 兑 ``currency`` 的数量（USD=1）；缺失/非法按 1。"""
+    if currency == "USD" or not isinstance(rates, Mapping):
+        return 1.0
+    raw = rates.get(currency)
+    if raw is None:
+        return 1.0
+    try:
+        rate = float(raw)
+    except (TypeError, ValueError):
+        return 1.0
+    return rate if rate > 0 else 1.0
 
 
 def _resolve_model(models: Mapping, model_id: str):
@@ -174,14 +201,17 @@ def _time_tier(cost: Mapping, at_ts):
 
 
 def lookup_cost(models: Mapping, model_id: str, prompt_tokens: int = 0,
-                at_ts=None) -> dict | None:
+                at_ts=None, rates: "Mapping | None" = None) -> dict | None:
     """解析某模型在某 prompt 长度下的有效单价（per 1M USD）。
 
     返回 ``{input, output, cache_read, cache_write, reasoning, input_audio, tier,
-    time_tier, discount}``：``input``/``output`` 缺省 0.0，其余缺省 None；
-    未命中 context 档时 ``tier`` 为 None。``at_ts``（epoch 秒，缺省当前）用于
-    命中 ``cost.time_tiers`` 时段价；命中时 ``time_tier`` 为时段名，``discount``
-    为时段折扣系数（缺省 1.0）。模型不存在或无 cost 时返回 None。
+    time_tier, discount, currency, currency_rate}``：``input``/``output`` 缺省
+    0.0，其余缺省 None；未命中 context 档时 ``tier`` 为 None。``at_ts``（epoch
+    秒，缺省当前）用于命中 ``cost.time_tiers`` 时段价；命中时 ``time_tier`` 为
+    时段名，``discount`` 为时段折扣系数（缺省 1.0）。价格在模型自身
+    ``cost.currency`` 下定义：``time_tiers`` 的覆盖价/折扣先按该币种计算，最后
+    整体除以 ``rates[currency]`` 折算成 USD（USD/1 表示不折算）。``currency``/
+    ``currency_rate`` 为增补的回溯字段。模型不存在或无 cost 时返回 None。
     """
     cfg = _resolve_model(models, model_id)
     if cfg is None:
@@ -189,6 +219,8 @@ def lookup_cost(models: Mapping, model_id: str, prompt_tokens: int = 0,
     cost = cfg.get("cost")
     if not isinstance(cost, Mapping):
         return None
+    currency = _currency_of(cost)
+    rate = _currency_rate(currency, rates)
     prices, tier_name = _select_prices(cost, _count(prompt_tokens))
     tier_name_hit, multiplier, overrides = _time_tier(
         cost, at_ts if at_ts is not None else time.time())
@@ -199,9 +231,15 @@ def lookup_cost(models: Mapping, model_id: str, prompt_tokens: int = 0,
         for key in _PRICE_KEYS:
             if prices.get(key) is not None:
                 prices[key] = prices[key] * multiplier
+    if rate != 1.0:
+        for key in _PRICE_KEYS:
+            if prices.get(key) is not None:
+                prices[key] = prices[key] / rate
     prices["tier"] = tier_name
     prices["time_tier"] = tier_name_hit
     prices["discount"] = multiplier
+    prices["currency"] = currency
+    prices["currency_rate"] = rate
     return prices
 
 
@@ -217,12 +255,13 @@ def _output_cost(output_tokens: int, reasoning_tokens: int, output_price: float,
 def estimate(models: Mapping, model_id: str, prompt_tokens: int = 0,
              output_tokens: int = 0, cached_tokens: int = 0,
              cache_write_tokens: int = 0, reasoning_tokens: int = 0,
-             at_ts=None) -> dict:
+             at_ts=None, rates: "Mapping | None" = None) -> dict:
     """估算一次调用的理论费用（全价）与实际费用（含缓存折扣）。
 
     ``prompt_tokens`` 为总 prompt（包含 cached 与 cache_write）。``at_ts`` 透传给
-    ``lookup_cost`` 以命中时段价。返回 ``{theoretical_usd, actual_usd, saved_usd,
-    priced, time_tier, discount}``（金额 round 6）。
+    ``lookup_cost`` 以命中时段价；``rates`` 同样透传（多币种价格折算成 USD）。
+    返回 ``{theoretical_usd, actual_usd, saved_usd, priced, time_tier, discount,
+    currency, currency_rate}``（金额 round 6）。
     """
     prompt = _count(prompt_tokens)
     output = _count(output_tokens)
@@ -230,11 +269,12 @@ def estimate(models: Mapping, model_id: str, prompt_tokens: int = 0,
     cache_write = _count(cache_write_tokens)
     reasoning = _count(reasoning_tokens)
 
-    cost = lookup_cost(models, model_id, prompt, at_ts=at_ts)
+    cost = lookup_cost(models, model_id, prompt, at_ts=at_ts, rates=rates)
     if cost is None:
         return {"theoretical_usd": 0.0, "actual_usd": 0.0,
                 "saved_usd": 0.0, "priced": False,
-                "time_tier": None, "discount": 1.0}
+                "time_tier": None, "discount": 1.0,
+                "currency": "USD", "currency_rate": 1.0}
 
     input_price = cost["input"] or 0.0
     output_price = cost["output"] or 0.0
@@ -258,6 +298,8 @@ def estimate(models: Mapping, model_id: str, prompt_tokens: int = 0,
         "priced": True,
         "time_tier": cost.get("time_tier"),
         "discount": cost.get("discount", 1.0),
+        "currency": cost.get("currency", "USD"),
+        "currency_rate": cost.get("currency_rate", 1.0),
     }
 
 
@@ -269,39 +311,93 @@ _ROW_KEYS = (
     ("tokens_reasoning", "reasoning_tokens"),
 )
 
+#: 记录时费用快照字段（行/桶）：``actual``=实际花费，``theoretical``=全价理论，
+#: ``priced``=是否命中价格表（0/1）。存在时优先使用，缺失回退 ``estimate``。
+_SNAPSHOT_KEYS = {
+    "actual_usd": "cost_usd",
+    "theoretical_usd": "cost_theo_usd",
+    "priced": "cost_priced",
+}
+
+_MONEY_KEYS = ("theoretical_usd", "actual_usd", "saved_usd")
+
 
 def _empty_bucket() -> dict:
     return {"theoretical_usd": 0.0, "actual_usd": 0.0, "saved_usd": 0.0,
-            "priced": False, "priced_calls": 0}
+            "priced": False, "priced_calls": 0,
+            "currency": "USD", "currency_rate": 1.0}
 
 
-def aggregate(models: Mapping, rows) -> dict:
-    """累加多行调用记录的费用估算。
+def _has_snapshot(row: Mapping) -> bool:
+    """行是否带费用快照（至少一个 ``cost_*`` 字段存在）。"""
+    return any(src in row for src in _SNAPSHOT_KEYS.values())
+
+
+def _snapshot_money(row: Mapping) -> dict:
+    """从行快照取 {theoretical_usd, actual_usd, saved_usd, priced, time_tier}。"""
+    try:
+        actual = float(row.get("cost_usd") or 0.0)
+    except (TypeError, ValueError):
+        actual = 0.0
+    try:
+        theoretical = float(row.get("cost_theo_usd") or 0.0)
+    except (TypeError, ValueError):
+        theoretical = 0.0
+    try:
+        priced_flag = bool(int(row.get("cost_priced") or 0))
+    except (TypeError, ValueError):
+        priced_flag = False
+    return {
+        "theoretical_usd": theoretical,
+        "actual_usd": actual,
+        "saved_usd": max(0.0, theoretical - actual),
+        "priced": priced_flag,
+        "time_tier": row.get("cost_time_tier"),
+    }
+
+
+def aggregate(models: Mapping, rows, rates: "Mapping | None" = None) -> dict:
+    """累加多行调用记录的费用估算（USD 口径）。
 
     ``rows`` 每行含 ``model`` 与 ``tokens_prompt/tokens_out/tokens_cached/
     tokens_cache_write/tokens_reasoning``（缺键按 0）；``ts`` 作为时段判定的
-    ``at_ts``（缺省按当前时间）。返回总桶、``by_model`` 与 ``by_time_tier``
-    （键为时段名，无时段记 ``"标准"``）。``priced`` 表示至少一次调用命中了价格表；
-    ``priced_calls`` 为命中的调用数。
+    ``at_ts``（缺省按当前时间）；``rates`` 透传 ``estimate`` 做多币种折算。
+
+    优先使用行内**记录时费用快照**（``cost_usd``/``cost_theo_usd``/
+    ``cost_priced``）；缺失时回退 ``estimate`` 现算（兼容旧数据）。金额字段沿用
+    ``*_usd`` 键（已折算 USD）。返回总桶（含 ``currency``/``currency_rate`` 为
+    该桶内单一模型时的回溯字段，混合币种时保持 ``"USD"``/1.0）、``by_model``
+    与 ``by_time_tier``（键为时段名，无时段记 ``"标准"``）。``priced`` 表示至少
+    一次调用命中了价格表；``priced_calls`` 为命中的调用数。
     """
     total = _empty_bucket()
     by_model: dict = {}
     by_time_tier: dict = {}
     total_raw = {"theoretical_usd": 0.0, "actual_usd": 0.0, "saved_usd": 0.0}
     raw_by_model: dict = {}
+    cur_by_model: dict = {}
 
     for row in rows or ():
         if not isinstance(row, Mapping):
             continue
         model = row.get("model") or "unknown"
-        kwargs = {}
-        for src, dst in _ROW_KEYS:
-            kwargs[dst] = _count(row.get(src))
-        est = estimate(models, model, at_ts=row.get("ts"), **kwargs)
+        if _has_snapshot(row):
+            est = _snapshot_money(row)
+            cur = "USD"
+            cur_rate = 1.0
+        else:
+            kwargs = {}
+            for src, dst in _ROW_KEYS:
+                kwargs[dst] = _count(row.get(src))
+            est = estimate(models, model, at_ts=row.get("ts"), rates=rates, **kwargs)
+            cur = est.get("currency", "USD")
+            cur_rate = est.get("currency_rate", 1.0)
 
         bucket = by_model.setdefault(model, _empty_bucket())
         raw = raw_by_model.setdefault(model, {"theoretical_usd": 0.0, "actual_usd": 0.0,
                                               "saved_usd": 0.0})
+        curs = cur_by_model.setdefault(model, set())
+        curs.add((cur, cur_rate))
         for key in raw:
             raw[key] += est[key]
         tier_key = est.get("time_tier") or "标准"
@@ -309,16 +405,15 @@ def aggregate(models: Mapping, rows) -> dict:
             tier_key, {"calls": 0, "theoretical_usd": 0.0,
                        "actual_usd": 0.0, "saved_usd": 0.0})
         tier_bucket["calls"] += 1
-        for key in ("theoretical_usd", "actual_usd", "saved_usd"):
+        for key in _MONEY_KEYS:
             tier_bucket[key] += est[key]
         if est["priced"]:
             bucket["priced"] = True
             bucket["priced_calls"] += 1
             total["priced"] = True
             total["priced_calls"] += 1
-        total_raw["theoretical_usd"] += est["theoretical_usd"]
-        total_raw["actual_usd"] += est["actual_usd"]
-        total_raw["saved_usd"] += est["saved_usd"]
+        for key in _MONEY_KEYS:
+            total_raw[key] += est[key]
 
     for key in total_raw:
         total[key] = round(total_raw[key], 6)
@@ -326,8 +421,13 @@ def aggregate(models: Mapping, rows) -> dict:
         bucket = by_model[model]
         for key in raw:
             bucket[key] = round(raw[key], 6)
+        curs = cur_by_model.get(model) or set()
+        if len(curs) == 1:
+            cur, cur_rate = next(iter(curs))
+            bucket["currency"] = cur
+            bucket["currency_rate"] = cur_rate
     for tier_key, bucket in by_time_tier.items():
-        for key in ("theoretical_usd", "actual_usd", "saved_usd"):
+        for key in _MONEY_KEYS:
             bucket[key] = round(bucket[key], 6)
     total["by_model"] = by_model
     total["by_time_tier"] = by_time_tier

@@ -1581,11 +1581,22 @@ def _rollup_add(row: dict[str, Any]) -> None:
             "ts": int(ts // 60) * 60, "n": 0, "errors": 0,
             "ms_sum": 0.0, "ms_max": 0.0, "ms": [],
             "tokens_in": 0, "tokens_out": 0, "tokens_cached": 0, "tokens_prompt": 0,
+            "tokens_cache_write": 0, "tokens_reasoning": 0,
+            "cost_usd_sum": 0.0, "cost_theo_usd_sum": 0.0, "priced_n": 0,
+            "cost_n": 0, "cost_by_tier": {},
             "status": {"ok": 0, "rate_limited": 0, "client_error": 0, "server_error": 0},
             "by_backend": {}, "cache_by_model": {}, "by_model": {},
         }
         METRICS_ROLLUP[key] = e
     e.setdefault("by_model", {})  # 兼容旧 rollup（无该键）
+    # 旧桶缺复合 token / 费用快照键时补 0（兼容）
+    e.setdefault("tokens_cache_write", 0)
+    e.setdefault("tokens_reasoning", 0)
+    e.setdefault("cost_usd_sum", 0.0)
+    e.setdefault("cost_theo_usd_sum", 0.0)
+    e.setdefault("priced_n", 0)
+    e.setdefault("cost_n", 0)
+    e.setdefault("cost_by_tier", {})
     e["n"] += 1
     st = int(row.get("status") or 0)
     if st >= 400:
@@ -1595,8 +1606,32 @@ def _rollup_add(row: dict[str, Any]) -> None:
     e["ms_max"] = max(float(e["ms_max"]), ms)
     if len(e["ms"]) < 64:  # 分位采样，防单桶膨胀
         e["ms"].append(round(ms, 1))
-    for k in ("tokens_in", "tokens_out", "tokens_cached", "tokens_prompt"):
+    for k in ("tokens_in", "tokens_out", "tokens_cached", "tokens_prompt",
+              "tokens_cache_write", "tokens_reasoning"):
         e[k] += int(row.get(k) or 0)
+    # 费用快照累加（记录时已折算 USD）；仅当行带快照时累加并计入 cost_n，
+    # 无快照的旧行不进 cost_n → 桶级 has_cost=False，aggregate 回退 estimate 现算。
+    if "cost_usd" in row or "cost_theo_usd" in row:
+        try:
+            _cu = float(row.get("cost_usd") or 0.0)
+            _ct = float(row.get("cost_theo_usd") or 0.0)
+            e["cost_n"] += 1
+            e["cost_usd_sum"] += _cu
+            e["cost_theo_usd_sum"] += _ct
+            if int(row.get("cost_priced") or 0):
+                e["priced_n"] += 1
+            _tier = row.get("cost_time_tier") or "标准"
+            _tb = e["cost_by_tier"].get(_tier)
+            if _tb is None:
+                _tb = {"usd": 0.0, "theo": 0.0, "priced": 0, "calls": 0}
+                e["cost_by_tier"][_tier] = _tb
+            _tb["usd"] += _cu
+            _tb["theo"] += _ct
+            _tb["calls"] += 1
+            if int(row.get("cost_priced") or 0):
+                _tb["priced"] += 1
+        except (TypeError, ValueError):
+            pass
     if st < 400:
         e["status"]["ok"] += 1
     elif st == 429:
@@ -1671,6 +1706,22 @@ def _record_call(name: str, upstream: str | None, response: Any, t0: float,
             "tokens_cache_write": u["cache_write"],
             "tokens_reasoning": u["reasoning"],
         }
+        # 记录时费用快照（历史不可变）：用当前币种/汇率折算成 USD 写入行。
+        # 旧数据无此字段时 aggregate 回退 estimate 现算（见 costing.aggregate）。
+        try:
+            _ce = _costing.estimate(
+                MODELS, upstream,
+                prompt_tokens=u["prompt"], output_tokens=u["completion"],
+                cached_tokens=u["cached"], cache_write_tokens=u["cache_write"],
+                reasoning_tokens=u["reasoning"],
+                rates=_billing_cfg().get("rates"),
+            )
+            entry["cost_usd"] = float(_ce.get("actual_usd") or 0.0)
+            entry["cost_theo_usd"] = float(_ce.get("theoretical_usd") or 0.0)
+            entry["cost_priced"] = 1 if _ce.get("priced") else 0
+            entry["cost_time_tier"] = _ce.get("time_tier")
+        except Exception:
+            pass
         METRICS.append(entry)
         if len(_TELEM_PENDING) < 5000:
             with _TELEM_LOCK:
@@ -7179,13 +7230,24 @@ def _rollup_model_rows(rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
             single_be = next(iter(bes)) if len(bes) == 1 else "rollup"
             ms_sum = float(r.get("ms_sum") or 0.0)
             ms_avg = ms_sum / n_bucket
+            # 桶级费用快照（记录时 USD）按调用数分摊给各模型伪行，总和守恒，避免重复计。
+            # 仅当桶内有带快照的调用（cost_n>0）才注入 cost_*；否则（旧桶/全无快照）
+            # 不注入，aggregate 回退 estimate 现算。
+            has_cost = int(r.get("cost_n") or 0) > 0
+            try:
+                bucket_usd = float(r.get("cost_usd_sum") or 0.0)
+                bucket_theo = float(r.get("cost_theo_usd_sum") or 0.0)
+            except (TypeError, ValueError):
+                bucket_usd = bucket_theo = 0.0
+            priced_n = int(r.get("priced_n") or 0)
+            cost_by_tier = r.get("cost_by_tier") if isinstance(r.get("cost_by_tier"), dict) else {}
             for model, bm in by_model.items():
                 if not isinstance(bm, dict):
                     continue
                 w = int(bm.get("n") or 0)
                 if w <= 0:
                     continue
-                out.append({
+                prow = {
                     "ts": ts,
                     "backend": single_be,
                     "model": model,
@@ -7200,7 +7262,21 @@ def _rollup_model_rows(rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "tokens_prompt": int(bm.get("prompt") or bm.get("in") or 0),
                     "tokens_cache_write": int(bm.get("cw") or 0),
                     "tokens_reasoning": int(bm.get("rs") or 0),
-                })
+                }
+                if has_cost:
+                    share = w / n_bucket
+                    prow["cost_usd"] = bucket_usd * share
+                    prow["cost_theo_usd"] = bucket_theo * share
+                    # 单模型桶 priced 可归属；多模型桶按比例近似
+                    if len(by_model) == 1:
+                        prow["cost_priced"] = 1 if priced_n > 0 else 0
+                    else:
+                        prow["cost_priced"] = 1 if priced_n >= w else 0
+                    # 时段名：单桶单模型单时段时可归属；否则标「标准」（时段聚合降级）
+                    tier_keys = list(cost_by_tier.keys())
+                    if len(tier_keys) == 1 and len(by_model) == 1:
+                        prow["cost_time_tier"] = tier_keys[0]
+                out.append(prow)
         except Exception:
             continue
     return out
@@ -7236,8 +7312,16 @@ def _series_points(rows: list[dict], rolls: list[dict], eff_window: int,
     start_ts = int((start if start is not None else now - eff_window) // bucket * bucket)
     count = max(1, int(math.ceil((now - start_ts) / bucket)) + 1)
     start = start_ts  # 下方桶索引以 start_ts 为原点
-    buckets = [{"ts": start + i * bucket, "n": 0, "errors": 0, "ms_sum": 0.0, "ms": [],
-                "tokens_in": 0, "tokens_out": 0} for i in range(count)]
+    def _blank() -> dict:
+        return {"ts": 0, "n": 0, "errors": 0, "ms_sum": 0.0, "ms": [],
+                "tokens_in": 0, "tokens_out": 0, "tokens_cached": 0,
+                "tokens_cache_write": 0, "tokens_reasoning": 0}
+
+    buckets = []
+    for i in range(count):
+        b = _blank()
+        b["ts"] = start + i * bucket
+        buckets.append(b)
     for m in rows:
         try:
             ts = float(m.get("ts") or 0)
@@ -7253,6 +7337,9 @@ def _series_points(rows: list[dict], rolls: list[dict], eff_window: int,
         try:
             b["tokens_in"] += int(m.get("tokens_in") or 0)
             b["tokens_out"] += int(m.get("tokens_out") or 0)
+            b["tokens_cached"] += int(m.get("tokens_cached") or 0)
+            b["tokens_cache_write"] += int(m.get("tokens_cache_write") or 0)
+            b["tokens_reasoning"] += int(m.get("tokens_reasoning") or 0)
         except (TypeError, ValueError):
             pass
         ms_v = float(m.get("ms") or 0)
@@ -7273,6 +7360,9 @@ def _series_points(rows: list[dict], rolls: list[dict], eff_window: int,
         b["ms_sum"] += float(r.get("ms_sum") or 0)
         b["tokens_in"] += int(r.get("tokens_in") or 0)
         b["tokens_out"] += int(r.get("tokens_out") or 0)
+        b["tokens_cached"] += int(r.get("tokens_cached") or 0)
+        b["tokens_cache_write"] += int(r.get("tokens_cache_write") or 0)
+        b["tokens_reasoning"] += int(r.get("tokens_reasoning") or 0)
         for x in (r.get("ms") or [])[:64]:
             if len(b["ms"]) < 64:
                 try:
@@ -7285,8 +7375,12 @@ def _series_points(rows: list[dict], rolls: list[dict], eff_window: int,
         p95 = ms[min(len(ms) - 1, int(len(ms) * 0.95))] if ms else 0.0
         out.append({"ts": b["ts"], "n": b["n"], "errors": b["errors"],
                     "avg_ms": round(b["ms_sum"] / b["n"], 1) if b["n"] else 0.0,
-                    "p95_ms": p95, "tokens_in": b["tokens_in"],
-                    "tokens_out": b["tokens_out"]})
+                    "p95_ms": p95,
+                    "tokens_in": b["tokens_in"], "tokens_out": b["tokens_out"],
+                    "tokens_total": b["tokens_in"] + b["tokens_out"],
+                    "tokens_cached": b["tokens_cached"],
+                    "tokens_cache_write": b["tokens_cache_write"],
+                    "tokens_reasoning": b["tokens_reasoning"]})
     return out
 
 
@@ -7326,12 +7420,16 @@ def _metrics_agg(eff_window: int, since: float | None = None, until: float | Non
     cached_tokens = sum(int(m.get("tokens_cached") or 0) for m in rows)
     out_tokens = sum(int(m.get("tokens_out") or 0) for m in rows)
     in_tokens = sum(int(m.get("tokens_in") or 0) for m in rows)
+    cw_tokens = sum(int(m.get("tokens_cache_write") or 0) for m in rows)
+    rs_tokens = sum(int(m.get("tokens_reasoning") or 0) for m in rows)
     total_ms = sum(float(m.get("ms") or 0) for m in rows)
     for r in rolls:
         prompt_tokens += int(r.get("tokens_prompt") or 0)
         cached_tokens += int(r.get("tokens_cached") or 0)
         out_tokens += int(r.get("tokens_out") or 0)
         in_tokens += int(r.get("tokens_in") or 0)
+        cw_tokens += int(r.get("tokens_cache_write") or 0)   # 旧桶缺 → 0
+        rs_tokens += int(r.get("tokens_reasoning") or 0)     # 旧桶缺 → 0
         total_ms += float(r.get("ms_sum") or 0)
 
     # 缓存经济学（Task 7）：按每个调用行的上游模型查 registry cost.cache_read（per 1M token）
@@ -7363,7 +7461,7 @@ def _metrics_agg(eff_window: int, since: float | None = None, until: float | Non
     roll_model_rows = _rollup_model_rows(rolls)
     _cost_rows = list(rows) + roll_model_rows
     try:
-        cost = _costing.aggregate(MODELS, _cost_rows)
+        cost = _costing.aggregate(MODELS, _cost_rows, rates=_billing_cfg().get("rates"))
     except Exception:
         cost = {"theoretical_usd": 0.0, "actual_usd": 0.0, "saved_usd": 0.0,
                 "priced": False, "priced_calls": 0, "by_model": {}}
@@ -7428,6 +7526,11 @@ def _metrics_agg(eff_window: int, since: float | None = None, until: float | Non
             "tokens_per_sec": round(out_tokens / (total_ms / 1000.0), 1) if total_ms > 0 else 0.0,
             "tokens_in": in_tokens,
             "tokens_out": out_tokens,
+            "tokens_total": in_tokens + out_tokens,
+            "tokens_prompt": prompt_tokens,
+            "tokens_cached": cached_tokens,
+            "tokens_cache_write": cw_tokens,
+            "tokens_reasoning": rs_tokens,
         },
         "cache": {
             "cached_tokens": cached_tokens,
@@ -7647,6 +7750,7 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
                 cached_tokens=int(_num(e.get("tokens_cached"))),
                 cache_write_tokens=int(_num(e.get("tokens_cache_write"))),
                 reasoning_tokens=int(_num(e.get("tokens_reasoning"))),
+                rates=_billing_cfg().get("rates"),
             )
         except Exception:
             _ce = {}
