@@ -1583,7 +1583,7 @@ def _rollup_add(row: dict[str, Any]) -> None:
             "tokens_in": 0, "tokens_out": 0, "tokens_cached": 0, "tokens_prompt": 0,
             "tokens_cache_write": 0, "tokens_reasoning": 0,
             "cost_usd_sum": 0.0, "cost_theo_usd_sum": 0.0, "priced_n": 0,
-            "cost_n": 0, "cost_by_tier": {},
+            "cost_n": 0, "cost_by_tier": {}, "cost_by_cur": {},
             "status": {"ok": 0, "rate_limited": 0, "client_error": 0, "server_error": 0},
             "by_backend": {}, "cache_by_model": {}, "by_model": {},
         }
@@ -1597,6 +1597,7 @@ def _rollup_add(row: dict[str, Any]) -> None:
     e.setdefault("priced_n", 0)
     e.setdefault("cost_n", 0)
     e.setdefault("cost_by_tier", {})
+    e.setdefault("cost_by_cur", {})
     e["n"] += 1
     st = int(row.get("status") or 0)
     if st >= 400:
@@ -1630,6 +1631,32 @@ def _rollup_add(row: dict[str, Any]) -> None:
             _tb["calls"] += 1
             if int(row.get("cost_priced") or 0):
                 _tb["priced"] += 1
+            # 原生币种结算桶（按定价币种累计原生金额与折算 USD，供 by_currency）。
+            _cur = str(row.get("cost_currency") or "USD") or "USD"
+            try:
+                _rate = float(row.get("cost_rate") or 1.0)
+            except (TypeError, ValueError):
+                _rate = 1.0
+            if not (_rate > 0):
+                _rate = 1.0
+            try:
+                _nat = float(row.get("cost_native") if row.get("cost_native") is not None else _cu * _rate)
+                _nat_t = float(row.get("cost_theo_native") if row.get("cost_theo_native") is not None else _ct * _rate)
+            except (TypeError, ValueError):
+                _nat, _nat_t = _cu * _rate, _ct * _rate
+            _cbs = e["cost_by_cur"]
+            _cb = _cbs.get(_cur)
+            if _cb is None:
+                _cb = {"usd": 0.0, "theo": 0.0, "native": 0.0, "theo_native": 0.0,
+                       "priced": 0, "calls": 0}
+                _cbs[_cur] = _cb
+            _cb["usd"] += _cu
+            _cb["theo"] += _ct
+            _cb["native"] += _nat
+            _cb["theo_native"] += _nat_t
+            _cb["calls"] += 1
+            if int(row.get("cost_priced") or 0):
+                _cb["priced"] += 1
         except (TypeError, ValueError):
             pass
     if st < 400:
@@ -1720,6 +1747,11 @@ def _record_call(name: str, upstream: str | None, response: Any, t0: float,
             entry["cost_theo_usd"] = float(_ce.get("theoretical_usd") or 0.0)
             entry["cost_priced"] = 1 if _ce.get("priced") else 0
             entry["cost_time_tier"] = _ce.get("time_tier")
+            # 原生币种结算快照：记录时定价币种/汇率/原生金额，历史不可变。
+            entry["cost_currency"] = str(_ce.get("currency") or "USD")
+            entry["cost_rate"] = float(_ce.get("currency_rate") or 1.0)
+            entry["cost_native"] = float(_ce.get("actual_native") or 0.0)
+            entry["cost_theo_native"] = float(_ce.get("theoretical_native") or 0.0)
         except Exception:
             pass
         METRICS.append(entry)
@@ -7241,6 +7273,20 @@ def _rollup_model_rows(rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 bucket_usd = bucket_theo = 0.0
             priced_n = int(r.get("priced_n") or 0)
             cost_by_tier = r.get("cost_by_tier") if isinstance(r.get("cost_by_tier"), dict) else {}
+            cost_by_cur = r.get("cost_by_cur") if isinstance(r.get("cost_by_cur"), dict) else {}
+            # 原生币种归属：单一币种按原币种桶分摊；多币种桶取美元额最大的主币种近似
+            # （旧桶无 cost_by_cur → 不注入，回退 USD 默认值，aggregate 用 usd 现场估算）。
+            dom_cur, dom_cb = "", {}
+            if cost_by_cur:
+                try:
+                    dom_cur, dom_cb = max(
+                        cost_by_cur.items(),
+                        key=lambda kv: float((kv[1] or {}).get("usd") or 0.0),
+                    )
+                except (TypeError, ValueError):
+                    dom_cur, dom_cb = next(iter(cost_by_cur.items()))
+                if not isinstance(dom_cb, dict):
+                    dom_cb = {}
             for model, bm in by_model.items():
                 if not isinstance(bm, dict):
                     continue
@@ -7276,6 +7322,19 @@ def _rollup_model_rows(rolls: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     tier_keys = list(cost_by_tier.keys())
                     if len(tier_keys) == 1 and len(by_model) == 1:
                         prow["cost_time_tier"] = tier_keys[0]
+                    if dom_cur:
+                        try:
+                            _nat = float(dom_cb.get("native") or 0.0) * share
+                            _nat_t = float(dom_cb.get("theo_native") or 0.0) * share
+                        except (TypeError, ValueError):
+                            _nat = _nat_t = 0.0
+                        _rate = (float(dom_cb.get("native") or 0.0) / bucket_usd) if bucket_usd > 0 else 1.0
+                        if not (_rate > 0):
+                            _rate = 1.0
+                        prow["cost_currency"] = dom_cur
+                        prow["cost_rate"] = round(_rate, 6)
+                        prow["cost_native"] = round(_nat, 6)
+                        prow["cost_theo_native"] = round(_nat_t, 6)
                 out.append(prow)
         except Exception:
             continue
@@ -7728,7 +7787,8 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
         a = agg.setdefault(k, {"key": k, "n": 0, "errors": 0, "ms": [], "ms_sum": 0.0,
                                "ms_cnt": 0, "tin": 0, "tout": 0,
                                "tcached": 0, "tprompt": 0, "tcw": 0, "trs": 0,
-                               "theo": 0.0, "act": 0.0, "sav": 0.0, "priced": 0})
+                               "theo": 0.0, "act": 0.0, "sav": 0.0, "priced": 0,
+                               "curs": {}})
         a["n"] += w
         if "_weight" in e:
             a["errors"] += int(e.get("_errors") or 0)
@@ -7757,6 +7817,20 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
             a["sav"] += _ct - _cu
             if int(_num(e.get("cost_priced"))):
                 a["priced"] += w
+            # 原生币种归集（费用快照路径）：单价币种/汇率/原币种金额。
+            _cur = str(e.get("cost_currency") or "USD").upper() or "USD"
+            _rate = _num(e.get("cost_rate")) or 1.0
+            if not (_rate > 0):
+                _rate = 1.0
+            _nat = e.get("cost_native")
+            _nat = _num(_nat) if _nat is not None else _cu * _rate
+            _nat_t = e.get("cost_theo_native")
+            _nat_t = _num(_nat_t) if _nat_t is not None else _ct * _rate
+            _cb = a["curs"].setdefault(_cur, [0.0, 0.0, 0.0, 0])
+            _cb[0] += _nat
+            _cb[1] += _nat_t
+            _cb[2] += _cu
+            _cb[3] += w
         else:
             try:
                 _ce = _costing.estimate(
@@ -7776,6 +7850,12 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
                 a["sav"] += float(_ce.get("saved_usd") or 0.0)
                 if _ce.get("priced"):
                     a["priced"] += w
+                _cur = str(_ce.get("currency") or "USD").upper() or "USD"
+                _cb = a["curs"].setdefault(_cur, [0.0, 0.0, 0.0, 0])
+                _cb[0] += float(_ce.get("actual_native") or 0.0)
+                _cb[1] += float(_ce.get("theoretical_native") or 0.0)
+                _cb[2] += float(_ce.get("actual_usd") or 0.0)
+                _cb[3] += w
 
     if dim == "time":
         # 时间维：整段窗口补空桶 + 按时间升序（修复排序按计数导致的时间跳序/只见局部）
@@ -7798,6 +7878,15 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
         label = a["key"]
         if dim == "time" and isinstance(label, (int, float)):
             label = time.strftime("%m-%d %H:%M", time.localtime(int(label)))
+        _curs = a.get("curs") or {}
+        if len(_curs) == 1:
+            _cname, _cvals = next(iter(_curs.items()))
+            _cur_field = _cname
+            _nat_act = round(float(_cvals[0]), 6)
+            _nat_theo = round(float(_cvals[1]), 6)
+        else:
+            # 0 个币种（未定价/无成本）或混合币种 → 不归属单一原生币种
+            _cur_field, _nat_act, _nat_theo = "", None, None
         rows.append(
             {
                 "key": str(label),
@@ -7815,10 +7904,26 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
                 "cost_actual": round(a["act"], 6),
                 "cost_saved": round(a["sav"], 6),
                 "priced_calls": a["priced"],
+                "cost_currency": _cur_field,
+                "cost_actual_native": _nat_act,
+                "cost_theoretical_native": _nat_theo,
             }
         )
     if dim != "time":
         rows.sort(key=lambda r: (-r["n"], r["key"]))
+    settle_by_cur: dict[str, dict[str, Any]] = {}
+    for a in agg.values():
+        for _cname, _v in (a.get("curs") or {}).items():
+            _s = settle_by_cur.setdefault(_cname, {"calls": 0, "actual_native": 0.0,
+                                                  "theoretical_native": 0.0, "actual_usd": 0.0})
+            _s["calls"] += int(_v[3] if len(_v) > 3 else 0)
+            _s["actual_native"] += float(_v[0])
+            _s["theoretical_native"] += float(_v[1])
+            _s["actual_usd"] += float(_v[2])
+    for _s in settle_by_cur.values():
+        _s["actual_native"] = round(_s["actual_native"], 6)
+        _s["theoretical_native"] = round(_s["theoretical_native"], 6)
+        _s["actual_usd"] = round(_s["actual_usd"], 6)
     allms = sorted(_num(e.get("ms")) for e in entries)
     total = sum(a["n"] for a in agg.values())
     total_ms = sum(a["ms_sum"] for a in agg.values())
@@ -7839,7 +7944,9 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
             "actual_usd": round(sum(r["cost_actual"] for r in rows), 6),
             "saved_usd": round(sum(r["cost_saved"] for r in rows), 6),
             "priced_calls": sum(r["priced_calls"] for r in rows),
+            "by_currency": settle_by_cur,
         },
+        "settlement": {"by_currency": settle_by_cur},
         "billing": _billing_cfg(),
         "rows": rows[:200],
     }
@@ -9502,6 +9609,7 @@ _SETTINGS_SPEC: list[dict[str, Any]] = [
     {"key": "telemetry_block_mib", "label": "遥测块大小", "group": "telemetry", "type": "int", "min": 1, "max": 64, "step": 1, "unit": "MiB", "default": 1, "desc": "每块写满即滚动新块"},
     # --- 计费与结算汇率（billing：只持久化，由 _billing_cfg 读取）---
     {"key": "billing_currency", "label": "结算货币", "group": "billing", "type": "select", "options": ["USD", "CNY", "EUR", "JPY", "HKD", "GBP"], "default": "USD"},
+    {"key": "billing_budget_monthly", "label": "月度预算（结算货币）", "group": "billing", "type": "float", "min": 0, "max": 1000000, "step": 1, "default": 0, "desc": "0=不限；按当前结算货币计，本月消费超过 80% 提示、超过 100% 标超支"},
     {"key": "fx_usd_cny", "label": "USD→CNY 汇率", "group": "billing", "type": "float", "min": 0.0001, "max": 100, "step": 0.0001, "default": 7.2, "desc": "1 USD 折合 X"},
     {"key": "fx_usd_eur", "label": "USD→EUR 汇率", "group": "billing", "type": "float", "min": 0.0001, "max": 100, "step": 0.0001, "default": 0.92, "desc": "1 USD 折合 X"},
     {"key": "fx_usd_jpy", "label": "USD→JPY 汇率", "group": "billing", "type": "float", "min": 0.0001, "max": 100, "step": 0.0001, "default": 150, "desc": "1 USD 折合 X"},
@@ -9675,18 +9783,24 @@ def _apply_persisted_settings() -> None:
 _BILLING_SYMBOLS: dict[str, str] = {
     "USD": "US$", "CNY": "¥", "EUR": "€", "JPY": "JP¥", "HKD": "HK$", "GBP": "£",
 }
+_BILLING_BASE = "USD"
+_BILLING_DEFAULTS: dict[str, float] = {
+    "CNY": 7.2, "EUR": 0.92, "JPY": 150.0, "HKD": 7.8, "GBP": 0.79,
+}
 
 
 def _billing_cfg() -> dict[str, Any]:
-    """结算货币配置：读 registry.settings（缺省 USD，汇率取 fx_usd_*）。"""
+    """结算货币配置：读 registry.settings（缺省 USD，汇率取 fx_usd_*）。
+
+    返回 currency/rate/rates/symbol/base(锚定币种 USD)/defaults(各币种缺省汇率)。
+    """
     values = _settings_values()
-    currency = str(values.get("billing_currency") or "USD")
+    currency = str(values.get("billing_currency") or "USD").upper()
+    if currency not in _BILLING_SYMBOLS:
+        currency = "USD"
     rates: dict[str, float] = {"USD": 1.0}
-    for cur, key, fallback in (
-        ("CNY", "fx_usd_cny", 7.2), ("EUR", "fx_usd_eur", 0.92),
-        ("JPY", "fx_usd_jpy", 150.0), ("HKD", "fx_usd_hkd", 7.8),
-        ("GBP", "fx_usd_gbp", 0.79),
-    ):
+    for cur, fallback in _BILLING_DEFAULTS.items():
+        key = f"fx_usd_{cur.lower()}"
         try:
             rates[cur] = float(values.get(key))
         except (TypeError, ValueError):
@@ -9695,14 +9809,104 @@ def _billing_cfg() -> dict[str, Any]:
         rate = float(rates.get(currency, 1.0))
     except (TypeError, ValueError):
         rate = 1.0
+    if not (rate > 0):
+        rate = 1.0
     return {"currency": currency, "rate": rate, "rates": rates,
-            "symbol": _BILLING_SYMBOLS.get(currency, "$")}
+            "symbol": _BILLING_SYMBOLS.get(currency, "$"),
+            "base": _BILLING_BASE, "defaults": dict(_BILLING_DEFAULTS)}
 
 
 @app.get("/api/ui/billing")
 async def ui_billing() -> dict[str, Any]:
     """当前结算货币与汇率（供前端金额换算）。"""
     return _billing_cfg()
+
+
+def _month_period() -> tuple[str, float, float]:
+    """本地时区「本月」区间：[(当月 1 日 00:00), (下月 1 日 00:00))。"""
+    now = time.localtime()
+    start = time.mktime((now.tm_year, now.tm_mon, 1, 0, 0, 0, 0, 0, -1))
+    if now.tm_mon == 12:
+        ny, nm = now.tm_year + 1, 1
+    else:
+        ny, nm = now.tm_year, now.tm_mon + 1
+    end = time.mktime((ny, nm, 1, 0, 0, 0, 0, 0, -1))
+    return time.strftime("%Y-%m", now), float(start), float(end)
+
+
+@app.get("/api/ui/settlement")
+async def ui_settlement() -> dict[str, Any]:
+    """费用币种结算聚合 + 月度预算进度（仅本项目自有记账）。
+
+    spend.display 按 billing.currency 换算；cost.by_currency 给各定价币种的原币种
+    实际/理论金额（不因展示换算丢失原生精度）；budget.limit 为当前结算货币口径。
+    """
+    label, start, end = _month_period()
+    bills = _billing_cfg()
+    cur = bills["currency"]
+    try:
+        rate = float(bills.get("rate") or 1.0)
+    except (TypeError, ValueError):
+        rate = 1.0
+    if not (rate > 0):
+        rate = 1.0
+    try:
+        raw_rows = [
+            e for e in METRICS
+            if start <= float(e.get("ts") or 0) < end
+        ]
+    except Exception:
+        raw_rows = []
+    try:
+        rolls = [
+            r for r in METRICS_ROLLUP.values()
+            if start <= float(r.get("ts") or 0) < end
+        ]
+    except Exception:
+        rolls = []
+    rows = raw_rows + _rollup_model_rows(rolls)
+    try:
+        agg = _costing.aggregate(MODELS, rows, rates=bills.get("rates"))
+    except Exception:
+        agg = {"theoretical_usd": 0.0, "actual_usd": 0.0, "saved_usd": 0.0,
+               "priced_calls": 0, "by_currency": {}}
+    actual_usd = float(agg.get("actual_usd") or 0.0)
+    display = actual_usd * rate
+    limit = 0.0
+    try:
+        limit = max(0.0, float(_settings_values().get("billing_budget_monthly") or 0.0))
+    except (TypeError, ValueError):
+        limit = 0.0
+    enabled = limit > 0
+    pct = round(display / limit * 100.0, 2) if enabled else None
+    # 浮点容差：¥5 经 5/7.2*7.2 会得 4.9999968，不设容差会把「恰好 100%」误判为未超支。
+    _eps = 1e-4
+    budget = {
+        "enabled": enabled,
+        "limit": round(limit, 6),
+        "used_display": round(display, 6),
+        "pct": pct,
+        "over": bool(enabled and display >= limit - _eps),
+        "warn": bool(enabled and display >= limit * 0.8 - _eps),
+    }
+    return {
+        "period": {"label": label, "start": start, "end": end},
+        "billing": bills,
+        "spend": {
+            "usd": round(actual_usd, 6),
+            "display": round(display, 6),
+            "currency": cur,
+            "symbol": bills.get("symbol", "$"),
+        },
+        "cost": {
+            "theoretical_usd": round(float(agg.get("theoretical_usd") or 0.0), 6),
+            "actual_usd": round(actual_usd, 6),
+            "saved_usd": round(float(agg.get("saved_usd") or 0.0), 6),
+            "priced_calls": int(agg.get("priced_calls") or 0),
+            "by_currency": agg.get("by_currency") or {},
+        },
+        "budget": budget,
+    }
 
 
 @app.get("/api/ui/settings")

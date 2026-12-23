@@ -274,7 +274,9 @@ def estimate(models: Mapping, model_id: str, prompt_tokens: int = 0,
         return {"theoretical_usd": 0.0, "actual_usd": 0.0,
                 "saved_usd": 0.0, "priced": False,
                 "time_tier": None, "discount": 1.0,
-                "currency": "USD", "currency_rate": 1.0}
+                "currency": "USD", "currency_rate": 1.0,
+                "theoretical_native": 0.0, "actual_native": 0.0,
+                "saved_native": 0.0}
 
     input_price = cost["input"] or 0.0
     output_price = cost["output"] or 0.0
@@ -291,15 +293,22 @@ def estimate(models: Mapping, model_id: str, prompt_tokens: int = 0,
     actual_input += cache_write * (cache_write_price if cache_write_price is not None else input_price)
     actual = actual_input + out_cost
 
+    rate = cost.get("currency_rate", 1.0) or 1.0
+    theo_s = theoretical / _PER_MILLION
+    act_s = actual / _PER_MILLION
+    sav_s = max(0.0, theoretical - actual) / _PER_MILLION
     return {
-        "theoretical_usd": round(theoretical / _PER_MILLION, 6),
-        "actual_usd": round(actual / _PER_MILLION, 6),
-        "saved_usd": round(max(0.0, theoretical - actual) / _PER_MILLION, 6),
+        "theoretical_usd": round(theo_s, 6),
+        "actual_usd": round(act_s, 6),
+        "saved_usd": round(sav_s, 6),
+        "theoretical_native": round(theo_s * rate, 6),
+        "actual_native": round(act_s * rate, 6),
+        "saved_native": round(sav_s * rate, 6),
         "priced": True,
         "time_tier": cost.get("time_tier"),
         "discount": cost.get("discount", 1.0),
         "currency": cost.get("currency", "USD"),
-        "currency_rate": cost.get("currency_rate", 1.0),
+        "currency_rate": rate,
     }
 
 
@@ -334,7 +343,14 @@ def _has_snapshot(row: Mapping) -> bool:
 
 
 def _snapshot_money(row: Mapping) -> dict:
-    """从行快照取 {theoretical_usd, actual_usd, saved_usd, priced, time_tier}。"""
+    """从行快照取 USD/原生币种金额与币种元信息。
+
+    原生币种字段：``cost_currency``（定价币种，缺省 USD）、``cost_rate``（1 USD 兑
+    该币种，缺省 1）、``cost_native``/``cost_theo_native``（原生金额；缺失时用
+    ``usd * rate`` 回推）。返回 ``{theoretical_usd, actual_usd, saved_usd,
+    theoretical_native, actual_native, saved_native, priced, time_tier, currency,
+    currency_rate}``。
+    """
     try:
         actual = float(row.get("cost_usd") or 0.0)
     except (TypeError, ValueError):
@@ -347,12 +363,34 @@ def _snapshot_money(row: Mapping) -> dict:
         priced_flag = bool(int(row.get("cost_priced") or 0))
     except (TypeError, ValueError):
         priced_flag = False
+    cur = str(row.get("cost_currency") or "USD").upper() or "USD"
+    try:
+        rate = float(row.get("cost_rate") or 1.0)
+    except (TypeError, ValueError):
+        rate = 1.0
+    if not (rate > 0):
+        rate = 1.0
+    raw_an = row.get("cost_native")
+    try:
+        actual_native = float(raw_an) if raw_an is not None else actual * rate
+    except (TypeError, ValueError):
+        actual_native = actual * rate
+    raw_tn = row.get("cost_theo_native")
+    try:
+        theo_native = float(raw_tn) if raw_tn is not None else theoretical * rate
+    except (TypeError, ValueError):
+        theo_native = theoretical * rate
     return {
         "theoretical_usd": theoretical,
         "actual_usd": actual,
         "saved_usd": max(0.0, theoretical - actual),
+        "theoretical_native": theo_native,
+        "actual_native": actual_native,
+        "saved_native": max(0.0, theo_native - actual_native),
         "priced": priced_flag,
         "time_tier": row.get("cost_time_tier"),
+        "currency": cur,
+        "currency_rate": rate,
     }
 
 
@@ -367,12 +405,16 @@ def aggregate(models: Mapping, rows, rates: "Mapping | None" = None) -> dict:
     ``cost_priced``）；缺失时回退 ``estimate`` 现算（兼容旧数据）。金额字段沿用
     ``*_usd`` 键（已折算 USD）。返回总桶（含 ``currency``/``currency_rate`` 为
     该桶内单一模型时的回溯字段，混合币种时保持 ``"USD"``/1.0）、``by_model``
-    与 ``by_time_tier``（键为时段名，无时段记 ``"标准"``）。``priced`` 表示至少
+    与 ``by_time_tier``（键为时段名，无时段记 ``"标准"``），以及**原生币种结算**
+    ``by_currency``：``{币种: {calls, priced_calls, actual_native, theoretical_native,
+    saved_native, actual_usd, theoretical_usd, saved_usd}}``（原生金额按模型
+    ``cost.currency`` 累计；``calls`` 按行 ``_weight`` 加权）。``priced`` 表示至少
     一次调用命中了价格表；``priced_calls`` 为命中的调用数。
     """
     total = _empty_bucket()
     by_model: dict = {}
     by_time_tier: dict = {}
+    by_currency: dict = {}
     total_raw = {"theoretical_usd": 0.0, "actual_usd": 0.0, "saved_usd": 0.0}
     raw_by_model: dict = {}
     cur_by_model: dict = {}
@@ -383,8 +425,8 @@ def aggregate(models: Mapping, rows, rates: "Mapping | None" = None) -> dict:
         model = row.get("model") or "unknown"
         if _has_snapshot(row):
             est = _snapshot_money(row)
-            cur = "USD"
-            cur_rate = 1.0
+            cur = est.get("currency", "USD")
+            cur_rate = est.get("currency_rate", 1.0)
         else:
             kwargs = {}
             for src, dst in _ROW_KEYS:
@@ -392,6 +434,27 @@ def aggregate(models: Mapping, rows, rates: "Mapping | None" = None) -> dict:
             est = estimate(models, model, at_ts=row.get("ts"), rates=rates, **kwargs)
             cur = est.get("currency", "USD")
             cur_rate = est.get("currency_rate", 1.0)
+
+        # 原生币种结算桶：按模型定价币种累计「原生金额 + 折算 USD」。
+        w = 1
+        if row.get("_weight") is not None:
+            try:
+                w = max(1, int(row.get("_weight") or 1))
+            except (TypeError, ValueError):
+                w = 1
+        cb = by_currency.get(cur)
+        if cb is None:
+            cb = {"calls": 0, "priced_calls": 0,
+                  "actual_native": 0.0, "theoretical_native": 0.0, "saved_native": 0.0,
+                  "actual_usd": 0.0, "theoretical_usd": 0.0, "saved_usd": 0.0}
+            by_currency[cur] = cb
+        cb["calls"] += w
+        if est.get("priced"):
+            cb["priced_calls"] += w
+        for key in ("actual_usd", "theoretical_usd", "saved_usd"):
+            cb[key] += float(est.get(key) or 0.0)
+        for key in ("actual_native", "theoretical_native", "saved_native"):
+            cb[key] += float(est.get(key) or 0.0)
 
         bucket = by_model.setdefault(model, _empty_bucket())
         raw = raw_by_model.setdefault(model, {"theoretical_usd": 0.0, "actual_usd": 0.0,
@@ -429,6 +492,11 @@ def aggregate(models: Mapping, rows, rates: "Mapping | None" = None) -> dict:
     for tier_key, bucket in by_time_tier.items():
         for key in _MONEY_KEYS:
             bucket[key] = round(bucket[key], 6)
+    for cur, cb in by_currency.items():
+        for key in ("actual_usd", "theoretical_usd", "saved_usd",
+                    "actual_native", "theoretical_native", "saved_native"):
+            cb[key] = round(float(cb.get(key) or 0.0), 6)
     total["by_model"] = by_model
     total["by_time_tier"] = by_time_tier
+    total["by_currency"] = by_currency
     return total
