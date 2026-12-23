@@ -9575,6 +9575,112 @@ async def ui_billing() -> dict[str, Any]:
     return _billing_cfg()
 
 
+# --- DeepSeek 平台用量快照（tools/deepseek_usage.py 产出，只读/刷新）---
+_DS_USAGE_STALE_S = 6 * 3600
+_DS_USAGE_TTL_S = 10.0
+_DS_REFRESH_HINT = "python3 tools/deepseek_usage.py --session dsu --days 30"
+_DS_USAGE_CACHE: dict[str, Any] = {"key": None, "at": 0.0, "data": None}
+
+
+def _deepseek_usage_path() -> Path:
+    env = os.environ.get("NEKO_DEEPSEEK_USAGE_PATH")
+    if env:
+        return Path(env).expanduser()
+    return Path.home() / ".local/share/neko-olmr/gateway/deepseek-usage.json"
+
+
+def _read_deepseek_usage() -> dict | None:
+    """读快照；不存在/坏 JSON/非对象 → None。按 (path, mtime, size) 做 10s 内存缓存。"""
+    path = _deepseek_usage_path()
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    now = time.monotonic()
+    if _DS_USAGE_CACHE["key"] == key and now - _DS_USAGE_CACHE["at"] < _DS_USAGE_TTL_S:
+        return _DS_USAGE_CACHE["data"]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    _DS_USAGE_CACHE.update(key=key, at=now, data=data)
+    return data
+
+
+def _deepseek_age_s(snap: dict | None) -> int | None:
+    if not isinstance(snap, dict):
+        return None
+    ts = snap.get("fetched_at")
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)):
+        return None
+    return max(0, int(time.time() - float(ts)))
+
+
+async def _refresh_deepseek_usage(session: str, days: int) -> tuple[bool, str]:
+    """后台线程跑 tools/deepseek_usage.py（不阻塞事件循环）。返回 (成功, stderr)。"""
+    script = os.path.join(_REPO, "tools", "deepseek_usage.py")
+    proc = await asyncio.to_thread(
+        subprocess.run,
+        [sys.executable, script, "--session", session, "--days", str(days)],
+        capture_output=True, text=True, timeout=150,
+    )
+    return proc.returncode == 0, (proc.stderr or "").strip()
+
+
+@app.get("/api/ui/billing/deepseek")
+async def ui_billing_deepseek() -> dict[str, Any]:
+    """DeepSeek 平台用量快照（只读）。age_s > 6h 视为 stale。"""
+    snap = _read_deepseek_usage()
+    age = _deepseek_age_s(snap)
+    return {
+        "ok": snap is not None,
+        "age_s": age,
+        "stale": bool(age is not None and age > _DS_USAGE_STALE_S),
+        "snapshot": snap,
+        "refresh_hint": _DS_REFRESH_HINT,
+    }
+
+
+@app.post("/api/ui/billing/deepseek")
+async def ui_billing_deepseek_refresh(request: Request) -> Any:
+    """刷新快照：op=refresh，session/days 可选；成功重读快照返回，失败 502。"""
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="无效 JSON")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="请求体须为对象")
+    if str(body.get("op") or "").strip() != "refresh":
+        raise HTTPException(status_code=400, detail="op 仅支持 refresh")
+    session = body.get("session")
+    session = "dsu" if session is None else str(session)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", session):
+        raise HTTPException(status_code=400, detail="session 非法（[A-Za-z0-9_-]{1,32}）")
+    days = body.get("days")
+    days = 30 if days is None else days
+    if isinstance(days, bool):
+        raise HTTPException(status_code=400, detail="days 须为 1-365 的整数")
+    if isinstance(days, str):
+        try:
+            days = int(days.strip())
+        except ValueError:
+            raise HTTPException(status_code=400, detail="days 须为 1-365 的整数")
+    if not isinstance(days, int) or not (1 <= days <= 365):
+        raise HTTPException(status_code=400, detail="days 须为 1-365 的整数")
+    try:
+        ok, err = await _refresh_deepseek_usage(session, days)
+    except Exception as exc:  # 超时/缺文件等：统一 502
+        ok, err = False, f"{type(exc).__name__}: {exc}"
+    if not ok:
+        raise HTTPException(status_code=502, detail=f"刷新失败：{(err or '未知错误')[:300]}")
+    _DS_USAGE_CACHE["key"] = None  # 强制重读
+    snap = _read_deepseek_usage()
+    return {"ok": True, "refreshed": True, "snapshot": snap, "age_s": 0}
+
+
 @app.get("/api/ui/settings")
 async def ui_settings_view() -> dict[str, Any]:
     values = _settings_values()
