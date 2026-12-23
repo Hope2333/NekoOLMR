@@ -4412,3 +4412,65 @@ body[data-audience="novice"] #page-settings .hint { line-height: 1.5; }
 .hist-table td { font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .chart-tip, .hist-tip { transition: none; } }
 @media (max-width: 600px) { .mq-state { margin-left: 0; width: 100%; } .hist-table td, .hist-table th { padding: 4px 6px; font-size: 11px; } }
+
+/* 设置·系统：存储与缓存管理（Prism：无阴影、无侧条、tabular-nums、主题变量） */
+#storage-body, #about-body { display: grid; gap: 12px; }
+.storage-fs { display: grid; gap: 8px; }
+.storage-fs-line { font-size: 12.5px; color: var(--on-surface); display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.storage-fs-line b { color: var(--primary); }
+.storage-dot { color: var(--on-surface-variant); }
+.storage-bar { height: 8px; border-radius: var(--r-full); background: var(--surface-highest); overflow: hidden; }
+.storage-bar > span { display: block; height: 100%; background: var(--primary); border-radius: inherit; transition: width var(--dur) var(--ease-standard); }
+.storage-path { font-size: 11px; word-break: break-all; }
+.storage-table-wrap { overflow-x: auto; }
+.storage-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.storage-table th { text-align: left; font-weight: 500; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--on-surface-variant); padding: 6px 8px; border-bottom: 1px solid var(--outline-variant); }
+.storage-table td { padding: 8px; border-bottom: 1px solid var(--outline-variant); vertical-align: middle; }
+.storage-label { display: grid; gap: 2px; min-width: 120px; }
+.storage-label small { color: var(--on-surface-variant); font-size: 10.5px; word-break: break-all; }
+.storage-actions { text-align: right; white-space: nowrap; }
+.storage-actions .btn { padding: 4px 10px; font-size: 12px; }
+.storage-toolbar { display: flex; justify-content: flex-end; }
+.storage-badge, .storage-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: var(--r-full); font-size: 11px; line-height: 1; }
+.storage-badge.ok { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.storage-badge.warn { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
+.storage-badge.mute { color: var(--on-surface-variant); background: var(--surface-high); }
+.storage-tag { margin-left: 6px; color: var(--prism-violet); background: color-mix(in srgb, var(--prism-violet) 14%, transparent); font-weight: 500; letter-spacing: 0.02em; }
+.storage-exp { margin: 0; }
+.storage-exp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.storage-comp { font-size: 12.5px; color: var(--on-surface); }
+.storage-pre { margin: 8px 0 0; padding: 10px; background: var(--surface-container); border-radius: var(--r-sm); font-family: var(--font-mono); font-size: 11.5px; color: var(--on-surface-variant); overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+
+/* 设置·系统：关于（默认居中卡片，点击分级展开） */
+.about-card { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 140px; text-align: center; border: 1px solid var(--outline-variant); border-radius: var(--r-md); background: var(--surface-container-low); padding: 18px 16px; }
+.about-card.is-open { align-items: stretch; text-align: left; }
+.about-hero { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; background: none; border: 0; padding: 8px; color: inherit; font: inherit; cursor: pointer; border-radius: var(--r-sm); }
+.about-hero:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.about-hero:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.about-card.is-open .about-hero { align-items: flex-start; }
+.about-name { font-size: 26px; font-weight: 600; letter-spacing: 0.01em; color: var(--on-surface); }
+.about-version { font-size: 13px; color: var(--primary); }
+.about-hint { font-size: 11.5px; color: var(--on-surface-variant); }
+.about-more { display: grid; gap: 12px; margin-top: 12px; }
+.about-more[hidden] { display: none; }
+.about-block { animation: about-fade var(--dur) var(--ease-standard) both; }
+.about-block h5 { margin: 0 0 6px; font-size: 12px; color: var(--primary); letter-spacing: 0.02em; }
+.about-kv { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; padding: 4px 0; border-top: 1px solid var(--outline-variant); font-size: 12.5px; }
+.about-kv > span:first-child { color: var(--on-surface-variant); }
+.about-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: 12px; }
+.about-patch { display: grid; grid-template-columns: 72px 88px minmax(0, 1fr); gap: 10px; padding: 4px 0; border-top: 1px solid var(--outline-variant); }
+.about-patch > span:nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.about-files { font-size: 11px; color: var(--on-surface-variant); }
+.about-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; justify-content: center; }
+.about-card.is-open .about-actions { justify-content: flex-start; }
+.about-actions .btn { padding: 4px 12px; font-size: 12px; }
+.about-copy { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+@keyframes about-fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .storage-bar > span, .about-block { transition: none; animation: none; }
+}
+@media (max-width: 600px) {
+  .about-patch { grid-template-columns: 64px minmax(0, 1fr); }
+  .about-patch > span:nth-child(2) { display: none; }
+  .about-kv { grid-template-columns: 1fr; gap: 2px; }
+}

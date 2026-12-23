@@ -1,6 +1,7 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
 import { $, $$, positionMtabInd, DESIGNS, applyAudience, applyDesign, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, state, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS , detailVars, DETAIL_DEFAULT } from "../core.js";
 import { SKINS, SKIN_IDS, skinById } from "../skins.js";
+import { refreshAbout, refreshStorage, wireStorage } from "./storage.js";
 
 let settingsCache = null;
 
@@ -18,7 +19,11 @@ function showSetPane(name) {
   if (name === "appearance") {
     syncAppearance();
   }
-  if (name === "system") refreshSettings();
+  if (name === "system") {
+    refreshSettings();
+    refreshStorage();
+    refreshAbout();
+  }
   if (name === "plugins") import("./nr.js").then((m) => m.refreshPlugins()).catch(() => {});
   if (name === "ext") renderExtPane();
   if (name === "apply") refreshApply();
@@ -573,6 +578,7 @@ function wireSettings() {
   wireSeg($("#theme-seg"), (val) => { applyThemeCfg({ mode: val }); editMode = document.documentElement.dataset.theme === "light" ? "light" : "dark"; syncAppearance(); });
   wireSeg($("#palette-seg"), (val) => { applyThemeCfg({ palette: val }); syncAppearance(); });
   wireAppearance();
+  wireStorage();
   wireSeg($("#rail-seg"), (val) => applyRailMode(val));
   wireSeg($("#nav-seg"), (val) => applyNavMode(val));
   wireSeg($("#brand-seg"), (val) => applyBrandPos(val));
