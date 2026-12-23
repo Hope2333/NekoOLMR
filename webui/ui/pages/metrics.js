@@ -1,7 +1,7 @@
 /* NekoOLMR WebUI · pages/metrics.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, esc, fmtCtx, fmtInt, jsonFetch, metricsWindow, reduceMotion, statTile, toast } from "../core.js";
+import { $, $$, esc, fmtCtx, fmtInt, jsonFetch, metricsWindow, reduceMotion, refreshMetrics, statTile, toast } from "../core.js";
 import { smoothPath } from "../../ui.js";
-import { seriesToBuckets } from "../chart-data.js";
+import { histGeometry, histSummary, mqHistoryQuery, mqRangeSecs, parseMqRange, seriesToBuckets } from "../chart-data.js";
 import { downloadText, timestampName, toCsv } from "../export.js";
 /* --------------------------------------------------------------- metrics */
 
@@ -99,10 +99,12 @@ function renderChart(metrics) {
 
   if (!series.size) {
     svg.innerHTML = `<text x="${width / 2}" y="${height / 2}" fill="var(--on-surface-variant)" font-size="12" text-anchor="middle" font-family="var(--font-mono)">选择至少一个系列</text>`;
+    svg._chart = null;
     return;
   }
   if (!line && !callsBars && !errBars) {
     svg.innerHTML = `<text x="${width / 2}" y="${height / 2}" fill="var(--on-surface-variant)" font-size="12" text-anchor="middle" font-family="var(--font-mono)">窗口内无调用 · 可扩大时间窗口或稍后再看</text>`;
+    svg._chart = null;
     $("#p95-value").textContent = "—";
     return;
   }
@@ -145,7 +147,10 @@ function renderChart(metrics) {
     <text x="0" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${windowLabel(winSec)}</text>
     <text x="${width - padRight}" y="${height - 3}" fill="var(--on-surface-variant)" font-size="10" text-anchor="end" font-family="var(--font-mono)">now</text>
     <text x="0" y="11" fill="var(--on-surface-variant)" font-size="10" font-family="var(--font-mono)">${series.has("latency") ? `延迟(ms) · 左轴` : ""}${series.has("latency") && series.has("calls") ? "　" : ""}${series.has("calls") ? `调用/桶 · 右轴` : ""}${series.has("errors") ? "　▨ 错误" : ""}</text>
+    <line class="chart-cross" x1="0" x2="0" y1="${padTop}" y2="${baseY}" style="display:none"/>
+    <rect class="chart-hit" x="0" y="0" width="${width}" height="${height}" fill="transparent"/>
   `;
+  svg._chart = { buckets, width, height, padRight, stepX };
   $("#p95-value").textContent = fmtInt(metrics.summary.p95_ms);
 
   if (!svg.dataset.drawn) {
@@ -301,75 +306,284 @@ function renderMetricStats(metrics) {
 }
 
 
-/* ---- 遥测历史查询（按块存储：原始 / 指标各按保留与容量裁剪，可回看旧数据） ---- */
-let histSeries = [];
+/* ---- 遥测历史查询（与页面级查询联动：原始 / 指标各按保留与容量裁剪，可回看旧数据） ---- */
+let histPoints = [];
+const HIST_SERIES_KEY = "olmr.histSeries";
+const HIST_SERIES_DEF = ["calls", "latency", "p95", "errors"];
+
+function histSeriesSet() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HIST_SERIES_KEY) || "null");
+    if (Array.isArray(raw)) return new Set(raw.filter((k) => HIST_SERIES_DEF.includes(k)));
+  } catch (err) {
+    /* ignore */
+  }
+  return new Set(HIST_SERIES_DEF);
+}
+
+function saveHistSeries(set) {
+  localStorage.setItem(HIST_SERIES_KEY, JSON.stringify([...set]));
+  $$("#hist-series .series-chip").forEach((chip) => {
+    const on = set.has(chip.dataset.series);
+    chip.classList.toggle("is-on", on);
+    chip.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+function mqState() {
+  return parseMqRange(localStorage.getItem("olmr.mqRange") || "null");
+}
 
 function histFmtTs(ts) {
   const d = new Date(ts * 1000);
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+function histFmtFull(ts) {
+  const d = new Date(ts * 1000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function renderHistTable(pts) {
+  const body = $("#hist-table-body");
+  if (!body) return;
+  const rows = (pts || []).slice().sort((a, b) => Number(b.ts) - Number(a.ts)).slice(0, 200);
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="7" class="empty">该时段无数据</td></tr>';
+    return;
+  }
+  body.innerHTML = rows.map((r) => `<tr>
+      <td class="mono">${histFmtFull(r.ts)}</td>
+      <td class="mono">${fmtInt(r.n || 0)}</td>
+      <td class="mono">${fmtInt(r.errors || 0)}</td>
+      <td class="mono">${fmtInt(Math.round(r.avg_ms || 0))} ms</td>
+      <td class="mono">${fmtInt(Math.round(r.p95_ms || 0))} ms</td>
+      <td class="mono">${fmtInt(r.tokens_in || 0)}</td>
+      <td class="mono">${fmtInt(r.tokens_out || 0)}</td>
+    </tr>`).join("");
+}
+
+function renderHistChips(pts) {
+  const sum = histSummary(pts);
+  const set = (key, text) => {
+    const el = document.querySelector(`[data-hist-sum="${key}"]`);
+    if (el) el.textContent = text;
+  };
+  set("calls", fmtInt(sum.total));
+  set("latency", `${fmtInt(sum.avg)}ms`);
+  set("p95", `${fmtInt(sum.p95Peak)}ms`);
+  set("errors", fmtInt(sum.errTotal));
+}
+
 function renderHistoryChart(d) {
   const svg = $("#hist-chart");
   if (!svg) return;
   const pts = (d.series || []).filter((p) => p && p.ts);
+  histPoints = pts;
+  renderHistChips(pts);
+  renderHistTable(pts);
+  const S = histSeriesSet();
   const width = Math.max(320, Math.round(svg.clientWidth || 720));
   const height = Math.round(svg.getBoundingClientRect().height || 170);
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   if (!pts.length) {
     svg.innerHTML = `<text x="${width / 2}" y="${height / 2}" text-anchor="middle" fill="var(--muted)" font-size="12">该时段无数据</text>`;
+    svg._hist = null;
     return;
   }
-  const padL = 44;
-  const padR = 14;
-  const padT = 14;
-  const padB = 24;
-  const x0 = pts[0].ts;
-  const x1 = pts[pts.length - 1].ts || x0 + 1;
-  const maxV = Math.max(1, ...pts.map((p) => Math.max(p.p95_ms || 0, p.avg_ms || 0)));
-  const X = (ts) => padL + ((ts - x0) / Math.max(1, x1 - x0)) * (width - padL - padR);
-  const Y = (v) => padT + (1 - v / maxV) * (height - padT - padB);
-  const line = (key) => smoothPath(pts.map((p) => [X(p.ts), Y(p[key] || 0)]));
+  const g = histGeometry(pts, width, height);
   const grid = [0.25, 0.5, 0.75]
     .map((f) => {
-      const y = padT + f * (height - padT - padB);
-      return `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}"/>`;
+      const gy = g.padT + f * g.plotH;
+      const gx = g.padL + f * g.plotW;
+      return `<line x1="${g.padL}" y1="${gy.toFixed(1)}" x2="${width - g.padR}" y2="${gy.toFixed(1)}"/>`
+        + `<line x1="${gx.toFixed(1)}" y1="${g.padT}" x2="${gx.toFixed(1)}" y2="${g.baseY}"/>`;
     })
     .join("");
-  const area = `${line("avg_ms")} L ${X(x1)} ${height - padB} L ${X(x0)} ${height - padB} Z`;
+  const barW = Math.max(1.5, Math.min(14, (g.plotW / Math.max(1, pts.length)) * 0.55));
+  const callsBars = S.has("calls")
+    ? pts.map((p, i) => {
+        const top = g.YN(p.n);
+        return `<rect x="${(g.X(p.ts) - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, g.baseY - top).toFixed(1)}" rx="1" fill="var(--prism-violet)" opacity="0.32"/>`;
+      }).join("")
+    : "";
+  const avgLine = S.has("latency") ? smoothPath(pts.map((p) => [g.X(p.ts), g.YMs(p.avg_ms || 0)])) : "";
+  const avgArea = avgLine ? `${avgLine} L ${g.X(g.x1).toFixed(1)} ${g.baseY} L ${g.X(g.x0).toFixed(1)} ${g.baseY} Z` : "";
+  const p95Line = S.has("p95") ? smoothPath(pts.map((p) => [g.X(p.ts), g.YMs(p.p95_ms || 0)])) : "";
+  const errDots = S.has("errors")
+    ? pts.map((p) => (p.errors ? `<circle cx="${g.X(p.ts).toFixed(1)}" cy="${g.YN(p.errors).toFixed(1)}" r="2.6" fill="var(--error)" opacity="0.9"/>` : "")).join("")
+    : "";
+  const axisMs = [0, 0.5, 1].map((f) => {
+    const v = Math.round(g.maxMs * f);
+    return `<text x="${g.padL - 6}" y="${(g.baseY - f * g.plotH + 3).toFixed(1)}" fill="var(--muted)" font-size="9" text-anchor="end">${v}ms</text>`;
+  }).join("");
   svg.innerHTML = `
-    <g stroke="var(--border)" stroke-width="1">${grid}</g>
-    <path d="${area}" fill="color-mix(in srgb, var(--primary) 12%, transparent)"/>
-    <path d="${line("avg_ms")}" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
-    <path d="${line("p95_ms")}" fill="none" stroke="var(--prism-amber)" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.9"/>
-    <text x="${padL}" y="${padT + 4}" fill="var(--muted)" font-size="10">${fmtInt(Math.round(maxV))} ms</text>
-    <text x="${padL}" y="${height - 6}" fill="var(--muted)" font-size="10">${histFmtTs(x0)}</text>
-    <text x="${width - padR}" y="${height - 6}" text-anchor="end" fill="var(--muted)" font-size="10">${histFmtTs(x1)}</text>
-    ${pts
-      .map(
-        (p) =>
-          `<circle cx="${X(p.ts).toFixed(1)}" cy="${Y(p.avg_ms || 0).toFixed(1)}" r="7" fill="transparent"><title>${histFmtTs(p.ts)} · ${fmtInt(p.n || 0)} 次 · 均 ${fmtInt(Math.round(p.avg_ms || 0))}ms · p95 ${fmtInt(Math.round(p.p95_ms || 0))}ms${p.errors ? ` · 错 ${p.errors}` : ""}</title></circle>`,
-      )
-      .join("")}`;
+    <g stroke="var(--border)" stroke-width="1" opacity="0.7">${grid}</g>
+    ${callsBars}
+    ${avgArea ? `<path d="${avgArea}" fill="color-mix(in srgb, var(--primary) 12%, transparent)"/>` : ""}
+    ${p95Line ? `<path d="${p95Line}" fill="none" stroke="var(--prism-amber)" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.9"/>` : ""}
+    ${avgLine ? `<path d="${avgLine}" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>` : ""}
+    ${errDots}
+    ${axisMs}
+    <text x="${g.padL}" y="${height - 6}" fill="var(--muted)" font-size="10">${histFmtTs(g.x0)}</text>
+    <text x="${width - g.padR}" y="${height - 6}" text-anchor="end" fill="var(--muted)" font-size="10">${histFmtTs(g.x1)}</text>
+    <line class="hist-cross" x1="0" x2="0" y1="${g.padT}" y2="${g.baseY}" style="display:none"/>
+    <rect class="hist-hit" x="0" y="0" width="${width}" height="${height}" fill="transparent"/>
+  `;
+  svg._hist = { pts, g };
+}
+
+function wireHistHover() {
+  const svg = $("#hist-chart");
+  if (!svg || svg._wired) return;
+  svg._wired = "1";
+  const wrap = svg.closest(".hist-wrap");
+  const tip = wrap?.querySelector(".hist-tip");
+  const hide = () => {
+    if (tip) tip.classList.remove("on");
+    const cross = svg.querySelector(".hist-cross");
+    if (cross) cross.style.display = "none";
+  };
+  svg.addEventListener("pointermove", (ev) => {
+    const d = svg._hist;
+    if (!d) return;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const px = ((ev.clientX - rect.left) / rect.width) * d.g.W;
+    const i = d.g.indexAt(px);
+    const p = d.pts[i];
+    if (!p) return;
+    const x = d.g.X(p.ts);
+    const cross = svg.querySelector(".hist-cross");
+    if (cross) {
+      cross.setAttribute("x1", x.toFixed(1));
+      cross.setAttribute("x2", x.toFixed(1));
+      cross.style.display = "";
+    }
+    if (tip) {
+      tip.innerHTML = `<b>${histFmtTs(p.ts)}</b> 调用 ${fmtInt(p.n || 0)} · 均 ${fmtInt(Math.round(p.avg_ms || 0))}ms · P95 ${fmtInt(Math.round(p.p95_ms || 0))}ms · 错 ${fmtInt(p.errors || 0)} · token ${fmtInt(p.tokens_in || 0)}/${fmtInt(p.tokens_out || 0)}`;
+      tip.style.left = `${((x / d.g.W) * 100).toFixed(2)}%`;
+      tip.classList.add("on");
+    }
+  });
+  svg.addEventListener("pointerleave", hide);
+}
+
+function wireChartHover() {
+  const svg = $("#chart");
+  if (!svg || svg._wired) return;
+  svg._wired = "1";
+  const wrap = svg.closest(".chart-wrap");
+  const tip = wrap?.querySelector(".chart-tip");
+  const hide = () => {
+    if (tip) tip.classList.remove("on");
+    const cross = svg.querySelector(".chart-cross");
+    if (cross) cross.style.display = "none";
+  };
+  svg.addEventListener("pointermove", (ev) => {
+    const d = svg._chart;
+    if (!d) return;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const px = ((ev.clientX - rect.left) / rect.width) * d.width;
+    const i = Math.max(0, Math.min(d.buckets.length - 1, Math.round(px / Math.max(1, d.stepX))));
+    const b = d.buckets[i];
+    if (!b) return;
+    const x = i * d.stepX;
+    const cross = svg.querySelector(".chart-cross");
+    if (cross) {
+      cross.setAttribute("x1", x.toFixed(1));
+      cross.setAttribute("x2", x.toFixed(1));
+      cross.style.display = "";
+    }
+    if (tip) {
+      tip.innerHTML = `<b>${histFmtTs(b.t)}</b> 调用 ${fmtInt(b.n)} · P95 ${fmtInt(Math.round(b.p95))}ms · 错 ${fmtInt(b.err)}`;
+      tip.style.left = `${((x / d.width) * 100).toFixed(2)}%`;
+      tip.classList.add("on");
+    }
+  });
+  svg.addEventListener("pointerleave", hide);
+}
+
+function mqLabel(range) {
+  const { since, until } = mqRangeSecs(range);
+  if (range.mode === "custom") return `${histFmtTs(since)} → ${histFmtTs(until)} · 自定义`;
+  return `${windowLabel(until - since)} · 整窗`;
+}
+
+function applyMqRange() {
+  const preset = $("#mq-preset");
+  const hint = $("#mq-hint");
+  let range;
+  if (preset && preset.value === "custom") {
+    const sinceEl = $("#mq-since");
+    const untilEl = $("#mq-until");
+    const since = sinceEl?.value ? Math.floor(new Date(sinceEl.value).getTime() / 1000) : 0;
+    const until = untilEl?.value ? Math.floor(new Date(untilEl.value).getTime() / 1000) : 0;
+    if (!since || !until || until <= since) {
+      toast("自定义区间无效：请填写有效的起止时间", "warn");
+      return;
+    }
+    range = { mode: "custom", since, until };
+  } else {
+    range = { mode: "preset", window: Number(preset?.value || 86400) };
+  }
+  localStorage.setItem("olmr.mqRange", JSON.stringify(range));
+  if (hint) hint.textContent = mqLabel(range);
+  refreshMetrics();
+  loadHistory();
+}
+
+function toggleCustom(preset) {
+  const custom = preset.value === "custom";
+  $$(".mq-custom").forEach((el) => { el.hidden = !custom; });
+}
+
+function wireHist() {
+  if (window.__mqWired) return;
+  window.__mqWired = true;
+  const preset = $("#mq-preset");
+  const range = mqState();
+  if (preset) {
+    preset.value = range.mode === "custom" ? "custom" : String(range.window);
+    if (!preset.value) preset.value = "86400";
+    toggleCustom(preset);
+    preset.addEventListener("change", () => {
+      toggleCustom(preset);
+      if (preset.value !== "custom") applyMqRange();
+    });
+  }
+  if (range.mode === "custom") {
+    const sinceEl = $("#mq-since");
+    const untilEl = $("#mq-until");
+    if (sinceEl) sinceEl.value = new Date(range.since * 1000).toISOString().slice(0, 16);
+    if (untilEl) untilEl.value = new Date(range.until * 1000).toISOString().slice(0, 16);
+  }
+  const hint = $("#mq-hint");
+  if (hint) hint.textContent = mqLabel(range);
+  $("#mq-apply")?.addEventListener("click", applyMqRange);
+  $("#mq-export")?.addEventListener("click", exportHistory);
+  const box = $("#hist-series");
+  if (box) {
+    saveHistSeries(histSeriesSet());
+    box.addEventListener("click", (ev) => {
+      const chip = ev.target.closest(".series-chip");
+      if (!chip) return;
+      const next = histSeriesSet();
+      if (next.has(chip.dataset.series)) next.delete(chip.dataset.series);
+      else next.add(chip.dataset.series);
+      saveHistSeries(next);
+      renderHistoryChart({ series: histPoints });
+    });
+  }
+  wireChartHover();
+  wireHistHover();
 }
 
 async function loadHistory() {
-  const rangeEl = $("#hist-range");
   const hintEl = $("#hist-hint");
-  const q = [];
-  let bucket = 60;
-  const quick = rangeEl ? rangeEl.value : "";
-  if (quick) {
-    q.push(`since=${encodeURIComponent(new Date(Date.now() - Number(quick) * 3600e3).toISOString())}`);
-    bucket = Number(quick) <= 24 ? 60 : 3600;
-  } else {
-    const sinceEl = $("#hist-since");
-    const untilEl = $("#hist-until");
-    if (sinceEl?.value) q.push(`since=${encodeURIComponent(new Date(sinceEl.value).toISOString())}`);
-    if (untilEl?.value) q.push(`until=${encodeURIComponent(new Date(untilEl.value).toISOString())}`);
-  }
-  q.push(`bucket=${bucket}`);
-  const qs = q.join("&");
+  const range = mqState();
+  const qs = mqHistoryQuery(range);
   try {
     let d = await jsonFetch(`/api/ui/metrics/history?${qs}`);
     if (!d.n) d = await jsonFetch(`/api/ui/metrics/history?${qs}&kind=raw`).catch(() => d);
@@ -383,12 +597,12 @@ async function loadHistory() {
       }
       return p;
     });
-    histSeries = norm(d.series);
-    renderHistoryChart({ ...d, series: histSeries });
+    histPoints = norm(d.series);
+    renderHistoryChart({ ...d, series: histPoints });
     if (hintEl) {
       const cfg = d.stats?.cfg || {};
       const days = cfg.raw_keep_s ? (cfg.raw_keep_s / 86400).toFixed(1) : "?";
-      hintEl.textContent = `${d.n} 点 · ${d.kind} · 桶 ${d.bucket}s · 原始保留 ${days} 天 / ${cfg.raw_max_mib ?? "?"} MiB`;
+      hintEl.textContent = `${d.n} 点 · ${d.kind} · 桶 ${d.bucket}s · ${histFmtTs(d.since)} → ${histFmtTs(d.until)} · 原始保留 ${days} 天 / ${cfg.raw_max_mib ?? "?"} MiB`;
     }
   } catch (e) {
     toast(`历史查询失败：${e.message}`, "error");  // 审计 R10 P2-3：样式表只认 ok|error|warn
@@ -407,18 +621,9 @@ const HIST_COLUMNS = [
 ];
 
 function exportHistory() {
-  if (!histSeries.length) return toast("无数据可导出", "warn");  // 审计 R10 P2-7
-  const csv = toCsv(histSeries, HIST_COLUMNS);
+  if (!histPoints.length) return toast("无数据可导出", "warn");  // 审计 R10 P2-7
+  const csv = toCsv(histPoints, HIST_COLUMNS);
   downloadText(timestampName("metrics-history"), csv);
 }
 
-function wireHist() {
-  const btn = $("#hist-load");
-  if (!btn || btn.dataset.wired) return;
-  btn.dataset.wired = "1";
-  btn.addEventListener("click", loadHistory);
-  $("#hist-range")?.addEventListener("change", loadHistory);
-  $("#hist-export")?.addEventListener("click", exportHistory);
-}
-
-export { LOG_TARGETS, bucketize, chartSeries, exportHistory, fmtAge, fmtBytes, histFmtTs, loadHistory, logPrune, refreshLogs, renderBars, renderChart, renderHistoryChart, renderLogs, renderMetricStats, saveChartSeries, saveLogPolicy, smoothPath, windowLabel, wireHist, wireLogs };
+export { LOG_TARGETS, applyMqRange, bucketize, chartSeries, exportHistory, fmtAge, fmtBytes, histFmtTs, loadHistory, logPrune, mqState, refreshLogs, renderBars, renderChart, renderHistTable, renderHistoryChart, renderLogs, renderMetricStats, saveChartSeries, saveLogPolicy, smoothPath, windowLabel, wireHist, wireLogs };

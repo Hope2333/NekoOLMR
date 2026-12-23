@@ -111,8 +111,9 @@ describe("app.css 皮肤层规则（reduced-motion 关动效）", () => {
 
   test("reduced-motion 下 .skin-motion 动效关闭（animation:none）", () => {
     expect(css).toContain("prefers-reduced-motion");
-    const i = css.lastIndexOf("prefers-reduced-motion");
-    const block = css.slice(i, css.indexOf("}", i) + 1);
+    // 取含 .skin-motion 的 reduced-motion 块（文件末尾可能另有其它 reduced-motion 规则）
+    const blocks = css.split("prefers-reduced-motion").slice(1).map((tail) => tail.slice(0, tail.indexOf("}") + 1));
+    const block = blocks.find((b) => b.includes(".skin-motion")) || "";
     expect(block).toContain(".skin-motion");
     expect(block).toMatch(/animation:\s*none/);
   });

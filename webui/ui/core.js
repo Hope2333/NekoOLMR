@@ -13,6 +13,7 @@ import { DESIGNS, DESIGN_DEFAULT, designById, designVars, resolveShell, shellVar
 import { escBlockMeta, isStaleMetrics, mergeBpSpec, shouldRestoreFocus, themeFromSearch, toggleGroupKey } from "./pure.js";
 import { buildSkin, SKIN_IDS, SKIN_DEFAULT, skinById } from "./skins.js";
 import { isZen, mountFocus, toggleZen } from "./focus.js";
+import { mqMetricsQuery, mqRangeSecs, parseMqRange } from "./chart-data.js";
 import { THEME_DEFAULT, DETAIL_DEFAULT, detailVars, ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp, themeVars, _hx } from "./theme-math.js";
 import { applyCanvasDock, bindCanvasDock, normalizeCanvasCfg } from "./canvas-dock.js";
 import { createPalette, mountCommandPalette } from "./command-palette.js";
@@ -1187,17 +1188,40 @@ async function refreshOverview(render = true) {
   }
 }
 
+function mqRange() {
+  return parseMqRange(localStorage.getItem("olmr.mqRange") || "null");
+}
+
+function saveMqRange(range) {
+  localStorage.setItem("olmr.mqRange", JSON.stringify(range));
+}
+
+/** 兼容旧调用：当前查询的整窗秒数（custom 取区间跨度）。 */
 function metricsWindow() {
-  const n = Number(localStorage.getItem("olmr.metricsWindow") || 900);
-  return Number.isFinite(n) && n >= 30 ? n : 900;
+  const range = mqRange();
+  const { since, until } = mqRangeSecs(range);
+  return Math.max(30, Math.round(until - since));
 }
 
 let _metricsSeq = 0;
+let _mqCustomFallback = false;
 async function refreshMetrics() {
   const seq = ++_metricsSeq;
   try {
-    const win = metricsWindow();
-    const data = await jsonFetch(`/api/ui/metrics?window=${win}`);
+    const range = mqRange();
+    let data = await jsonFetch(`/api/ui/metrics?${mqMetricsQuery(range)}`);
+    if (range.mode === "custom") {
+      // 后端未落地 since/until 时 window_seconds 不会等于区间跨度 → 退回整窗并提示一次
+      const want = Math.round(mqRangeSecs(range).until - mqRangeSecs(range).since);
+      const got = Number(data?.window_seconds || 0);
+      if (!got || Math.abs(got - want) > Math.max(60, want * 0.05)) {
+        data = await jsonFetch(`/api/ui/metrics?window=${want}`);
+        if (!_mqCustomFallback) {
+          _mqCustomFallback = true;
+          toast("指标接口暂不支持自定义区间，已按整窗查询", "warn");
+        }
+      }
+    }
     if (isStaleMetrics(seq, _metricsSeq)) return; // 慢响应后到，丢弃避免覆盖新窗口数据
     state.metrics = data;
     renderRecent(data);
@@ -1273,7 +1297,7 @@ async function refreshPluginState() {
 }
 
 export { detailVars, DETAIL_DEFAULT,
-  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, refreshPluginState, rel, renderAtlasToc, resetThemeCfg, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys };
+  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, mqRange, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, refreshPluginState, rel, renderAtlasToc, resetThemeCfg, saveMqRange, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys };
 export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl };
 export { NOVICE_PAGES, isNovicePage, audienceGate, normalizeAudience } from "./audience.js";
 export { ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp };

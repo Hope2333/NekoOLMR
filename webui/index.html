@@ -325,6 +325,26 @@
       </section>
 
       <section class="page" id="page-metrics">
+        <div class="card metrics-query">
+          <div class="mq-row">
+            <label class="hint" for="mq-preset">查询范围</label>
+            <select id="mq-preset" aria-label="查询范围">
+              <option value="900">近 15 分钟</option>
+              <option value="3600">近 1 小时</option>
+              <option value="21600">近 6 小时</option>
+              <option value="86400" selected>近 24 小时</option>
+              <option value="259200">近 3 天</option>
+              <option value="604800">近 7 天</option>
+              <option value="2592000">近 30 天</option>
+              <option value="custom">自定义</option>
+            </select>
+            <label class="hint mq-custom" hidden>从 <input type="datetime-local" id="mq-since" aria-label="起始时间"></label>
+            <label class="hint mq-custom" hidden>到 <input type="datetime-local" id="mq-until" aria-label="结束时间"></label>
+            <button class="btn primary" id="mq-apply" type="button">查询</button>
+            <button class="mini" id="mq-export" type="button" title="导出当前历史查询为 CSV（时间/次数/错误/耗时/p95/tokens）">导出 CSV</button>
+            <span class="hint mq-state" id="mq-hint" aria-live="polite"></span>
+          </div>
+        </div>
         <div class="card chart-card">
           <div class="chart-head">
             <span class="big" id="p95-value">—</span>
@@ -336,40 +356,33 @@
               <button class="series-chip is-on" type="button" data-series="errors" aria-pressed="true"><i style="background:var(--error)"></i>错误</button>
             </div>
           </div>
-          <svg class="chart" id="chart" role="img" aria-label="调用延迟趋势"></svg>
+          <div class="chart-wrap">
+            <svg class="chart" id="chart" role="img" aria-label="调用延迟趋势"></svg>
+            <div class="chart-tip" aria-hidden="true"></div>
+          </div>
         </div>
         <div class="card chart-card">
-          <div class="card-head"><h3>历史查询</h3><span class="hint">旧遥测按块保留 · 可按日期 / 时间回看</span></div>
-          <div class="hist-row">
-            <label class="hint">从 <input type="datetime-local" id="hist-since" aria-label="起始时间"></label>
-            <label class="hint">到 <input type="datetime-local" id="hist-until" aria-label="结束时间"></label>
-            <select id="hist-range" aria-label="快捷范围">
-              <option value="24" selected>近 24h</option>
-              <option value="72">近 3 天</option>
-              <option value="168">近 7 天</option>
-              <option value="720">近 30 天</option>
-              <option value="">自定义</option>
-            </select>
-            <button class="btn primary" id="hist-load" type="button">查询</button>
-            <button class="mini" id="hist-export" type="button" title="导出当前历史查询为 CSV（时间/次数/错误/耗时/p95/tokens）">导出 CSV</button>
+          <div class="card-head"><h3>历史查询</h3><span class="hint">与上方查询联动 · 旧遥测按块保留</span></div>
+          <div class="legend series hist-legend" id="hist-series" role="group" aria-label="历史图系列">
+            <button class="series-chip is-on" type="button" data-series="calls" aria-pressed="true"><i style="background:var(--prism-violet)"></i>调用量 <b data-hist-sum="calls">0</b></button>
+            <button class="series-chip is-on" type="button" data-series="latency" aria-pressed="true"><i style="background:var(--primary)"></i>平均耗时 <b data-hist-sum="latency">0</b></button>
+            <button class="series-chip is-on" type="button" data-series="p95" aria-pressed="true"><i style="background:var(--prism-amber)"></i>P95 <b data-hist-sum="p95">0</b></button>
+            <button class="series-chip is-on" type="button" data-series="errors" aria-pressed="true"><i style="background:var(--error)"></i>错误 <b data-hist-sum="errors">0</b></button>
           </div>
-          <svg class="chart" id="hist-chart" role="img" aria-label="历史遥测"></svg>
+          <div class="hist-wrap">
+            <svg class="chart" id="hist-chart" role="img" aria-label="历史遥测"></svg>
+            <div class="hist-tip" aria-hidden="true"></div>
+          </div>
           <div class="hint" id="hist-hint">按块存储：原始 / 指标各按保留时长与容量上限裁剪</div>
+          <div class="table-wrap hist-table-wrap">
+            <table class="data hist-table" id="hist-table">
+              <thead><tr><th scope="col">时间</th><th scope="col">调用</th><th scope="col">错误</th><th scope="col">平均耗时</th><th scope="col">P95</th><th scope="col">token 入</th><th scope="col">token 出</th></tr></thead>
+              <tbody id="hist-table-body"><tr><td colspan="7" class="empty">该时段无数据</td></tr></tbody>
+            </table>
+          </div>
         </div>
 
-        <div class="section-title"><h2>后端调用分布</h2>
-          <label class="ctrl"><span>窗口</span>
-            <select class="sel" id="metrics-window" aria-label="统计窗口">
-              <option value="300">最近 5 分钟</option>
-              <option value="900" selected>最近 15 分钟</option>
-              <option value="3600">最近 1 小时</option>
-              <option value="21600">最近 6 小时</option>
-              <option value="86400">最近 24 小时</option>
-              <option value="259200">最近 3 天</option>
-              <option value="604800">最近 7 天</option>
-            </select>
-          </label>
-        </div>
+        <div class="section-title"><h2>后端调用分布</h2></div>
         <div class="card"><div class="bars" id="bars"></div></div>
 
         <div class="section-title"><h2>汇总</h2></div>

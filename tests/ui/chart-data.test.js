@@ -61,7 +61,7 @@ describe("sparkFromSeries", () => {
 describe("图表消费整窗 series（静态锚点）", () => {
   test("metrics.js renderChart 优先 seriesToBuckets", () => {
     const src = read("webui/ui/pages/metrics.js");
-    expect(src).toContain('import { seriesToBuckets } from "../chart-data.js"');
+    expect(src).toMatch(/import \{[^}]*seriesToBuckets[^}]*\} from "\.\.\/chart-data\.js"/);
     expect(src).toContain("seriesToBuckets(metrics?.series) || bucketize(metrics?.calls");
   });
   test("overview.js sparkBuckets 优先 sparkFromSeries", () => {
