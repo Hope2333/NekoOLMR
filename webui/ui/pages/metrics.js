@@ -1,7 +1,7 @@
 /* NekoOLMR WebUI · pages/metrics.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, esc, fmtCtx, fmtInt, jsonFetch, metricsWindow, positionSegHl, reduceMotion, refreshMetrics, state, statTile, syncSeg, toast, wireSeg } from "../core.js";
 import { smoothPath } from "../../ui.js";
-import { fmtMoney, fxSymbol, histGeometry, histSummary, mqHistoryQuery, mqRangeSecs, parseMqRange, seriesToBuckets, usageDaily, usageDailyColumns, usageDailyMax, usageRows, usageTotals } from "../chart-data.js";
+import { budgetState, byCurrencyRows, fmtMoney, fmtMoneyIn, fxSymbol, histGeometry, histSummary, mqHistoryQuery, mqRangeSecs, parseMqRange, seriesToBuckets, symbolForCurrency, usageDaily, usageDailyColumns, usageDailyMax, usageRows, usageTotals } from "../chart-data.js";
 import { fmtRangeLabel, mountRangePicker } from "../calendar-picker.js";
 import { downloadText, timestampName, toCsv } from "../export.js";
 /* --------------------------------------------------------------- metrics */
@@ -820,6 +820,66 @@ function usageEmpty(msg) {
   if (svg) { svg.innerHTML = ""; svg._usg = null; }
 }
 
+/* 行费用 title：单币种显示原生金额，混合币种显示「混合币种」。 */
+function usageCostTitle(r) {
+  if (r.costCurrency === "") return "混合币种";
+  if (r.costCurrency && r.costActualNative != null) {
+    const theo = r.costTheoreticalNative != null ? ` (theoretical ${fmtMoneyIn(r.costTheoreticalNative, r.costCurrency)})` : "";
+    return `原生 ${fmtMoneyIn(r.costActualNative, r.costCurrency)}${theo}`;
+  }
+  return "";
+}
+
+/* #usage-settlement 结算条：周期/已用 + 月度预算进度 + 按定价币种原生金额。 */
+function renderUsageSettlement(settlement) {
+  const host = $("#usage-settlement");
+  if (!host) return;
+  if (!settlement || !settlement.spend) {
+    host.innerHTML = "";
+    return;
+  }
+  const spend = settlement.spend || {};
+  const budget = settlement.budget || {};
+  const cost = settlement.cost || {};
+  const cur = spend.currency || (settlement.billing && settlement.billing.currency) || "USD";
+  const usedDisplay = budget.used_display != null ? budget.used_display : spend.display;
+  const bs = budgetState(usedDisplay, budget.limit);
+  const badges = [];
+  if (bs.over) badges.push(`<span class="pill err">超支</span>`);
+  else if (bs.warn) badges.push(`<span class="pill warn">接近预算</span>`);
+
+  const usedStr = fmtMoneyIn(spend.display != null ? spend.display : spend.usd, cur);
+  const left = `<div class="usg-settle-left">
+      <span class="usg-settle-period">${esc(settlement.period?.label || "")}</span>
+      <span class="usg-settle-used">已用 ${esc(usedStr)}</span>
+      ${badges.join("")}
+    </div>`;
+
+  let mid;
+  if (bs.enabled) {
+    const limStr = fmtMoneyIn(budget.limit, cur);
+    const pctStr = bs.pct == null ? "" : `${bs.pct}%`;
+    const cls = bs.over ? "over" : bs.warn ? "warn" : "";
+    const w = Math.max(0, Math.min(100, Number(bs.pct) || 0));
+    mid = `<div class="usg-settle-mid">
+        <div class="usg-settle-budget-line"><span>预算 ${esc(limStr)}</span><span class="mono">${esc(pctStr)}</span></div>
+        <div class="usg-settle-track"><i class="usg-settle-fill ${cls}" style="width:${w}%"></i></div>
+        <div class="usg-settle-text">本月已用 ${esc(fmtMoneyIn(usedDisplay, cur))} / ${esc(limStr)}（${esc(pctStr || "0%")}）</div>
+      </div>`;
+  } else {
+    mid = `<div class="usg-settle-mid"><div class="usg-settle-text">未设置月度预算（前往设置 → 计费与汇率）</div></div>`;
+  }
+
+  const rows = byCurrencyRows(cost.by_currency);
+  const right = rows.length
+    ? `<div class="usg-settle-right">${rows.map((r) =>
+        `<span class="usg-settle-cur"><b>${esc(r.currency)}</b> ${esc(fmtMoneyIn(r.actual_native, r.currency))}（${fmtInt(r.calls)} 次）</span>`
+      ).join("")}</div>`
+    : `<div class="usg-settle-right"><span class="usg-settle-cur">暂无定价数据</span></div>`;
+
+  host.innerHTML = left + mid + right;
+}
+
 function renderUsage(data) {
   const status = $("#usage-status");
   if (!data?.metrics) {
@@ -838,17 +898,21 @@ function renderUsage(data) {
   ];
   const stats = $("#usage-stats");
   if (stats) stats.innerHTML = tiles.map(statTile).join("");
+  renderUsageSettlement(data.settlement);
 
   const modelBody = $("#usage-model-body");
   if (modelBody) {
     modelBody.innerHTML = data.model.length
-      ? data.model.map((r) => `<tr>
+      ? data.model.map((r) => {
+          const title = usageCostTitle(r);
+          return `<tr>
           <td class="mono">${esc(r.key)}</td>
           <td class="mono">${fmtInt(r.n)}</td>
           <td class="mono">${fmtInt(r.tokensTotal)}</td>
           <td class="mono">${fmtInt(r.tokensCached)}</td>
-          <td class="mono">${fmtMoney(r.costUsd, billing)}</td>
-        </tr>`).join("")
+          <td class="mono"${title ? ` title="${esc(title)}"` : ""}>${fmtMoney(r.costUsd, billing)}</td>
+        </tr>`;
+        }).join("")
       : `<tr><td colspan="5" class="empty">该时段无调用</td></tr>`;
   }
   const accountBody = $("#usage-account-body");
@@ -875,12 +939,13 @@ async function loadUsage() {
   if (status) status.textContent = "读取中…";
   const win = usageWindow;
   try {
-    const [metrics, model, account, timeRows, billing] = await Promise.all([
+    const [metrics, model, account, timeRows, billing, settlement] = await Promise.all([
       jsonFetch(`/api/ui/metrics?window=${win}&bucket=3600`),
       jsonFetch(`/api/ui/analysis?dim=model&window=${win}`),
       jsonFetch(`/api/ui/analysis?dim=account&window=${win}`),
       jsonFetch(`/api/ui/analysis?dim=time&window=${win}`),
       jsonFetch("/api/ui/billing").catch(() => null),
+      jsonFetch("/api/ui/settlement").catch(() => null),
     ]);
     const bill = metrics?.billing || billing || { currency: "USD", rate: 1, symbol: "$" };
     renderUsage({
@@ -889,6 +954,7 @@ async function loadUsage() {
       account: usageRows(account?.rows),
       daily: usageDaily(metrics?.series, timeRows?.rows),
       billing: bill,
+      settlement,
     });
   } catch (err) {
     usageEmpty("用量暂不可用");

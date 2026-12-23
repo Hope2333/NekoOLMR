@@ -31,6 +31,7 @@
 <body>
 <a class="skip-link" href="#main">跳到主要内容</a>
 <noscript><p style="padding:24px;font-family:monospace">NekoOLMR 控制台需要 JavaScript。</p></noscript>
+<span id="ui-billing" hidden aria-hidden="true"></span>
 <div class="shell">
 
   <aside class="rail">
@@ -414,6 +415,7 @@
           </div>
           <div id="usage-body">
             <div class="stats" id="usage-stats"></div>
+            <div class="usg-settle" id="usage-settlement" aria-live="polite"></div>
             <div class="usg-daily" id="usage-daily-wrap">
               <div class="card-head">
                 <h3>每日用量</h3>
@@ -491,6 +493,7 @@
           <button class="mini" id="ana-refresh" type="button">刷新</button>
         </div>
         <div class="tiles" id="ana-tiles"></div>
+        <div class="ana-settle" id="ana-settlement" aria-live="polite"></div>
         <div class="card flush">
           <div class="table-wrap">
             <table class="data" id="ana-table">

@@ -1,7 +1,7 @@
 /* NekoOLMR WebUI · pages/analysis.js — 按维度展开真实调用记账。 */
 import { $, esc, fmtInt, jsonFetch, statTile, syncSeg, wireSeg, toast } from "../core.js";
 import { downloadText, timestampName, toCsv } from "../export.js";
-import { fmtMoney } from "../chart-data.js";
+import { byCurrencyRows, fmtMoney, fmtMoneyIn } from "../chart-data.js";
 
 const anaState = { dim: "model", window: 3600 };
 let anaData = null;
@@ -15,6 +15,33 @@ function fmtMs(v) {
   return n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${Math.round(n)}ms`;
 }
 
+/* 行费用 title 的币种后缀：单币种显示原生金额，混合币种显示「混合币种」。 */
+function nativeSuffix(r) {
+  if (r.cost_currency === "") return "混合币种";
+  if (r.cost_currency && r.cost_actual_native != null) {
+    const theo = r.cost_theoretical_native != null ? ` (theoretical ${fmtMoneyIn(r.cost_theoretical_native, r.cost_currency)})` : "";
+    return `原生 ${fmtMoneyIn(r.cost_actual_native, r.cost_currency)}${theo}`;
+  }
+  return "";
+}
+
+/* 顶部「币种结算」行：渲染 settlement.by_currency（按 actual_usd 降序）。 */
+function renderAnaSettlement(d) {
+  const host = $("#ana-settlement");
+  if (!host) return;
+  const byCur = (d && (d.settlement?.by_currency || d.cost?.by_currency)) || null;
+  const rows = byCurrencyRows(byCur);
+  if (!rows.length) {
+    host.innerHTML = "";
+    return;
+  }
+  host.innerHTML =
+    `<span class="ana-settle-label">币种结算</span>` +
+    rows
+      .map((r) => `<span class="usg-settle-cur"><b>${esc(r.currency)}</b> ${esc(fmtMoneyIn(r.actual_native, r.currency))} · ${fmtInt(r.calls)} 次</span>`)
+      .join(`<span class="ana-settle-sep" aria-hidden="true">·</span>`);
+}
+
 function anaRows(d) {
   const rows = d.rows || [];
   const billing = d.billing || null;
@@ -22,7 +49,9 @@ function anaRows(d) {
   return rows
     .map((r) => {
       const rate = r.n ? (r.errors / r.n) * 100 : 0;
-      return `<tr><td class="mono">${esc(String(r.key))}</td><td>${fmtInt(r.n)}</td><td>${fmtInt(r.errors)}</td><td>${rate.toFixed(rate < 10 ? 1 : 0)}%</td><td>${fmtMs(r.avg_ms)}</td><td>${fmtMs(r.p95_ms)}</td><td class="mono-sm">${fmtInt(r.tokens_in)} / ${fmtInt(r.tokens_out)}</td><td class="mono-sm" title="理论（全价） / 实际（含缓存折扣） · USD 原值 ${Number(r.cost_theoretical || 0).toFixed(6)} / ${Number(r.cost_actual || 0).toFixed(6)}">${fmtUsd(r.cost_theoretical, billing)} / ${fmtUsd(r.cost_actual, billing)}</td></tr>`;
+      const nat = nativeSuffix(r);
+      const title = `理论（全价） / 实际（含缓存折扣） · USD 原值 ${Number(r.cost_theoretical || 0).toFixed(6)} / ${Number(r.cost_actual || 0).toFixed(6)}${nat ? ` · ${nat}` : ""}`;
+      return `<tr><td class="mono">${esc(String(r.key))}</td><td>${fmtInt(r.n)}</td><td>${fmtInt(r.errors)}</td><td>${rate.toFixed(rate < 10 ? 1 : 0)}%</td><td>${fmtMs(r.avg_ms)}</td><td>${fmtMs(r.p95_ms)}</td><td class="mono-sm">${fmtInt(r.tokens_in)} / ${fmtInt(r.tokens_out)}</td><td class="mono-sm" title="${esc(title)}">${fmtUsd(r.cost_theoretical, billing)} / ${fmtUsd(r.cost_actual, billing)}</td></tr>`;
     })
     .join("");
 }
@@ -50,6 +79,7 @@ async function refreshAnalysis() {
     ].map(statTile).join("");
   }
   anaData = d;
+  renderAnaSettlement(d);
   const th = document.querySelector("#ana-table thead th:last-child");
   if (th) th.textContent = `费用 理论 / 实际 (${d.billing?.currency || "USD"})`;
   if (body) body.innerHTML = anaRows(d);

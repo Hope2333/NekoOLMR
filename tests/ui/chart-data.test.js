@@ -66,7 +66,7 @@ describe("图表消费整窗 series（静态锚点）", () => {
   });
   test("overview.js sparkBuckets 优先 sparkFromSeries", () => {
     const src = read("webui/ui/pages/overview.js");
-    expect(src).toContain('import { sparkFromSeries } from "../chart-data.js"');
+    expect(src).toMatch(/import \{[^}]*sparkFromSeries[^}]*\} from "\.\.\/chart-data\.js"/);
     expect(src).toContain("sparkFromSeries(state.metrics24h && state.metrics24h.series, now, span, BUCKETS)");
   });
 });

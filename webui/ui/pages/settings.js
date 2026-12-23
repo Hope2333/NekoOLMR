@@ -1,6 +1,7 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
 import { $, $$, positionMtabInd, positionSegHl, DESIGNS, applyAudience, applyDesign, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, state, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS , detailVars, DETAIL_DEFAULT } from "../core.js";
 import { SKINS, SKIN_IDS, skinById } from "../skins.js";
+import { symbolForCurrency } from "../chart-data.js";
 import { refreshAbout, refreshStorage, wireStorage } from "./storage.js";
 
 let settingsCache = null;
@@ -211,12 +212,15 @@ async function refreshSettings() {
   const host = $("#set-form");
   if (!host) return;
   try {
-    const d = await jsonFetch("/api/ui/settings");
+    const [d, bill] = await Promise.all([
+      jsonFetch("/api/ui/settings"),
+      jsonFetch("/api/ui/billing").catch(() => null),
+    ]);
     settingsCache = d;
     host.innerHTML = (d.groups || [])
       .filter((g) => !String(g.id || "").startsWith("mt_"))  // 审计 R10 P1-1：mt_* 组归「扩展」pane，系统 pane 不再渲染成 number 假输入
       .map(
-        (g) => `<section class="set-sec"><h4>${esc(g.label)}</h4>
+        (g) => `<section class="set-sec" data-group="${esc(g.id)}"><h4>${esc(g.label)}</h4>
         ${(g.items || [])
           .map(
             (i) => {
@@ -239,9 +243,43 @@ async function refreshSettings() {
       </section>`
       )
       .join("");
+    wireBillingPreview(host, bill && bill.defaults);
   } catch {
     host.innerHTML = '<div class="hint">设置读取失败</div>';
   }
+}
+
+/* 计费组末尾的汇率/预算预览：随输入实时刷新（defaults 回退）。 */
+function wireBillingPreview(host, defaults) {
+  const sec = host.querySelector('[data-group="billing"]');
+  if (!sec) return;
+  let pv = sec.querySelector("#billing-preview");
+  if (!pv) {
+    pv = document.createElement("div");
+    pv.id = "billing-preview";
+    pv.className = "billing-preview";
+    sec.appendChild(pv);
+  }
+  const readNum = (key, fb) => {
+    const el = sec.querySelector(`[data-setkey="${key}"]`);
+    if (!el || el.value === "") return fb;
+    const n = Number(el.value);
+    return Number.isFinite(n) ? n : fb;
+  };
+  const update = () => {
+    const cur = sec.querySelector('[data-setkey="billing_currency"]')?.value || "USD";
+    const budget = readNum("billing_budget_monthly", 0) || 0;
+    const fx = readNum("fx_usd_cny", Number(defaults && defaults.CNY) || 7.2);
+    const sym = symbolForCurrency(cur);
+    const budgetTxt = budget > 0 ? `${sym}${budget}` : `${sym}0（不限）`;
+    pv.textContent = `1 USD = ${fx} CNY · 当前结算货币 ${cur}（${sym}）· 月度预算 ${budgetTxt}`;
+  };
+  if (!sec.dataset.previewWired) {
+    sec.dataset.previewWired = "1";
+    sec.addEventListener("input", update);
+    sec.addEventListener("change", update);
+  }
+  update();
 }
 
 async function saveSettings(statusEl, root) {

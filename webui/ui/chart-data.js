@@ -49,12 +49,64 @@ export function fxSymbol(billing) {
   return "$";
 }
 
-/** 金额格式化：USD 保留 4 位，其余币种保留 2 位。 */
+/* ---- 币种符号 / 金额格式（纯函数，可单测）---- */
+const CURRENCY_SYMBOLS = {
+  USD: "US$", CNY: "¥", EUR: "€", JPY: "JP¥", HKD: "HK$", GBP: "£",
+};
+
+/** 币种代码 → 展示符号；未知回退 "$"。 */
+export function symbolForCurrency(cur) {
+  const k = String(cur == null ? "" : cur).toUpperCase();
+  return CURRENCY_SYMBOLS[k] || "$";
+}
+
+/** 自适应精度：0 → 2 位；|v|<0.01 → 4 位；否则 2 位；均带千分位。 */
+function fmtWithSymbol(v, sym) {
+  const n = Number(v) || 0;
+  const dec = n === 0 ? 2 : (Math.abs(n) < 0.01 ? 4 : 2);
+  return `${sym}${n.toLocaleString("en-US", {
+    minimumFractionDigits: dec,
+    maximumFractionDigits: dec,
+  })}`;
+}
+
+/** USD 金额 → 结算币种并格式化（自适应精度）。 */
 export function fmtMoney(usd, billing) {
-  const v = fxAmount(usd, billing);
-  const sym = fxSymbol(billing);
-  const dec = sym === "$" ? 4 : 2;
-  return `${sym}${v.toFixed(dec)}`;
+  return fmtWithSymbol(fxAmount(usd, billing), fxSymbol(billing));
+}
+
+/** 已经是某币种的原生金额（不再换算）→ 格式化，符号按币种代码取。 */
+export function fmtMoneyIn(v, cur) {
+  return fmtWithSymbol(v, symbolForCurrency(cur));
+}
+
+/** 预算状态：enabled=limit>0；pct=used/limit*100 四舍五入 2 位；over/warn 带 1e-4 容差。 */
+export function budgetState(used, limit) {
+  const u = Number(used) || 0;
+  const lim = Number(limit) || 0;
+  const enabled = lim > 0;
+  if (!enabled) return { pct: null, over: false, warn: false, enabled: false };
+  const pct = Math.round((u / lim) * 100 * 100) / 100;
+  return {
+    pct,
+    over: u >= lim - 1e-4,
+    warn: u >= lim * 0.8 - 1e-4,
+    enabled: true,
+  };
+}
+
+/** cost.by_currency 对象 → 排序后的数组（按 actual_usd 降序）。 */
+export function byCurrencyRows(byCurrency) {
+  if (!byCurrency || typeof byCurrency !== "object") return [];
+  return Object.entries(byCurrency)
+    .map(([currency, v]) => ({
+      currency,
+      calls: usageNum(v && v.calls),
+      actual_native: usageNum(v && v.actual_native),
+      theoretical_native: usageNum(v && v.theoretical_native),
+      actual_usd: usageNum(v && v.actual_usd),
+    }))
+    .sort((a, b) => b.actual_usd - a.actual_usd || b.actual_native - a.actual_native);
 }
 
 /** 服务端 24h series → 总览 spark 的 48 桶形状；无 series 返回 null。 */
@@ -297,6 +349,9 @@ export function usageRows(rows) {
         tokensTotal: usageNum(r?.tokens_total) || tin + tout,
         tokensCached: usageNum(r?.tokens_cached),
         costUsd: usageNum(r?.cost_actual),
+        costCurrency: r?.cost_currency == null ? "" : String(r.cost_currency),
+        costActualNative: r?.cost_actual_native == null ? null : usageNum(r.cost_actual_native),
+        costTheoreticalNative: r?.cost_theoretical_native == null ? null : usageNum(r.cost_theoretical_native),
       };
     })
     .sort((a, b) => b.n - a.n || b.tokensTotal - a.tokensTotal || (a.key < b.key ? -1 : 1));

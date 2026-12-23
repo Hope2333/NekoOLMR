@@ -1203,6 +1203,16 @@ function setLink(ok) {
 }
 
 let _overviewSeq = 0;  // 在途保护：旧响应后到时丢弃，避免慢响应回写旧数据
+/* 把当前 billing 口径写入隐藏锚点 #ui-billing（dataset），供 overview 磁贴按 symbol 展示。 */
+function syncBillingEl() {
+  const el = typeof document !== "undefined" ? document.getElementById("ui-billing") : null;
+  if (!el) return;
+  const b = (state.metrics24h && state.metrics24h.billing) || {};
+  if (b.currency) el.dataset.currency = b.currency;
+  if (b.symbol) el.dataset.symbol = b.symbol;
+  else if (b.currency) delete el.dataset.symbol;
+}
+
 async function refreshOverview(render = true) {
   const seq = ++_overviewSeq;
   try {
@@ -1210,6 +1220,7 @@ async function refreshOverview(render = true) {
     if (seq !== _overviewSeq) return;  // 已有更新的请求发出，丢弃本次陈旧响应
     state.overview = data;
     if (data.metrics24h) state.metrics24h = { ...data.metrics24h, ts: Date.now() };
+    syncBillingEl();
     setLink(true);
     // 轮询门控：非 overview/sessions 页只更新 state.overview，不重渲隐藏的总览/会话页
     if (render) {
@@ -1225,6 +1236,7 @@ async function refreshOverview(render = true) {
       jsonFetch("/api/ui/metrics?window=86400")
         .then((d) => {
           state.metrics24h = { ...d, ts: Date.now() };
+          syncBillingEl();
           if (state.nav === "overview" && state.overview) renderStats(state.overview);
         })
         .catch(() => {});

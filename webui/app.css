@@ -4581,3 +4581,68 @@ body[data-audience="novice"] #page-settings .hint { line-height: 1.5; }
 
 /* 兜底：容器缺 .seg-hl 时激活按钮仍有实心底，避免透明底低对比 */
 .seg:not(:has(.seg-hl)) > button.is-on { background: var(--primary-fill); color: var(--on-primary-fill); }
+
+/* ---- 结算条（#usage 卡）：周期/已用 + 月度预算进度 + 按定价币种原生金额 ---- */
+.usg-settle {
+  display: grid;
+  grid-template-columns: minmax(120px, auto) minmax(180px, 1fr) minmax(160px, auto);
+  gap: var(--sp-3) var(--sp-4);
+  align-items: center;
+  padding: var(--sp-3) var(--sp-4);
+  margin: 0 0 var(--sp-4);
+  border: 1px solid var(--outline-variant);
+  border-radius: 10px;
+  background: var(--surface-high);
+  font-size: 12px;
+  color: var(--on-surface);
+}
+.usg-settle:empty { display: none; }
+.usg-settle-left { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.usg-settle-period { font-family: var(--font-mono); color: var(--on-surface-variant); font-size: 11px; letter-spacing: 0.04em; }
+.usg-settle-used { font-weight: 600; font-variant-numeric: tabular-nums; }
+.usg-settle-mid { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.usg-settle-budget-line { display: flex; justify-content: space-between; gap: 8px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.usg-settle-track { position: relative; height: 6px; border-radius: 3px; background: var(--outline-variant); overflow: hidden; }
+.usg-settle-fill { display: block; height: 100%; border-radius: 3px; background: var(--primary); transition: width .22s var(--ease-decel); }
+.usg-settle-fill.warn { background: var(--warning); }
+.usg-settle-fill.over { background: var(--error); }
+.usg-settle-text { font-family: var(--font-mono); font-size: 11px; color: var(--on-surface-variant); }
+.usg-settle-right { display: flex; flex-direction: column; gap: 3px; align-items: flex-end; font-family: var(--font-mono); font-size: 11px; color: var(--on-surface-variant); text-align: right; }
+.usg-settle-cur b { color: var(--on-surface); font-weight: 600; }
+@media (max-width: 720px) {
+  .usg-settle { grid-template-columns: 1fr; }
+  .usg-settle-right { align-items: flex-start; text-align: left; }
+}
+
+/* ---- 分析页币种结算行 ---- */
+.ana-settle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: baseline;
+  margin: var(--sp-3) 0;
+  padding: 8px 12px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 10px;
+  background: var(--surface-high);
+  font-size: 12px;
+  color: var(--on-surface-variant);
+}
+.ana-settle:empty { display: none; }
+.ana-settle-label { color: var(--on-surface); font-weight: 600; }
+.ana-settle .usg-settle-cur { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.ana-settle .usg-settle-cur b { color: var(--on-surface); font-weight: 600; }
+.ana-settle-sep { color: var(--on-surface-variant); opacity: 0.5; }
+
+/* ---- 设置页计费预览 ---- */
+.billing-preview {
+  margin-top: var(--sp-3);
+  padding: 8px 12px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 10px;
+  background: var(--surface-high);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}

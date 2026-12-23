@@ -1,7 +1,7 @@
 /* NekoOLMR WebUI · pages/overview.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, act, clockLabel, emptyRow, esc, fmtCtx, fmtInt, pill, reduceMotion, rel, state } from "../core.js";
 import { hudLampState } from "../hud.js";
-import { sparkFromSeries } from "../chart-data.js";
+import { sparkFromSeries, fmtMoney } from "../chart-data.js";
 /* --------------------------------------------------------------- overview */
 
 function renderGpu(gpu) {
@@ -18,10 +18,23 @@ function renderGpu(gpu) {
   txt.textContent = `${fmtInt(gpu.free_mib)} MiB 空闲 · ${Math.round(usedPct)}%`;
 }
 
+/* 当前结算口径：优先隐藏锚点 #ui-billing（core.js 写入），回退 state.metrics24h.billing。 */
+function overviewBilling() {
+  const el = typeof document !== "undefined" ? document.getElementById("ui-billing") : null;
+  const b = state.metrics24h?.billing || {};
+  return {
+    currency: el?.dataset.currency || b.currency || "USD",
+    symbol: el?.dataset.symbol || b.symbol || "$",
+    rate: b.rate,
+    rates: b.rates,
+  };
+}
+
 function tileDefs(overview) {
   const m24 = state.metrics24h;
   const metrics = m24?.summary || state.metrics?.summary;
   const decision = overview.t1.decision;
+  const billing = overviewBilling();
   const probes = Object.values(overview.probes || {});
   const healthy = probes.filter((p) => p.ok).length;
   return {
@@ -50,7 +63,7 @@ function tileDefs(overview) {
           ? `${fmtInt(cc.cached_tokens)} / ${fmtInt(cc.prompt_tokens)} prompt tokens` +
             (cc.saved_tokens > 0
               ? ` · 已省 ≈ ${fmtInt(cc.saved_tokens)} token` +
-                ((m24 != null && m24.cost && Number(m24.cost.theoretical_usd) > 0) ? ` · 费用 理论 $${Number(m24.cost.theoretical_usd).toFixed(4)} / 实际 $${Number(m24.cost.actual_usd).toFixed(4)}` : "")
+                ((m24 != null && m24.cost && Number(m24.cost.theoretical_usd) > 0) ? ` · 费用 理论 ${fmtMoney(m24.cost.theoretical_usd, billing)} / 实际 ${fmtMoney(m24.cost.actual_usd, billing)}` : "")
               : "")
           : "窗口内无数据",
       };
