@@ -7727,6 +7727,7 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
         k = _key_of(e)
         a = agg.setdefault(k, {"key": k, "n": 0, "errors": 0, "ms": [], "ms_sum": 0.0,
                                "ms_cnt": 0, "tin": 0, "tout": 0,
+                               "tcached": 0, "tprompt": 0, "tcw": 0, "trs": 0,
                                "theo": 0.0, "act": 0.0, "sav": 0.0, "priced": 0})
         a["n"] += w
         if "_weight" in e:
@@ -7742,24 +7743,39 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
             a["ms_cnt"] += 1
         a["tin"] += int(_num(e.get("tokens_in")))
         a["tout"] += int(_num(e.get("tokens_out")))
-        try:
-            _ce = _costing.estimate(
-                MODELS, e.get("model"),
-                prompt_tokens=int(_num(e.get("tokens_prompt") or e.get("tokens_in"))),
-                output_tokens=int(_num(e.get("tokens_out"))),
-                cached_tokens=int(_num(e.get("tokens_cached"))),
-                cache_write_tokens=int(_num(e.get("tokens_cache_write"))),
-                reasoning_tokens=int(_num(e.get("tokens_reasoning"))),
-                rates=_billing_cfg().get("rates"),
-            )
-        except Exception:
-            _ce = {}
-        if _ce:
-            a["theo"] += float(_ce.get("theoretical_usd") or 0.0)
-            a["act"] += float(_ce.get("actual_usd") or 0.0)
-            a["sav"] += float(_ce.get("saved_usd") or 0.0)
-            if _ce.get("priced"):
+        a["tcached"] += int(_num(e.get("tokens_cached")))
+        a["tprompt"] += int(_num(e.get("tokens_prompt")))
+        a["tcw"] += int(_num(e.get("tokens_cache_write")))
+        a["trs"] += int(_num(e.get("tokens_reasoning")))
+        # 费用：优先用记录时快照（t980 新增 cost_usd/cost_theo_usd/cost_priced），
+        # rollup 伪行仅当桶内有快照才注入这些字段；缺失则回退现算 estimate。
+        if "cost_usd" in e or "cost_theo_usd" in e:
+            _cu = _num(e.get("cost_usd"))
+            _ct = _num(e.get("cost_theo_usd"))
+            a["act"] += _cu
+            a["theo"] += _ct
+            a["sav"] += _ct - _cu
+            if int(_num(e.get("cost_priced"))):
                 a["priced"] += w
+        else:
+            try:
+                _ce = _costing.estimate(
+                    MODELS, e.get("model"),
+                    prompt_tokens=int(_num(e.get("tokens_prompt") or e.get("tokens_in"))),
+                    output_tokens=int(_num(e.get("tokens_out"))),
+                    cached_tokens=int(_num(e.get("tokens_cached"))),
+                    cache_write_tokens=int(_num(e.get("tokens_cache_write"))),
+                    reasoning_tokens=int(_num(e.get("tokens_reasoning"))),
+                    rates=_billing_cfg().get("rates"),
+                )
+            except Exception:
+                _ce = {}
+            if _ce:
+                a["theo"] += float(_ce.get("theoretical_usd") or 0.0)
+                a["act"] += float(_ce.get("actual_usd") or 0.0)
+                a["sav"] += float(_ce.get("saved_usd") or 0.0)
+                if _ce.get("priced"):
+                    a["priced"] += w
 
     if dim == "time":
         # 时间维：整段窗口补空桶 + 按时间升序（修复排序按计数导致的时间跳序/只见局部）
@@ -7768,6 +7784,7 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
         while cur <= end_ts:
             agg.setdefault(cur, {"key": cur, "n": 0, "errors": 0, "ms": [], "ms_sum": 0.0,
                                  "ms_cnt": 0, "tin": 0, "tout": 0,
+                                 "tcached": 0, "tprompt": 0, "tcw": 0, "trs": 0,
                                  "theo": 0.0, "act": 0.0, "sav": 0.0, "priced": 0})
             cur += time_step
         ordered = [agg[k] for k in sorted(agg)]
@@ -7790,6 +7807,10 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
                 "p95_ms": round(p95, 1),
                 "tokens_in": a["tin"],
                 "tokens_out": a["tout"],
+                "tokens_total": a["tin"] + a["tout"],
+                "tokens_cached": a["tcached"],
+                "tokens_cache_write": a["tcw"],
+                "tokens_reasoning": a["trs"],
                 "cost_theoretical": round(a["theo"], 6),
                 "cost_actual": round(a["act"], 6),
                 "cost_saved": round(a["sav"], 6),
@@ -7808,6 +7829,11 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
         "errors": sum(r["errors"] for r in rows),
         "avg_ms": round(total_ms / total, 1) if total else 0.0,
         "p95_ms": round(allms[min(len(allms) - 1, int(len(allms) * 0.95))], 1) if allms else 0.0,
+        "tokens_total": sum(r["tokens_total"] for r in rows),
+        "tokens_cached": sum(r["tokens_cached"] for r in rows),
+        "tokens_prompt": sum(a["tprompt"] for a in agg.values()),
+        "tokens_cache_write": sum(r["tokens_cache_write"] for r in rows),
+        "tokens_reasoning": sum(r["tokens_reasoning"] for r in rows),
         "cost": {
             "theoretical_usd": round(sum(r["cost_theoretical"] for r in rows), 6),
             "actual_usd": round(sum(r["cost_actual"] for r in rows), 6),
@@ -9677,112 +9703,6 @@ def _billing_cfg() -> dict[str, Any]:
 async def ui_billing() -> dict[str, Any]:
     """当前结算货币与汇率（供前端金额换算）。"""
     return _billing_cfg()
-
-
-# --- DeepSeek 平台用量快照（tools/deepseek_usage.py 产出，只读/刷新）---
-_DS_USAGE_STALE_S = 6 * 3600
-_DS_USAGE_TTL_S = 10.0
-_DS_REFRESH_HINT = "python3 tools/deepseek_usage.py --session dsu --days 30"
-_DS_USAGE_CACHE: dict[str, Any] = {"key": None, "at": 0.0, "data": None}
-
-
-def _deepseek_usage_path() -> Path:
-    env = os.environ.get("NEKO_DEEPSEEK_USAGE_PATH")
-    if env:
-        return Path(env).expanduser()
-    return Path.home() / ".local/share/neko-olmr/gateway/deepseek-usage.json"
-
-
-def _read_deepseek_usage() -> dict | None:
-    """读快照；不存在/坏 JSON/非对象 → None。按 (path, mtime, size) 做 10s 内存缓存。"""
-    path = _deepseek_usage_path()
-    try:
-        st = path.stat()
-    except OSError:
-        return None
-    key = (str(path), st.st_mtime_ns, st.st_size)
-    now = time.monotonic()
-    if _DS_USAGE_CACHE["key"] == key and now - _DS_USAGE_CACHE["at"] < _DS_USAGE_TTL_S:
-        return _DS_USAGE_CACHE["data"]
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(data, dict):
-        return None
-    _DS_USAGE_CACHE.update(key=key, at=now, data=data)
-    return data
-
-
-def _deepseek_age_s(snap: dict | None) -> int | None:
-    if not isinstance(snap, dict):
-        return None
-    ts = snap.get("fetched_at")
-    if isinstance(ts, bool) or not isinstance(ts, (int, float)):
-        return None
-    return max(0, int(time.time() - float(ts)))
-
-
-async def _refresh_deepseek_usage(session: str, days: int) -> tuple[bool, str]:
-    """后台线程跑 tools/deepseek_usage.py（不阻塞事件循环）。返回 (成功, stderr)。"""
-    script = os.path.join(_REPO, "tools", "deepseek_usage.py")
-    proc = await asyncio.to_thread(
-        subprocess.run,
-        [sys.executable, script, "--session", session, "--days", str(days)],
-        capture_output=True, text=True, timeout=150,
-    )
-    return proc.returncode == 0, (proc.stderr or "").strip()
-
-
-@app.get("/api/ui/billing/deepseek")
-async def ui_billing_deepseek() -> dict[str, Any]:
-    """DeepSeek 平台用量快照（只读）。age_s > 6h 视为 stale。"""
-    snap = _read_deepseek_usage()
-    age = _deepseek_age_s(snap)
-    return {
-        "ok": snap is not None,
-        "age_s": age,
-        "stale": bool(age is not None and age > _DS_USAGE_STALE_S),
-        "snapshot": snap,
-        "refresh_hint": _DS_REFRESH_HINT,
-    }
-
-
-@app.post("/api/ui/billing/deepseek")
-async def ui_billing_deepseek_refresh(request: Request) -> Any:
-    """刷新快照：op=refresh，session/days 可选；成功重读快照返回，失败 502。"""
-    try:
-        body = await request.json()
-    except Exception:
-        raise HTTPException(status_code=400, detail="无效 JSON")
-    if not isinstance(body, dict):
-        raise HTTPException(status_code=400, detail="请求体须为对象")
-    if str(body.get("op") or "").strip() != "refresh":
-        raise HTTPException(status_code=400, detail="op 仅支持 refresh")
-    session = body.get("session")
-    session = "dsu" if session is None else str(session)
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", session):
-        raise HTTPException(status_code=400, detail="session 非法（[A-Za-z0-9_-]{1,32}）")
-    days = body.get("days")
-    days = 30 if days is None else days
-    if isinstance(days, bool):
-        raise HTTPException(status_code=400, detail="days 须为 1-365 的整数")
-    if isinstance(days, str):
-        try:
-            days = int(days.strip())
-        except ValueError:
-            raise HTTPException(status_code=400, detail="days 须为 1-365 的整数")
-    if not isinstance(days, int) or not (1 <= days <= 365):
-        raise HTTPException(status_code=400, detail="days 须为 1-365 的整数")
-    try:
-        ok, err = await _refresh_deepseek_usage(session, days)
-    except Exception as exc:  # 超时/缺文件等：统一 502
-        ok, err = False, f"{type(exc).__name__}: {exc}"
-    if not ok:
-        raise HTTPException(status_code=502, detail=f"刷新失败：{(err or '未知错误')[:300]}")
-    _DS_USAGE_CACHE["key"] = None  # 强制重读
-    snap = _read_deepseek_usage()
-    return {"ok": True, "refreshed": True, "snapshot": snap, "age_s": 0}
 
 
 @app.get("/api/ui/settings")
