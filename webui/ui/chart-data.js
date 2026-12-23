@@ -182,3 +182,118 @@ export function histGeometry(pts, width, height) {
   };
   return { W, H, padL, padR, padT, padB, plotW, plotH, baseY, x0, x1, maxMs, maxN, X, YMs, YN, indexAt };
 }
+
+/* ---- DeepSeek 平台用量快照（/api/ui/billing/deepseek）纯函数 ----
+ * 快照形如 { balances{CUR:amt}, total_costs{CUR:amt}, by_model{model:{requests,tokens{response,cache_hit,cache_miss,total},cost{CUR:amt}}},
+ *           by_api_key[{name,project,cost{CUR:amt},models{model:{requests,tokens,cost}}}], daily[{ts,requests,tokens,cost{CUR:amt}}] }
+ * 币种可能并存（USD/CNY）；下列函数一律把 {CUR:amt} 摊平成可展示数值，缺失字段按 0 处理。 */
+
+const DS_CUR_ORDER = ["CNY", "USD"];
+
+/** 主币种排序：CNY→USD→其余（字母序）。入参为快照或币种数组。 */
+export function dsCurrencyOrder(snapshot) {
+  const cur = Array.isArray(snapshot) ? snapshot : snapshot?.currencies || [];
+  const bal = snapshot && !Array.isArray(snapshot) ? snapshot.balances || {} : {};
+  const set = new Set([...(cur || []), ...Object.keys(bal)]);
+  const head = DS_CUR_ORDER.filter((c) => set.has(c));
+  const rest = [...set].filter((c) => !DS_CUR_ORDER.includes(c)).sort();
+  return head.length ? [...head, ...rest] : [...rest];
+}
+
+/** {CUR:amt} 摊平为 [{cur, amount}]（按主币种顺序，零值保留以便展示 US$0.00）。 */
+export function dsMoneyParts(map) {
+  const src = map && typeof map === "object" ? map : {};
+  const order = dsCurrencyOrder(Object.keys(src));
+  const keys = order.length ? order : Object.keys(src);
+  return keys.map((cur) => ({ cur, amount: Number(src[cur] || 0) }));
+}
+
+/** {CUR:amt} 之和（跨币种直接相加——仅用于同币种明细/每日柱的单一标度）。 */
+function sumCost(map) {
+  if (!map || typeof map !== "object") return 0;
+  return Object.values(map).reduce((s, v) => s + Number(v || 0), 0);
+}
+
+/** 每日序列：[{ts,requests,tokens,cost}]（cost=跨币种之和，用于柱图/CSV 单一标度）。 */
+export function dsDailySeries(daily) {
+  return (Array.isArray(daily) ? daily : [])
+    .map((d) => ({
+      ts: Number(d?.ts || 0),
+      requests: Number(d?.requests || 0),
+      tokens: Number(d?.tokens || 0),
+      cost: sumCost(d?.cost),
+    }))
+    .filter((d) => d.ts > 0)
+    .sort((a, b) => a.ts - b.ts);
+}
+
+/** 每日聚合：requests/tokens 求和 + 每币种消费累计（累计消费按币种分列）。 */
+export function dsTotals(snapshot) {
+  const daily = dsDailySeries(snapshot?.daily);
+  let requests = 0;
+  let tokens = 0;
+  const cost = {};
+  for (const d of daily) {
+    requests += d.requests;
+    tokens += d.tokens;
+  }
+  for (const d of Array.isArray(snapshot?.daily) ? snapshot.daily : []) {
+    for (const [cur, amt] of Object.entries(d?.cost || {})) cost[cur] = (cost[cur] || 0) + Number(amt || 0);
+  }
+  return { requests, tokens, cost, days: daily.length };
+}
+
+/** 每日柱图最大标度（cost 或 tokens 二选一），返回实际最大值（空/全零为 0，调用方需自行兜底防除零）。 */
+export function dsDailyMax(series, metric = "cost") {
+  const list = Array.isArray(series) ? series : [];
+  return list.length ? Math.max(...list.map((p) => (metric === "tokens" ? Number(p.tokens) || 0 : Number(p.cost) || 0))) : 0;
+}
+
+/** 按模型明细（按费用降序；tokens.total 缺失时用 response+cache_hit+cache_miss 补齐）。 */
+export function dsModelRows(byModel) {
+  return Object.entries(byModel || {})
+    .map(([model, m]) => {
+      const t = m?.tokens || {};
+      const tokens = Number(t.total ?? 0) || (Number(t.response || 0) + Number(t.cache_hit || 0) + Number(t.cache_miss || 0));
+      return {
+        model,
+        requests: Number(m?.requests || 0),
+        tokens,
+        response: Number(t.response || 0),
+        cacheHit: Number(t.cache_hit || 0),
+        cacheMiss: Number(t.cache_miss || 0),
+        cost: sumCost(m?.cost),
+      };
+    })
+    .sort((a, b) => b.cost - a.cost || b.requests - a.requests);
+}
+
+/** 按 API Key 明细（费用降序）：models 子表求和 requests/tokens。 */
+export function dsKeyRows(byApiKey) {
+  return (Array.isArray(byApiKey) ? byApiKey : [])
+    .map((k) => {
+      let requests = 0;
+      let tokens = 0;
+      for (const m of Object.values(k?.models || {})) {
+        requests += Number(m?.requests || 0);
+        tokens += Number(m?.tokens || 0);
+      }
+      return {
+        name: k?.name || "未命名",
+        project: k?.project || "",
+        requests,
+        tokens,
+        cost: sumCost(k?.cost),
+      };
+    })
+    .sort((a, b) => b.cost - a.cost || b.requests - a.requests);
+}
+
+/** 每日用量 CSV 列定义（导出用；cost 为跨币种之和）。 */
+export const DS_DAILY_COLUMNS = [
+  { key: (r) => new Date(Number(r.ts || 0) * 1000).toISOString(), label: "时间戳(UTC)" },
+  { key: (r) => `${new Date(Number(r.ts || 0) * 1000 + 8 * 3600 * 1000).toISOString().slice(0, 10)}`, label: "日期(GMT+8)" },
+  { key: "requests", label: "请求" },
+  { key: "tokens", label: "Tokens" },
+  { key: (r) => Number(r.cost || 0).toFixed(4), label: "消费" },
+];

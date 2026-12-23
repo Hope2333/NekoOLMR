@@ -1,7 +1,7 @@
 /* NekoOLMR WebUI · core.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast } from "../ui.js";
 import { refreshBlueprints } from "./pages/blueprints.js";
-import { loadHistory, refreshLogs, renderBars, renderChart, renderMetricStats } from "./pages/metrics.js";
+import { loadDeepSeekUsage, loadHistory, refreshLogs, renderBars, renderChart, renderMetricStats } from "./pages/metrics.js";
 import { refreshProviders, renderModels } from "./pages/models.js";
 import { refreshNet } from "./pages/net.js";
 import { renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, renderStats, renderTierHistory } from "./pages/overview.js";
@@ -811,6 +811,17 @@ function positionRail() {
   }
 }
 
+/* 切页入场顺序化：移除 .page-enter 强制回流再添加，让子元素阶梯动画重新触发。
+ * 仅在无 view-transition 的回退路径（移动端 / 不支持 / reduce-motion）调用，
+ * 桌面 view-transition 路径由 ::view-transition 负责整页过渡，避免快照空白闪烁。 */
+function retriggerPageEnter() {
+  const active = document.querySelector('.page[data-active="1"]');
+  if (!active) return;
+  active.classList.remove("page-enter");
+  void active.offsetWidth; // 强制回流，确保移除→添加之间动画重新开始
+  active.classList.add("page-enter");
+}
+
 function showPage(name) {
   const apply = () => applyPage(name);
   // 移动端不用 view transition：Chromium 对 fixed + backdrop-filter 底栏有合成闪烁（菜单短暂消失）
@@ -822,8 +833,11 @@ function showPage(name) {
       if (vt.ready) vt.ready.catch(() => {});
       if (vt.finished) vt.finished.catch(() => {});
       if (vt.updateCallbackDone) vt.updateCallbackDone.catch(() => {});
-    } catch (e) { apply(); }
-  } else apply();
+    } catch (e) { apply(); retriggerPageEnter(); }
+  } else {
+    apply();
+    retriggerPageEnter();
+  }
 }
 
 const PAGE_PLUGIN = { nr: "nekorouter", wsprobe: "wsprobe" };
@@ -923,7 +937,10 @@ function applyPage(name) {
   state.nav = name;
   $$(".page").forEach((page) => {
     if (page.id === `page-${name}`) page.dataset.active = "1";
-    else delete page.dataset.active;
+    else {
+      delete page.dataset.active;
+      page.classList.remove("page-enter"); // 切走的页清掉入场类，回来时再按需重触发
+    }
   });
   const railKey = name === "providers" || name === "keys" || name === "media" ? "models"
     : name === "metrics" || name === "analysis" || name === "investigate" ? "sessions" : name;
@@ -995,9 +1012,12 @@ function applyPage(name) {
   if (name === "metrics") {
     const chart = $("#chart");
     if (chart) delete chart.dataset.drawn;
+    const histChart = $("#hist-chart");
+    if (histChart) delete histChart.dataset.drawn;
     refreshMetrics();
     refreshLogs();
     loadHistory();
+    loadDeepSeekUsage();
   }
   if (name === "models") {
     renderModels();

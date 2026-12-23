@@ -397,6 +397,50 @@
         <div class="section-title"><h2>汇总</h2></div>
         <div class="stats" id="metric-stats"></div>
 
+        <div class="section-title"><h2>平台用量</h2><span class="hint">DeepSeek 官方账单 · 只读快照 · 数据延迟约 5 分钟</span></div>
+        <div class="card" id="ds-usage">
+          <div class="card-head">
+            <h3>平台用量 · DeepSeek</h3>
+            <span class="hint">近 30 天 · GMT+8</span>
+            <div class="spacer"></div>
+            <span class="hint" id="ds-status" aria-live="polite"></span>
+            <button class="mini" id="ds-refresh" type="button" title="从平台刷新用量快照（需 OpenCLI 登录态）">刷新</button>
+            <button class="mini" id="ds-export" type="button" title="导出每日用量为 CSV">导出 CSV</button>
+          </div>
+          <div id="ds-usage-body">
+            <div class="stats" id="ds-stats"></div>
+            <div class="ds-sub" id="ds-model-head" hidden><h4>按模型</h4></div>
+            <div class="table-wrap" id="ds-model-wrap" hidden>
+              <table class="data" aria-label="按模型用量">
+                <thead><tr><th scope="col">模型</th><th scope="col">请求</th><th scope="col">Tokens</th><th scope="col">费用</th></tr></thead>
+                <tbody id="ds-model-body"></tbody>
+              </table>
+            </div>
+            <div class="ds-sub" id="ds-key-head" hidden><h4>按 API Key</h4></div>
+            <div class="table-wrap" id="ds-key-wrap" hidden>
+              <table class="data" aria-label="按 API Key 用量">
+                <thead><tr><th scope="col">名称</th><th scope="col">项目</th><th scope="col">请求</th><th scope="col">Tokens</th><th scope="col">费用</th></tr></thead>
+                <tbody id="ds-key-body"></tbody>
+              </table>
+            </div>
+            <div class="ds-daily" id="ds-daily-wrap" hidden>
+              <div class="card-head">
+                <h3>每日用量</h3>
+                <span class="hint">近 30 天 · GMT+8</span>
+                <div class="spacer"></div>
+                <div class="seg" id="ds-daily-metric" role="group" aria-label="每日指标">
+                  <button type="button" data-val="cost" class="is-on" aria-selected="true">消费</button>
+                  <button type="button" data-val="tokens" aria-selected="false">Tokens</button>
+                </div>
+              </div>
+              <div class="hist-wrap">
+                <svg class="chart" id="ds-daily" role="img" aria-label="每日用量柱状图"></svg>
+                <div class="hist-tip" id="ds-daily-tip" aria-hidden="true"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="section-title">
           <h2>日志与存储</h2>
           <span class="hint">通知流 / 遥测快照 / 生成产物 / 配置备份</span>
