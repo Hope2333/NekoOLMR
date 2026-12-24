@@ -82,6 +82,10 @@ EXTRA_SEAMS: frozenset[str] = frozenset({
     "pick_online_backend",
     "_online_fallback_name",
     "_maybe_auto_prune",
+    # 汇率绑定 / 模型成本库（tests/test_billing_fx_costdb.py）
+    "_FX_CACHE",
+    "_COST_DB_CACHE",
+    "_fx_fetch_upstream",
 })
 
 # 全集：必须覆盖测试里全部被 patch 的 gw 属性名。

@@ -9637,6 +9637,7 @@ _SETTINGS_SPEC: list[dict[str, Any]] = [
     {"key": "telemetry_block_mib", "label": "遥测块大小", "group": "telemetry", "type": "int", "min": 1, "max": 64, "step": 1, "unit": "MiB", "default": 1, "desc": "每块写满即滚动新块"},
     # --- 计费与结算汇率（billing：只持久化，由 _billing_cfg 读取）---
     {"key": "billing_currency", "label": "结算货币", "group": "billing", "type": "select", "options": ["USD", "CNY", "EUR", "JPY", "HKD", "GBP"], "default": "USD"},
+    {"key": "fx_source", "label": "汇率来源", "group": "billing", "type": "select", "options": ["custom", "upstream"], "default": "custom", "desc": "custom=自定义绑定（下方 fx_usd_* 手动汇率）；upstream=真实外部上游（open.er-api.com 实时，懒刷新；过期会后台刷新，取不到时回落自定义值）"},
     {"key": "billing_budget_monthly", "label": "月度预算（结算货币）", "group": "billing", "type": "float", "min": 0, "max": 1000000, "step": 1, "default": 0, "desc": "0=不限；按当前结算货币计，本月消费超过 80% 提示、超过 100% 标超支"},
     {"key": "fx_usd_cny", "label": "USD→CNY 汇率", "group": "billing", "type": "float", "min": 0.0001, "max": 100, "step": 0.0001, "default": 7.2, "desc": "1 USD 折合 X"},
     {"key": "fx_usd_eur", "label": "USD→EUR 汇率", "group": "billing", "type": "float", "min": 0.0001, "max": 100, "step": 0.0001, "default": 0.92, "desc": "1 USD 折合 X"},
@@ -9816,11 +9817,125 @@ _BILLING_DEFAULTS: dict[str, float] = {
     "CNY": 7.2, "EUR": 0.92, "JPY": 150.0, "HKD": 7.8, "GBP": 0.79,
 }
 
+#: 汇率绑定：custom=自定义绑定（fx_usd_* 手动汇率）；upstream=真实外部上游（open.er-api.com）。
+_FX_DEFAULT_SOURCE = "custom"
+_FX_UPSTREAM_URL = (os.environ.get("NEKO_FX_UPSTREAM_URL")
+                    or "https://open.er-api.com/v6/latest/USD")
+_FX_PROXY_FALLBACK = os.environ.get("NEKO_FX_PROXY") or "http://127.0.0.1:7890"
+try:
+    _FX_TTL_S = float(os.environ.get("NEKO_FX_TTL_S", "21600") or 21600)
+except (TypeError, ValueError):
+    _FX_TTL_S = 21600.0
+_FX_CACHE: dict[str, Any] = {"data": None, "loaded": False, "error": None, "auto_at": 0.0}
+
+
+def _fx_state_path() -> str:
+    """汇率快照落盘路径（默认与 metrics.json 同目录的 fx.json）。"""
+    env = os.environ.get("NEKO_FX_STATE")
+    if env:
+        return env
+    return os.path.join(os.path.dirname(METRICS_STATE), "fx.json")
+
+
+def _fx_snapshot(force: bool = False) -> dict[str, Any] | None:
+    if _FX_CACHE["loaded"] and not force:
+        return _FX_CACHE["data"]
+    _FX_CACHE["loaded"] = True
+    try:
+        with open(_fx_state_path(), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        _FX_CACHE["data"] = data if isinstance(data, dict) else None
+    except Exception:
+        _FX_CACHE["data"] = None
+    return _FX_CACHE["data"]
+
+
+def _fx_save_snapshot(data: dict[str, Any]) -> None:
+    _FX_CACHE["data"] = data
+    _FX_CACHE["loaded"] = True
+    path = _fx_state_path()
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+        os.replace(tmp, path)
+    except Exception as exc:  # noqa: BLE001
+        log.warning(f"[fx] 快照写入失败: {exc}")
+
+
+async def _fx_fetch_upstream() -> dict[str, Any]:
+    """从外部上游拉 USD 基准汇率（直连优先，失败尝试本地代理）。"""
+    last_err: Any = None
+    attempts: list[Any] = [None]
+    if _FX_PROXY_FALLBACK:
+        attempts.append(_FX_PROXY_FALLBACK)
+    for proxy in attempts:
+        try:
+            async with httpx.AsyncClient(
+                proxy=proxy, timeout=httpx.Timeout(12.0, connect=6.0)
+            ) as client:
+                resp = await client.get(_FX_UPSTREAM_URL)
+            if resp.status_code >= 400:
+                last_err = RuntimeError(f"upstream HTTP {resp.status_code}")
+                continue
+            data = resp.json() or {}
+            raw_rates = data.get("rates") if isinstance(data.get("rates"), dict) else {}
+            rates: dict[str, float] = {}
+            for cur in _BILLING_DEFAULTS:
+                val = raw_rates.get(cur)
+                try:
+                    num = float(val)
+                except (TypeError, ValueError):
+                    continue
+                if num > 0:
+                    rates[cur] = num
+            if not rates:
+                last_err = RuntimeError("upstream 响应缺少可用汇率")
+                continue
+            ts = data.get("time_last_update_unix")
+            ok_time = isinstance(ts, (int, float)) and not isinstance(ts, bool) and ts > 0
+            return {"ok": True, "fetched_at": time.time(),
+                    "upstream_updated_at": float(ts) if ok_time else None,
+                    "provider": str(data.get("provider") or ""),
+                    "source_url": _FX_UPSTREAM_URL, "rates": rates}
+        except Exception as exc:  # noqa: BLE001
+            last_err = exc
+    return {"ok": False, "error": str(last_err)[:200]}
+
+
+async def _fx_refresh() -> dict[str, Any]:
+    """强制刷新汇率快照并落盘；失败记录最近错误。"""
+    res = await _fx_fetch_upstream()
+    if res.get("ok"):
+        snap = dict(res)
+        snap.pop("ok", None)
+        _fx_save_snapshot(snap)
+        _FX_CACHE["error"] = None
+        return {"ok": True, **snap}
+    _FX_CACHE["error"] = str(res.get("error") or "刷新失败")
+    return {"ok": False, "error": _FX_CACHE["error"]}
+
+
+def _fx_fresh(snap: dict[str, Any] | None) -> tuple[bool, float | None]:
+    """返回 (是否新鲜, 抓取时间戳)。无快照视为不新鲜。"""
+    if not isinstance(snap, dict):
+        return False, None
+    try:
+        fetched = float(snap.get("fetched_at") or 0.0)
+    except (TypeError, ValueError):
+        fetched = 0.0
+    if fetched <= 0:
+        return False, None
+    return (time.time() - fetched) <= _FX_TTL_S, fetched
+
 
 def _billing_cfg() -> dict[str, Any]:
-    """结算货币配置：读 registry.settings（缺省 USD，汇率取 fx_usd_*）。
+    """结算货币配置：读 registry.settings（缺省 USD；汇率按 fx_source 绑定）。
 
-    返回 currency/rate/rates/symbol/base(锚定币种 USD)/defaults(各币种缺省汇率)。
+    ``fx_source == "upstream"`` 时使用外部上游快照（fx.json）中的汇率覆盖各币种，
+    快照缺失/过期时回落 ``fx_usd_*`` 自定义值（自定义绑定始终作为兜底）。
+    返回 currency/rate/rates/symbol/base/defaults/fx_source/fx。
     """
     values = _settings_values()
     currency = str(values.get("billing_currency") or "USD").upper()
@@ -9833,21 +9948,148 @@ def _billing_cfg() -> dict[str, Any]:
             rates[cur] = float(values.get(key))
         except (TypeError, ValueError):
             rates[cur] = fallback
+    fx_source = str(values.get("fx_source") or _FX_DEFAULT_SOURCE).strip().lower()
+    if fx_source not in ("custom", "upstream"):
+        fx_source = _FX_DEFAULT_SOURCE
+    sources: dict[str, str] = {cur: "custom" for cur in _BILLING_DEFAULTS}
+    snap = _fx_snapshot()
+    fresh, fetched = _fx_fresh(snap)
+    if fx_source == "upstream" and isinstance(snap, dict):
+        up_rates = snap.get("rates") if isinstance(snap.get("rates"), dict) else {}
+        for cur in _BILLING_DEFAULTS:
+            try:
+                num = float(up_rates.get(cur))
+            except (TypeError, ValueError):
+                continue
+            if num > 0:
+                rates[cur] = num
+                sources[cur] = "upstream"
     try:
         rate = float(rates.get(currency, 1.0))
     except (TypeError, ValueError):
         rate = 1.0
     if not (rate > 0):
         rate = 1.0
+    fx_info = {
+        "source": fx_source,
+        "source_url": _FX_UPSTREAM_URL,
+        "fetched_at": fetched,
+        "upstream_updated_at": (snap or {}).get("upstream_updated_at") if isinstance(snap, dict) else None,
+        "provider": (snap or {}).get("provider") if isinstance(snap, dict) else None,
+        "stale": bool(fx_source == "upstream" and not fresh),
+        "error": _FX_CACHE.get("error"),
+        "sources": sources,
+        "ttl_s": _FX_TTL_S,
+    }
     return {"currency": currency, "rate": rate, "rates": rates,
             "symbol": _BILLING_SYMBOLS.get(currency, "$"),
-            "base": _BILLING_BASE, "defaults": dict(_BILLING_DEFAULTS)}
+            "base": _BILLING_BASE, "defaults": dict(_BILLING_DEFAULTS),
+            "fx_source": fx_source, "fx": fx_info}
 
 
 @app.get("/api/ui/billing")
 async def ui_billing() -> dict[str, Any]:
-    """当前结算货币与汇率（供前端金额换算）。"""
-    return _billing_cfg()
+    """当前结算货币与汇率（供前端金额换算）；upstream 模式下过期会触发后台刷新。"""
+    cfg = _billing_cfg()
+    fx = cfg.get("fx") or {}
+    if fx.get("source") == "upstream" and fx.get("stale"):
+        now = time.time()
+        if now - float(_FX_CACHE.get("auto_at") or 0.0) >= 300.0:
+            _FX_CACHE["auto_at"] = now
+            try:
+                asyncio.create_task(_fx_refresh())
+            except Exception:  # noqa: BLE001
+                pass
+    return cfg
+
+
+@app.post("/api/ui/billing/fx/refresh")
+async def ui_billing_fx_refresh() -> dict[str, Any]:
+    """从外部上游刷新汇率快照（真实上游，open.er-api.com）。"""
+    res = await _fx_refresh()
+    if not res.get("ok"):
+        raise HTTPException(status_code=502, detail={"error": res.get("error") or "汇率刷新失败"})
+    return res
+
+
+# ---- 模型成本参考数据库（多币种；名称匹配/相近名可参考）----
+
+_COST_DB_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "model_costs.json")
+_COST_DB_CACHE: dict[str, Any] = {"path": None, "data": None}
+
+
+def _model_cost_db() -> dict[str, Any]:
+    path = os.environ.get("NEKO_MODEL_COSTS_PATH") or _COST_DB_FILE
+    if _COST_DB_CACHE["path"] == path and _COST_DB_CACHE["data"] is not None:
+        return _COST_DB_CACHE["data"]
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if not isinstance(data, dict) or not isinstance(data.get("entries"), dict):
+            data = {"entries": {}}
+    except Exception:
+        data = {"entries": {}}
+    _COST_DB_CACHE["path"] = path
+    _COST_DB_CACHE["data"] = data
+    return data
+
+
+def _norm_model_key(value: Any) -> str:
+    text = str(value or "").strip().lower()
+    if "/" in text:
+        text = text.split("/")[-1]
+    text = text.lstrip("~")
+    return re.sub(r"[^a-z0-9]+", "", text)
+
+
+def _model_cost_match(query: str, limit: int = 10) -> list[dict[str, Any]]:
+    """按名称匹配模型成本库：exact/prefix/contains/相似度（difflib），多币种条目全返回。"""
+    import difflib
+
+    q = _norm_model_key(query)
+    if not q:
+        return []
+    try:
+        n_limit = max(1, min(int(limit or 10), 50))
+    except (TypeError, ValueError):
+        n_limit = 10
+    db = _model_cost_db()
+    scored: list[tuple[float, str, str]] = []
+    for mid in db.get("entries", {}):
+        key = _norm_model_key(mid)
+        if not key:
+            continue
+        if key == q:
+            score, kind = 1.0, "exact"
+        elif key.startswith(q) or q.startswith(key):
+            score, kind = 0.94, "prefix"
+        elif q in key or key in q:
+            score, kind = 0.86, "contains"
+        else:
+            score, kind = difflib.SequenceMatcher(None, q, key).ratio(), "similar"
+        if score < 0.55:
+            continue
+        scored.append((float(score), str(mid), kind))
+    scored.sort(key=lambda row: (-row[0], row[1]))
+    out: list[dict[str, Any]] = []
+    for score, mid, kind in scored[:n_limit]:
+        entries = db.get("entries", {}).get(mid) or []
+        for ent in entries[:3]:
+            if not isinstance(ent, dict):
+                continue
+            row = dict(ent)
+            row.update({"id": mid, "score": round(score, 3), "match": kind})
+            out.append(row)
+    return out[: max(n_limit * 3, n_limit)]
+
+
+@app.get("/api/ui/model-cost-db")
+async def ui_model_cost_db(q: str = "", limit: int = 10) -> dict[str, Any]:
+    """模型成本参考库模糊查询：输入模型名/ID（可带 vendor 前缀）→ 匹配条目（多币种）。"""
+    limit_n = max(1, min(int(limit or 10), 50))
+    matches = _model_cost_match(q, limit_n)
+    return {"query": q, "count": len(matches), "matches": matches,
+            "entries": len(_model_cost_db().get("entries", {}))}
 
 
 def _month_period() -> tuple[str, float, float]:
