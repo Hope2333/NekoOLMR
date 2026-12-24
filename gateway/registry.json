@@ -1115,7 +1115,7 @@
         "input": 0.3,
         "output": 2.5,
         "cache_read": 0.03,
-        "input_audio": 1
+        "input_audio": 0.3
       }
     },
     "gemini-2.5-flash-lite": {
@@ -1183,9 +1183,9 @@
         ]
       },
       "cost": {
-        "input": 1.25,
-        "output": 10,
-        "cache_read": 0.125,
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.15,
         "tiers": [
           {
             "input": 2.5,
@@ -1201,7 +1201,8 @@
           "input": 2.5,
           "output": 15,
           "cache_read": 0.25
-        }
+        },
+        "input_audio": 1.5
       }
     },
     "gemini-3.1-flash-lite": {
@@ -1269,7 +1270,7 @@
       },
       "cost": {
         "input": 1.5,
-        "output": 9,
+        "output": 7.5,
         "cache_read": 0.15,
         "input_audio": 1.5
       }
@@ -1306,7 +1307,8 @@
       "cost": {
         "input": 0.3,
         "output": 2.5,
-        "cache_read": 0.03
+        "cache_read": 0.03,
+        "input_audio": 0.3
       }
     },
     "gemini-3.6-flash": {
@@ -1339,10 +1341,10 @@
         ]
       },
       "cost": {
-        "input": 0.75,
-        "output": 3.75,
-        "cache_read": 0.075,
-        "input_audio": 0.75
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.15,
+        "input_audio": 1.5
       }
     },
     "gemini-3.7-flash": {
@@ -1375,10 +1377,10 @@
         ]
       },
       "cost": {
-        "input": 0.75,
-        "output": 3.75,
-        "cache_read": 0.075,
-        "input_audio": 0.75
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.15,
+        "input_audio": 1.5
       }
     },
     "gemini-3.8-flash": {
@@ -1411,10 +1413,10 @@
         ]
       },
       "cost": {
-        "input": 0.75,
-        "output": 3.75,
-        "cache_read": 0.075,
-        "input_audio": 0.75
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.15,
+        "input_audio": 1.5
       }
     },
     "gemini-flash-latest": {
@@ -1446,10 +1448,10 @@
         ]
       },
       "cost": {
-        "input": 0.75,
-        "output": 3.75,
-        "cache_read": 0.075,
-        "input_audio": 0.75
+        "input": 1.5,
+        "output": 7.5,
+        "cache_read": 0.15,
+        "input_audio": 1.5
       }
     },
     "gemini-flash-lite-latest": {
@@ -1483,7 +1485,8 @@
       "cost": {
         "input": 0.3,
         "output": 2.5,
-        "cache_read": 0.03
+        "cache_read": 0.03,
+        "input_audio": 0.3
       }
     },
     "gemini-pro-latest": {
@@ -1636,7 +1639,8 @@
       },
       "cost": {
         "input": 1.5,
-        "output": 9
+        "output": 9,
+        "input_audio": 1.5
       }
     },
     "gemma-4-26b-a4b-it": {
@@ -2731,7 +2735,7 @@
             "input": 0.3,
             "output": 2.5,
             "cache_read": 0.03,
-            "input_audio": 1
+            "input_audio": 0.3
           }
         },
         "gemini-2.5-flash-lite": {
@@ -2789,9 +2793,9 @@
             ]
           },
           "cost": {
-            "input": 1.25,
-            "output": 10,
-            "cache_read": 0.125,
+            "input": 1.5,
+            "output": 7.5,
+            "cache_read": 0.15,
             "tiers": [
               {
                 "input": 2.5,
@@ -2807,7 +2811,8 @@
               "input": 2.5,
               "output": 15,
               "cache_read": 0.25
-            }
+            },
+            "input_audio": 1.5
           }
         },
         "gemini-3.1-flash-lite": {
@@ -2865,7 +2870,7 @@
           },
           "cost": {
             "input": 1.5,
-            "output": 9,
+            "output": 7.5,
             "cache_read": 0.15,
             "input_audio": 1.5
           }
@@ -2897,7 +2902,8 @@
           "cost": {
             "input": 0.3,
             "output": 2.5,
-            "cache_read": 0.03
+            "cache_read": 0.03,
+            "input_audio": 0.3
           }
         },
         "gemini-3.6-flash": {
@@ -2925,10 +2931,10 @@
             ]
           },
           "cost": {
-            "input": 0.75,
-            "output": 3.75,
-            "cache_read": 0.075,
-            "input_audio": 0.75
+            "input": 1.5,
+            "output": 7.5,
+            "cache_read": 0.15,
+            "input_audio": 1.5
           }
         },
         "gemini-3.7-flash": {
@@ -2956,10 +2962,10 @@
             ]
           },
           "cost": {
-            "input": 0.75,
-            "output": 3.75,
-            "cache_read": 0.075,
-            "input_audio": 0.75
+            "input": 1.5,
+            "output": 7.5,
+            "cache_read": 0.15,
+            "input_audio": 1.5
           }
         },
         "gemini-3.8-flash": {
@@ -2987,10 +2993,10 @@
             ]
           },
           "cost": {
-            "input": 0.75,
-            "output": 3.75,
-            "cache_read": 0.075,
-            "input_audio": 0.75
+            "input": 1.5,
+            "output": 7.5,
+            "cache_read": 0.15,
+            "input_audio": 1.5
           }
         },
         "gemini-flash-latest": {
@@ -3017,10 +3023,10 @@
             ]
           },
           "cost": {
-            "input": 0.75,
-            "output": 3.75,
-            "cache_read": 0.075,
-            "input_audio": 0.75
+            "input": 1.5,
+            "output": 7.5,
+            "cache_read": 0.15,
+            "input_audio": 1.5
           }
         },
         "gemini-flash-lite-latest": {
@@ -3049,7 +3055,8 @@
           "cost": {
             "input": 0.3,
             "output": 2.5,
-            "cache_read": 0.03
+            "cache_read": 0.03,
+            "input_audio": 0.3
           }
         },
         "gemini-pro-latest": {
@@ -3182,7 +3189,8 @@
           },
           "cost": {
             "input": 1.5,
-            "output": 9
+            "output": 9,
+            "input_audio": 1.5
           }
         },
         "gemma-4-26b-a4b-it": {
