@@ -1,53 +1,14 @@
 /* 设置 → 系统：存储与缓存管理 + 关于（分级展开）。
  * 后端：GET/POST /api/ui/storage、GET /api/ui/about（数据全部来自接口，不自造）。
- * 纯逻辑（fmtBytes / fmtAge / fmtUptime / parseZfsDetail / describeCompression）导出供单测。 */
-import { $, esc, jsonFetch, toast } from "../core.js";
+ * 纯逻辑（fmtBytes / fmtAge / fmtUptime 已上移 ui.js，本文件 re-export 供单测；
+ * parseZfsDetail / describeCompression 仍在本文件）。 */
+import { $, esc, fmtAge, fmtBytesDec as fmtBytes, fmtUptime, jsonFetch, toast } from "../core.js";
 
 let storageCache = null;
 let aboutCache = null;
 let aboutLevel = 0; // 0=简版 1=git 2=补丁 3=运行
 
 /* ------------------------------------------------------------- 纯函数 */
-
-const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
-
-// 十进制（1000 进制）容量，单位取到 PB；与 zfs used/logicalused 展示口径一致。
-function fmtBytes(n) {
-  const v = Number(n);
-  if (!Number.isFinite(v) || v <= 0) return "0 B";
-  let i = 0;
-  let x = v;
-  while (x >= 1000 && i < BYTE_UNITS.length - 1) {
-    x /= 1000;
-    i += 1;
-  }
-  const dec = i === 0 ? 0 : x < 10 ? 2 : 1;
-  return `${x.toFixed(dec)} ${BYTE_UNITS[i]}`;
-}
-
-// unix 秒时间戳 → 距今「N 天前 / N 小时前 / N 分钟前」；空值给「—」。
-function fmtAge(ts, nowSec) {
-  const v = Number(ts);
-  if (!Number.isFinite(v) || v <= 0) return "—";
-  const now = Number.isFinite(Number(nowSec)) ? Number(nowSec) : Date.now() / 1000;
-  const s = Math.max(0, Math.floor(now - v));
-  if (s < 60) return "刚刚";
-  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
-  if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
-  return `${Math.floor(s / 86400)} 天前`;
-}
-
-// 运行时长秒 → "3d 4h 5m" / "2h 5m" / "5m 3s" / "8s"。
-function fmtUptime(sec) {
-  const s = Math.max(0, Math.floor(Number(sec) || 0));
-  const d = Math.floor(s / 86400);
-  const h = Math.floor((s % 86400) / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  if (d) return `${d}d ${h}h ${m}m`;
-  if (h) return `${h}h ${m}m`;
-  if (m) return `${m}m ${s % 60}s`;
-  return `${s}s`;
-}
 
 // zfs get -Hp stdout："值\t属性名" 每行一条 → 对象（数字转 Number）。
 function parseZfsDetail(stdout) {

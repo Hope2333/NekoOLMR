@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/investigate.js — 调查：表单 / 折线 / A-B 对比 / 明细。 */
-import { $, esc, fmtInt, jsonFetch, syncSeg, toast, wireSeg } from "../core.js";
+import { $, emptyRow, esc, fmtInt, jsonFetch, syncSeg, toast, wireSeg } from "../core.js";
 import { smoothPath } from "../../ui.js";
 
 const S = { kind: "rollup", cmp: false };
@@ -109,7 +109,7 @@ export async function runInvestigate() {
   const sel = Number($("#inv-bucket").value) || 0;
   const autoBucket = span <= 6 * 3600 ? 300 : span <= 2 * 86400 ? 900 : span <= 7 * 86400 ? 3600 : 21600;
   const bucket = sel || autoBucket;
-  body.innerHTML = `<tr><td colspan="8" class="empty">加载中…</td></tr>`;
+  body.innerHTML = emptyRow(8, "加载中…");
   try {
     const A = await fetchSeries(since, until, bucket);
     let B = null;
@@ -123,7 +123,7 @@ export async function runInvestigate() {
     hint.textContent = `${A.series?.length || 0} 点 · ${A.kind || S.kind} · 桶 ${bucket}s${sel ? "" : "（自动）"} · 跨度 ${Math.round(span / 3600)}h${B ? ` · 对比 ${B.series?.length || 0} 点` : ""}`;
     body.innerHTML = rows(A, "A") + (B ? rows(B, "B") : "");
   } catch (e) {
-    body.innerHTML = `<tr><td colspan="8" class="empty">查询失败：${esc(String(e.message || e))}</td></tr>`;
+    body.innerHTML = emptyRow(8, `查询失败：${String(e.message || e)}`);
   }
 }
 

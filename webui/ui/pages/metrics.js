@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/metrics.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, esc, fmtCtx, fmtInt, jsonFetch, metricsWindow, positionSegHl, reduceMotion, refreshMetrics, state, statTile, syncSeg, toast, wireSeg } from "../core.js";
+import { $, $$, emptyRow, esc, fmtAge, fmtBytesBin as fmtBytes, fmtCtx, fmtInt, jsonFetch, metricsWindow, positionSegHl, reduceMotion, refreshMetrics, state, statTile, syncSeg, toast, wireSeg } from "../core.js";
 import { smoothPath } from "../../ui.js";
 import { budgetState, byCurrencyRows, fmtMoney, fmtMoneyIn, histGeometry, histSummary, mqHistoryQuery, mqRangeSecs, parseMqRange, parseUsageRange, seriesToBuckets, symbolForCurrency, usageAnalysisQuery, usageDaily, usageDailyColumns, usageDailyMax, usageMetricsQuery, usageRangeLabel, usageRangeSpec, usageRows, usageTotals, USAGE_PRESETS } from "../chart-data.js";
 import { fmtRangeLabel, mountRangePicker } from "../calendar-picker.js";
@@ -207,22 +207,6 @@ const LOG_TARGETS = [
   ["backups", "配置备份", "个"],
 ];
 
-function fmtBytes(n) {
-  const v = Number(n) || 0;
-  if (v >= 1073741824) return `${(v / 1073741824).toFixed(2)} GiB`;
-  if (v >= 1048576) return `${(v / 1048576).toFixed(1)} MiB`;
-  if (v >= 1024) return `${(v / 1024).toFixed(1)} KiB`;
-  return `${v} B`;
-}
-
-function fmtAge(ts) {
-  if (!ts) return "—";
-  const sec = Math.max(0, Date.now() / 1000 - Number(ts));
-  if (sec < 3600) return `${Math.max(1, Math.round(sec / 60))} 分钟前`;
-  if (sec < 86400) return `${Math.round(sec / 3600)} 小时前`;
-  return `${Math.round(sec / 86400)} 天前`;
-}
-
 function renderLogs(data) {
   const body = $("#logs-body");
   if (!body) return;
@@ -395,7 +379,7 @@ function renderHistTable(pts) {
   if (!body) return;
   const rows = (pts || []).slice().sort((a, b) => Number(b.ts) - Number(a.ts)).slice(0, 200);
   if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="7" class="empty">该时段无数据</td></tr>';
+    body.innerHTML = emptyRow(7, "该时段无数据");
     return;
   }
   body.innerHTML = rows.map((r) => `<tr>
@@ -834,7 +818,7 @@ function usageEmpty(msg) {
   if (stats) stats.innerHTML = `<div class="usg-empty">${esc(msg)}<span class="hint">无法读取本网关用量记账接口</span></div>`;
   for (const [id, cols] of [["#usage-model-body", 5], ["#usage-account-body", 4]]) {
     const body = $(id);
-    if (body) body.innerHTML = `<tr><td colspan="${cols}" class="empty">该时段无数据</td></tr>`;
+    if (body) body.innerHTML = emptyRow(cols, "该时段无数据");
   }
   const svg = $("#usage-daily");
   if (svg) { svg.innerHTML = ""; svg._usg = null; }
@@ -934,7 +918,7 @@ function renderUsage(data) {
           <td class="mono"${title ? ` title="${esc(title)}"` : ""}>${fmtMoney(r.costUsd, billing)}</td>
         </tr>`;
         }).join("")
-      : `<tr><td colspan="5" class="empty">该时段无调用</td></tr>`;
+      : emptyRow(5, "该时段无调用");
   }
   const accountBody = $("#usage-account-body");
   if (accountBody) {
@@ -945,7 +929,7 @@ function renderUsage(data) {
           <td class="mono">${fmtInt(r.tokensTotal)}</td>
           <td class="mono">${fmtMoney(r.costUsd, billing)}</td>
         </tr>`).join("")
-      : `<tr><td colspan="4" class="empty">该时段无调用</td></tr>`;
+      : emptyRow(4, "该时段无调用");
   }
   const hint = $("#usage-daily-hint");
   if (hint) hint.textContent = `按本地日期聚合 · ${rangeLabel}`;

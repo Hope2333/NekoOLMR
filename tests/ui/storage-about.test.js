@@ -1,12 +1,14 @@
 /* 设置·系统：存储与缓存管理 + 关于（分级展开）单测。
  *
- * storage.js 依赖 core.js（含 DOM），无法在 bun 无浏览器环境直接 import；
- * 这里用括号配平把纯函数源码抽出来在 Function 沙箱里执行——真跑逻辑，不是纯 grep。
+ * fmtBytes/fmtAge/fmtUptime 已上移 ui.js（无 DOM 依赖），直接 import 真跑；
+ * storage.js 仍依赖 core.js（含 DOM），parseZfsDetail/describeCompression/targetCount
+ * 用括号配平抽源码在 Function 沙箱里执行——真跑逻辑，不是纯 grep。
  * 另加 index.html / settings.js / app.css 的静态锚点断言。
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fmtAge as uiFmtAge, fmtBytesDec, fmtUptime as uiFmtUptime } from "../../webui/ui.js";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const read = (rel) => readFileSync(join(ROOT, rel), "utf8");
@@ -32,20 +34,16 @@ function extractFn(src, name) {
   throw new Error(`函数 ${name} 大括号不配平`);
 }
 
-const unitsDecl = storageSrc.match(/const BYTE_UNITS = \[[^\]]*\];/)?.[0];
-if (!unitsDecl) throw new Error("未找到 BYTE_UNITS");
 const fnSrc = [
-  unitsDecl,
-  extractFn(storageSrc, "fmtBytes"),
-  extractFn(storageSrc, "fmtAge"),
-  extractFn(storageSrc, "fmtUptime"),
   extractFn(storageSrc, "parseZfsDetail"),
   extractFn(storageSrc, "describeCompression"),
   extractFn(storageSrc, "targetCount"),
 ].join("\n");
 
 // eslint-disable-next-line no-new-func
-const lib = new Function(`${fnSrc}; return { fmtBytes, fmtAge, fmtUptime, parseZfsDetail, describeCompression, targetCount };`)();
+const sandbox = new Function("fmtBytes", `${fnSrc}; return { parseZfsDetail, describeCompression, targetCount };`)(fmtBytesDec);
+// fmt* 来自 ui.js 单一实现（与 storage.js 运行时同一份）。
+const lib = { ...sandbox, fmtBytes: fmtBytesDec, fmtAge: uiFmtAge, fmtUptime: uiFmtUptime };
 
 describe("fmtBytes（十进制容量）", () => {
   test("零 / 负数 / 非法 → 0 B", () => {

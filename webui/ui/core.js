@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · core.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast } from "../ui.js";
+import { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, segHTML, overlayDismissed, fmtBytesDec, fmtBytesBin, fmtAge, fmtUptime } from "../ui.js";
 import { refreshBlueprints } from "./pages/blueprints.js";
 import { loadHistory, loadUsage, refreshLogs, renderBars, renderChart, renderMetricStats } from "./pages/metrics.js";
 import { refreshProviders, renderModels } from "./pages/models.js";
@@ -157,6 +157,14 @@ function closeOverlay(el) {
   if (reduceMotion()) { finish(); return; }
   el.dataset.closing = "1";
   setTimeout(finish, 140);
+}
+
+/** 弹层关闭接线：backdrop 点击 + 关闭键选择器一次做完；el 为空安全返回。 */
+function wireOverlayDismiss(el, closeSel) {
+  if (!el) return;
+  el.addEventListener("click", (ev) => {
+    if (overlayDismissed(ev.target, el, closeSel)) closeOverlay(el);
+  });
 }
 
 function finishDialog(value) {
@@ -1358,8 +1366,8 @@ async function refreshPluginState() {
 }
 
 export { detailVars, DETAIL_DEFAULT,
-  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, mqRange, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, refreshPluginState, rel, renderAtlasToc, resetThemeCfg, saveMqRange, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys };
-export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl, positionAllSegs, ensureSegHl };
+  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, mqRange, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, refreshPluginState, rel, renderAtlasToc, resetThemeCfg, saveMqRange, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, wireOverlayDismiss };
+export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl, positionAllSegs, ensureSegHl, segHTML, overlayDismissed, fmtBytesDec, fmtBytesBin, fmtAge, fmtUptime };
 export { NOVICE_PAGES, isNovicePage, audienceGate, normalizeAudience } from "./audience.js";
 export { ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp };
 export { DESIGNS, applyDesign };

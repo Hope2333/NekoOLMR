@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/models.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, act, askConfirm, closeOverlay, esc, fmtCtx, fmtInt, jsonFetch, openOverlay, pill, refreshOverview, skeleton, state, toast } from "../core.js";
+import { $, $$, act, askConfirm, closeOverlay, esc, fmtCtx, fmtInt, jsonFetch, openOverlay, pill, refreshOverview, skeleton, state, toast, wireOverlayDismiss } from "../core.js";
 import { providerDisplayName, refreshRegistry, renderApis } from "./providers.js";
 /* --------------------------------------------------------------- models */
 
@@ -377,7 +377,7 @@ async function refreshProvidersData() {
 }
 
 function wireModelEditor() {
-  $$("[data-model-close]").forEach((el) => el.addEventListener("click", () => closeOverlay($("#model-editor"))));
+  wireOverlayDismiss($("#model-editor"), "[data-model-close]");
   $("#model-editor-save")?.addEventListener("click", saveModelEditor);
 }
 

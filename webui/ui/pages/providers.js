@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/providers.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, askConfirm, askText, closeOverlay, emptyRow, esc, fmtCtx, jsonFetch, openOverlay, pill, refreshOverview, state, toast } from "../core.js";
+import { $, askConfirm, askText, closeOverlay, emptyRow, esc, fmtCtx, jsonFetch, openOverlay, overlayDismissed, pill, refreshOverview, state, toast } from "../core.js";
 import { PROXY_MODES, PROXY_MODE_LABELS, PROXY_MODE_NOTES, normalizeProxyMode, providerProxyModeCfg, proxyModeHint } from "../proxy-mode.js";
 import { refreshProvidersData } from "./models.js";  // 审计 R10 P0-1：显示名保存后重渲（原调用未定义变量）
 /* --------------------------------------------------------------- APIs 管理（registry 热编辑） */
@@ -170,7 +170,7 @@ function renderApis() {
         <button class="mini warn" data-reg="${esc(name)}" data-op="del" data-img="1" aria-label="删除 ${esc(name)}">删除</button>
       </td></tr>`;
   });
-  $("#apis-img-body").innerHTML = imgRows.join("") || '<tr><td colspan="5" class="empty">无图像模型</td></tr>';
+  $("#apis-img-body").innerHTML = imgRows.join("") || emptyRow(5, "无图像模型");
 }
 
 function renderBulkBar() {
@@ -813,7 +813,7 @@ function wireProviderGroups() {
   const ov = $("#prov-groups-modal");
   if (!ov) return;
   ov.addEventListener("click", async (ev) => {
-    if (ev.target === ov || ev.target.closest("[data-pgm-close]")) { closeOverlay(ov); return; }
+    if (overlayDismissed(ev.target, ov, "[data-pgm-close]")) { closeOverlay(ov); return; }
     const status = $("#pgm-status");
     if (ev.target.closest("#pgm-add")) {
       const name = $("#pgm-new").value.trim();
@@ -916,7 +916,7 @@ export function wireProvidersPage() {
   const ov = $("#prov-edit-modal");
   if (ov) {
     ov.addEventListener("click", (ev) => {
-      if (ev.target === ov || ev.target.closest("[data-pem-close]")) closeOverlay(ov);
+      if (overlayDismissed(ev.target, ov, "[data-pem-close]")) closeOverlay(ov);
     });
     $("#pem-save")?.addEventListener("click", saveProviderEditor);
     $("#pem-form")?.addEventListener("submit", (ev) => { ev.preventDefault(); saveProviderEditor(); });
@@ -925,7 +925,7 @@ export function wireProvidersPage() {
   const pm = $("#prov-models-modal");
   if (pm) {
     pm.addEventListener("click", (ev) => {
-      if (ev.target === pm || ev.target.closest("[data-pmm-close]")) { closeOverlay(pm); return; }
+      if (overlayDismissed(ev.target, pm, "[data-pmm-close]")) { closeOverlay(pm); return; }
       const b = ev.target.closest("[data-pmm-edit]");
       if (!b) return;
       closeOverlay(pm);
@@ -1006,7 +1006,7 @@ export function wireProviderNameModal() {
   const ov = $("#prov-name-modal");
   if (!ov) return;
   ov.addEventListener("click", async (event) => {
-    if (event.target === ov || event.target.closest("[data-pnm-close]")) { closeOverlay(ov); return; }
+    if (overlayDismissed(event.target, ov, "[data-pnm-close]")) { closeOverlay(ov); return; }
     const btn = event.target.closest("[data-pnm-save]");
     if (!btn) return;
     const pid = btn.dataset.pnmSave;
@@ -1085,7 +1085,7 @@ export function wireKeys() {
   const ov = $("#key-account-modal");
   if (ov) {
     ov.addEventListener("click", (ev) => {
-      if (ev.target === ov || ev.target.closest("[data-kam-close]")) closeOverlay(ov);
+      if (overlayDismissed(ev.target, ov, "[data-kam-close]")) closeOverlay(ov);
     });
     $("#kam-save")?.addEventListener("click", saveKeyAccount);
     $("#kam-form")?.addEventListener("submit", (ev) => { ev.preventDefault(); saveKeyAccount(); });

@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/net.js — 网络层：状态 / 节点 / 代理组 / 订阅 / 绑定 / 日志 / 提供者绕行。 */
-import { $, clockLabel, esc, fmtInt, state, syncSeg, toast, pill, wireSeg } from "../core.js";
+import { $, clockLabel, emptyRow, esc, fmtInt, state, syncSeg, toast, pill, wireSeg } from "../core.js";
 import { PROXY_MODES, PROXY_MODE_LABELS, normalizeProxyMode, providerProxyModeCfg, proxyModeHint, proxyModeRows } from "../proxy-mode.js";
 
 /* --------------------------------------------------------------- net */
@@ -32,11 +32,11 @@ function renderNodeTable(list, available) {
   lastNodeList = list;
   lastNodeAvailable = available;
   if (!available && !list.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty">网络层不可用 · 暂无节点</td></tr>';
+    tbody.innerHTML = emptyRow(6, "网络层不可用 · 暂无节点");
     return;
   }
   if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty">暂无节点</td></tr>';
+    tbody.innerHTML = emptyRow(6, "暂无节点");
     return;
   }
   const totalRows = list.length;
@@ -59,7 +59,7 @@ function renderNodeTable(list, available) {
   }).join("");
   const more = totalRows - shown.length;
   if (more > 0) {
-    tbody.innerHTML += `<tr><td colspan="6" class="empty">还有 ${more} 个节点未显示 · 点上方「显示全部」展开</td></tr>`;
+    tbody.innerHTML += emptyRow(6, `还有 ${more} 个节点未显示 · 点上方「显示全部」展开`);
   }
   const btn = $("#net-node-toggle");
   if (btn) {
@@ -78,7 +78,7 @@ function renderGroups(body) {
   const tbody = $("#net-group-body");
   const groups = (body && Array.isArray(body.groups)) ? body.groups : [];
   if (!groups.length) {
-    tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无代理组</td></tr>';
+    tbody.innerHTML = emptyRow(4, "暂无代理组");
     return;
   }
   tbody.innerHTML = groups.map((g) => {
@@ -105,7 +105,7 @@ function renderSubs(body) {
       : "尚未刷新";
   }
   if (!sources.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="empty">未配置订阅源</td></tr>';
+    tbody.innerHTML = emptyRow(5, "未配置订阅源");
     return;
   }
   tbody.innerHTML = sources.map((s) => {
@@ -124,7 +124,7 @@ function renderBinds(body, nodeNames) {
   const tbody = $("#net-bind-body");
   const binds = (body && Array.isArray(body.bindings)) ? body.bindings : [];
   if (!binds.length) {
-    tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无 binding</td></tr>';
+    tbody.innerHTML = emptyRow(4, "暂无 binding");
     return;
   }
   const opts = ['<option value="">DIRECT</option>']
@@ -161,7 +161,7 @@ function renderBypass() {
     ? `${rows.length} 个在线提供者 · 保存即生效`
     : "暂无在线提供者";
   if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="5" class="empty">暂无在线提供者</td></tr>';
+    body.innerHTML = emptyRow(5, "暂无在线提供者");
     return;
   }
   body.innerHTML = rows.map((r) => {

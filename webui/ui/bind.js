@@ -1,6 +1,6 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { wireInvestigate } from "./pages/investigate.js";
-import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyBrandPos, applyDesign, applyNavMode, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, createPoller, cycleTheme, esc, finishDialog, initDropdowns, isActivationKey, jsonFetch, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg, themeFromSearch, toggleGroupKey } from "./core.js";
+import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyBrandPos, applyDesign, applyNavMode, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, createPoller, cycleTheme, esc, finishDialog, initDropdowns, isActivationKey, jsonFetch, overlayDismissed, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg, themeFromSearch, toggleGroupKey } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs, wireUsage } from "./pages/metrics.js";
@@ -381,7 +381,7 @@ function wire() {
     refreshOverview();
   });
   $("#modal").addEventListener("click", (ev) => {
-    if (ev.target === ev.currentTarget || ev.target.closest("[data-modal-close]")) closeOverlay($("#modal"));
+    if (overlayDismissed(ev.target, ev.currentTarget, "[data-modal-close]")) closeOverlay($("#modal"));
   });
 
   $("#dialog-ok").addEventListener("click", () => finishDialog(true));

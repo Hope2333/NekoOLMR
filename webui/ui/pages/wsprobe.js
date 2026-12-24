@@ -1,5 +1,5 @@
 /* wsprobe 插件页：本地 LLM 与 GPU（T1 阶梯 / 选档历史 / 本地后端）。 */
-import { $, esc, jsonFetch, pill, toast } from "../core.js";
+import { $, emptyRow, esc, jsonFetch, pill, toast } from "../core.js";
 import { statTile } from "../../ui.js";
 import { renderLadder, renderTierHistory } from "./overview.js";
 
@@ -33,7 +33,7 @@ async function refreshWsprobe() {
             const ok = Boolean(p.ok);
             return `<tr><td class="mono-sm">${esc(n)}</td><td>${ok ? pill("ok", "ok") : pill("失败", "err")}</td><td class="num">${esc(p.ms ?? "—")}</td></tr>`;
           }).join("")
-        : '<tr><td colspan="3" class="empty">无本地后端</td></tr>';
+        : emptyRow(3, "无本地后端");
     }
   } catch (err) {
     toast(`wsprobe 面板读取失败：${err.message || err}`, "error");

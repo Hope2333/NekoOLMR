@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/analysis.js — 按维度展开真实调用记账。 */
-import { $, esc, fmtInt, jsonFetch, statTile, syncSeg, wireSeg, toast } from "../core.js";
+import { $, emptyRow, esc, fmtInt, jsonFetch, statTile, syncSeg, wireSeg, toast } from "../core.js";
 import { downloadText, timestampName, toCsv } from "../export.js";
 import { byCurrencyRows, fmtMoney, fmtMoneyIn } from "../chart-data.js";
 
@@ -45,7 +45,7 @@ function renderAnaSettlement(d) {
 function anaRows(d) {
   const rows = d.rows || [];
   const billing = d.billing || null;
-  if (!rows.length) return '<tr><td colspan="8" class="empty">该窗口无调用</td></tr>';
+  if (!rows.length) return emptyRow(8, "该窗口无调用");
   return rows
     .map((r) => {
       const rate = r.n ? (r.errors / r.n) * 100 : 0;
@@ -58,12 +58,12 @@ function anaRows(d) {
 
 async function refreshAnalysis() {
   const body = $("#ana-body");
-  if (body) body.innerHTML = '<tr><td colspan="8" class="empty">加载中…</td></tr>';
+  if (body) body.innerHTML = emptyRow(8, "加载中…");
   let d = null;
   try {
     d = await jsonFetch(`/api/ui/analysis?dim=${encodeURIComponent(anaState.dim)}&window=${anaState.window}`);
   } catch (err) {
-    if (body) body.innerHTML = `<tr><td colspan="8" class="empty">加载失败：${esc(String(err.message || err))}</td></tr>`;
+    if (body) body.innerHTML = emptyRow(8, `加载失败：${String(err.message || err)}`);
     return;
   }
   const tiles = $("#ana-tiles");

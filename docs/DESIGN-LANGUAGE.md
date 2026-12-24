@@ -420,7 +420,7 @@ FlClash 的核心手法：**层次靠色调，不靠阴影**。
 
 - 组件与基元实时展板：`/ui#components`（不进导航，TITLES 直达）。
 
-- 基元：`webui/ui.js`（`$`/`$$`/`esc`/`pill`/`statTile`/`emptyRow`/`skeleton`/`probeToast`/`smoothPath`）；主题引擎与布局在 `webui/ui/core.js`。
+- 基元：`webui/ui.js`（`$`/`$$`/`esc`/`pill`/`statTile`/`emptyRow`/`skeleton`/`probeToast`/`smoothPath`/`segHTML`/`overlayDismissed`/`fmtBytesDec`/`fmtBytesBin`/`fmtAge`/`fmtUptime`）；主题引擎与布局在 `webui/ui/core.js`（含弹层开合与接线 `openOverlay`/`closeOverlay`/`wireOverlayDismiss`）。
 
 
 ### 11.7 审计与回归
