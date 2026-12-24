@@ -10054,7 +10054,11 @@ def _model_cost_match(query: str, limit: int = 10) -> list[dict[str, Any]]:
     except (TypeError, ValueError):
         n_limit = 10
     db = _model_cost_db()
-    scored: list[tuple[float, str, str]] = []
+    q_lit = str(query or "").strip().lower()
+    if "/" in q_lit:
+        q_lit = q_lit.split("/")[-1]
+    q_lit = q_lit.lstrip("~")
+    scored: list[tuple[float, float, str, str]] = []
     for mid in db.get("entries", {}):
         key = _norm_model_key(mid)
         if not key:
@@ -10069,10 +10073,14 @@ def _model_cost_match(query: str, limit: int = 10) -> list[dict[str, Any]]:
             score, kind = difflib.SequenceMatcher(None, q, key).ratio(), "similar"
         if score < 0.55:
             continue
-        scored.append((float(score), str(mid), kind))
-    scored.sort(key=lambda row: (-row[0], row[1]))
+        # 同分时：字面（含标点）更接近查询的 id 排前（例如 gemini-3.5-flash 优先于 gemini-3-5-flash）
+        lit = difflib.SequenceMatcher(None, q_lit, str(mid).lower()).ratio()
+        if str(mid).lower() == q_lit:
+            lit = 1.0
+        scored.append((float(score), float(lit), str(mid), kind))
+    scored.sort(key=lambda row: (-row[0], -row[1], row[2]))
     out: list[dict[str, Any]] = []
-    for score, mid, kind in scored[:n_limit]:
+    for score, _lit, mid, kind in scored[:n_limit]:
         entries = db.get("entries", {}).get(mid) or []
         for ent in entries[:3]:
             if not isinstance(ent, dict):

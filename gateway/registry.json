@@ -3643,7 +3643,8 @@
     "model_hide_ttl_s": 600.0,
     "t1_reserve_mib": 384,
     "net_proxy_mode": "inherit",
-    "billing_currency": "USD"
+    "billing_currency": "CNY",
+    "fx_source": "upstream"
   },
   "provider_groups": []
 }
