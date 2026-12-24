@@ -7711,21 +7711,46 @@ async def ui_metrics_history(since: str | None = None, until: str | None = None,
 
 
 @app.get("/api/ui/analysis")
-async def ui_analysis(dim: str = "model", window: int = 3600):
-    """按维度展开真实调用记账（模型/来源/后端/账号/状态/时间）。只读、best-effort。"""
+async def ui_analysis(dim: str = "model", window: int = 3600,
+                      since: str | None = None, until: str | None = None):
+    """按维度展开真实调用记账（模型/来源/后端/账号/状态/时间）。只读、best-effort。
+
+    自定义区间：since/until 同时给定 → 按闭区间 [since, until] 过滤（跨度上限 30 天，同
+    /api/ui/metrics）；否则沿用 window（上限 7 天）。时间维补空桶覆盖整个查询区间。
+    """
+    since_ts = _parse_ts_arg(since)
+    until_ts = _parse_ts_arg(until)
+    now = time.time()
+    custom = since_ts is not None and until_ts is not None
+    if custom:
+        if since_ts > until_ts:
+            since_ts, until_ts = until_ts, since_ts
+        win = int(until_ts - since_ts)
+        if win < 60:
+            win = 60
+        if win > 30 * 86400:
+            win = 30 * 86400
+        cut = since_ts
+        if until_ts - cut > win:
+            cut = until_ts - win  # 超长区间保留尾部，与 /api/ui/metrics 的 30 天上限一致
+        end_ts = until_ts
+    else:
+        try:
+            win = int(window)
+        except (TypeError, ValueError):
+            win = 3600
+        win = max(60, min(win, 7 * 86400))
+        cut = now - win
+        end_ts = now
+    # 分桶随跨度放大，避免长区间时间维行数溢出（配合 rows[:200] 的截断）。
+    time_step = 900 if win <= 4 * 3600 else 3600 if win <= 7 * 86400 else 21600
+    end_hi = end_ts + 0.001
     try:
-        win = int(window)
-    except (TypeError, ValueError):
-        win = 3600
-    win = max(60, min(win, 7 * 86400))
-    cut = time.time() - win
-    time_step = 3600 if win > 4 * 3600 else 900
-    try:
-        raw_entries = [e for e in METRICS if float(e.get("ts") or 0) >= cut]
+        raw_entries = [e for e in METRICS if cut <= float(e.get("ts") or 0) <= end_hi]
     except Exception:
         raw_entries = []
     try:
-        rolls = [r for r in METRICS_ROLLUP.values() if float(r.get("ts") or 0) >= cut]
+        rolls = [r for r in METRICS_ROLLUP.values() if cut <= float(r.get("ts") or 0) <= end_hi]
     except Exception:
         rolls = []
     # Round6 P1-4：与 _metrics_agg 同源（raw 行 + rollup 伪行），窗口覆盖
@@ -7858,10 +7883,10 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
                 _cb[3] += w
 
     if dim == "time":
-        # 时间维：整段窗口补空桶 + 按时间升序（修复排序按计数导致的时间跳序/只见局部）
+        # 时间维：整段查询区间补空桶 + 按时间升序（自定义区间补到 until，不延伸到 now）
         cur = int(cut // time_step * time_step)
-        end_ts = time.time() + time_step
-        while cur <= end_ts:
+        fill_end = end_ts if custom else time.time() + time_step
+        while cur <= fill_end:
             agg.setdefault(cur, {"key": cur, "n": 0, "errors": 0, "ms": [], "ms_sum": 0.0,
                                  "ms_cnt": 0, "tin": 0, "tout": 0,
                                  "tcached": 0, "tprompt": 0, "tcw": 0, "trs": 0,
@@ -7930,6 +7955,9 @@ async def ui_analysis(dim: str = "model", window: int = 3600):
     return {
         "dim": dim,
         "window": win,
+        "since": int(cut),
+        "until": int(end_ts),
+        "bucket": time_step,
         "total": total,
         "errors": sum(r["errors"] for r in rows),
         "avg_ms": round(total_ms / total, 1) if total else 0.0,
