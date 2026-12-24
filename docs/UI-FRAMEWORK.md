@@ -76,6 +76,6 @@
 | 日期 | 内容 | 提交 |
 |---|---|---|
 | 2026-12 | 平台用量范围 跟随/自定义 + 日历选择器泛化 `mountRangePicker({btn,pop,idPrefix})` + 用量纯函数入 `chart-data.js` | 见 commit 链 |
-| 2026-12 | 共享原语入 `ui.js`：`segHTML`、`overlayDismissed`、`fmtBytesDec/fmtBytesBin/fmtAge/fmtUptime`；`core.js` 增 `wireOverlayDismiss` 并 re-export 上述纯函数 | 待回填 |
-| 2026-12 | 迁移：`metrics.js`/`storage.js` 本地 `fmtBytes/fmtAge` 删除，改用 `fmtBytesDec`（存储）/`fmtBytesBin`（内存）/`fmtAge`/`fmtUptime`；`fmtAge` 统一为 floor 语义（`<60s`→「刚刚」，可注入 `nowSec`）；providers.js 5 个抽屉与 bind.js `#modal` 改 `overlayDismissed`；models.js 模型属性抽屉改 `wireOverlayDismiss`（补 backdrop 关闭）；手写 `<td class="empty">` 行改 `emptyRow`（investigate 带标签行保留例外） | 待回填 |
+| 2026-12 | 共享原语入 `ui.js`：`segHTML`、`overlayDismissed`、`fmtBytesDec/fmtBytesBin/fmtAge/fmtUptime`；`core.js` 增 `wireOverlayDismiss` 并 re-export 上述纯函数 | `1f22d49` |
+| 2026-12 | 迁移：`metrics.js`/`storage.js` 本地 `fmtBytes/fmtAge` 删除，改用 `fmtBytesDec`（存储）/`fmtBytesBin`（内存）/`fmtAge`/`fmtUptime`；`fmtAge` 统一为 floor 语义（`<60s`→「刚刚」，可注入 `nowSec`）；providers.js 5 个抽屉与 bind.js `#modal` 改 `overlayDismissed`；models.js 模型属性抽屉改 `wireOverlayDismiss`（补 backdrop 关闭）；手写 `<td class="empty">` 行改 `emptyRow`（investigate 带标签行保留例外） | `1f22d49` |
 | 2026-12 | 立本文件（规矩） | 见 commit 链 |
