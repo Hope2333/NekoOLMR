@@ -1,6 +1,7 @@
 /* NekoOLMR WebUI · pages/models.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, act, askConfirm, closeOverlay, esc, fmtCtx, fmtInt, jsonFetch, openOverlay, pill, refreshOverview, skeleton, state, toast, wireOverlayDismiss } from "../core.js";
 import { providerDisplayName, refreshRegistry, renderApis } from "./providers.js";
+import { costMatchLabel } from "../chart-data.js";
 /* --------------------------------------------------------------- models */
 
 const MODALITY_LABEL = { text: "文本", image: "图像", video: "视频", audio: "音频", pdf: "PDF" };
@@ -206,8 +207,10 @@ function renderModelEditor() {
     `<input type="number" min="0" step="${step}" data-me="${key}" value="${esc(d[key] ?? "")}" placeholder="${esc("继承 " + (b[key] ?? "—"))}">`;
   const swCtl = (key, label) =>
     `<label class="chk"><input type="checkbox" data-me="${key}"${d[key] ? " checked" : ""}> ${label}</label>`;
-  const costCtl = (key, label) =>
-    `<label class="ctrl mini-ctl"><span>${label}</span><input type="number" min="0" step="0.01" data-me-cost="${key}" value="${esc(d.cost?.[key] ?? "")}" placeholder="${esc("继承 " + (b.cost?.[key] ?? "—"))}"></label>`;
+  const COST_CURRENCIES = ["USD", "CNY", "EUR", "JPY", "HKD", "GBP"];
+  const costCurrency = d.cost?.currency || "USD";
+  const costPh = (key) => esc("继承 " + (b.cost?.[key] ?? "—"));
+  const costNum = (v) => (v === undefined || v === null || v === "" ? "—" : String(v));
   body.innerHTML = `
     <section class="drawer-sec">
       <h4>路由（只读）</h4>
@@ -231,7 +234,20 @@ function renderModelEditor() {
     </section>
     <section class="drawer-sec">
       <h4>成本（每百万 token）</h4>
-      <div class="me-row"><span class="me-label">价格</span><span class="me-ctl me-cost">${costCtl("input", "输入")}${costCtl("output", "输出")}</span><span class="me-actions"></span></div>
+      <div class="me-cost-ref">
+        <input type="search" id="me-cost-query" value="${esc(st.model)}" placeholder="输入模型名查询官方价参考" aria-label="参考价查询模型名">
+        <button type="button" class="btn mini" id="me-cost-lookup">查询</button>
+      </div>
+      <div id="me-cost-matches" class="me-cost-matches" hidden></div>
+      <div class="me-cost-grid">
+        <label class="me-cost-field"><span>输入</span><input type="number" min="0" step="0.01" data-me-cost="input" value="${esc(d.cost?.input ?? "")}" placeholder="${costPh("input")}"></label>
+        <label class="me-cost-field"><span>输出</span><input type="number" min="0" step="0.01" data-me-cost="output" value="${esc(d.cost?.output ?? "")}" placeholder="${costPh("output")}"></label>
+        <label class="me-cost-field"><span>命中</span><input type="number" min="0" step="0.01" data-me-cost="cache_read" value="${esc(d.cost?.cache_read ?? "")}" placeholder="${costPh("cache_read")}"></label>
+        <label class="me-cost-field"><span>缓存写</span><input type="number" min="0" step="0.01" data-me-cost="cache_write" value="${esc(d.cost?.cache_write ?? "")}" placeholder="${costPh("cache_write")}"></label>
+        <label class="me-cost-field"><span>币种</span>
+          <select data-me-cost-currency>${COST_CURRENCIES.map((c) => `<option value="${esc(c)}"${c === costCurrency ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
+        </label>
+      </div>
     </section>
     <section class="drawer-sec">
       <h4>ID 别名</h4>
@@ -274,6 +290,68 @@ function renderModelEditor() {
       if (v === undefined) delete state.modelEdit.draft.cost[key];
       else state.modelEdit.draft.cost[key] = v;
     });
+  });
+  body.querySelector("[data-me-cost-currency]")?.addEventListener("change", (ev) => {
+    const v = ev.target.value;
+    if (v) state.modelEdit.draft.cost.currency = v;
+    else delete state.modelEdit.draft.cost.currency;
+  });
+  /* 参考价查询：GET /api/ui/model-cost-db → 匹配列表 → 点「填入」写回成本草稿。 */
+  const matchesBox = body.querySelector("#me-cost-matches");
+  const renderCostMatches = (matches) => {
+    if (!matchesBox) return;
+    matchesBox.hidden = false;
+    matchesBox._matches = matches;
+    if (!matches.length) {
+      matchesBox.innerHTML = `<p class="hint">无参考</p>`;
+      return;
+    }
+    matchesBox.innerHTML = matches.map((m, i) => `
+      <div class="me-cost-match">
+        <div class="me-cost-match-hd">
+          <b class="mono">${esc(m.id)}</b>
+          <span class="pill accent">${esc(costMatchLabel(m.match))}</span>
+          <span class="hint">${esc(m.source || "—")} · ${esc(m.currency || "USD")}</span>
+        </div>
+        <div class="me-cost-match-vals hint">入 ${esc(costNum(m.input))} · 出 ${esc(costNum(m.output))} · 命中 ${esc(costNum(m.cache_read))} · 缓存写 ${esc(costNum(m.cache_write))}</div>
+        <button type="button" class="mini" data-me-cost-fill="${i}">填入</button>
+      </div>`).join("");
+  };
+  const runCostLookup = async () => {
+    const qEl = body.querySelector("#me-cost-query");
+    const q = (qEl?.value || "").trim() || st.model;
+    if (matchesBox) {
+      matchesBox.hidden = false;
+      matchesBox.innerHTML = `<p class="hint">查询中…</p>`;
+    }
+    try {
+      const r = await jsonFetch(`/api/ui/model-cost-db?q=${encodeURIComponent(q)}&limit=10`);
+      renderCostMatches(Array.isArray(r?.matches) ? r.matches : []);
+    } catch (err) {
+      if (matchesBox) matchesBox.innerHTML = `<p class="hint">查询失败</p>`;
+      toast(`参考价查询失败：${err.message || err}`, "error");
+    }
+  };
+  body.querySelector("#me-cost-lookup")?.addEventListener("click", runCostLookup);
+  body.querySelector("#me-cost-query")?.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); runCostLookup(); }
+  });
+  matchesBox?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-me-cost-fill]");
+    if (!btn) return;
+    const m = (matchesBox._matches || [])[Number(btn.dataset.meCostFill)];
+    if (!m) return;
+    const c = state.modelEdit.draft.cost;
+    for (const k of ["currency", "input", "output", "cache_read", "cache_write"]) {
+      if (m[k] !== undefined && m[k] !== null) c[k] = m[k];
+    }
+    for (const k of ["input", "output", "cache_read", "cache_write"]) {
+      const el = body.querySelector(`[data-me-cost="${k}"]`);
+      if (el && c[k] !== undefined && c[k] !== null) el.value = String(c[k]);
+    }
+    const sel = body.querySelector("[data-me-cost-currency]");
+    if (sel && c.currency) sel.value = c.currency;
+    toast(`已填入参考价 · ${m.id}${m.source ? `（${m.source}）` : ""}`);
   });
   const renderAliasRows = () => {
     const host = $("#me-alias-list");
@@ -349,7 +427,7 @@ async function saveModelEditor() {
   if (aliases.length) cfg.aliases = aliases;
   else delete cfg.aliases;
   const cost = {};
-  for (const [k, v] of Object.entries(d.cost || {})) if (v !== undefined && v !== null) cost[k] = v;
+  for (const [k, v] of Object.entries(d.cost || {})) if (v !== undefined && v !== null && v !== "") cost[k] = v;
   cfg.cost = cost;
   $("#model-editor-status").textContent = "保存中…";
   try {

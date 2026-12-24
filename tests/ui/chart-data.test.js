@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { seriesToBuckets, sparkFromSeries } from "../../webui/ui/chart-data.js";
+import { seriesToBuckets, sparkFromSeries, costMatchLabel } from "../../webui/ui/chart-data.js";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const read = (rel) => readFileSync(join(ROOT, rel), "utf8");
@@ -68,5 +68,22 @@ describe("图表消费整窗 series（静态锚点）", () => {
     const src = read("webui/ui/pages/overview.js");
     expect(src).toMatch(/import \{[^}]*sparkFromSeries[^}]*\} from "\.\.\/chart-data\.js"/);
     expect(src).toContain("sparkFromSeries(state.metrics24h && state.metrics24h.series, now, span, BUCKETS)");
+  });
+});
+
+describe("costMatchLabel 参考价匹配标签", () => {
+  test("四种匹配类型映射中文", () => {
+    expect(costMatchLabel("exact")).toBe("精确");
+    expect(costMatchLabel("prefix")).toBe("前缀");
+    expect(costMatchLabel("contains")).toBe("包含");
+    expect(costMatchLabel("similar")).toBe("相似");
+  });
+  test("大小写与空白容错", () => {
+    expect(costMatchLabel(" EXACT ")).toBe("精确");
+  });
+  test("空值回退相似，未知原样回退", () => {
+    expect(costMatchLabel("")).toBe("相似");
+    expect(costMatchLabel(null)).toBe("相似");
+    expect(costMatchLabel("fuzzy")).toBe("fuzzy");
   });
 });

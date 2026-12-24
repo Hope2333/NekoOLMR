@@ -2662,7 +2662,8 @@ input[type="range"] { accent-color: var(--primary-fill); }
 .me-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--on-surface-variant); }
 .me-badge { font-size: 9px; padding: 1px 6px; }
 .me-ctl { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; min-width: 0; }
-.me-ctl input[type="number"] { width: 140px; }
+.me-ctl input[type="number"] { width: 120px; max-width: 100%; }
+.me-ctl input[type="text"] { width: 100%; max-width: 220px; min-width: 0; }
 .me-actions { display: flex; gap: 6px; justify-self: end; }
 .me-hint { grid-column: 2 / -1; }
 .me-static { font-size: 11px; }
@@ -2670,6 +2671,30 @@ input[type="range"] { accent-color: var(--primary-fill); }
 .me-mods { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .me-cost { gap: var(--sp-2); }
 .mini-ctl { min-width: 110px; }
+
+/* 成本区：参考价查询 + 2×2 紧凑字段网格（400px 抽屉不溢出） */
+.me-cost-ref { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.me-cost-ref input { flex: 1 1 auto; min-width: 0; width: auto; }
+.me-cost-matches { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; max-height: 220px; overflow: auto; }
+.me-cost-matches[hidden] { display: none; }
+.me-cost-match {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center;
+  padding: 6px 8px; border: 1px solid var(--outline-variant); border-radius: var(--r-sm);
+  background: var(--surface-container-low);
+}
+.me-cost-match-hd { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.me-cost-match-hd .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-cost-match-vals { grid-column: 1; font-size: 11px; }
+.me-cost-match [data-me-cost-fill] { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.me-cost-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.me-cost-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 11px; color: var(--on-surface-variant); }
+.me-cost-field input, .me-cost-field select { width: 100%; min-width: 0; }
+
+@media (max-width: 520px) {
+  .me-row { grid-template-columns: 92px minmax(0, 1fr) auto; }
+  .me-ctl input[type="number"] { width: 100px; }
+  .me-ctl input[type="text"] { max-width: 100%; }
+}
 
 /* 图表系列开关（指标页）：色调层表达开关态，无彩描边 */
 .legend.series { gap: 4px; align-items: center; }
@@ -4654,3 +4679,8 @@ body[data-audience="novice"] #page-settings .hint { line-height: 1.5; }
   color: var(--on-surface-variant);
   font-variant-numeric: tabular-nums;
 }
+.billing-preview { display: flex; flex-direction: column; gap: 6px; }
+.billing-preview-main { color: var(--on-surface); }
+.billing-fx-info { display: flex; flex-direction: column; gap: 2px; font-size: 11px; }
+.billing-fx-info:empty { display: none; }
+.billing-fx-actions { display: flex; justify-content: flex-end; }

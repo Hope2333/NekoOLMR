@@ -243,16 +243,27 @@ async function refreshSettings() {
       </section>`
       )
       .join("");
-    wireBillingPreview(host, bill && bill.defaults);
+    wireBillingPreview(host, bill);
   } catch {
     host.innerHTML = '<div class="hint">设置读取失败</div>';
   }
 }
 
-/* 计费组末尾的汇率/预算预览：随输入实时刷新（defaults 回退）。 */
-function wireBillingPreview(host, defaults) {
+function fxLocalTime(sec) {
+  const n = Number(sec);
+  if (!Number.isFinite(n) || n <= 0) return "—";
+  try {
+    return new Date(n * 1000).toLocaleString();
+  } catch {
+    return "—";
+  }
+}
+
+/* 计费组末尾的汇率/预算预览：随输入实时刷新（defaults 回退）+ 汇率绑定状态/刷新按钮。 */
+function wireBillingPreview(host, bill) {
   const sec = host.querySelector('[data-group="billing"]');
   if (!sec) return;
+  const defaults = bill && bill.defaults;
   let pv = sec.querySelector("#billing-preview");
   if (!pv) {
     pv = document.createElement("div");
@@ -260,6 +271,26 @@ function wireBillingPreview(host, defaults) {
     pv.className = "billing-preview";
     sec.appendChild(pv);
   }
+  pv.innerHTML = `
+    <div class="billing-preview-main" id="billing-preview-main"></div>
+    <div class="billing-fx-info" id="billing-fx-info"></div>
+    <div class="billing-fx-actions"><button type="button" class="btn mini" id="billing-fx-refresh">刷新汇率</button></div>`;
+  const mainEl = pv.querySelector("#billing-preview-main");
+  const fxEl = pv.querySelector("#billing-fx-info");
+  const fx = (bill && bill.fx) || {};
+  const src = String((bill && bill.fx_source) || fx.source || "");
+  const srcLabel = src === "upstream"
+    ? "外部上游（open.er-api.com）"
+    : src === "custom" ? "自定义绑定" : (src || "未知");
+  const fxLines = [`汇率来源：${srcLabel}`];
+  if (src === "upstream") {
+    const bits = [`抓取时间 ${fxLocalTime(fx.fetched_at)}`, fx.stale ? "已过期" : "新鲜"];
+    if (fx.error) bits.push(`最近错误：${fx.error}`);
+    fxLines.push(bits.join(" · "));
+  }
+  const srcMap = fx.sources && typeof fx.sources === "object" ? Object.entries(fx.sources) : [];
+  if (srcMap.length) fxLines.push(`各币种来源：${srcMap.map(([k, v]) => `${k} ← ${v}`).join(" · ")}`);
+  if (fxEl) fxEl.innerHTML = fxLines.map((t) => `<div>${esc(t)}</div>`).join("");
   const readNum = (key, fb) => {
     const el = sec.querySelector(`[data-setkey="${key}"]`);
     if (!el || el.value === "") return fb;
@@ -267,12 +298,12 @@ function wireBillingPreview(host, defaults) {
     return Number.isFinite(n) ? n : fb;
   };
   const update = () => {
-    const cur = sec.querySelector('[data-setkey="billing_currency"]')?.value || "USD";
+    const cur = sec.querySelector('[data-setkey="billing_currency"]')?.value || (bill && bill.currency) || "USD";
     const budget = readNum("billing_budget_monthly", 0) || 0;
-    const fx = readNum("fx_usd_cny", Number(defaults && defaults.CNY) || 7.2);
+    const fxRate = readNum("fx_usd_cny", Number(defaults && defaults.CNY) || 7.2);
     const sym = symbolForCurrency(cur);
     const budgetTxt = budget > 0 ? `${sym}${budget}` : `${sym}0（不限）`;
-    pv.textContent = `1 USD = ${fx} CNY · 当前结算货币 ${cur}（${sym}）· 月度预算 ${budgetTxt}`;
+    if (mainEl) mainEl.textContent = `1 USD = ${fxRate} CNY · 当前结算货币 ${cur}（${sym}）· 月度预算 ${budgetTxt}`;
   };
   if (!sec.dataset.previewWired) {
     sec.dataset.previewWired = "1";
@@ -280,6 +311,27 @@ function wireBillingPreview(host, defaults) {
     sec.addEventListener("change", update);
   }
   update();
+  const refreshBtn = pv.querySelector("#billing-fx-refresh");
+  refreshBtn?.addEventListener("click", async () => {
+    refreshBtn.disabled = true;
+    try {
+      const resp = await fetch("/api/ui/billing/fx/refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok) {
+        const detail = data && data.detail && data.detail.error;
+        throw new Error(detail || (data && data.error) || `HTTP ${resp.status}`);
+      }
+      toast("汇率已刷新");
+      await refreshSettings();
+    } catch (err) {
+      toast(`刷新汇率失败：${err.message || err}`, "error");
+      refreshBtn.disabled = false;
+    }
+  });
 }
 
 async function saveSettings(statusEl, root) {
@@ -296,6 +348,7 @@ async function saveSettings(statusEl, root) {
     toast("设置已保存");
     settingsCache = { ...(settingsCache || {}), values: d.values };
     syncExtControls();
+    if (scope.querySelector && scope.querySelector('[data-group="billing"]')) await refreshSettings();
   } catch (err) {
     if (out) out.textContent = String(err.message || err);
     toast(`保存失败：${err.message}`, "error");

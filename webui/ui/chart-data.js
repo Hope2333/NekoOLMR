@@ -462,3 +462,13 @@ export function usageDailyColumns(billing) {
   ];
 }
 
+
+/* ---- 成本参考库匹配置信度 → 中文标签（纯函数，可单测）---- */
+const COST_MATCH_LABELS = { exact: "精确", prefix: "前缀", contains: "包含", similar: "相似" };
+
+/** 参考价匹配类型 → 中文徽标文案；未知类型原样回退（空 → 「相似」）。 */
+export function costMatchLabel(match) {
+  const k = String(match == null ? "" : match).trim().toLowerCase();
+  if (k in COST_MATCH_LABELS) return COST_MATCH_LABELS[k];
+  return k ? String(match) : "相似";
+}

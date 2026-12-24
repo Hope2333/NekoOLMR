@@ -57,6 +57,7 @@
 | 全局范围 | `parseMqRange/mqRangeSecs/mqMetricsQuery/mqHistoryQuery/histBucketFor` | `chart-data.js` | 主图范围 |
 | 用量范围 | `parseUsageRange/usageRangeSpec/usageMetricsQuery/usageAnalysisQuery/usageRangeLabel` | `chart-data.js` | 平台用量范围（跟随/自定义） |
 | 金额 | `fmtMoney/fmtMoneyIn/symbolForCurrency/fmtRate` | `chart-data.js` | 结算币种展示 |
+| 成本 | `costMatchLabel(match)`（新增） | `chart-data.js` | 参考价匹配类型中文标签（精确/前缀/包含/相似） |
 | 聚合 | `usageTotals/usageDaily/usageDailyMax/usageRows/usageDailyColumns/byCurrencyRows/budgetState` | `chart-data.js` | 用量/结算派生 |
 | 日历 | `mountRangePicker` + `monthMatrix/fmtRangeLabel/combineLocal/applyTime` | `calendar-picker.js` | 范围日历弹层（泛化） |
 | 导出 | `toCsv/timestampName/downloadText` | `export.js` | CSV 导出 |
