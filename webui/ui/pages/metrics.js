@@ -1,7 +1,7 @@
 /* NekoOLMR WebUI · pages/metrics.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { $, $$, esc, fmtCtx, fmtInt, jsonFetch, metricsWindow, positionSegHl, reduceMotion, refreshMetrics, state, statTile, syncSeg, toast, wireSeg } from "../core.js";
 import { smoothPath } from "../../ui.js";
-import { budgetState, byCurrencyRows, fmtMoney, fmtMoneyIn, fxSymbol, histGeometry, histSummary, mqHistoryQuery, mqRangeSecs, parseMqRange, seriesToBuckets, symbolForCurrency, usageDaily, usageDailyColumns, usageDailyMax, usageRows, usageTotals } from "../chart-data.js";
+import { budgetState, byCurrencyRows, fmtMoney, fmtMoneyIn, histGeometry, histSummary, mqHistoryQuery, mqRangeSecs, parseMqRange, parseUsageRange, seriesToBuckets, symbolForCurrency, usageAnalysisQuery, usageDaily, usageDailyColumns, usageDailyMax, usageMetricsQuery, usageRangeLabel, usageRangeSpec, usageRows, usageTotals, USAGE_PRESETS } from "../chart-data.js";
 import { fmtRangeLabel, mountRangePicker } from "../calendar-picker.js";
 import { downloadText, timestampName, toCsv } from "../export.js";
 /* --------------------------------------------------------------- metrics */
@@ -610,6 +610,7 @@ function applyMqRange() {
   if (range.mode === "preset") window.__mqPicker?.setLabel(presetLabel(preset));
   refreshMetrics();
   loadHistory();
+  scheduleUsageFollow();
 }
 
 function wireHist() {
@@ -649,6 +650,7 @@ function wireHist() {
       if (hint) hint.textContent = mqLabel(r);
       refreshMetrics();
       loadHistory();
+      scheduleUsageFollow();
     },
   });
   window.__mqPicker = picker;
@@ -721,15 +723,33 @@ function exportHistory() {
 /* ---- 平台用量卡（#usage）：本项目自有记账，非 provider 官方账单 ----
  * 数据源：/api/ui/metrics（summary/series/cache/cost/billing）+ /api/ui/analysis
  * （dim=model / dim=account / dim=time）+ /api/ui/billing（币种回退）。 */
-const USAGE_RANGES = { 86400: "24 小时", 259200: "3 日", 604800: "7 日" };
-const USAGE_RANGE_DEFAULT = 259200;
-let usageWindow = USAGE_RANGE_DEFAULT;
+const USAGE_LS_KEY = "olmr.usageRange";
+let usageRangeState = parseUsageRange(localStorage.getItem(USAGE_LS_KEY) || null); // {mode:"follow"|"preset"|"custom"}
 let usageMetric = "cost"; // cost | tokens | count
-let usageData = null; // { metrics, model, account, daily, billing }
+let usageData = null; // { metrics, model, account, daily, billing, rangeLabel }
+let usagePicker = null; // 用量日历实例（mountRangePicker 第二实例）
+let usageFollowTimer = null; // 跟随全局时的防抖
 
-function usageRange() {
-  const v = Number(localStorage.getItem("olmr.usageRange") || 0);
-  return USAGE_RANGES[v] ? v : USAGE_RANGE_DEFAULT;
+function mqRaw() {
+  return localStorage.getItem("olmr.mqRange") || "null";
+}
+
+function saveUsageRange(range) {
+  usageRangeState = parseUsageRange(range);
+  try {
+    localStorage.setItem(USAGE_LS_KEY, JSON.stringify(usageRangeState));
+  } catch (err) { /* 忽略写入失败 */ }
+}
+
+/* 跟随全局模式下，全局区间变化后防抖重拉用量（避免并发多次）。 */
+function scheduleUsageFollow() {
+  if (usageRangeState.mode !== "follow") return;
+  if (usageFollowTimer) clearTimeout(usageFollowTimer);
+  usageFollowTimer = setTimeout(() => {
+    usageFollowTimer = null;
+    syncUsagePickerFromState();
+    loadUsage();
+  }, 120);
 }
 
 function usageTip(d, billing) {
@@ -890,8 +910,9 @@ function renderUsage(data) {
   usageData = data;
   const t = usageTotals(data.metrics);
   const billing = data.billing;
+  const rangeLabel = data.rangeLabel || "";
   const tiles = [
-    { label: "调用次数", value: fmtInt(t.calls), unit: "次", foot: `错误 ${fmtInt(t.errors)} · 范围 ${USAGE_RANGES[usageWindow] || ""}` },
+    { label: "调用次数", value: fmtInt(t.calls), unit: "次", foot: `错误 ${fmtInt(t.errors)} · ${rangeLabel}` },
     { label: "Tokens（复合）", value: fmtInt(t.tokensTotal), unit: "", foot: `入 ${fmtInt(t.tokensIn)}（缓存命中 ${fmtInt(t.tokensCached)}）· 出 ${fmtInt(t.tokensOut)}（推理 ${fmtInt(t.tokensReasoning)}）` },
     { label: "费用", value: fmtMoney(t.costActualUsd, billing), unit: "", foot: `理论 ${fmtMoney(t.costTheoreticalUsd, billing)} · 省 ${fmtMoney(t.costSavedUsd, billing)}` },
     { label: "缓存命中率", value: `${(t.hitRatio * 100).toFixed(1)}%`, unit: "", foot: `${fmtInt(t.promptTokens)} prompt tokens` },
@@ -927,23 +948,30 @@ function renderUsage(data) {
       : `<tr><td colspan="4" class="empty">该时段无调用</td></tr>`;
   }
   const hint = $("#usage-daily-hint");
-  if (hint) hint.textContent = `按本地日期 · 费用 ${fxSymbol(billing)}`;
+  if (hint) hint.textContent = `按本地日期聚合 · ${rangeLabel}`;
   requestAnimationFrame(() => positionSegHl($("#usage-range")));
   renderUsageDaily();
-  if (status) status.textContent = `更新于 ${new Date().toLocaleTimeString()}`;
+  if (status) status.textContent = `${fmtInt(t.calls)} 条记录 · ${rangeLabel}`;
 }
 
 async function loadUsage() {
   if (!$("#usage-stats")) return;
   const status = $("#usage-status");
   if (status) status.textContent = "读取中…";
-  const win = usageWindow;
+  const now = Math.floor(Date.now() / 1000);
+  const uRange = usageRangeState;
+  const mq = mqRaw();
+  const qMetrics = usageMetricsQuery(uRange, mq, now);
+  const qModel = usageAnalysisQuery("model", uRange, mq, now);
+  const qAccount = usageAnalysisQuery("account", uRange, mq, now);
+  const qTime = usageAnalysisQuery("time", uRange, mq, now);
+  const rangeLabel = usageRangeLabel(uRange, mq, now);
   try {
     const [metrics, model, account, timeRows, billing, settlement] = await Promise.all([
-      jsonFetch(`/api/ui/metrics?window=${win}&bucket=3600`),
-      jsonFetch(`/api/ui/analysis?dim=model&window=${win}`),
-      jsonFetch(`/api/ui/analysis?dim=account&window=${win}`),
-      jsonFetch(`/api/ui/analysis?dim=time&window=${win}`),
+      jsonFetch(`/api/ui/metrics?${qMetrics}`),
+      jsonFetch(`/api/ui/analysis?${qModel}`),
+      jsonFetch(`/api/ui/analysis?${qAccount}`),
+      jsonFetch(`/api/ui/analysis?${qTime}`),
       jsonFetch("/api/ui/billing").catch(() => null),
       jsonFetch("/api/ui/settlement").catch(() => null),
     ]);
@@ -955,6 +983,7 @@ async function loadUsage() {
       daily: usageDaily(metrics?.series, timeRows?.rows),
       billing: bill,
       settlement,
+      rangeLabel,
     });
   } catch (err) {
     usageEmpty("用量暂不可用");
@@ -962,22 +991,52 @@ async function loadUsage() {
   }
 }
 
+/* 导出文件名用的区间标识：custom → c<since>-<until>；preset → w<window>。 */
+function usageRangeTag() {
+  const now = Math.floor(Date.now() / 1000);
+  const spec = usageRangeSpec(usageRangeState, mqRaw(), now);
+  return spec.kind === "custom"
+    ? `c${Math.floor(spec.since)}-${Math.floor(spec.until)}`
+    : `w${Math.floor(spec.window)}`;
+}
+
 function exportUsage() {
   const daily = usageData?.daily || [];
   if (!daily.length) return toast("无数据可导出", "warn");
-  downloadText(timestampName("usage-daily"), toCsv(daily, usageDailyColumns(usageData.billing)));
+  downloadText(timestampName(`usage-daily-${usageRangeTag()}`), toCsv(daily, usageDailyColumns(usageData.billing)));
+}
+
+/* 把当前用量区间同步到日历实例：custom 预填日期/时刻，按钮文字用区间标签。 */
+function syncUsagePickerFromState() {
+  if (!usagePicker) return;
+  const now = Math.floor(Date.now() / 1000);
+  const mq = mqRaw();
+  const spec = usageRangeSpec(usageRangeState, mq, now);
+  if (spec.kind === "custom") usagePicker.setRange({ mode: "custom", since: spec.since, until: spec.until });
+  usagePicker.setLabel(usageRangeLabel(usageRangeState, mq, now));
 }
 
 function wireUsage() {
   const range = $("#usage-range");
-  usageWindow = usageRange();
+  usageRangeState = parseUsageRange(localStorage.getItem(USAGE_LS_KEY) || null);
   if (range) {
-    syncSeg(range, String(usageWindow));
+    const segVal = usageRangeState.mode === "custom" ? "custom" : usageRangeState.mode === "follow" ? "follow" : String(usageRangeState.window);
+    syncSeg(range, segVal);
     wireSeg(range, (val) => {
-      const v = Number(val);
-      if (!USAGE_RANGES[v]) return;
-      usageWindow = v;
-      localStorage.setItem("olmr.usageRange", String(v));
+      if (val === "custom") {
+        // 不立即改状态：预填当前区间后打开日历，由确认回调落库
+        syncUsagePickerFromState();
+        usagePicker?.open();
+        return;
+      }
+      if (val === "follow") {
+        saveUsageRange({ mode: "follow" });
+      } else {
+        const win = Number(val);
+        if (!USAGE_PRESETS.includes(win)) return;
+        saveUsageRange({ mode: "preset", window: win });
+      }
+      syncUsagePickerFromState();
       loadUsage();
     });
   }
@@ -989,6 +1048,19 @@ function wireUsage() {
       renderUsageDaily();
     });
   }
+  // 日历第二实例（自定义区间）；按钮 #usage-range-btn 点击由 picker 自身开关弹层
+  usagePicker = mountRangePicker(document, {
+    btn: "#usage-range-btn",
+    pop: "#usage-cal",
+    idPrefix: "usage-",
+    onChange: (since, until) => {
+      saveUsageRange({ mode: "custom", since, until });
+      syncSeg(range, "custom");
+      syncUsagePickerFromState();
+      loadUsage();
+    },
+  });
+  syncUsagePickerFromState();
   $("#usage-refresh")?.addEventListener("click", loadUsage);
   $("#usage-export")?.addEventListener("click", exportUsage);
   wireUsageDailyHover();

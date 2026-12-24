@@ -64,23 +64,29 @@ const hmOf = (ts) => {
 };
 
 /**
- * 把日历选择器挂到已存在的 #mq-range-btn / #mq-cal 上（index.html 内为静态锚点）。
+ * 把日历选择器挂到已存在的按钮 / 弹层锚点上（index.html 内为静态锚点）。
+ * 默认沿用指标页 #mq-range-btn / #mq-cal；用量卡通过 opts 指定 #usage-range-btn / #usage-cal。
  * @param {ParentNode} rootEl 查找容器（默认 document）
- * @param {{ onChange?: (since:number, until:number)=>void }} opts
+ * @param {{ onChange?: (since:number, until:number)=>void, btn?: string, pop?: string, idPrefix?: string }} opts
  */
 export function mountRangePicker(rootEl, opts = {}) {
   const root = rootEl || document;
-  const btn = root.querySelector("#mq-range-btn");
-  const pop = root.querySelector("#mq-cal");
+  const btnSel = opts.btn || "#mq-range-btn";
+  const popSel = opts.pop || "#mq-cal";
+  const idPrefix = opts.idPrefix || "mq-";
+  const btn = root.querySelector(btnSel);
+  const pop = root.querySelector(popSel);
   if (!btn || !pop) return { setRange() {}, setLabel() {}, open() {}, close() {}, getRange() { return null; } };
   const onChange = typeof opts.onChange === "function" ? opts.onChange : () => {};
-  const btnText = btn.querySelector("#mq-range-text") || btn;
+  const btnText = btn.querySelector(`#${idPrefix}range-text`) || btn;
 
   const now = new Date();
   let view = { y: now.getFullYear(), m: now.getMonth() };
   let selStart = null; // "YYYY-MM-DD"
   let selEnd = null; // "YYYY-MM-DD"
   let pending = "start"; // 下一次点格子设哪一端
+  let timeStart = "00:00"; // 起止时刻预填（open 渲染时回填输入框）
+  let timeEnd = "23:59";
 
   function renderDays() {
     const cells = monthMatrix(view.y, view.m);
@@ -116,8 +122,8 @@ export function mountRangePicker(rootEl, opts = {}) {
       <div class="cal-grid cal-week">${WEEK_LABELS.map((w) => `<span>${w}</span>`).join("")}</div>
       <div class="cal-grid cal-days"></div>
       <div class="cal-times">
-        <label class="hint">开始 <input type="time" id="mq-since-time" value="00:00" aria-label="开始时间"></label>
-        <label class="hint">结束 <input type="time" id="mq-until-time" value="23:59" aria-label="结束时间"></label>
+        <label class="hint" for="${idPrefix}since-time">开始 <input type="time" id="${idPrefix}since-time" class="cal-since-time" value="${timeStart}" aria-label="开始时间"></label>
+        <label class="hint" for="${idPrefix}until-time">结束 <input type="time" id="${idPrefix}until-time" class="cal-until-time" value="${timeEnd}" aria-label="结束时间"></label>
       </div>
       <div class="cal-actions">
         <button type="button" class="mini" data-cal-cancel>取消</button>
@@ -129,8 +135,8 @@ export function mountRangePicker(rootEl, opts = {}) {
 
   function currentTimes() {
     return {
-      start: pop.querySelector("#mq-since-time")?.value || "00:00",
-      end: pop.querySelector("#mq-until-time")?.value || "23:59",
+      start: pop.querySelector(".cal-since-time")?.value || "00:00",
+      end: pop.querySelector(".cal-until-time")?.value || "23:59",
     };
   }
 
@@ -214,11 +220,13 @@ export function mountRangePicker(rootEl, opts = {}) {
       selStart = dateKey(sd);
       selEnd = dateKey(new Date(Number(range.until) * 1000));
       pending = "start";
+      timeStart = hmOf(range.since);
+      timeEnd = hmOf(range.until);
       btnText.textContent = fmtRangeLabel(range.since, range.until);
       if (!pop.hidden) {
         render();
-        const s = pop.querySelector("#mq-since-time");
-        const e = pop.querySelector("#mq-until-time");
+        const s = pop.querySelector(".cal-since-time");
+        const e = pop.querySelector(".cal-until-time");
         if (s) s.value = hmOf(range.since);
         if (e) e.value = hmOf(range.until);
       }

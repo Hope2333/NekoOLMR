@@ -99,7 +99,7 @@ describe("usageDailyColumns", () => {
 describe("静态锚点", () => {
   test("index.html 含 #usage 卡及控件", () => {
     const html = read("webui/index.html");
-    for (const id of ["usage", "usage-range", "usage-daily", "usage-daily-metric", "usage-model-body", "usage-account-body", "usage-refresh", "usage-export"]) {
+    for (const id of ["usage", "usage-range", "usage-range-btn", "usage-range-text", "usage-cal", "usage-daily", "usage-daily-metric", "usage-model-body", "usage-account-body", "usage-refresh", "usage-export"]) {
       expect(html).toContain(`id="${id}"`);
     }
   });

@@ -4460,6 +4460,14 @@ body[data-audience="novice"] #page-settings .hint { line-height: 1.5; }
 /* 平台用量卡（#usage）：本项目自有记账 · 磁贴 + 每日柱图 + 明细表 */
 #usage .card-head { flex-wrap: wrap; }
 #usage .card-head .hint { white-space: nowrap; }
+#usage .mq-range-wrap { position: relative; max-width: 100%; }
+#usage-range-btn { max-width: 100%; }
+#usage-range-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@media (max-width: 430px) {
+  #usage-range { width: 100%; }
+  #usage-range button { padding: 0 8px; font-size: 11px; }
+  #usage .cal-pop { max-width: calc(100vw - 32px); }
+}
 #usage-stats { margin-bottom: var(--sp-4); }
 .usg-sub { margin: var(--sp-4) 0 var(--sp-2); }
 .usg-sub h4 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--on-surface-variant); }

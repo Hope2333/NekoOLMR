@@ -1,4 +1,5 @@
 /* NekoOLMR WebUI · chart-data.js — 图表数据整形（纯函数，可单测）。 */
+import { fmtRangeLabel } from "./calendar-picker.js";
 
 /** 服务端 series（整窗时间桶）→ 图表 buckets 形状；无 series 返回 null（调用方回退 calls 分桶）。 */
 export function seriesToBuckets(series) {
@@ -193,6 +194,97 @@ export function mqHistoryQuery(range, now = Math.floor(Date.now() / 1000)) {
   const { since, until } = mqRangeSecs(range, now);
   const bucket = histBucketFor(until - since);
   return `since=${Math.floor(since)}&until=${Math.floor(until)}&bucket=${bucket}`;
+}
+
+/* ---- 平台用量卡查询范围：跟随全局 / 自定义（纯函数，可单测）---- */
+export const USAGE_PRESETS = [86400, 259200, 604800];
+export const USAGE_DEFAULT = { mode: "follow" };
+
+/** localStorage 原始值 → 用量查询状态。兼容旧纯数字/数字字符串；非法一律回退 follow。 */
+export function parseUsageRange(raw) {
+  let v = raw;
+  if (typeof raw === "string") {
+    try {
+      v = JSON.parse(raw);
+    } catch (err) {
+      v = null;
+    }
+  }
+  // 旧值：纯数字（如 "259200"）或裸数字 → preset
+  if (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) {
+    const win = Number(v);
+    if (Number.isFinite(win) && win > 0) return { mode: "preset", window: win };
+  }
+  if (v && v.mode === "follow") return { mode: "follow" };
+  if (v && v.mode === "preset") {
+    const win = Number(v.window);
+    if (Number.isFinite(win) && win > 0) return { mode: "preset", window: win };
+  }
+  if (v && v.mode === "custom") {
+    const since = Number(v.since);
+    const until = Number(v.until);
+    if (Number.isFinite(since) && Number.isFinite(until) && since > 0 && until > since) {
+      return { mode: "custom", since, until };
+    }
+  }
+  return { mode: "follow" };
+}
+
+/** 用量查询状态 + 全局主图区间 → 归一化区间描述（custom / preset）。 */
+export function usageRangeSpec(uRange, mqRange, now = Math.floor(Date.now() / 1000)) {
+  const u = parseUsageRange(uRange);
+  if (u.mode === "custom") return { kind: "custom", since: u.since, until: u.until };
+  if (u.mode === "preset") return { kind: "preset", window: u.window };
+  // follow：取全局主图区间
+  const mq = parseMqRange(mqRange);
+  const { since, until } = mqRangeSecs(mq, now);
+  if (mq.mode === "custom") return { kind: "custom", since, until };
+  return { kind: "preset", window: Math.max(30, Math.floor(until - since)) };
+}
+
+const usageSpan = (spec) => Math.max(60, Math.floor(spec.until) - Math.floor(spec.since));
+
+/** 用量主接口（/api/ui/metrics）query：custom 带 window/since/until，均带 bucket=3600。 */
+export function usageMetricsQuery(uRange, mqRange, now = Math.floor(Date.now() / 1000)) {
+  const spec = usageRangeSpec(uRange, mqRange, now);
+  if (spec.kind === "custom") {
+    const since = Math.floor(spec.since);
+    const until = Math.floor(spec.until);
+    return `window=${usageSpan(spec)}&since=${since}&until=${until}&bucket=3600`;
+  }
+  return `window=${Math.max(30, Math.floor(spec.window))}&bucket=3600`;
+}
+
+/** 用量分析接口（/api/ui/analysis）query：dim + custom 的 window/since/until 或 preset 的 window。 */
+export function usageAnalysisQuery(dim, uRange, mqRange, now = Math.floor(Date.now() / 1000)) {
+  const spec = usageRangeSpec(uRange, mqRange, now);
+  const d = encodeURIComponent(String(dim));
+  if (spec.kind === "custom") {
+    const since = Math.floor(spec.since);
+    const until = Math.floor(spec.until);
+    return `dim=${d}&window=${usageSpan(spec)}&since=${since}&until=${until}`;
+  }
+  return `dim=${d}&window=${Math.max(30, Math.floor(spec.window))}`;
+}
+
+const GLOBAL_PRESET_LABELS = { 900: "15 分钟", 3600: "1 小时", 21600: "6 小时", 86400: "24 小时", 259200: "3 日", 604800: "7 日", 2592000: "30 日" };
+const USAGE_PRESET_LABELS = { 86400: "24 小时", 259200: "3 日", 604800: "7 日" };
+
+function windowLabelCN(win) {
+  const w = Number(win) || 0;
+  if (w >= 86400) return `${Math.round(w / 86400)} 日`;
+  if (w >= 3600) return `${Math.round(w / 3600)} 小时`;
+  return `${Math.max(1, Math.round(w / 60))} 分钟`;
+}
+
+/** 用量查询状态 + 全局区间 → 人话标签。 */
+export function usageRangeLabel(uRange, mqRange, now = Math.floor(Date.now() / 1000)) {
+  const u = parseUsageRange(uRange);
+  if (u.mode === "custom") return `自定义 ${fmtRangeLabel(u.since, u.until)}`;
+  if (u.mode === "preset") return USAGE_PRESET_LABELS[u.window] || windowLabelCN(u.window);
+  const mq = parseMqRange(mqRange);
+  if (mq.mode === "custom") return `跟随全局 · ${fmtRangeLabel(mq.since, mq.until)}`;
+  return `跟随全局 · ${GLOBAL_PRESET_LABELS[mq.window] || windowLabelCN(mq.window)}`;
 }
 
 /** 历史点集 → 图例汇总（总调用 / P95 峰值 / 错误总数）。 */
