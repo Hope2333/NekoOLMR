@@ -61,4 +61,9 @@ describe("settings.js 汇率绑定面板（静态）", () => {
     expect(src).toContain('[data-group="billing"]');
     expect(src).toMatch(/await refreshSettings\(\)/);
   });
+  test("外部上游时预览用生效汇率 bill.rates（非自定义输入）", () => {
+    expect(src).toContain("bill.rates");
+    expect(src).toMatch(/upRate\("CNY"\)/);
+    expect(src).toContain("（外部上游）");
+  });
 });

@@ -298,12 +298,21 @@ function wireBillingPreview(host, bill) {
     return Number.isFinite(n) ? n : fb;
   };
   const update = () => {
-    const cur = sec.querySelector('[data-setkey="billing_currency"]')?.value || (bill && bill.currency) || "USD";
+    const cur = String(sec.querySelector('[data-setkey="billing_currency"]')?.value || (bill && bill.currency) || "USD").toUpperCase();
     const budget = readNum("billing_budget_monthly", 0) || 0;
-    const fxRate = readNum("fx_usd_cny", Number(defaults && defaults.CNY) || 7.2);
+    const upRates = (bill && bill.rates) || {};
+    const upRate = (code) => {
+      const n = Number(upRates[code]);
+      return src === "upstream" && Number.isFinite(n) && n > 0 ? n : null;
+    };
+    const customRate = (code) => readNum(`fx_usd_${code.toLowerCase()}`, Number(defaults && defaults[code]) || 0) || null;
+    const fxCny = upRate("CNY") ?? customRate("CNY") ?? 7.2;
+    const curRate = cur === "USD" ? 1 : (upRate(cur) ?? customRate(cur));
     const sym = symbolForCurrency(cur);
     const budgetTxt = budget > 0 ? `${sym}${budget}` : `${sym}0（不限）`;
-    if (mainEl) mainEl.textContent = `1 USD = ${fxRate} CNY · 当前结算货币 ${cur}（${sym}）· 月度预算 ${budgetTxt}`;
+    const rateTxt = curRate != null ? ` · ${cur} 汇率 ${curRate}` : "";
+    const srcTag = src === "upstream" ? "（外部上游）" : src === "custom" ? "（自定义）" : "";
+    if (mainEl) mainEl.textContent = `1 USD = ${fxCny} CNY${srcTag}${rateTxt} · 当前结算货币 ${cur}（${sym}）· 月度预算 ${budgetTxt}`;
   };
   if (!sec.dataset.previewWired) {
     sec.dataset.previewWired = "1";
