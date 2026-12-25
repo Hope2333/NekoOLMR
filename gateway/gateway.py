@@ -10042,8 +10042,12 @@ def _norm_model_key(value: Any) -> str:
     return re.sub(r"[^a-z0-9]+", "", text)
 
 
-def _model_cost_match(query: str, limit: int = 10) -> list[dict[str, Any]]:
-    """按名称匹配模型成本库：exact/prefix/contains/相似度（difflib），多币种条目全返回。"""
+def _model_cost_match(query: str, limit: int = 10, cny_rate: float | None = None) -> list[dict[str, Any]]:
+    """按名称匹配模型成本库：exact/prefix/contains/相似度（difflib），多币种条目全返回。
+
+    ``cny_rate``（1 USD → CNY）> 0 时，对缺少原生 CNY 条目的模型追加一条 derived
+    人民币条目（按汇率从首条 USD 参考价换算），供前端「CNY 原生表单」预填/回退。
+    """
     import difflib
 
     q = _norm_model_key(query)
@@ -10053,6 +10057,12 @@ def _model_cost_match(query: str, limit: int = 10) -> list[dict[str, Any]]:
         n_limit = max(1, min(int(limit or 10), 50))
     except (TypeError, ValueError):
         n_limit = 10
+    try:
+        rate = float(cny_rate) if cny_rate is not None else 0.0
+    except (TypeError, ValueError):
+        rate = 0.0
+    if rate <= 0:
+        rate = 0.0
     db = _model_cost_db()
     q_lit = str(query or "").strip().lower()
     if "/" in q_lit:
@@ -10082,22 +10092,62 @@ def _model_cost_match(query: str, limit: int = 10) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for score, _lit, mid, kind in scored[:n_limit]:
         entries = db.get("entries", {}).get(mid) or []
+        has_cny = any(
+            isinstance(e, dict) and str(e.get("currency") or "").upper() == "CNY"
+            for e in entries
+        )
         for ent in entries[:3]:
             if not isinstance(ent, dict):
                 continue
             row = dict(ent)
             row.update({"id": mid, "score": round(score, 3), "match": kind})
             out.append(row)
-    return out[: max(n_limit * 3, n_limit)]
+        # 无原生 CNY 条目时：按当前汇率从首条 USD 参考价换算一条 derived CNY（标注「换算」）
+        if rate > 0 and not has_cny:
+            usd_ent = next(
+                (e for e in entries
+                 if isinstance(e, dict) and str(e.get("currency") or "USD").upper() == "USD"),
+                None,
+            )
+            if usd_ent:
+                row = {
+                    "currency": "CNY",
+                    "derived": True,
+                    "source": "换算",
+                    "rate": round(rate, 6),
+                }
+                for k in ("input", "output", "cache_read", "cache_write"):
+                    try:
+                        row[k] = round(float(usd_ent[k]) * rate, 4)
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                row.update({"id": mid, "score": round(score, 3), "match": kind})
+                out.append(row)
+    return out[: max(n_limit * 4, n_limit)]
 
 
 @app.get("/api/ui/model-cost-db")
 async def ui_model_cost_db(q: str = "", limit: int = 10) -> dict[str, Any]:
-    """模型成本参考库模糊查询：输入模型名/ID（可带 vendor 前缀）→ 匹配条目（多币种）。"""
+    """模型成本参考库模糊查询：输入模型名/ID（可带 vendor 前缀）→ 匹配条目（多币种 + CNY 换算）。"""
     limit_n = max(1, min(int(limit or 10), 50))
-    matches = _model_cost_match(q, limit_n)
+    try:
+        cfg = _billing_cfg()
+    except Exception:
+        cfg = {}
+    cny_rate = None
+    try:
+        cny_rate = float((cfg.get("rates") or {}).get("CNY") or 0) or None
+    except (TypeError, ValueError):
+        cny_rate = None
+    matches = _model_cost_match(q, limit_n, cny_rate=cny_rate)
+    billing = {
+        "currency": cfg.get("currency") or "USD",
+        "symbol": cfg.get("symbol") or "$",
+        "rate": cfg.get("rate") or 1.0,
+        "usd_to_cny": cny_rate,
+    }
     return {"query": q, "count": len(matches), "matches": matches,
-            "entries": len(_model_cost_db().get("entries", {}))}
+            "entries": len(_model_cost_db().get("entries", {})), "billing": billing}
 
 
 def _month_period() -> tuple[str, float, float]:

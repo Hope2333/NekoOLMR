@@ -248,6 +248,22 @@ function renderModelEditor() {
           <select data-me-cost-currency>${COST_CURRENCIES.map((c) => `<option value="${esc(c)}"${c === costCurrency ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
         </label>
       </div>
+      <div class="me-cny-form" id="me-cny-form">
+        <div class="me-cny-hd">
+          <span class="me-cny-title">CNY 原生价（¥ / 百万 token）</span>
+          <span class="hint" id="me-cny-rate">1 USD = — CNY</span>
+        </div>
+        <div class="me-cost-grid">
+          <label class="me-cost-field"><span>输入 ¥</span><input type="number" min="0" step="0.01" data-me-cny="input" value="${esc(d.cost?.currency === "CNY" ? (d.cost?.input ?? "") : "")}"></label>
+          <label class="me-cost-field"><span>输出 ¥</span><input type="number" min="0" step="0.01" data-me-cny="output" value="${esc(d.cost?.currency === "CNY" ? (d.cost?.output ?? "") : "")}"></label>
+          <label class="me-cost-field"><span>命中 ¥</span><input type="number" min="0" step="0.01" data-me-cny="cache_read" value="${esc(d.cost?.currency === "CNY" ? (d.cost?.cache_read ?? "") : "")}"></label>
+          <label class="me-cost-field"><span>缓存写 ¥</span><input type="number" min="0" step="0.01" data-me-cny="cache_write" value="${esc(d.cost?.currency === "CNY" ? (d.cost?.cache_write ?? "") : "")}"></label>
+        </div>
+        <div class="me-cny-actions">
+          <button type="button" class="btn mini" id="me-cny-convert">从参考价换算</button>
+          <button type="button" class="btn mini primary" id="me-cny-apply">设为 CNY 成本</button>
+        </div>
+      </div>
     </section>
     <section class="drawer-sec">
       <h4>ID 别名</h4>
@@ -298,6 +314,58 @@ function renderModelEditor() {
   });
   /* 参考价查询：GET /api/ui/model-cost-db → 匹配列表 → 点「填入」写回成本草稿。 */
   const matchesBox = body.querySelector("#me-cost-matches");
+  /* CNY 原生表单：直接填写人民币原生价（每百万 token），或从最近一次 USD 参考价按当前汇率换算。 */
+  const cnyRateEl = body.querySelector("#me-cny-rate");
+  let cnyRate = 0;
+  const cnyInputs = () => body.querySelectorAll("[data-me-cny]");
+  const setCnyForm = (vals) => {
+    cnyInputs().forEach((el) => {
+      const v = vals ? vals[el.dataset.meCny] : undefined;
+      el.value = v === undefined || v === null ? "" : String(v);
+    });
+  };
+  const readCnyForm = () => {
+    const out = {};
+    cnyInputs().forEach((el) => {
+      if (el.value !== "") out[el.dataset.meCny] = Number(el.value);
+    });
+    return out;
+  };
+  jsonFetch("/api/ui/billing")
+    .then((b) => {
+      cnyRate = Number(b?.rates?.CNY) || 0;
+      if (cnyRateEl && cnyRate) cnyRateEl.textContent = `1 USD = ${cnyRate} CNY（当前汇率）`;
+    })
+    .catch(() => {});
+  body.querySelector("#me-cny-apply")?.addEventListener("click", () => {
+    const vals = readCnyForm();
+    if (!Object.keys(vals).length) {
+      toast("先填写 CNY 原生价，或点「从参考价换算」", "error");
+      return;
+    }
+    const c = state.modelEdit.draft.cost;
+    c.currency = "CNY";
+    for (const k of ["input", "output", "cache_read", "cache_write"]) {
+      if (vals[k] !== undefined) c[k] = vals[k];
+      const el = body.querySelector(`[data-me-cost="${k}"]`);
+      if (el && vals[k] !== undefined) el.value = String(vals[k]);
+    }
+    const sel = body.querySelector("[data-me-cost-currency]");
+    if (sel) sel.value = "CNY";
+    toast("已设为 CNY 成本");
+  });
+  body.querySelector("#me-cny-convert")?.addEventListener("click", () => {
+    const ms = matchesBox?._matches || [];
+    const usd = ms.find((m) => !m.derived && (m.currency || "USD") === "USD");
+    if (!usd) { toast("先查询参考价（需要 USD 条目）", "error"); return; }
+    if (!cnyRate) { toast("汇率不可用，稍后再试", "error"); return; }
+    const vals = {};
+    for (const k of ["input", "output", "cache_read", "cache_write"]) {
+      if (usd[k] !== undefined && usd[k] !== null) vals[k] = Math.round(Number(usd[k]) * cnyRate * 10000) / 10000;
+    }
+    setCnyForm(vals);
+    toast(`已按 1 USD = ${cnyRate} CNY 换算`);
+  });
   const renderCostMatches = (matches) => {
     if (!matchesBox) return;
     matchesBox.hidden = false;
@@ -311,7 +379,7 @@ function renderModelEditor() {
         <div class="me-cost-match-hd">
           <b class="mono">${esc(m.id)}</b>
           <span class="pill accent">${esc(costMatchLabel(m.match))}</span>
-          <span class="hint">${esc(m.source || "—")} · ${esc(m.currency || "USD")}</span>
+          <span class="hint">${esc(m.source || "—")} · ${esc(m.currency || "USD")}${m.derived ? " · 汇率换算" : ""}</span>
         </div>
         <div class="me-cost-match-vals hint">入 ${esc(costNum(m.input))} · 出 ${esc(costNum(m.output))} · 命中 ${esc(costNum(m.cache_read))} · 缓存写 ${esc(costNum(m.cache_write))}</div>
         <button type="button" class="mini" data-me-cost-fill="${i}">填入</button>
@@ -326,6 +394,10 @@ function renderModelEditor() {
     }
     try {
       const r = await jsonFetch(`/api/ui/model-cost-db?q=${encodeURIComponent(q)}&limit=10`);
+      if (r?.billing?.usd_to_cny) {
+        cnyRate = Number(r.billing.usd_to_cny) || cnyRate;
+        if (cnyRateEl && cnyRate) cnyRateEl.textContent = `1 USD = ${cnyRate} CNY（当前汇率）`;
+      }
       renderCostMatches(Array.isArray(r?.matches) ? r.matches : []);
     } catch (err) {
       if (matchesBox) matchesBox.innerHTML = `<p class="hint">查询失败</p>`;
@@ -351,6 +423,7 @@ function renderModelEditor() {
     }
     const sel = body.querySelector("[data-me-cost-currency]");
     if (sel && c.currency) sel.value = c.currency;
+    if ((m.currency || "").toUpperCase() === "CNY") setCnyForm(m);
     toast(`已填入参考价 · ${m.id}${m.source ? `（${m.source}）` : ""}`);
   });
   const renderAliasRows = () => {

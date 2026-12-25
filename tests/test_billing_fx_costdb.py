@@ -244,3 +244,23 @@ def test_build_model_costs_curated_and_first_party():
     # 官方 CNY 价目在前
     sn = data["entries"]["sensenova-6.9-flash"]
     assert sn[0]["currency"] == "CNY" and sn[0]["input"] == 1.0 and sn[0]["source"] == "official-cny"
+
+
+def test_model_cost_db_cny_derived_and_billing(env):
+    """无原生 CNY 条目时按汇率派生一条 CNY（derived）；有原生 CNY 时不派生。"""
+    c, _reg, _p = env
+    r = c.get("/api/ui/model-cost-db", params={"q": "gemini-3.5-flash", "limit": 2}).json()
+    assert r["billing"]["usd_to_cny"] == 7.2
+    usd = next(m for m in r["matches"] if m["id"] == "gemini-3.5-flash" and m["currency"] == "USD")
+    cny = [m for m in r["matches"] if m["id"] == "gemini-3.5-flash" and m["currency"] == "CNY"]
+    assert cny and cny[0].get("derived") is True
+    assert cny[0]["input"] == round(usd["input"] * 7.2, 4)
+    assert cny[0]["output"] == round(usd["output"] * 7.2, 4)
+    assert cny[0]["cache_read"] == round(usd["cache_read"] * 7.2, 4)
+    assert cny[0]["source"] == "换算" and cny[0]["match"] == "exact"
+
+    # 原生 CNY（official-cny）存在时不再派生 derived
+    r2 = c.get("/api/ui/model-cost-db", params={"q": "sensenova-6.9-flash", "limit": 2}).json()
+    native = [m for m in r2["matches"] if m["id"] == "sensenova-6.9-flash" and m["currency"] == "CNY"]
+    assert native and native[0]["input"] == 1.0
+    assert not any(m.get("derived") for m in native)

@@ -32,6 +32,21 @@ describe("models.js 成本区升级（静态）", () => {
     expect(src).toMatch(/draft\.cost\.currency/);
     expect(src).toMatch(/const cost = \{\};/);
   });
+  test("CNY 原生表单（每百万 token）", () => {
+    expect(src).toContain('id="me-cny-form"');
+    expect(src).toContain('data-me-cny="input"');
+    expect(src).toContain('data-me-cny="output"');
+    expect(src).toContain('data-me-cny="cache_read"');
+    expect(src).toContain('data-me-cny="cache_write"');
+    expect(src).toContain('id="me-cny-convert"');
+    expect(src).toContain('id="me-cny-apply"');
+    expect(src).toContain("/api/ui/billing");
+    expect(src).toContain("billing?.usd_to_cny");
+    expect(src).toContain("derived");
+    const css = read("webui/app.css");
+    expect(css).toContain(".me-cny-form");
+    expect(css).toContain(".me-cny-actions");
+  });
   test("成本区单元格类 + CSS 2×2 网格", () => {
     const css = read("webui/app.css");
     expect(css).toContain(".me-cost-grid");
