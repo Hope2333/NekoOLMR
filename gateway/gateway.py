@@ -8437,6 +8437,93 @@ def _validate_router_cfg(cfg: dict):
     return None
 
 
+_COST_NUM_KEYS = ("input", "output", "cache_read", "cache_write", "reasoning", "input_audio")
+_COST_HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def _cost_num_ok(v: Any) -> bool:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(f) and f >= 0
+
+
+def _validate_cost_cfg(cost: Any):
+    """cost 字段校验：数值非负有限；time_tiers / holidays / time_tz 结构合法。
+
+    返回中文错误消息或 None（通过）。
+    """
+    if cost is None:
+        return None
+    if not isinstance(cost, dict):
+        return "cost 须为对象"
+    for k in _COST_NUM_KEYS:
+        if k in cost and cost[k] not in (None, ""):
+            if not _cost_num_ok(cost[k]):
+                return f"cost.{k} 须为非负有限数"
+    cur = cost.get("currency")
+    if cur not in (None, ""):
+        if not isinstance(cur, str) or not re.fullmatch(r"[A-Za-z]{3}", cur.strip()):
+            return "cost.currency 须为 3 位币种代码（如 CNY/USD）"
+    tz = cost.get("time_tz")
+    if tz not in (None, ""):
+        if not isinstance(tz, str):
+            return "cost.time_tz 须为时区名（如 Asia/Shanghai）"
+        try:
+            from zoneinfo import ZoneInfo
+            ZoneInfo(tz)
+        except Exception:  # noqa: BLE001
+            return f"cost.time_tz 无效：{tz!r}"
+    holidays = cost.get("holidays")
+    if holidays is not None:
+        if not isinstance(holidays, list):
+            return "cost.holidays 须为 YYYY-MM-DD 日期数组"
+        for d in holidays:
+            if not isinstance(d, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+                return f"cost.holidays 含无效日期：{d!r}（须 YYYY-MM-DD）"
+    tiers = cost.get("time_tiers")
+    if tiers is not None:
+        if not isinstance(tiers, list):
+            return "cost.time_tiers 须为数组"
+        if len(tiers) > 32:
+            return "cost.time_tiers 最多 32 条"
+        defaults = 0
+        for i, t in enumerate(tiers):
+            if not isinstance(t, dict):
+                return f"cost.time_tiers[{i}] 须为对象"
+            isdef = bool(t.get("default"))
+            if isdef:
+                defaults += 1
+                if t.get("start") or t.get("end"):
+                    return f"cost.time_tiers[{i}] 兜底时段（default:true）不得同时设 start/end"
+            else:
+                st, en = t.get("start"), t.get("end")
+                if not (isinstance(st, str) and _COST_HHMM_RE.match(st)
+                        and isinstance(en, str) and _COST_HHMM_RE.match(en)):
+                    return f"cost.time_tiers[{i}] 须有 start/end（HH:MM）或标记 default:true"
+                if st == en:
+                    return f"cost.time_tiers[{i}] start 与 end 不得相同"
+            days = t.get("days")
+            if days is not None:
+                if (not isinstance(days, list)
+                        or any(not isinstance(d, int) or isinstance(d, bool) or d < 0 or d > 6 for d in days)):
+                    return f"cost.time_tiers[{i}].days 须为 0-6 数组（0=周一）"
+            if "multiplier" in t:
+                if not _cost_num_ok(t["multiplier"]) or float(t["multiplier"]) <= 0:
+                    return f"cost.time_tiers[{i}].multiplier 须为正数"
+            prices = t.get("prices")
+            if prices is not None:
+                if not isinstance(prices, dict):
+                    return f"cost.time_tiers[{i}].prices 须为对象"
+                for pk, pv in prices.items():
+                    if not _cost_num_ok(pv):
+                        return f"cost.time_tiers[{i}].prices.{pk} 须为非负有限数"
+        if defaults > 1:
+            return "cost.time_tiers 最多一个 default:true 兜底时段"
+    return None
+
+
 def _validate_model_op(core: str, name: str, cfg: dict, *, is_image: bool):
     """add/update/remove × model/image-model 的公共入参校验（两端点共用）。"""
     if "/" in name or not name:
@@ -8447,6 +8534,9 @@ def _validate_model_op(core: str, name: str, cfg: dict, *, is_image: bool):
         kp_err = _cfg_key_path_error(cfg)
         if kp_err is not None:
             return JSONResponse({"error": kp_err}, status_code=400)
+        cerr = _validate_cost_cfg(cfg.get("cost"))
+        if cerr is not None:
+            return JSONResponse({"error": cerr}, status_code=400)
     backend_kind = str(cfg.get("backend") or "").strip().lower()
     if core in ("add", "update") and backend_kind in ("online", "auto") and not is_image:
         err = _validate_online_cfg(cfg, is_image=False)
