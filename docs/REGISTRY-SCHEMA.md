@@ -123,8 +123,8 @@ max(log2(ctx/8192), 0))`（`_CTX_BASE=8192`；t12 amended：同组同 ctx_pref �
 
 `registry.settings` 由 WebUI「设置」热改，持久化回写本键。**spec 真源**
 在 `gateway/gateway.py:8266` 的 `_SETTINGS_SPEC`；registry 侧仅保存用户已覆盖的键，
-未覆盖项取默认。spec 分两组：**系统与存储**（`system`/`local`/`telemetry`，13 键，经
-env 映射 `_SETTING_TARGETS` 写全局变量）+ **扩展 multi-tool**（`mt_img`/`mt_video`/
+未覆盖项取默认。spec 分两组：**系统与存储**（`system`/`local`/`telemetry`，15 键，经
+env 映射 `_SETTING_TARGETS` 写全局变量；`telemetry` 组在设置页「遥测历史块（保留/分割/压制）」）+ **扩展 multi-tool**（`mt_img`/`mt_video`/
 `mt_gen`/`mt_net`，只落 `registry.settings` 由网关/MCP 运行时读取，见下节）。
 当前 registry 已覆盖 8 键（`metrics_max` / `metrics_flush_s` / `session_ttl_s` /
 `team_probe_cooldown_s` / `model_hide_after` / `model_hide_ttl_s` / `idle_seconds` /
@@ -142,8 +142,10 @@ env 映射 `_SETTING_TARGETS` 写全局变量）+ **扩展 multi-tool**（`mt_im
 | `t1_reserve_mib` | int | 128–2048 | 384 | local | T1 显存安全余量（MiB） |
 | `raw_keep_s` | float | 3600–7776000 | 604800 | telemetry | 原始调用保留时长（秒） |
 | `raw_max_mib` | int | 8–4096 | 256 | telemetry | 原始调用容量上限（MiB） |
-| `rollup_keep_s` | float | 86400–31536000 | 2592000 | telemetry | 分钟聚合保留时长（秒） |
-| `rollup_max_mib` | int | 8–2048 | 64 | telemetry | 分钟聚合容量上限（MiB） |
+| `rollup_keep_s` | float | 0–31536000 | 2592000 | telemetry | 分钟聚合保留时长（秒）；0 = 永久保存（不自动删除，容量上限不生效） |
+| `rollup_max_mib` | int | 8–2048 | 64 | telemetry | 分钟聚合容量上限（MiB；永久保存时忽略） |
+| `rollup_split_s` | float | 0–604800 | 86400 | telemetry | 聚合文件分割周期（秒，默认按天；0 = 仅按块容量分块） |
+| `rollup_xz_after_s` | float | 0–2592000 | 3600 | telemetry | 聚合文件压制期（秒）：封存超过此时长后逐个 `xz -9` 压制为 `.jsonl.xz`，仍可查询；0 = 关闭 |
 | `telemetry_block_mib` | int | 1–64 | 1 | telemetry | 遥测块大小（MiB） |
 
 端点：`GET/POST /api/ui/settings`（`gateway.py:8438`/`:8457`，返回 `hot: true`）；写值经

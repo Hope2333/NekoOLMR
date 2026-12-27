@@ -87,6 +87,8 @@ EXTRA_SEAMS: frozenset[str] = frozenset({
     "_FX_CACHE",
     "_COST_DB_CACHE",
     "_fx_fetch_upstream",
+    # 遥测归档（tests/test_telemetry_archive.py）
+    "_telemetry_flush",
 })
 
 # 全集：必须覆盖测试里全部被 patch 的 gw 属性名。

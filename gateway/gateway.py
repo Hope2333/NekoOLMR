@@ -1159,6 +1159,8 @@ def _telemetry_apply_cfg() -> None:
     TELEM_ROLL.block_bytes = block
     TELEM_ROLL.keep_s = float(cfg["rollup_keep_s"])
     TELEM_ROLL.max_bytes = int(cfg["rollup_max_mib"] * _telemetry.MIB)
+    TELEM_ROLL.split_s = float(cfg.get("rollup_split_s", 0.0))
+    TELEM_ROLL.xz_after_s = float(cfg.get("rollup_xz_after_s", 0.0))
 
 
 def _telemetry_flush(force: bool = False) -> None:
@@ -1188,6 +1190,9 @@ def _telemetry_flush(force: bool = False) -> None:
                 _TELEM_LAST_PRUNE = now
                 TELEM_RAW.prune(now)
                 TELEM_ROLL.prune(now)
+                if float(getattr(TELEM_ROLL, "xz_after_s", 0.0) or 0.0) > 0:
+                    # 逐个压制：每轮最多压 1 个封存块，避免长时间占住 flush 线程
+                    TELEM_ROLL.compress(now, max_files=1)
         except Exception:
             pass
 
@@ -9790,8 +9795,10 @@ _SETTINGS_SPEC: list[dict[str, Any]] = [
     {"key": "t1_reserve_mib", "label": "T1 显存安全余量", "group": "local", "type": "int", "min": 128, "max": 2048, "step": 64, "unit": "MiB", "default": 384},
     {"key": "raw_keep_s", "label": "原始调用保留时长", "group": "telemetry", "type": "float", "min": 3600, "max": 7776000, "step": 3600, "unit": "秒", "default": 604800, "desc": "超时或超容时按整块删除"},
     {"key": "raw_max_mib", "label": "原始调用容量上限", "group": "telemetry", "type": "int", "min": 8, "max": 4096, "step": 8, "unit": "MiB", "default": 256},
-    {"key": "rollup_keep_s", "label": "分钟聚合保留时长", "group": "telemetry", "type": "float", "min": 86400, "max": 31536000, "step": 86400, "unit": "秒", "default": 2592000, "desc": "历史查询可回到此时长之前"},
-    {"key": "rollup_max_mib", "label": "分钟聚合容量上限", "group": "telemetry", "type": "int", "min": 8, "max": 2048, "step": 8, "unit": "MiB", "default": 64},
+    {"key": "rollup_keep_s", "label": "分钟聚合保留时长", "group": "telemetry", "type": "float", "min": 0, "max": 31536000, "step": 86400, "unit": "秒", "default": 2592000, "desc": "保留多久；0 = 永久保存（不自动删除，含容量上限不生效）"},
+    {"key": "rollup_max_mib", "label": "分钟聚合容量上限", "group": "telemetry", "type": "int", "min": 8, "max": 2048, "step": 8, "unit": "MiB", "default": 64, "desc": "超容时按块整体删除；保留时长=0（永久）时忽略"},
+    {"key": "rollup_split_s", "label": "聚合文件分割周期", "group": "telemetry", "type": "float", "min": 0, "max": 604800, "step": 3600, "unit": "秒", "default": 86400, "desc": "聚合历史按此时长切分文件（默认 86400=按天）；0 = 仅按块容量分块"},
+    {"key": "rollup_xz_after_s", "label": "聚合文件压制期", "group": "telemetry", "type": "float", "min": 0, "max": 2592000, "step": 60, "unit": "秒", "default": 3600, "desc": "封存文件超过此时长后逐个用 xz -9 压制（.jsonl.xz，仍可查询）；0 = 关闭压制"},
     {"key": "telemetry_block_mib", "label": "遥测块大小", "group": "telemetry", "type": "int", "min": 1, "max": 64, "step": 1, "unit": "MiB", "default": 1, "desc": "每块写满即滚动新块"},
     # --- 计费与结算汇率（billing：只持久化，由 _billing_cfg 读取）---
     {"key": "billing_currency", "label": "结算货币", "group": "billing", "type": "select", "options": ["USD", "CNY", "EUR", "JPY", "HKD", "GBP"], "default": "USD"},
@@ -9834,6 +9841,7 @@ _SETTINGS_SPEC: list[dict[str, Any]] = [
 ]
 _SETTINGS_GROUP_LABELS: list[tuple[str, str]] = [
     ("system", "遥测与存储"),
+    ("telemetry", "遥测历史块（保留/分割/压制）"),
     ("billing", "计费与汇率"),
     ("local", "本地模型"),
     ("mt_img", "图像理解（multi-tool）"),
@@ -9951,9 +9959,6 @@ def _apply_settings(changes: dict[str, Any], *, persist: bool = True) -> dict[st
         globals()[name] = typ(value)
     if "metrics_max" in applied and len(METRICS) > METRICS_MAX:
         _compact_metrics(len(METRICS) - METRICS_MAX)
-    if any(key in _telemetry.DEFAULTS for key in applied):
-        _telemetry_apply_cfg()
-        _telemetry_flush(force=True)
     if persist:
         if isinstance(data, dict):
             # idle_seconds 真源是顶层 registry.idle_seconds（含 GATEWAY_IDLE env），
@@ -9962,6 +9967,10 @@ def _apply_settings(changes: dict[str, Any], *, persist: bool = True) -> dict[st
             if patch:
                 data.setdefault("settings", {}).update(patch)
         _registry_save()
+    if any(key in _telemetry.DEFAULTS for key in applied):
+        # 遥测参数在持久化之后下发：_telemetry_cfg 从 registry.settings 读，顺序反了会取到旧值
+        _telemetry_apply_cfg()
+        _telemetry_flush(force=True)
     return applied
 
 
