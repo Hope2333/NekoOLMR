@@ -3826,7 +3826,12 @@
     "net_proxy_mode": "inherit",
     "billing_currency": "CNY",
     "fx_source": "upstream",
-    "lan_access": false
+    "lan_access": false,
+    "billing_budget_monthly": 0.0,
+    "fx_usd_cny": 7.2,
+    "fx_usd_eur": 0.92,
+    "fx_usd_hkd": 7.8,
+    "fx_usd_gbp": 0.79
   },
   "provider_groups": []
 }
