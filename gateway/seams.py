@@ -76,6 +76,7 @@ EXTRA_SEAMS: frozenset[str] = frozenset({
     "T1_STABLE",
     "_LOCAL_LAUNCH_LOCK",
     "_tier_plan",
+    "LAN_ACCESS",
     "_MAX_BODY_BYTES",  # 审计 R4#8：请求体上限（测试 patch 小值验证 413）
     # Round12 回归测试（tests/test_round12_fixes.py）patch 的 seam
     "resolve",

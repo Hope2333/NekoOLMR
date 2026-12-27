@@ -1,5 +1,5 @@
 {
-  "default": "bonsai-9b",
+  "default": "gemini-2.5-pro",
   "idle_seconds": 180.0,
   "port_pool": [
     8310,
@@ -346,6 +346,7 @@
         }
       ],
       "provider_display_name": "SenseNova · Token Plan",
+      "proxy_mode": "direct",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 262144,
@@ -424,6 +425,7 @@
         }
       ],
       "provider_display_name": "SenseNova · Token Plan",
+      "proxy_mode": "direct",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
@@ -445,19 +447,79 @@
         ]
       },
       "cost": {
-        "input": 0.15,
-        "output": 0.6,
-        "reasoning": 0.6,
-        "cache_read": 0.003,
+        "currency": "CNY",
+        "input": 2.0,
+        "output": 8.0,
+        "reasoning": 8.0,
+        "cache_read": 0.04,
+        "time_tz": "Asia/Shanghai",
         "time_tiers": [
           {
-            "name": "夜间优惠",
-            "start": "00:30",
-            "end": "08:30",
-            "tz": "Asia/Shanghai",
+            "name": "高峰",
+            "start": "09:00",
+            "end": "12:00",
+            "days": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          {
+            "name": "高峰",
+            "start": "14:00",
+            "end": "18:00",
+            "days": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          {
+            "name": "空闲",
+            "default": true,
             "multiplier": 0.5
           }
-        ]
+        ],
+        "holidays": [
+          "2026-01-01",
+          "2026-01-02",
+          "2026-01-03",
+          "2026-02-15",
+          "2026-02-16",
+          "2026-02-17",
+          "2026-02-18",
+          "2026-02-19",
+          "2026-02-20",
+          "2026-02-21",
+          "2026-02-22",
+          "2026-02-23",
+          "2026-04-04",
+          "2026-04-05",
+          "2026-04-06",
+          "2026-05-01",
+          "2026-05-02",
+          "2026-05-03",
+          "2026-05-04",
+          "2026-05-05",
+          "2026-06-19",
+          "2026-06-20",
+          "2026-06-21",
+          "2026-09-25",
+          "2026-09-26",
+          "2026-09-27",
+          "2026-10-01",
+          "2026-10-02",
+          "2026-10-03",
+          "2026-10-04",
+          "2026-10-05",
+          "2026-10-06",
+          "2026-10-07"
+        ],
+        "note": "DeepSeek 官方价（CNY/百万 tokens）：高峰 输入2/输出8/缓存命中0.04；空闲=高峰一半；北京时间周一至周五 9-12/14-18 为高峰（法定节假日除外）"
       },
       "aliases": [
         {
@@ -527,6 +589,7 @@
         }
       ],
       "provider_display_name": "SenseNova · Token Plan",
+      "proxy_mode": "direct",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1000000,
@@ -606,6 +669,7 @@
         }
       ],
       "provider_display_name": "SenseNova · Token Plan",
+      "proxy_mode": "direct",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
@@ -672,6 +736,7 @@
         }
       ],
       "provider_display_name": "SenseNova · Token Plan",
+      "proxy_mode": "direct",
       "provider": "sensenova",
       "kind": "text",
       "ctx": 1048576,
@@ -702,68 +767,6 @@
         "output": 4,
         "cache_read": 0.1
       }
-    },
-    "agnes-3.0-pro": {
-      "backend": "online",
-      "base_url": "https://apihub.agnes-ai.com/v1",
-      "key_path": "~/.secrets/agnes-api-key;~/.secrets/agnes-2-api-key",
-      "retry": {
-        "max": -1,
-        "ignore_retry_after": true,
-        "no_cooldown": true,
-        "on": {
-          "rate_limit": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "server": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "timeout": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ]
-        },
-        "hedge": {
-          "n": 4,
-          "delay_ms": 320,
-          "adaptive": false,
-          "max_parallel": 4
-        },
-        "budget": {
-          "max_wall_s": 120,
-          "max_waves": 120,
-          "max_parallel": 4
-        }
-      },
-      "blueprint": "accelerate",
-      "accounts": [
-        {
-          "name": "主",
-          "key_path": "~/.secrets/agnes-api-key"
-        },
-        {
-          "name": "GH:DLL2333",
-          "key_path": "~/.secrets/agnes-2-api-key"
-        }
-      ],
-      "display_name": "Agnes AI",
-      "proxy": "http://127.0.0.1:7890",
-      "proxy_mode": "inherit",
-      "provider_display_name": "Agnes",
-      "provider": "agnes",
-      "kind": "text",
-      "ctx": 1048576,
-      "upstream_model": "agnes-3.0-pro",
-      "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
-      "ctx_source": "local"
     },
     "agnes-2.5-flash": {
       "backend": "online",
@@ -818,7 +821,7 @@
       ],
       "display_name": "Agnes AI",
       "proxy": "http://127.0.0.1:7890",
-      "proxy_mode": "inherit",
+      "proxy_mode": "on_error",
       "provider_display_name": "Agnes",
       "provider": "agnes",
       "kind": "text",
@@ -897,7 +900,7 @@
       ],
       "display_name": "Agnes AI",
       "proxy": "http://127.0.0.1:7890",
-      "proxy_mode": "inherit",
+      "proxy_mode": "on_error",
       "provider_display_name": "Agnes",
       "provider": "agnes",
       "kind": "text",
@@ -977,7 +980,7 @@
       ],
       "display_name": "Agnes AI",
       "proxy": "http://127.0.0.1:7890",
-      "proxy_mode": "inherit",
+      "proxy_mode": "on_error",
       "provider_display_name": "Agnes",
       "provider": "agnes",
       "kind": "text",
@@ -1039,7 +1042,7 @@
       ],
       "display_name": "Agnes 3.0 Flash",
       "proxy": "http://127.0.0.1:7890",
-      "proxy_mode": "inherit",
+      "proxy_mode": "on_error",
       "provider_display_name": "Agnes",
       "provider": "agnes",
       "kind": "text",
@@ -1066,12 +1069,89 @@
       },
       "group": "主力"
     },
+    "agnes-3.0-pro": {
+      "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key;~/.secrets/agnes-2-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 4,
+          "delay_ms": 320,
+          "adaptive": false,
+          "max_parallel": 4
+        },
+        "budget": {
+          "max_wall_s": 120,
+          "max_waves": 120,
+          "max_parallel": 4
+        }
+      },
+      "blueprint": "accelerate",
+      "accounts": [
+        {
+          "name": "主",
+          "key_path": "~/.secrets/agnes-api-key"
+        },
+        {
+          "name": "GH:DLL2333",
+          "key_path": "~/.secrets/agnes-2-api-key"
+        }
+      ],
+      "display_name": "Agnes AI",
+      "proxy": "http://127.0.0.1:7890",
+      "proxy_mode": "on_error",
+      "provider_display_name": "Agnes",
+      "provider": "agnes",
+      "kind": "text",
+      "ctx": 1048576,
+      "upstream_model": "agnes-3.0-pro",
+      "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+      "ctx_source": "local",
+      "reasoning": false,
+      "tool_call": false,
+      "attachment": false,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "cost": {
+        "currency": "USD"
+      }
+    },
     "google-aistudio": {
       "backend": "online",
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1088,6 +1168,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1124,6 +1205,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1159,6 +1241,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1211,6 +1294,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1246,6 +1330,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1281,6 +1366,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1317,6 +1403,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1353,6 +1440,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1389,6 +1477,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1425,6 +1514,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1460,6 +1550,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1495,6 +1586,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1048576,
@@ -1546,6 +1638,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 131072,
@@ -1580,6 +1673,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 131072,
@@ -1614,6 +1708,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 1000000,
@@ -1649,6 +1744,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 262144,
@@ -1679,6 +1775,7 @@
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
       "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "provider": "google-aistudio",
       "kind": "text",
       "ctx": 262144,
@@ -2330,6 +2427,56 @@
       "backend": "online",
       "base_url": "https://token.sensenova.cn/v1",
       "key_path": "~/.secrets/sensenova-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 4,
+          "delay_ms": 320,
+          "adaptive": false,
+          "max_parallel": 4
+        },
+        "budget": {
+          "max_wall_s": 120,
+          "max_waves": 120,
+          "max_parallel": 4
+        }
+      },
+      "blueprint": "accelerate",
+      "accounts": [
+        {
+          "name": "主",
+          "key_path": "~/.secrets/sensenova-api-key"
+        },
+        {
+          "name": "Cat2333",
+          "key_path": "~/.secrets/sensenova-cat2333-api-key"
+        }
+      ],
+      "provider_display_name": "SenseNova · Token Plan",
+      "provider_group": "",
+      "proxy_mode": "direct",
       "models": {
         "sensenova-6.8-flash-lite": {
           "provider": "sensenova",
@@ -2380,19 +2527,79 @@
             ]
           },
           "cost": {
-            "input": 0.15,
-            "output": 0.6,
-            "reasoning": 0.6,
-            "cache_read": 0.003,
+            "currency": "CNY",
+            "input": 2.0,
+            "output": 8.0,
+            "reasoning": 8.0,
+            "cache_read": 0.04,
+            "time_tz": "Asia/Shanghai",
             "time_tiers": [
               {
-                "name": "夜间优惠",
-                "start": "00:30",
-                "end": "08:30",
-                "tz": "Asia/Shanghai",
+                "name": "高峰",
+                "start": "09:00",
+                "end": "12:00",
+                "days": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              },
+              {
+                "name": "高峰",
+                "start": "14:00",
+                "end": "18:00",
+                "days": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              },
+              {
+                "name": "空闲",
+                "default": true,
                 "multiplier": 0.5
               }
-            ]
+            ],
+            "holidays": [
+              "2026-01-01",
+              "2026-01-02",
+              "2026-01-03",
+              "2026-02-15",
+              "2026-02-16",
+              "2026-02-17",
+              "2026-02-18",
+              "2026-02-19",
+              "2026-02-20",
+              "2026-02-21",
+              "2026-02-22",
+              "2026-02-23",
+              "2026-04-04",
+              "2026-04-05",
+              "2026-04-06",
+              "2026-05-01",
+              "2026-05-02",
+              "2026-05-03",
+              "2026-05-04",
+              "2026-05-05",
+              "2026-06-19",
+              "2026-06-20",
+              "2026-06-21",
+              "2026-09-25",
+              "2026-09-26",
+              "2026-09-27",
+              "2026-10-01",
+              "2026-10-02",
+              "2026-10-03",
+              "2026-10-04",
+              "2026-10-05",
+              "2026-10-06",
+              "2026-10-07"
+            ],
+            "note": "DeepSeek 官方价（CNY/百万 tokens）：高峰 输入2/输出8/缓存命中0.04；空闲=高峰一半；北京时间周一至周五 9-12/14-18 为高峰（法定节假日除外）"
           },
           "aliases": [
             {
@@ -2485,56 +2692,7 @@
             "cache_read": 0.1
           }
         }
-      },
-      "retry": {
-        "max": -1,
-        "ignore_retry_after": true,
-        "no_cooldown": true,
-        "on": {
-          "rate_limit": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "server": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "timeout": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ]
-        },
-        "hedge": {
-          "n": 4,
-          "delay_ms": 320,
-          "adaptive": false,
-          "max_parallel": 4
-        },
-        "budget": {
-          "max_wall_s": 120,
-          "max_waves": 120,
-          "max_parallel": 4
-        }
-      },
-      "blueprint": "accelerate",
-      "accounts": [
-        {
-          "name": "主",
-          "key_path": "~/.secrets/sensenova-api-key"
-        },
-        {
-          "name": "Cat2333",
-          "key_path": "~/.secrets/sensenova-cat2333-api-key"
-        }
-      ],
-      "provider_display_name": "SenseNova · Token Plan",
-      "provider_group": ""
+      }
     },
     "apihub-agnes-ai-com": {
       "id": "apihub-agnes-ai-com",
@@ -2590,16 +2748,9 @@
       ],
       "display_name": "Agnes AI",
       "proxy": "http://127.0.0.1:7890",
-      "proxy_mode": "inherit",
+      "proxy_mode": "on_error",
+      "provider_display_name": "Agnes",
       "models": {
-        "agnes-3.0-pro": {
-          "provider": "agnes",
-          "kind": "text",
-          "ctx": 1048576,
-          "upstream_model": "agnes-3.0-pro",
-          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
-          "ctx_source": "local"
-        },
         "agnes-2.5-flash": {
           "provider": "agnes",
           "kind": "text",
@@ -2685,9 +2836,30 @@
             "output": 0
           },
           "group": "主力"
+        },
+        "agnes-3.0-pro": {
+          "provider": "agnes",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "agnes-3.0-pro",
+          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+          "ctx_source": "local",
+          "reasoning": false,
+          "tool_call": false,
+          "attachment": false,
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "currency": "USD"
+          }
         }
-      },
-      "provider_display_name": "Agnes"
+      }
     },
     "generativelanguage-googleapis-com": {
       "id": "generativelanguage-googleapis-com",
@@ -2695,6 +2867,8 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
       "key_path": "~/.secrets/gemini-api-key",
       "proxy": "http://127.0.0.1:7890",
+      "provider_display_name": "Google AI Studio",
+      "proxy_mode": "always",
       "models": {
         "google-aistudio": {
           "provider": "google-aistudio",
@@ -3243,8 +3417,7 @@
             "output": 0
           }
         }
-      },
-      "provider_display_name": "Google AI Studio"
+      }
     },
     "api-agnes-ai-cn": {
       "id": "api-agnes-ai-cn",
@@ -3652,7 +3825,8 @@
     "t1_reserve_mib": 384,
     "net_proxy_mode": "inherit",
     "billing_currency": "CNY",
-    "fx_source": "upstream"
+    "fx_source": "upstream",
+    "lan_access": false
   },
   "provider_groups": []
 }

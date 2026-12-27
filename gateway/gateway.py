@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import inspect
+import ipaddress
 import ctypes
 import hashlib
 import json
@@ -1074,6 +1075,8 @@ SESSION_SEEN_TTL = 1800.0
 MODEL_HEALTH: dict[str, dict[str, Any]] = _state.model_health
 MODEL_HIDE_AFTER = int(os.environ.get("NEKO_MODEL_HIDE_AFTER", "3") or 3)
 MODEL_HIDE_TTL_S = float(os.environ.get("NEKO_MODEL_HIDE_TTL_S", "600") or 600.0)
+# 开放到局域网（设置 → 系统 → 开放到局域网）：开启后允许私网来源访问并使用 IP/.local Host
+LAN_ACCESS = False
 MODEL_HIDE_CLASSES = frozenset({"model_missing", "server", "timeout"})
 
 
@@ -6314,14 +6317,59 @@ def _host_header_name(host_header: str) -> str:
     return h
 
 
+def _is_loopback_addr(host: str | None) -> bool:
+    """来源是否本机回环（测试 client、localhost、127.x、::1）。"""
+    h = (host or "").strip().lower()
+    if h in ("", "testclient", "localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(h.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def _is_lan_addr(host: str | None) -> bool:
+    """来源是否局域网/私网/链路本地（开启 lan_access 后放行）。"""
+    h = (host or "").strip().lower()
+    if not h:
+        return False
+    try:
+        ip = ipaddress.ip_address(h.strip("[]"))
+    except ValueError:
+        return False
+    return bool(ip.is_loopback or ip.is_private or ip.is_link_local)
+
+
+def _host_name_allowed(name: str) -> bool:
+    """Host 名是否允许：白名单；lan_access 开启时再放行 IP 字面量与 .local/.lan 主机名。"""
+    if name in _allowed_hosts():
+        return True
+    if not LAN_ACCESS:
+        return False
+    bare = name.strip("[]")
+    try:
+        ipaddress.ip_address(bare)
+        return True
+    except ValueError:
+        pass
+    return name.endswith(".local") or name.endswith(".lan") or name.endswith(".home.arpa")
+
+
 @app.middleware("http")
 async def _host_check(request: Request, call_next):
-    """Host 白名单校验：拒绝伪造 Host（DNS rebinding 打本地 127.0.0.1:8100）。"""
+    """Host 白名单 + 来源校验：拒绝伪造 Host（DNS rebinding）与未开启局域网的远程来源。"""
     host_header = request.headers.get("host")
     if not host_header:
         return JSONResponse({"error": "缺少 Host 头"}, status_code=403)
     name = _host_header_name(host_header)
-    if name not in _allowed_hosts():
+    client_host = getattr(request.client, "host", None)
+    if not _is_loopback_addr(client_host):
+        if not LAN_ACCESS:
+            return JSONResponse(
+                {"error": "局域网访问未开启（设置 → 系统 → 开放到局域网）"}, status_code=403)
+        if not _is_lan_addr(client_host):
+            return JSONResponse({"error": f"来源地址不允许：{client_host}"}, status_code=403)
+    if not _host_name_allowed(name):
         return JSONResponse({"error": f"Host 不允许：{host_header}"}, status_code=403)
     return await call_next(request)
 
@@ -9628,6 +9676,7 @@ _SETTINGS_SPEC: list[dict[str, Any]] = [
     {"key": "team_probe_cooldown_s", "label": "探活失败冷却", "group": "system", "type": "float", "min": 30, "max": 3600, "step": 30, "unit": "秒", "default": 300},
     {"key": "model_hide_after", "label": "死模型隐藏阈值", "group": "system", "type": "int", "min": 0, "max": 50, "step": 1, "unit": "次失败", "default": 3},
     {"key": "model_hide_ttl_s", "label": "死模型隐藏时长", "group": "system", "type": "float", "min": 60, "max": 86400, "step": 60, "unit": "秒", "default": 600},
+    {"key": "lan_access", "label": "开放到局域网", "group": "system", "type": "bool", "default": False, "desc": "开启后允许局域网设备访问本网关（需绑定 0.0.0.0，由 GATEWAY_BIND_HOST 控制）；关闭时仅本机回环可访问"},
     {"key": "idle_seconds", "label": "本地模型空闲卸载", "group": "local", "type": "float", "min": 30, "max": 7200, "step": 30, "unit": "秒", "default": 300},
     {"key": "t1_reserve_mib", "label": "T1 显存安全余量", "group": "local", "type": "int", "min": 128, "max": 2048, "step": 64, "unit": "MiB", "default": 384},
     {"key": "raw_keep_s", "label": "原始调用保留时长", "group": "telemetry", "type": "float", "min": 3600, "max": 7776000, "step": 3600, "unit": "秒", "default": 604800, "desc": "超时或超容时按整块删除"},
@@ -9691,6 +9740,7 @@ _SETTING_TARGETS: dict[str, tuple[str, Any]] = {
     "model_hide_after": ("MODEL_HIDE_AFTER", int),
     "model_hide_ttl_s": ("MODEL_HIDE_TTL_S", float),
     "t1_reserve_mib": ("T1_RESERVE_MIB", int),
+    "lan_access": ("LAN_ACCESS", bool),
 }
 
 
@@ -9737,7 +9787,16 @@ def _mt_image_model_ids() -> list[str]:
     return ids
 
 
-def _coerce_setting(item: dict[str, Any], raw: Any) -> float | int | str:
+def _coerce_setting(item: dict[str, Any], raw: Any) -> float | int | str | bool:
+    if item["type"] == "bool":
+        if isinstance(raw, bool):
+            return raw
+        text = str(raw).strip().lower()
+        if text in ("1", "true", "on", "yes"):
+            return True
+        if text in ("0", "false", "off", "no", ""):
+            return False
+        raise ValueError(f"{item['label']} 需要布尔值")
     if item["type"] == "select":
         value = str(raw)
         options = item.get("options") or []
@@ -11319,4 +11378,5 @@ if __name__ == "__main__":
     if os.environ.get("LISTEN_FDS"):
         uvicorn.run(app, fd=3, log_level="warning")
     else:
-        uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
+        _bind_host = os.environ.get("GATEWAY_BIND_HOST") or HOST
+        uvicorn.run(app, host=_bind_host, port=PORT, log_level="warning")

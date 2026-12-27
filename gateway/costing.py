@@ -142,11 +142,31 @@ def _parse_hhmm(value):
     return hour * 60 + minute
 
 
+def _tier_payload(tier: Mapping, name: str):
+    """把命中时段转成 (name, multiplier, overrides)。"""
+    overrides = None
+    raw_prices = tier.get("prices")
+    if isinstance(raw_prices, Mapping):
+        overrides = {}
+        for key in _PRICE_KEYS:
+            value = _num(raw_prices.get(key))
+            if value is not None:
+                overrides[key] = value
+    try:
+        multiplier = float(tier.get("multiplier", 1.0))
+    except (TypeError, ValueError):
+        multiplier = 1.0
+    return name, multiplier, overrides
+
+
 def _time_tier(cost: Mapping, at_ts):
     """返回 (命中时段名, 折扣系数, 覆盖价 dict)；无命中返回 (None, 1.0, None)。
 
     时段窗口含 start 不含 end；``start > end`` 视为跨午夜；``days`` 为当地星期
     （0=周一），给出时仅这些天生效。``tz`` 缺省取 ``cost.time_tz`` 或 Asia/Shanghai。
+    ``cost.holidays``（["YYYY-MM-DD", ...]）中的当地日期不匹配任何普通时段，
+    仅落到 ``default`` 兜底时段（如「空闲」半价）；``default: true`` 的时段项
+    无需 start/end，作为无命中时的兜底（含周末/夜间/节假日）。
     """
     tiers = cost.get("time_tiers")
     if not isinstance(tiers, (list, tuple)) or not tiers:
@@ -155,12 +175,15 @@ def _time_tier(cost: Mapping, at_ts):
         ts = float(at_ts)
     except (TypeError, ValueError):
         ts = time.time()
+    holidays = cost.get("holidays")
+    holiday_set = {str(d) for d in holidays} if isinstance(holidays, (list, tuple)) else set()
+    default_tier = None
     for tier in tiers:
         if not isinstance(tier, Mapping):
             continue
-        start = _parse_hhmm(tier.get("start"))
-        end = _parse_hhmm(tier.get("end"))
-        if start is None or end is None:
+        name = tier.get("name") or "时段"
+        if tier.get("default"):
+            default_tier = tier
             continue
         tz_name = tier.get("tz") or cost.get("time_tz") or "Asia/Shanghai"
         try:
@@ -168,6 +191,12 @@ def _time_tier(cost: Mapping, at_ts):
         except Exception:
             tz = timezone.utc
         local = datetime.fromtimestamp(ts, tz)
+        if holiday_set and local.strftime("%Y-%m-%d") in holiday_set:
+            continue  # 法定节假日：普通时段（高峰）不生效
+        start = _parse_hhmm(tier.get("start"))
+        end = _parse_hhmm(tier.get("end"))
+        if start is None or end is None:
+            continue
         cur = local.hour * 60 + local.minute
         days = tier.get("days")
         if isinstance(days, (list, tuple)) and days:
@@ -183,20 +212,9 @@ def _time_tier(cost: Mapping, at_ts):
             hit = cur >= start or cur < end
         if not hit:
             continue
-        overrides = None
-        raw_prices = tier.get("prices")
-        if isinstance(raw_prices, Mapping):
-            overrides = {}
-            for key in _PRICE_KEYS:
-                value = _num(raw_prices.get(key))
-                if value is not None:
-                    overrides[key] = value
-        try:
-            multiplier = float(tier.get("multiplier", 1.0))
-        except (TypeError, ValueError):
-            multiplier = 1.0
-        name = tier.get("name") or "时段"
-        return name, multiplier, overrides
+        return _tier_payload(tier, name)
+    if default_tier is not None:
+        return _tier_payload(default_tier, default_tier.get("name") or "空闲")
     return None, 1.0, None
 
 
