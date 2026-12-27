@@ -165,7 +165,18 @@ function openModelEditor(modelId) {
         input: [...(((ent.modalities || {}).input) || ["text"])],
         output: [...(((ent.modalities || {}).output) || ["text"])],
       },
-      cost: { ...(ent.cost || {}) },
+      cost: {
+        ...(ent.cost || {}),
+        /* time_tiers/holidays 深拷贝：抽屉内编辑不得直接改活 registry 缓存对象。 */
+        ...(Array.isArray(ent.cost?.time_tiers)
+          ? { time_tiers: ent.cost.time_tiers.map((t) => ({
+              ...t,
+              ...(Array.isArray(t.days) ? { days: [...t.days] } : {}),
+              ...(t.prices && typeof t.prices === "object" ? { prices: { ...t.prices } } : {}),
+            })) }
+          : {}),
+        ...(Array.isArray(ent.cost?.holidays) ? { holidays: [...ent.cost.holidays] } : {}),
+      },
     },
   };
   renderModelEditor();
@@ -181,6 +192,85 @@ function meField(key, label, control, hint) {
     <span class="me-actions">${ov ? `<button type="button" class="mini" data-me-restore="${esc(key)}" title="移除该字段覆盖，回退到 provider 基座">恢复继承</button>` : '<span class="hint">继承</span>'}</span>
     ${hint ? `<span class="me-hint hint">${esc(hint)}</span>` : ""}
   </label>`;
+}
+
+/* 时段分价：编辑 draft.cost.time_tiers（每条 start/end HH:MM 或 default:true）。 */
+const ME_DAY_LABELS = ["一", "二", "三", "四", "五", "六", "日"];
+const ME_PRICE_KEYS = ["input", "output", "cache_read", "cache_write"];
+const ME_PRICE_LABELS = { input: "输入", output: "输出", cache_read: "命中", cache_write: "缓存写" };
+
+function tierRowHtml(t, i) {
+  const isDef = !!t.default;
+  const daysOn = (d) => !isDef && (!Array.isArray(t.days) || t.days.includes(d));
+  const dayChk = ME_DAY_LABELS.map((lab, d) => `
+    <label class="me-tier-day"><input type="checkbox" data-me-tier="day" data-day="${d}" data-i="${i}"${daysOn(d) ? " checked" : ""}${isDef ? " disabled" : ""}>${lab}</label>`).join("");
+  const priceIn = ME_PRICE_KEYS.map((k) => `
+    <label class="me-tier-price"><span>${ME_PRICE_LABELS[k]}</span><input type="number" min="0" step="0.01" data-me-tier-price="${k}" data-i="${i}" value="${esc(t.prices?.[k] ?? "")}" placeholder="继承"></label>`).join("");
+  return `<div class="me-tier-row${isDef ? " is-default" : ""}" data-idx="${i}">
+    <div class="me-tier-top">
+      <input type="text" data-me-tier="name" data-i="${i}" value="${esc(t.name ?? "")}" placeholder="高峰/空闲" aria-label="时段名">
+      <label class="chk"><input type="checkbox" data-me-tier="default" data-i="${i}"${isDef ? " checked" : ""}> 兜底</label>
+      <button type="button" class="btn mini" data-me-tier-del="${i}" aria-label="删除该时段">删除</button>
+    </div>
+    <div class="me-tier-time">
+      <input type="time" data-me-tier="start" data-i="${i}" value="${esc((t.start ?? "").slice(0, 5))}" aria-label="开始"${isDef ? " disabled" : ""}>
+      <span class="me-tier-sep">–</span>
+      <input type="time" data-me-tier="end" data-i="${i}" value="${esc((t.end ?? "").slice(0, 5))}" aria-label="结束"${isDef ? " disabled" : ""}>
+      <span class="me-tier-lbl">倍率</span>
+      <input type="number" min="0.01" step="0.01" data-me-tier="multiplier" data-i="${i}" value="${esc(t.multiplier ?? "")}" placeholder="1" aria-label="倍率">
+    </div>
+    <div class="me-tier-days">${dayChk}<span class="hint">未选=每天</span></div>
+    <div class="me-tier-prices">${priceIn}</div>
+  </div>`;
+}
+
+/* 把抽屉草稿里的时段行序列化为 registry 结构（default 行不写 start/end/days）。 */
+function tierToCfg(t) {
+  const out = {};
+  const name = String(t.name ?? "").trim();
+  if (name) out.name = name;
+  if (t.default) {
+    out.default = true;
+  } else {
+    const s = String(t.start ?? "").slice(0, 5);
+    const e = String(t.end ?? "").slice(0, 5);
+    if (s) out.start = s;
+    if (e) out.end = e;
+    if (Array.isArray(t.days) && t.days.length) out.days = [...t.days].sort((a, b) => a - b);
+  }
+  if (t.multiplier !== undefined && t.multiplier !== "" && Number.isFinite(Number(t.multiplier))) out.multiplier = Number(t.multiplier);
+  const prices = {};
+  for (const k of ME_PRICE_KEYS) {
+    const v = t.prices?.[k];
+    if (v !== undefined && v !== "" && Number.isFinite(Number(v))) prices[k] = Number(v);
+  }
+  if (Object.keys(prices).length) out.prices = prices;
+  return out;
+}
+
+/* 前端校验（保存前）：非兜底行须有 HH:MM 起止且不等；兜底最多一个且不带起止；倍率 > 0。 */
+function validateTimeTiers(tiers) {
+  if (!Array.isArray(tiers) || !tiers.length) return null;
+  const hhmm = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v ?? ""));
+  let defs = 0;
+  for (let i = 0; i < tiers.length; i++) {
+    const t = tiers[i];
+    const row = i + 1;
+    if (t.default) {
+      defs += 1;
+      if (t.start || t.end) return `时段分价：第 ${row} 行兜底时段不得设开始/结束时间`;
+    } else {
+      if (!hhmm(String(t.start ?? "").slice(0, 5)) || !hhmm(String(t.end ?? "").slice(0, 5))) {
+        return `时段分价：第 ${row} 行缺少开始/结束时间`;
+      }
+      if (String(t.start).slice(0, 5) === String(t.end).slice(0, 5)) return `时段分价：第 ${row} 行开始与结束时间不能相同`;
+    }
+    if (t.multiplier !== undefined && t.multiplier !== "" && !(Number(t.multiplier) > 0)) {
+      return `时段分价：第 ${row} 行倍率须为正数`;
+    }
+  }
+  if (defs > 1) return "时段分价：最多只能有一个兜底时段";
+  return null;
 }
 
 function renderModelEditor() {
@@ -264,6 +354,18 @@ function renderModelEditor() {
           <button type="button" class="btn mini primary" id="me-cny-apply">设为 CNY 成本</button>
         </div>
       </div>
+      <div class="me-tier-block" id="me-cost-tiers-block">
+        <div class="me-tier-hd">
+          <span class="me-tier-title">时段分价（高峰/空闲）</span>
+          <button type="button" class="btn mini" id="me-tier-add">+ 添加时段</button>
+        </div>
+        <p class="hint">命中时段用折扣或覆盖价；未命中且非节假日用兜底时段；按模型时区判断（缺省 Asia/Shanghai）</p>
+        <div class="me-tier-list" id="me-cost-tiers"></div>
+        <div class="me-tier-foot">
+          <label class="me-cost-field"><span>时区</span><input type="text" data-me-cost-tz value="${esc(d.cost?.time_tz ?? "")}" placeholder="Asia/Shanghai"></label>
+          <label class="me-cost-field"><span>节假日</span><input type="text" data-me-cost-holidays value="${esc((d.cost?.holidays || []).join(", "))}" placeholder="2026-01-01, 2026-02-17"></label>
+        </div>
+      </div>
     </section>
     <section class="drawer-sec">
       <h4>ID 别名</h4>
@@ -312,6 +414,92 @@ function renderModelEditor() {
     if (v) state.modelEdit.draft.cost.currency = v;
     else delete state.modelEdit.draft.cost.currency;
   });
+  /* 时段分价：时区 + 节假日。 */
+  body.querySelector("[data-me-cost-tz]")?.addEventListener("change", (ev) => {
+    const v = ev.target.value.trim();
+    if (v) state.modelEdit.draft.cost.time_tz = v;
+    else delete state.modelEdit.draft.cost.time_tz;
+  });
+  body.querySelector("[data-me-cost-holidays]")?.addEventListener("change", (ev) => {
+    const arr = [...new Set(ev.target.value.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean))];
+    if (arr.length) state.modelEdit.draft.cost.holidays = arr;
+    else delete state.modelEdit.draft.cost.holidays;
+  });
+  /* 时段分价：行列表。新增/删除行时只重绘 #me-cost-tiers，输入直接写 draft.cost.time_tiers。 */
+  const tiersHost = body.querySelector("#me-cost-tiers");
+  const renderTierRows = () => {
+    if (!tiersHost) return;
+    const tiers = d.cost.time_tiers || [];
+    tiersHost.innerHTML = tiers.map((t, i) => tierRowHtml(t, i)).join("")
+      || `<p class="hint">暂无时段分价，点「+ 添加时段」新增</p>`;
+  };
+  const tierAt = (el) => {
+    const row = el.closest(".me-tier-row");
+    return row ? (d.cost.time_tiers || [])[Number(row.dataset.idx)] : null;
+  };
+  const readDays = (row) => [...row.querySelectorAll('[data-me-tier="day"]')]
+    .filter((el) => el.checked).map((el) => Number(el.dataset.day));
+  tiersHost?.addEventListener("input", (ev) => {
+    const priceEl = ev.target.closest("[data-me-tier-price]");
+    if (priceEl) {
+      const t = tierAt(priceEl);
+      if (!t) return;
+      const k = priceEl.dataset.meTierPrice;
+      t.prices = t.prices || {};
+      if (priceEl.value === "") delete t.prices[k];
+      else if (Number.isFinite(Number(priceEl.value))) t.prices[k] = Number(priceEl.value);
+      if (!Object.keys(t.prices).length) delete t.prices;
+      return;
+    }
+    const el = ev.target.closest("[data-me-tier]");
+    if (!el) return;
+    const t = tierAt(el);
+    if (!t) return;
+    const f = el.dataset.meTier;
+    if (f === "name") {
+      const v = el.value.trim();
+      if (v) t.name = v;
+      else delete t.name;
+    } else if (f === "start" || f === "end") {
+      const v = String(el.value || "").slice(0, 5);
+      if (v) t[f] = v;
+      else delete t[f];
+    } else if (f === "multiplier") {
+      if (el.value === "") delete t.multiplier;
+      else if (Number.isFinite(Number(el.value))) t.multiplier = Number(el.value);
+    } else if (f === "day") {
+      t.days = readDays(el.closest(".me-tier-row"));
+    }
+  });
+  tiersHost?.addEventListener("change", (ev) => {
+    const el = ev.target.closest('[data-me-tier="default"]');
+    if (!el) return;
+    const t = tierAt(el);
+    const tiers = d.cost.time_tiers || [];
+    if (!t) return;
+    if (el.checked) {
+      /* 互斥：勾选某行兜底时取消其他行（后端只允许一个 default）。 */
+      tiers.forEach((x) => { if (x !== t) delete x.default; });
+      t.default = true;
+    } else {
+      delete t.default;
+    }
+    renderTierRows();
+  });
+  tiersHost?.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-me-tier-del]");
+    if (!b) return;
+    (d.cost.time_tiers || []).splice(Number(b.dataset.meTierDel), 1);
+    renderTierRows();
+  });
+  body.querySelector("#me-tier-add")?.addEventListener("click", () => {
+    if (!Array.isArray(d.cost.time_tiers)) d.cost.time_tiers = [];
+    d.cost.time_tiers.push({ name: "", start: "", end: "", days: [], prices: {} });
+    renderTierRows();
+    const rows = tiersHost?.querySelectorAll(".me-tier-row") || [];
+    rows[rows.length - 1]?.querySelector('[data-me-tier="name"]')?.focus();
+  });
+  renderTierRows();
   /* 参考价查询：GET /api/ui/model-cost-db → 匹配列表 → 点「填入」写回成本草稿。 */
   const matchesBox = body.querySelector("#me-cost-matches");
   /* CNY 原生表单：直接填写人民币原生价（每百万 token），或从最近一次 USD 参考价按当前汇率换算。 */
@@ -501,6 +689,13 @@ async function saveModelEditor() {
   else delete cfg.aliases;
   const cost = {};
   for (const [k, v] of Object.entries(d.cost || {})) if (v !== undefined && v !== null && v !== "") cost[k] = v;
+  /* 时段分价：前端先校验（HH:MM、唯一兜底、倍率>0），再序列化 time_tiers。 */
+  const tierErr = validateTimeTiers(d.cost?.time_tiers);
+  if (tierErr) {
+    $("#model-editor-status").textContent = tierErr;
+    return;
+  }
+  if (Array.isArray(d.cost?.time_tiers)) cost.time_tiers = d.cost.time_tiers.map(tierToCfg);
   cfg.cost = cost;
   $("#model-editor-status").textContent = "保存中…";
   try {

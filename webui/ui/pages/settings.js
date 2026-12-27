@@ -284,7 +284,8 @@ function wireBillingPreview(host, bill) {
   pv.innerHTML = `
     <div class="billing-preview-main" id="billing-preview-main"></div>
     <div class="billing-fx-info" id="billing-fx-info"></div>
-    <div class="billing-fx-actions"><button type="button" class="btn mini" id="billing-fx-refresh">刷新汇率</button></div>`;
+    <div class="billing-fx-actions"><button type="button" class="btn mini" id="billing-fx-refresh">刷新汇率</button></div>
+    <p class="hint billing-tier-hint" id="billing-tier-hint">时段分价：按模型在「模型 → 编辑 → 成本 → 时段分价」配置（如 DeepSeek 高峰/空闲 + 节假日）；用量时段统计见 指标 → 平台用量。</p>`;
   const mainEl = pv.querySelector("#billing-preview-main");
   const fxEl = pv.querySelector("#billing-fx-info");
   const fx = (bill && bill.fx) || {};
