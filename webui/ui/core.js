@@ -4,7 +4,7 @@ import { refreshBlueprints } from "./pages/blueprints.js";
 import { loadHistory, loadUsage, refreshLogs, renderBars, renderChart, renderMetricStats } from "./pages/metrics.js";
 import { refreshProviders, renderModels } from "./pages/models.js";
 import { refreshNet } from "./pages/net.js";
-import { renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, renderStats, renderTierHistory } from "./pages/overview.js";
+import { renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, renderStats, renderTrendCard, renderTierHistory } from "./pages/overview.js";
 import { openRegModal, refreshRegistry } from "./pages/providers.js";
 import { renderSessions, refreshNotifications } from "./pages/sessions.js";
 import { refreshTeams } from "./pages/teams.js";
@@ -25,7 +25,7 @@ bindCanvasDock({
   persist: (patch) => applyThemeCfg({ canvas: patch }, { persist: true }),
 });
 
-const TILE_DEFAULTS = ["gpu", "tier", "calls", "cache", "sess", "p95", "probes", "trend"];
+const TILE_DEFAULTS = ["calls", "cache", "sess", "p95", "probes"];
 
 const state = {
   overview: null,
@@ -71,7 +71,9 @@ function loadTiles() {
   const empty = { order: [...TILE_DEFAULTS], hidden: new Set(), open: new Set(), closed: new Set() };
   try {
     const raw = JSON.parse(localStorage.getItem("nekoTiles") || "{}");
-    const order = Array.isArray(raw.order) && raw.order.length ? raw.order : [...TILE_DEFAULTS];
+    // V3 磁贴集仅 5 个 KPI：过滤掉旧版残留键（gpu / tier / trend 等）
+    const order = (Array.isArray(raw.order) && raw.order.length ? raw.order : [...TILE_DEFAULTS])
+      .filter((k) => TILE_DEFAULTS.includes(k));
     for (const k of TILE_DEFAULTS) if (!order.includes(k)) order.push(k);
     return {
       order,
@@ -1234,6 +1236,7 @@ async function refreshOverview(render = true) {
     if (render) {
       renderGpu(data.gpu);
       renderStats(data);
+      renderTrendCard(data);
       renderProbes(data);
       renderOnline(data);
       renderSessions(data);
@@ -1245,7 +1248,10 @@ async function refreshOverview(render = true) {
         .then((d) => {
           state.metrics24h = { ...d, ts: Date.now() };
           syncBillingEl();
-          if (state.nav === "overview" && state.overview) renderStats(state.overview);
+          if (state.nav === "overview" && state.overview) {
+            renderStats(state.overview);
+            renderTrendCard(state.overview);
+          }
         })
         .catch(() => {});
     }
@@ -1301,6 +1307,7 @@ async function refreshMetrics() {
     }
     if (state.nav === "overview") {
       renderStats(state.overview || { t1: { decision: {} }, probes: {} });
+      renderTrendCard(state.overview || {});
       renderOnline(state.overview || {});
     }
     return true;

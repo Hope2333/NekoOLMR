@@ -131,11 +131,27 @@
       <section class="page" id="page-overview" data-active>
         <div class="stats" id="stats"></div>
 
-        <div class="section-title">
-          <h2>服务探活</h2>
-          <span class="hint">本地 OCR / 解析 / VLM</span>
+        <div class="ov-row2">
+          <div class="card ov-trend" id="trend-card">
+            <div class="ov-head">
+              <div class="ov-head-txt">
+                <div class="ov-title">调用趋势 · 24H</div>
+                <div class="ov-sub" id="trend-sub">24h 数据载入中</div>
+              </div>
+              <div class="ov-total" id="trend-total">—</div>
+            </div>
+            <div class="ov-chart" id="trend-body"></div>
+          </div>
+          <div class="card ov-probe" id="probe-card">
+            <div class="ov-head">
+              <div class="ov-head-txt">
+                <div class="ov-title">服务探活</div>
+                <div class="ov-sub">本地 OCR / 解析 / VLM</div>
+              </div>
+            </div>
+            <div class="probes" id="probes"></div>
+          </div>
         </div>
-        <div class="probes" id="probes"></div>
 
         <div class="section-title">
           <h2>在线后端</h2>
@@ -143,13 +159,13 @@
         </div>
         <div class="online-grid" id="online-grid"></div>
 
-        <div class="section-title">
-          <h2>最近调用</h2>
-          <span class="hint" id="recent-hint">—</span>
-        </div>
-        <div class="card flush">
+        <div class="card flush ov-recent" id="recent-card">
+          <div class="ov-head ov-recent-head">
+            <div class="ov-title">最近调用</div>
+            <span class="hint" id="recent-hint">—</span>
+          </div>
           <div class="table-wrap">
-            <table class="data">
+            <table class="data ov-recent-table">
               <thead><tr><th scope="col">时间</th><th scope="col">模型</th><th scope="col">后端</th><th scope="col">状态</th><th scope="col">耗时</th></tr></thead>
               <tbody id="recent-body"><tr><td colspan="5" class="empty">暂无调用</td></tr></tbody>
             </table>

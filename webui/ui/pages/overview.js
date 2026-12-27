@@ -30,6 +30,25 @@ function overviewBilling() {
   };
 }
 
+const KPI_ICONS = {
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  shield: '<path d="M12 2 4 5v6c0 5 3.5 8.5 8 11 4.5-2.5 8-6 8-11V5z"/>',
+};
+function kpiIcon(name) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KPI_ICONS[name] || ""}</svg>`;
+}
+
+/** 探活目标名 → 后端标签（oxr-vlm/oxr-docparse→oxr，pvl→pvl）。 */
+function probeTag(name) {
+  if (/docparse/i.test(name)) return "oxr";
+  if (/^oxr/i.test(name)) return "oxr";
+  if (/pvl/i.test(name)) return "pvl";
+  return name;
+}
+
 function tileDefs(overview) {
   const m24 = state.metrics24h;
   const metrics = m24?.summary || state.metrics?.summary;
@@ -43,12 +62,16 @@ function tileDefs(overview) {
       value: metrics ? fmtInt(metrics.total) : "—",
       unit: "次",
       foot: metrics ? `错误 ${metrics.errors} · ${Object.keys(metrics.by_backend || {}).length} 个后端` : "采集静默中",
+      icon: "activity",
+      tone: "accent",
     },
     p95: {
       label: "P95 延迟",
       value: metrics ? fmtInt(metrics.p95_ms) : "—",
       unit: "ms",
       foot: metrics ? `p50 ${fmtInt(metrics.p50_ms)}ms · avg ${fmtInt(metrics.avg_ms)}ms` : "—",
+      icon: "clock",
+      tone: "warning",
     },
     cache: (() => {
       // 总览页的 24h 指标由 refreshOverview() 异步拉到 state.metrics24h（core.js），
@@ -66,6 +89,8 @@ function tileDefs(overview) {
                 ((m24 != null && m24.cost && Number(m24.cost.theoretical_usd) > 0) ? ` · 费用 理论 ${fmtMoney(m24.cost.theoretical_usd, billing)} / 实际 ${fmtMoney(m24.cost.actual_usd, billing)}` : "")
               : "")
           : "窗口内无数据",
+        icon: "zap",
+        tone: "success",
       };
     })(),
     sess: (() => {
@@ -77,6 +102,8 @@ function tileDefs(overview) {
         foot: ss
           ? `追踪 ${ss.tracked} · 最大 ctx ${fmtCtx(ss.max_ctx || 0)}`
           : "窗口内无数据",
+        icon: "message",
+        tone: "violet",
       };
     })(),
     probes: {
@@ -84,14 +111,8 @@ function tileDefs(overview) {
       value: `${healthy}/${probes.length}`,
       unit: "在线",
       foot: probes.length ? probes.map((p) => (p.ok ? "ok" : "down")).join(" · ") : "—",
-    },
-    trend: {
-      label: "调用趋势 · 24h",
-      value: m24 ? fmtInt(m24.summary?.total ?? 0) : "—",
-      unit: "次",
-      foot: m24 ? `错误 ${fmtInt(m24.summary?.errors ?? 0)} · p95 ${fmtInt(m24.summary?.p95_ms ?? 0)}ms` : "24h 数据载入中",
-      chart: true,
-      wide: true,
+      icon: "shield",
+      tone: "success",
     },
   };
 }
@@ -163,9 +184,12 @@ function sparkPath(pts, smooth) {
 
 function sparkHtml() {
   return '<div class="spark-wrap" data-spark>'
+    + '<div class="spark-canvas">'
+    + '<div class="spark-y" aria-hidden="true"></div>'
     + '<svg class="spark-svg" viewBox="0 0 600 132" preserveAspectRatio="none" role="img" aria-label="24 小时调用量、P95 延迟与错误趋势"></svg>'
+    + "</div>"
     + '<div class="spark-tip" aria-hidden="true"></div>'
-    + '<div class="spark-axis"><span>-24h</span><span>-12h</span><span>现在</span></div>'
+    + '<div class="spark-axis"><span>-24h</span><span>-12h</span><span>-6h</span><span>现在</span></div>'
     + '<div class="spark-legend" role="group" aria-label="趋势图系列"></div>'
     + "</div>";
 }
@@ -175,8 +199,10 @@ function renderSparkInto(wrap) {
   const b = sparkBuckets();
   const svg = wrap.querySelector(".spark-svg");
   const legend = wrap.querySelector(".spark-legend");
+  const yEl = wrap.querySelector(".spark-y");
   if (!b.total) {
     svg.innerHTML = "";
+    if (yEl) yEl.innerHTML = "";
     legend.innerHTML = '<span class="hint">暂无 24h 调用</span>';
     return;
   }
@@ -191,25 +217,33 @@ function renderSparkInto(wrap) {
   const ptsC = b.counts.map((v, i) => [xAt(i), yC(v)]);
   const ptsP = b.p95.map((v, i) => (v == null ? null : [xAt(i), yP(v)]));
   const areaD = sparkPath(ptsC, true) + "L" + W + "," + H + " L0," + H + " Z";
+  // 5 条水平网格线 + 左侧 y 轴刻度（0..max）
   let grid = "";
-  for (let g = 1; g <= 3; g++) {
+  for (let g = 0; g < 5; g++) {
     const y = PAD + (innerH / 4) * g;
     grid += '<line x1="0" y1="' + y.toFixed(1) + '" x2="' + W + '" y2="' + y.toFixed(1) + '" />';
   }
-  const dots = S.errors
-    ? b.errs.map((n, i) => (n ? '<circle class="spark-err" cx="' + xAt(i).toFixed(1) + '" cy="' + yC(b.counts[i]).toFixed(1) + '" r="2.4" />' : "")).join("")
+  if (yEl) {
+    yEl.innerHTML = [maxC, maxC * 0.75, maxC * 0.5, maxC * 0.25, 0]
+      .map((v) => "<span>" + Math.round(v) + "</span>").join("");
+  }
+  const dots = S.calls
+    ? b.counts.map((n, i) => (n > 0 ? '<circle class="spark-dot" cx="' + xAt(i).toFixed(1) + '" cy="' + yC(n).toFixed(1) + '" r="2.5" />' : "")).join("")
+    : "";
+  const errDots = S.errors
+    ? b.errs.map((n, i) => (n ? '<circle class="spark-err" cx="' + xAt(i).toFixed(1) + '" cy="' + yC(b.counts[i]).toFixed(1) + '" r="2.2" />' : "")).join("")
     : "";
   const maxTxt = b.counts.indexOf(maxC);
   svg.innerHTML =
     '<defs><linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">'
-    + '<stop offset="0%" stop-color="var(--primary)" stop-opacity="0.28"/>'
-    + '<stop offset="100%" stop-color="var(--primary)" stop-opacity="0.02"/>'
+    + '<stop offset="0%" stop-color="var(--primary)" stop-opacity="0.12"/>'
+    + '<stop offset="100%" stop-color="var(--primary)" stop-opacity="0.01"/>'
     + "</linearGradient></defs>"
     + '<g class="spark-grid">' + grid + "</g>"
     + (S.calls ? '<path class="spark-area" d="' + areaD + '" fill="url(#sparkFill)"/>'
         + '<path class="spark-line" d="' + sparkPath(ptsC, true) + '" fill="none"/>' : "")
     + (S.latency && ptsP.some(Boolean) ? '<path class="spark-p95" d="' + sparkPath(ptsP, true) + '" fill="none"/>' : "")
-    + dots
+    + dots + errDots
     + '<line class="spark-cross" x1="0" y1="' + PAD + '" x2="0" y2="' + (H - PAD) + '" style="display:none"/>';
   svg.setAttribute("aria-label",
     "24 小时共 " + b.total + " 次调用，峰值 " + maxC + " 次/半小时（第 " + (maxTxt + 1) + " 段），错误 " +
@@ -275,17 +309,18 @@ function tileCollapsed(key, defs) {
 
 function buildTileEl(k, d, defs) {
   const el = document.createElement("div");
-  el.className = "stat" + (d.wide ? " wide" : "");
+  el.className = "stat kpi";
   el.dataset.key = k;
   el.innerHTML = `
+    <div class="kpi-icon tone-${d.tone}" aria-hidden="true">${kpiIcon(d.icon)}</div>
     <div class="stat-body">
       <div class="label"><span class="l-txt">${esc(d.label)}</span></div>
       <div class="value"><span class="v-main">${esc(d.value)}</span>${d.unit ? `<small>${esc(d.unit)}</small>` : ""}</div>
-      ${d.chart ? `<div class="l-spark">${trendSpark()}</div>` : `<div class="foot">${esc(d.foot)}</div>`}
+      <div class="foot tone-${d.tone}">${esc(d.foot)}</div>
     </div>
-    ${d.chart ? "" : '<button class="stat-chevron" title="折叠 / 展开">▾</button>'}
+    <button class="stat-chevron" title="折叠 / 展开" aria-label="折叠 / 展开磁贴">▾</button>
     <div class="stat-tools">
-      <button class="tool-btn" title="磁贴管理">⋯</button>
+      <button class="tool-btn" title="磁贴管理" aria-label="磁贴管理">⋯</button>
       <div class="stat-menu">
         <button data-cmd="up">↑ 上移</button>
         <button data-cmd="down">↓ 下移</button>
@@ -294,11 +329,6 @@ function buildTileEl(k, d, defs) {
       </div>
     </div>`;
   syncTileEl(el, k, d, defs);
-  if (d.chart) {
-    const wrap = el.querySelector("[data-spark]");
-    renderSparkInto(wrap);
-    wireSpark(el);
-  }
   return el;
 }
 
@@ -536,33 +566,55 @@ function renderTierHistory(overview) {
 }
 
 function renderProbes(overview) {
-  const probes = overview.probes || {};
-  const entries = Object.entries(probes);
+  const host = $("#probes");
+  if (!host) return;
+  const entries = Object.entries(overview.probes || {});
   if (!entries.length) {
-    $("#probes").innerHTML = '<div class="empty">未配置探活目标</div>';
+    host.innerHTML = '<div class="empty">未配置探活目标</div>';
     return;
   }
-  $("#probes").innerHTML = entries.map(([name, probe]) => {
+  host.innerHTML = entries.map(([name, probe]) => {
     const status = Number(probe.status ?? 0);
     const reachable = Boolean(probe.ok);
     const gated = status === 401 || status === 403;
     const wrongPath = status === 404;
     const tone = reachable ? (gated || wrongPath ? "warn" : "ok") : "err";
-    const label = reachable ? (gated ? "需鉴权" : wrongPath ? "端点不符" : "正常") : "不可达";
-    const detail = reachable
-      ? `${fmtInt(probe.ms)} ms · ${status || "—"}`
-      : `${esc(probe.error || `HTTP ${probe.status ?? "?"}`)}`;
+    const label = reachable ? (gated ? "需鉴权" : wrongPath ? "端点不符" : `${status || "—"} 正常`) : "不可达";
+    const ms = reachable && typeof probe.ms === "number" ? `${fmtInt(probe.ms)} ms` : "";
+    const pct = reachable ? Math.min(100, Math.max(60, 100 - (Number(probe.ms) || 0) * 2)) : 0;
     return `
       <div class="probe">
-        <span class="status-dot ${tone}"></span>
-        <div>
+        <span class="status-dot ${tone}" aria-hidden="true"></span>
+        <div class="probe-id">
           <div class="name">${esc(name)}</div>
-          <div class="ms">${detail}</div>
+          <div class="ms">${esc(probeTag(name))}</div>
         </div>
-        <div class="spacer"></div>
-        <span class="pill ${tone}"><span class="dot"></span>${label}</span>
+        <div class="probe-right">
+          <div class="probe-stat"><span class="st ${tone}">${esc(label)}</span>${ms ? `<span class="ms">${ms}</span>` : ""}</div>
+          <div class="probe-bar"><i style="width:${pct}%"></i></div>
+        </div>
       </div>`;
   }).join("");
+}
+
+/* 调用趋势卡（从旧 trend 宽磁贴迁出）：标题/副标/总数 + 图表一次构建，轮询只重绘数据。 */
+function renderTrendCard() {
+  const body = $("#trend-body");
+  if (!body) return;
+  const b = sparkBuckets();
+  let wrap = body.querySelector("[data-spark]");
+  if (!wrap) {
+    body.innerHTML = sparkHtml();
+    wrap = body.querySelector("[data-spark]");
+  }
+  const total = b.total || 0;
+  const maxP = Math.max(0, ...b.p95.filter((v) => v != null));
+  const sub = $("#trend-sub");
+  if (sub) sub.textContent = `${fmtInt(total)} 次 · 峰值 P95 ${fmtInt(Math.round(maxP))}ms`;
+  const tot = $("#trend-total");
+  if (tot) tot.textContent = `${fmtInt(total)} 次`;
+  renderSparkInto(wrap);
+  wireSpark(body);
 }
 
 function renderOnline(overview) {
@@ -582,27 +634,25 @@ function renderOnline(overview) {
       : "未使用";
     const p = o.probe;
     const probeTxt = !p ? "未探活" : p.ok ? `可达 ${fmtInt(p.ms)}ms` : `${p.status ? "HTTP " + p.status : "失败"}`;
-    const probeTone = !p ? "mute" : p.ok ? (p.status === 401 || p.status === 403 ? "warn" : "") : "err";
     const needsKey = Boolean(p) && (p.status === 401 || p.status === 403);
     const keyTxt = o.has_key ? "key ✓" : needsKey ? "缺 key" : "免鉴权";
+    const keyTone = o.has_key ? "ok" : "mute";
+    const p95 = o.p95_ms ? `${fmtInt(o.p95_ms)} ms` : "—";
     return `
       <div class="online">
-        <div class="head">
-          <span class="status-dot ${tone}"></span>
-          <div style="min-width:0;flex:1">
-            <div class="title" title="${esc(o.name)}">${esc(dispName)}</div>
-            <div class="host" title="${esc(o.host || "")}">${esc(o.provider_label || o.host || "—")}</div>
-          </div>
+        <div class="online-top">
+          <div class="online-title" title="${esc(o.name)}">${esc(dispName)}</div>
           <span class="pill ${tone === "idle" ? "mute" : tone}"><span class="dot"></span>${esc(label)}</span>
         </div>
-        <div class="nums">
-          <div><span class="k">1h 调用</span><span class="v">${fmtInt(o.calls)}</span></div>
-          <div><span class="k">错误 / 429</span><span class="v">${fmtInt(o.errors)} / ${fmtInt(o.rate_limits)}</span></div>
-          <div><span class="k">p95</span><span class="v">${o.p95_ms ? fmtInt(o.p95_ms) + " ms" : "—"}</span></div>
+        <div class="online-prov" title="${esc(o.host || "")}">${esc(o.provider_label || o.host || "—")}</div>
+        <div class="online-lines">
+          <div>1H 调用 <b>${fmtInt(o.calls)}</b></div>
+          <div>错误 / 429 <b>${fmtInt(o.errors)} / ${fmtInt(o.rate_limits)}</b></div>
+          <div>P95 <b>${p95}</b></div>
         </div>
-        <div class="foot">
-          <span class="pill plain">${keyTxt}</span>
-          <span class="hint">${esc(probeTxt)}</span>
+        <div class="online-foot">
+          <span class="online-key ${keyTone}">${keyTxt}</span>
+          <span class="online-probe">${esc(probeTxt)}</span>
           <div class="spacer"></div>
           <button class="btn" data-act="probe-online" data-name="${esc(o.name)}">探活</button>
         </div>
@@ -632,4 +682,4 @@ function renderRecent(metrics) {
   }).join("");
 }
 
-export { animateNumber, buildTileEl, renderGpu, renderHud, hudLampState, renderLadder, renderOnline, renderProbes, renderRecent, renderStats, renderTierHistory, syncTileEl, tileCollapsed, tileDefs, trendSpark, updateTileEl };
+export { animateNumber, buildTileEl, renderGpu, renderHud, hudLampState, renderLadder, renderOnline, renderProbes, renderRecent, renderStats, renderTrendCard, renderTierHistory, syncTileEl, tileCollapsed, tileDefs, trendSpark, updateTileEl };
