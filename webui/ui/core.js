@@ -5,6 +5,7 @@ import { loadHistory, loadUsage, refreshLogs, renderBars, renderChart, renderMet
 import { refreshProviders, renderModels } from "./pages/models.js";
 import { refreshNet } from "./pages/net.js";
 import { renderGpu, renderLadder, renderOnline, renderProbes, renderRecent, renderStats, renderTrendCard, renderTierHistory } from "./pages/overview.js";
+import { renderLegacy, renderLegacyRecent } from "./pages/overview-legacy.js";
 import { openRegModal, refreshRegistry } from "./pages/providers.js";
 import { renderSessions, refreshNotifications } from "./pages/sessions.js";
 import { refreshTeams } from "./pages/teams.js";
@@ -1234,13 +1235,9 @@ async function refreshOverview(render = true) {
     setLink(true);
     // 轮询门控：非 overview/sessions 页只更新 state.overview，不重渲隐藏的总览/会话页
     if (render) {
-      renderGpu(data.gpu);
-      renderStats(data);
-      renderTrendCard(data);
-      renderProbes(data);
-      renderOnline(data);
+      renderOverviewStyle(data);
       renderSessions(data);
-      if (!state.metrics) renderRecent(null);
+      if (!state.metrics) renderOverviewRecent(null);
     }
     if (state.nav === "models") renderModels();
     if (!state.metrics24h || Date.now() - state.metrics24h.ts > 60000) {
@@ -1249,8 +1246,7 @@ async function refreshOverview(render = true) {
           state.metrics24h = { ...d, ts: Date.now() };
           syncBillingEl();
           if (state.nav === "overview" && state.overview) {
-            renderStats(state.overview);
-            renderTrendCard(state.overview);
+            renderOverviewStyle(state.overview);
           }
         })
         .catch(() => {});
@@ -1299,22 +1295,60 @@ async function refreshMetrics() {
     }
     if (isStaleMetrics(seq, _metricsSeq)) return; // 慢响应后到，丢弃避免覆盖新窗口数据
     state.metrics = data;
-    renderRecent(data);
+    renderOverviewRecent(data);
     if (state.nav === "metrics") {
       renderChart(data);
       renderBars(data);
       renderMetricStats(data);
     }
     if (state.nav === "overview") {
-      renderStats(state.overview || { t1: { decision: {} }, probes: {} });
-      renderTrendCard(state.overview || {});
-      renderOnline(state.overview || {});
+      renderOverviewStyle(state.overview || { t1: { decision: {} }, probes: {} });
     }
     return true;
   } catch (err) {
     /* keep last known values */
     return false; // 轮询器据此进入指数退避
   }
+}
+
+/* --------------------------------------------------------- 总览样式（Prism / Prism+）
+
+ * 两套版式共用同一份 /api/ui/overview + /api/ui/metrics 数据：Prism+ 走 V3 渲染
+ * （#ov-plus 内的 #stats / #trend-card / #probe-card / #online-grid / #recent-body），
+ * Prism 走旧版渲染（#ov-legacy 内的 ovl-* 前缀节点，见 pages/overview-legacy.js）。
+ * 选择存 localStorage["olmr.ovStyle"]，默认 prism-plus；切换即时生效、无需刷新。 */
+const OVSTYLE_KEY = "olmr.ovStyle";
+function ovStyle() {
+  return localStorage.getItem(OVSTYLE_KEY) === "prism" ? "prism" : "prism-plus";
+}
+
+function renderOverviewStyle(data) {
+  if (!data) return;
+  if (ovStyle() === "prism") {
+    renderLegacy(data);
+    return;
+  }
+  renderGpu(data.gpu);
+  renderStats(data);
+  renderTrendCard(data);
+  renderProbes(data);
+  renderOnline(data);
+}
+
+function renderOverviewRecent(metrics) {
+  if (ovStyle() === "prism") renderLegacyRecent(metrics);
+  else renderRecent(metrics);
+}
+
+function applyOverviewStyle(v) {
+  const style = v === "prism" ? "prism" : "prism-plus";
+  try { localStorage.setItem(OVSTYLE_KEY, style); } catch { /* ignore */ }
+  const plus = document.getElementById("ov-plus");
+  const leg = document.getElementById("ov-legacy");
+  if (plus) plus.hidden = style === "prism";
+  if (leg) leg.hidden = style !== "prism";
+  if (state.overview) renderOverviewStyle(state.overview);
+  if (state.metrics) renderOverviewRecent(state.metrics);
 }
 
 /* --------------------------------------------------------------- actions */
@@ -1373,7 +1407,7 @@ async function refreshPluginState() {
 }
 
 export { detailVars, DETAIL_DEFAULT,
-  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, mqRange, openOverlay, overlayStack, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, refreshPluginState, rel, renderAtlasToc, resetThemeCfg, saveMqRange, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, wireOverlayDismiss };
+  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyOverviewStyle, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, mqRange, openOverlay, overlayStack, ovStyle, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, refreshPluginState, rel, renderAtlasToc, resetThemeCfg, saveMqRange, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, wireOverlayDismiss };
 export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl, positionAllSegs, ensureSegHl, segHTML, overlayDismissed, fmtBytesDec, fmtBytesBin, fmtAge, fmtUptime };
 export { NOVICE_PAGES, isNovicePage, audienceGate, normalizeAudience } from "./audience.js";
 export { ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp };

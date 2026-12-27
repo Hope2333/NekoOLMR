@@ -1,6 +1,6 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
 import { wireInvestigate } from "./pages/investigate.js";
-import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyBrandPos, applyDesign, applyNavMode, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, createPoller, cycleTheme, esc, finishDialog, initDropdowns, isActivationKey, jsonFetch, overlayDismissed, overlayStack, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg, themeFromSearch, toggleGroupKey } from "./core.js";
+import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyBrandPos, applyDesign, applyNavMode, applyOverviewStyle, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, createPoller, cycleTheme, esc, finishDialog, initDropdowns, isActivationKey, jsonFetch, overlayDismissed, overlayStack, ovStyle, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg, themeFromSearch, toggleGroupKey } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs, wireUsage } from "./pages/metrics.js";
@@ -513,6 +513,7 @@ function boot() {
   applyRailMode(localStorage.getItem("olmr.railmode") || "both");
   applyNavMode(localStorage.getItem("olmr.navmode") || "both");
   applyBrandPos(localStorage.getItem("olmr.brandpos") || "left");
+  applyOverviewStyle(ovStyle());
   initDropdowns();
   wire();
   syncPluginNav();

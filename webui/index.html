@@ -129,6 +129,7 @@
 
     <main id="main" style="view-transition-name: page-content">
       <section class="page" id="page-overview" data-active>
+        <div id="ov-plus">
         <div class="stats" id="stats"></div>
 
         <div class="ov-row2">
@@ -171,6 +172,8 @@
             </table>
           </div>
         </div>
+        </div>
+        <div id="ov-legacy" hidden></div>
       </section>
 
       <div class="mtabs" id="models-tabs" role="tablist" aria-label="模型与提供者" hidden>
@@ -1061,6 +1064,18 @@
             <section class="set-sec" id="about-sec"><h4>关于</h4><div id="about-body"></div></section>
           </section>
           <section class="set-pane" data-setpane="appearance" hidden>
+            <div class="set-sec">
+              <h4>总览</h4>
+              <p class="hint">总览页的两套版式，切换即时生效、随浏览器记住</p>
+              <div class="set-row">
+                <span class="set-key"><b>总览样式</b><small>Prism=旧版 · Prism+=新版</small></span>
+                <div class="seg" id="ovstyle-seg" role="group" aria-label="总览样式"><span class="seg-hl" aria-hidden="true"></span>
+                  <button type="button" data-val="prism">Prism</button>
+                  <button type="button" data-val="prism-plus">Prism+</button>
+                </div>
+                <span class="hint">Prism+ 为新的 V3 总览（5 KPI + 趋势/探活并排卡）</span>
+              </div>
+            </div>
             <div class="set-sec">
               <h4>预设主题</h4>
               <p class="hint">颜色 + 细节 + 壳层的组合包（35 套，原「设计语言」）</p>

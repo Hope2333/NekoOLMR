@@ -1,5 +1,5 @@
 /* 设置页：多级导航 + 规则应用 + 系统与存储（热生效，持久化 registry.settings）。 */
-import { $, $$, positionMtabInd, positionSegHl, DESIGNS, applyAudience, applyDesign, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, state, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS , detailVars, DETAIL_DEFAULT } from "../core.js";
+import { $, $$, positionMtabInd, positionSegHl, DESIGNS, applyAudience, applyDesign, ACCENT_SWATCHES, PALETTES, applyBrandPos, applyNavMode, applyOverviewStyle, applyRailMode, applyThemeCfg, esc, jsonFetch, resetThemeCfg, state, syncSeg, themeCfg, toast, wireSeg, PRESETS, accentRamp, RAMP_KINDS, RAMP_COUNTS , detailVars, DETAIL_DEFAULT } from "../core.js";
 import { SKINS, SKIN_IDS, skinById } from "../skins.js";
 import { symbolForCurrency } from "../chart-data.js";
 import { refreshAbout, refreshStorage, wireStorage } from "./storage.js";
@@ -226,6 +226,10 @@ async function refreshSettings() {
             (i) => {
               const key = `<span class="set-key"><b>${esc(i.label)}</b><small class="mono">${esc(i.key)}</small></span>`;
               const foot = `<span class="hint">${esc(i.unit || "")} · 默认 ${esc(i.default ?? "—")}${i.type === "select" ? "" : ` · ${esc(i.min ?? "")}..${esc(i.max ?? "")}`}</span>`;
+              if (i.type === "bool") {
+                const on = i.value === true || i.value === "true" || i.value === 1;
+                return `<div class="set-row" title="${esc(i.desc || "")}">${key}<label class="switch"><input type="checkbox" data-setkey="${esc(i.key)}"${on ? " checked" : ""}><i></i><span>${on ? "开" : "关"}</span></label><span class="hint">${esc(i.desc || i.unit || "")}</span></div>`;
+              }
               if (i.type === "select") {
                 const opts = (i.options || [])
                   .map((o) => {
@@ -244,6 +248,12 @@ async function refreshSettings() {
       )
       .join("");
     wireBillingPreview(host, bill);
+    host.querySelectorAll('input[type="checkbox"][data-setkey]').forEach((cb) => {
+      const lbl = cb.parentElement?.querySelector("span");
+      const upd = () => { if (lbl) lbl.textContent = cb.checked ? "开" : "关"; };
+      cb.addEventListener("change", upd);
+      upd();
+    });
   } catch {
     host.innerHTML = '<div class="hint">设置读取失败</div>';
   }
@@ -347,7 +357,7 @@ async function saveSettings(statusEl, root) {
   const scope = root || document;
   const changes = {};
   scope.querySelectorAll("[data-setkey]").forEach((el) => {
-    changes[el.dataset.setkey] = el.value;
+    changes[el.dataset.setkey] = el.type === "checkbox" ? el.checked : el.value;
   });
   const out = statusEl || $("#set-status");
   try {
@@ -461,6 +471,7 @@ function syncAppearance() {
     ssel.title = sd ? sd.textContent : "";
   }
   syncSeg($("#theme-seg"), cfg.mode);
+  syncSeg($("#ovstyle-seg"), localStorage.getItem("olmr.ovStyle") || "prism-plus");
   syncSeg($("#palette-seg"), cfg.palette);
   syncSeg($("#edit-seg"), editMode);
   const sub = cfg[editMode] || cfg.dark;
@@ -688,6 +699,7 @@ function wireSettings() {
     syncAppearance();
   });
   wireSeg($("#theme-seg"), (val) => { applyThemeCfg({ mode: val }); editMode = document.documentElement.dataset.theme === "light" ? "light" : "dark"; syncAppearance(); });
+  wireSeg($("#ovstyle-seg"), (val) => applyOverviewStyle(val));
   wireSeg($("#palette-seg"), (val) => { applyThemeCfg({ palette: val }); syncAppearance(); });
   wireAppearance();
   wireStorage();

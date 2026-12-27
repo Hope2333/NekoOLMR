@@ -4945,3 +4945,25 @@ body[data-audience="novice"] #page-settings .hint { line-height: 1.5; }
   .ov-recent-table td:nth-child(4) { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
   .ov-recent-table td:nth-child(3), .ov-recent-table td:nth-child(5) { display: none; }
 }
+
+/* ==================================================== overview style toggle */
+/* Prism（旧版总览）作用域：复用旧版 .stats/.stat 版式，不影响 Prism+ 的 V3。
+ * 旧版放在 #ov-legacy 内、id 带 ovl- 前缀，与 V3 的 #stats 等并存。 */
+#ov-legacy .stats { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--gap); }
+#ov-legacy .stat { min-height: 104px; padding: 12px 16px; }
+#ov-legacy .stat.wide .spark-wrap { margin-top: 6px; }
+#ov-legacy .spark-svg { height: 104px; }
+
+@media (max-width: 600px) {
+  #ov-legacy .stats { grid-template-columns: 1fr; }
+  #ov-legacy .stat { min-height: 88px; padding: 12px 14px; }
+}
+
+/* Prism+ 移动端收紧凑：KPI 单列约 70 高，趋势/探活卡按设计稿比例 */
+@media (max-width: 599px) {
+  #page-overview .stat.kpi { min-height: 70px; padding: 12px 14px; }
+  #page-overview .stat.kpi .kpi-icon { width: 22px; height: 22px; top: 11px; right: 11px; }
+  #page-overview .stat.kpi .kpi-icon svg { width: 13px; height: 13px; }
+  #page-overview .stat.kpi .value { font-size: 20px; }
+  .ov-trend { min-height: 216px; }
+}
