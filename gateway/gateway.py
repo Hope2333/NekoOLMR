@@ -250,6 +250,12 @@ try:
 except ImportError:
     import costing as _costing  # type: ignore[no-redef]  # noqa: E402
 
+# DeepSeek V4 精确 token 计数（可选：tokenizers 库可用时启用，缺失自动回落启发式）。
+try:
+    from gateway import token_count as _token_count  # noqa: E402
+except ImportError:
+    import token_count as _token_count  # type: ignore[no-redef]  # noqa: E402
+
 # 可选插件框架 + NekoRouter 插件（插件处理器内部做运行时门禁，启停无需重启）。
 try:
     from gateway import plugins as _plugins  # noqa: E402
@@ -3602,20 +3608,29 @@ async def openai_models(request: Request = None):
 
 
 def _est_tokens(body: dict[str, Any]) -> int:
-    """粗估输入 token 数（~4 字符/token 启发式），供 T1 选档感知输入长度。"""
+    """估算输入 token 数：DeepSeek 家族用官方 V4 tokenizer（可用时）；其余 ~4 字符/token 启发式。"""
     total = 0
+    pieces: list[str] = []
     for m in body.get("messages") or []:
         if not isinstance(m, dict):
             continue
         c = m.get("content")
         if isinstance(c, str):
             total += len(c)
+            pieces.append(c)
         elif isinstance(c, list):
             for b in c:
                 if isinstance(b, dict):
                     t = b.get("text") or b.get("content")
                     if isinstance(t, str):
                         total += len(t)
+                        pieces.append(t)
+    if total <= 0:
+        return 0
+    if _token_count.is_deepseek_model(body.get("model")):
+        n = _token_count.count_text("\n".join(pieces))
+        if n:
+            return int(n)
     return total // 4
 
 
@@ -4792,6 +4807,10 @@ async def anthropic_count_tokens(request: Request):
             fn = call.get("function") or {}
             pieces.append(f"{fn.get('name', '')} {fn.get('arguments', '')}")
     flat = "\n".join(pieces)
+    if _token_count.is_deepseek_model(body.get("model")) or _token_count.is_deepseek_model(name):
+        n = _token_count.count_text(flat)
+        if n is not None:
+            return {"input_tokens": max(1, int(n))}
     root = backend.base()[:-3] if backend.base().endswith("/v1") else backend.base()
     try:
         response = await post_json_root(root, "/tokenize", {"content": flat})
