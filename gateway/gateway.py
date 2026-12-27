@@ -7713,7 +7713,7 @@ async def ui_metrics(window: int = 900, since: str | None = None,
             since_ts, until_ts = until_ts, since_ts
         eff = max(30, min(int(until_ts - since_ts), 30 * 86400))
         return _metrics_agg(eff, since=since_ts, until=until_ts, bucket=bucket)
-    return _metrics_agg(max(30, min(window, 7 * 86400)), bucket=bucket)
+    return _metrics_agg(max(30, min(window, 30 * 86400)), bucket=bucket)
 
 
 @app.get("/api/ui/metrics/history")
@@ -7806,7 +7806,7 @@ async def ui_analysis(dim: str = "model", window: int = 3600,
             win = int(window)
         except (TypeError, ValueError):
             win = 3600
-        win = max(60, min(win, 7 * 86400))
+        win = max(60, min(win, 30 * 86400))
         cut = now - win
         end_ts = now
     # 分桶随跨度放大，避免长区间时间维行数溢出（配合 rows[:200] 的截断）。
