@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/analysis.js — 按维度展开真实调用记账。 */
-import { $, emptyRow, esc, fmtInt, jsonFetch, statTile, syncSeg, wireSeg, toast } from "../core.js";
+import { $, emptyRow, esc, fmtInt, jsonFetch, modelDisplayName, statTile, syncSeg, wireSeg, toast } from "../core.js";
 import { downloadText, timestampName, toCsv } from "../export.js";
 import { byCurrencyRows, fmtMoney, fmtMoneyIn } from "../chart-data.js";
 
@@ -51,7 +51,8 @@ function anaRows(d) {
       const rate = r.n ? (r.errors / r.n) * 100 : 0;
       const nat = nativeSuffix(r);
       const title = `理论（全价） / 实际（含缓存折扣） · USD 原值 ${Number(r.cost_theoretical || 0).toFixed(6)} / ${Number(r.cost_actual || 0).toFixed(6)}${nat ? ` · ${nat}` : ""}`;
-      return `<tr><td class="mono">${esc(String(r.key))}</td><td>${fmtInt(r.n)}</td><td>${fmtInt(r.errors)}</td><td>${rate.toFixed(rate < 10 ? 1 : 0)}%</td><td>${fmtMs(r.avg_ms)}</td><td>${fmtMs(r.p95_ms)}</td><td class="mono-sm">${fmtInt(r.tokens_in)} / ${fmtInt(r.tokens_out)}</td><td class="mono-sm" title="${esc(title)}">${fmtUsd(r.cost_theoretical, billing)} / ${fmtUsd(r.cost_actual, billing)}</td></tr>`;
+      const keyLabel = anaState.dim === "model" ? modelDisplayName(r.key) : String(r.key);
+      return `<tr><td class="mono" title="${esc(String(r.key))}">${esc(keyLabel)}</td><td>${fmtInt(r.n)}</td><td>${fmtInt(r.errors)}</td><td>${rate.toFixed(rate < 10 ? 1 : 0)}%</td><td>${fmtMs(r.avg_ms)}</td><td>${fmtMs(r.p95_ms)}</td><td class="mono-sm">${fmtInt(r.tokens_in)} / ${fmtInt(r.tokens_out)}</td><td class="mono-sm" title="${esc(title)}">${fmtUsd(r.cost_theoretical, billing)} / ${fmtUsd(r.cost_actual, billing)}</td></tr>`;
     })
     .join("");
 }

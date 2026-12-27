@@ -270,6 +270,15 @@ function fmtCtx(value) {
   return `${n}`;
 }
 
+/* 主显示名绑定：按最近一次 overview.models（model_card.name 已含 display_name→id 回退）查显示名。 */
+function modelDisplayName(id) {
+  const key = String(id ?? "");
+  if (!key) return "";
+  const list = state.overview && Array.isArray(state.overview.models) ? state.overview.models : [];
+  const hit = list.find((m) => String(m.id) === key);
+  return (hit && (hit.name || hit.display_name)) || key;
+}
+
 function clockLabel(ts) {
   const d = new Date(ts * 1000);
   return d.toTimeString().slice(0, 8);
@@ -1407,7 +1416,7 @@ async function refreshPluginState() {
 }
 
 export { detailVars, DETAIL_DEFAULT,
-  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyOverviewStyle, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, mqRange, openOverlay, overlayStack, ovStyle, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, refreshPluginState, rel, renderAtlasToc, resetThemeCfg, saveMqRange, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, wireOverlayDismiss };
+  MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyOverviewStyle, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, modelDisplayName, mqRange, openOverlay, overlayStack, ovStyle, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, refreshPluginState, rel, renderAtlasToc, resetThemeCfg, saveMqRange, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, wireOverlayDismiss };
 export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl, positionAllSegs, ensureSegHl, segHTML, overlayDismissed, fmtBytesDec, fmtBytesBin, fmtAge, fmtUptime, clampTipLeft, tipLeftFor };
 export { NOVICE_PAGES, isNovicePage, audienceGate, normalizeAudience } from "./audience.js";
 export { ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp };

@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/models.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, act, askConfirm, closeOverlay, esc, fmtCtx, fmtInt, jsonFetch, openOverlay, pill, refreshOverview, skeleton, state, toast, wireOverlayDismiss } from "../core.js";
+import { $, $$, act, askConfirm, askText, closeOverlay, esc, fmtCtx, fmtInt, jsonFetch, openOverlay, pill, refreshOverview, skeleton, state, toast, wireOverlayDismiss } from "../core.js";
 import { providerDisplayName, refreshRegistry, renderApis } from "./providers.js";
 import { costMatchLabel } from "../chart-data.js";
 /* --------------------------------------------------------------- models */
@@ -52,8 +52,8 @@ function modelMatches(model, meta) {
   if (state.overridesOnly && !(meta?.overrides?.length)) return false;
   if (!state.query) return true;
   const regCfg = state.registry?.registry?.models?.[model.id] || {};
-  const haystack = [model.id, model.cfg.file, model.cfg.provider, model.cfg.backend,
-    model.cfg.quant, regCfg.provider, meta?.provider]
+  const haystack = [model.id, model.name, model.display_name, model.cfg.file, model.cfg.provider, model.cfg.backend,
+    model.cfg.quant, regCfg.provider, regCfg.display_name, meta?.provider, meta?.cfg?.display_name]
     .filter(Boolean).join(" ").toLowerCase();
   return haystack.includes(state.query);
 }
@@ -74,7 +74,7 @@ function modelSortCmp(a, b) {
   } else if (state.sort === "status") {
     cmp = statusRank(a) - statusRank(b);
   } else {
-    cmp = a.id.localeCompare(b.id);
+    cmp = String(a.name || a.id).localeCompare(String(b.name || b.id));
   }
   return cmp * dir || a.id.localeCompare(b.id);
 }
@@ -110,6 +110,7 @@ function modelRow(model, meta, onlineRow) {
     canStop ? `<button class="mini danger" data-act="stop" data-name="${esc(model.id)}" title="卸载 ${esc(model.id)}">卸载</button>` : "",
     `<button class="mini" data-act="pin" data-name="${esc(model.id)}" title="将 ${esc(model.id)} 设为默认模型">默认</button>`,
     meta ? `<button class="mini" data-act="edit" data-name="${esc(model.id)}" title="查看并编辑该模型的覆盖字段">属性</button>` : "",
+    !meta && !model.plugin ? `<button class="mini" data-act="rename" data-name="${esc(model.id)}" title="设置主显示名（不影响 ID 与路由）">显示名</button>` : "",
     ov.length ? `<button class="mini warn" data-restore="${esc(model.id)}" title="恢复继承：移除全部 ${ov.length} 项覆盖">恢复继承</button>` : "",
   ].filter(Boolean).join("");
   return `
@@ -156,6 +157,7 @@ function openModelEditor(modelId) {
     cfg: { ...(ent || {}) },
     ov: new Set(ent.overrides || []),
     draft: {
+      display_name: ent.display_name || "",
       ctx: ent.ctx,
       max_output: ent.max_output,
       reasoning: ent.reasoning === true,
@@ -320,7 +322,7 @@ function renderModelEditor() {
     </section>
     <section class="drawer-sec">
       <h4>显示</h4>
-      ${meField("display_name", "主显示名", textCtl("display_name", d.id), "仅影响界面与 /v1/models 的 name；不改 ID、不影响路由")}
+      ${meField("display_name", "主显示名", textCtl("display_name", st.model), "仅影响界面与 /v1/models 的 name；不改 ID、不影响路由；留空 = 模型 ID")}
     </section>
     <section class="drawer-sec">
       <h4>成本（每百万 token）</h4>
@@ -676,6 +678,9 @@ async function saveModelEditor() {
   const d = st.draft;
   const cfg = { ...(st.base || {}) };
   delete cfg.overrides;
+  const dn = String(d.display_name ?? "").trim();
+  if (dn) cfg.display_name = dn;
+  else delete cfg.display_name;
   if (d.ctx !== undefined) cfg.ctx = d.ctx;
   if (d.max_output !== undefined) cfg.max_output = d.max_output;
   cfg.reasoning = !!d.reasoning;
@@ -706,7 +711,7 @@ async function saveModelEditor() {
     });
     toast(`${st.model} 覆盖已保存`);
     closeOverlay($("#model-editor"));
-    await refreshProvidersData();
+    await Promise.all([refreshProvidersData(), refreshOverview()]);
   } catch (err) {
     $("#model-editor-status").textContent = `失败：${err.message || err}`;
   }
@@ -1013,6 +1018,37 @@ function clearModelFilters() {
   renderModels();
 }
 
+/* 主显示名（display_name）：仅影响界面与 /v1/models 的 name；不改 ID、不影响路由。空 = 回退模型 ID。 */
+async function renameModelDisplay(id) {
+  let models = state.registry?.registry?.models;
+  if (!models || !models[id]) {
+    try {
+      const r = await jsonFetch("/api/ui/registry");
+      state.registry = r;
+      models = r?.registry?.models || {};
+    } catch { /* 回落：以空 cfg 提交（update-model 会按当前模型合并） */ }
+  }
+  const cur = models?.[id]?.display_name || "";
+  const v = await askText("主显示名", cur, "留空 = 模型 ID（不改 ID、不影响路由）");
+  if (v === null || v === undefined) return;
+  const dn = String(v).trim();
+  const cfg = { ...(models?.[id] || {}) };
+  delete cfg.overrides;
+  if (dn) cfg.display_name = dn;
+  else delete cfg.display_name;
+  try {
+    await jsonFetch("/api/ui/registry", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "update-model", name: id, cfg }),
+    });
+    toast(dn ? `已设置主显示名 · ${id} → ${dn}` : `已恢复主显示名默认（${id}）`);
+    await Promise.all([refreshOverview(), refreshRegistry()]);
+  } catch (err) {
+    toast(`保存显示名失败：${err.message}`, "error");
+  }
+}
+
 async function restoreInherit(name) {
   if (state.busy.has(name)) return;
   const meta = providerIndex().get(name);
@@ -1041,4 +1077,4 @@ async function restoreInherit(name) {
   }
 }
 
-export { ME_MODS, MODALITY_LABEL, applyModelsBulk, bulkCoveredCount, bulkFields, bulkParentPid, bulkScope, clearModelFilters, meField, modelEntry, modelMatches, modelModalities, modelRow, modelSortCmp, modelsSkeletonRows, openModelEditor, providerIndex, refreshModelHealth, refreshProviders, refreshProvidersData, renderModelEditor, renderModels, renderModelsBulk, restoreInherit, restoreModelField, saveModelEditor, stateModels, statusRank, syncProviderOptions, syncSortIndicators, tableStatus, unhideModels, wireModelEditor };
+export { ME_MODS, MODALITY_LABEL, applyModelsBulk, bulkCoveredCount, bulkFields, bulkParentPid, bulkScope, clearModelFilters, meField, modelEntry, modelMatches, modelModalities, modelRow, modelSortCmp, modelsSkeletonRows, openModelEditor, providerIndex, refreshModelHealth, refreshProviders, refreshProvidersData, renameModelDisplay, renderModelEditor, renderModels, renderModelsBulk, restoreInherit, restoreModelField, saveModelEditor, stateModels, statusRank, syncProviderOptions, syncSortIndicators, tableStatus, unhideModels, wireModelEditor };

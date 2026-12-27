@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/metrics.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, emptyRow, esc, fmtAge, fmtBytesBin as fmtBytes, fmtCtx, fmtInt, jsonFetch, metricsWindow, positionSegHl, reduceMotion, refreshMetrics, state, statTile, syncSeg, tipLeftFor, toast, wireSeg } from "../core.js";
+import { $, $$, emptyRow, esc, fmtAge, fmtBytesBin as fmtBytes, fmtCtx, fmtInt, jsonFetch, metricsWindow, modelDisplayName, positionSegHl, reduceMotion, refreshMetrics, state, statTile, syncSeg, tipLeftFor, toast, wireSeg } from "../core.js";
 import { smoothPath } from "../../ui.js";
 import { budgetState, byCurrencyRows, fmtMoney, fmtMoneyIn, histGeometry, histSummary, mqHistoryQuery, mqRangeSecs, parseMqRange, parseUsageRange, seriesToBuckets, symbolForCurrency, usageAnalysisQuery, usageDaily, usageDailyColumns, usageDailyMax, usageMetricsQuery, usageRangeLabel, usageRangeSpec, usageRows, usageTotals, USAGE_PRESETS } from "../chart-data.js";
 import { fmtRangeLabel, mountRangePicker } from "../calendar-picker.js";
@@ -917,8 +917,9 @@ function renderUsage(data) {
     modelBody.innerHTML = data.model.length
       ? data.model.map((r) => {
           const title = usageCostTitle(r);
+          const disp = modelDisplayName(r.key);
           return `<tr>
-          <td class="mono">${esc(r.key)}</td>
+          <td class="mono" title="${esc(r.key)}">${esc(disp)}</td>
           <td class="mono">${fmtInt(r.n)}</td>
           <td class="mono">${fmtInt(r.tokensTotal)}</td>
           <td class="mono">${fmtInt(r.tokensCached)}</td>

@@ -4,7 +4,7 @@ import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyBrandPos
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
 import { wireConfigModes } from "./pages/config-modes.js";
 import { chartSeries, renderChart, saveChartSeries, wireLogs, wireUsage } from "./pages/metrics.js";
-import { applyModelsBulk, clearModelFilters, openModelEditor, renderModels, renderModelsBulk, restoreInherit, stateModels, unhideModels, wireModelEditor } from "./pages/models.js";
+import { applyModelsBulk, clearModelFilters, openModelEditor, renderModels, renderModelsBulk, renameModelDisplay, restoreInherit, stateModels, unhideModels, wireModelEditor } from "./pages/models.js";
 import { netAct, toggleNodesAll } from "./pages/net.js";
 import { wireAnalysis } from "./pages/analysis.js";
 import { renderStats } from "./pages/overview.js";
@@ -451,6 +451,10 @@ function wire() {
     if (!btn) return;
     if (btn.dataset.act === "edit") {
       openModelEditor(btn.dataset.name);
+      return;
+    }
+    if (btn.dataset.act === "rename") {
+      renameModelDisplay(btn.dataset.name);
       return;
     }
     const map = { start: "start", stop: "stop", pin: "pin-default" };

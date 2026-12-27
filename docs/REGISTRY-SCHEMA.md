@@ -94,6 +94,7 @@ registry 胜出（`_image_catalog()` / `_video_catalog()`）。
 | `path` | 本地模型文件路径 |
 | `ctx` / `ctx_source` | 上下文长度与来源（`modelsync` 写 `models.dev`；缺键不谎报 32768） |
 | `max_output` | 输出上限 |
+| `display_name` | 主显示名（WebUI 与 `/v1/models` 的 `name` 优先；空 = 回退模型 ID；不改 ID/路由；可经 `update-model` 或模型行「显示名」设置） |
 | `kind` | `text` / `image` / `video`（模态） |
 | `modalities` / `reasoning` / `tool_call` / `attachment` | 能力位（modelsync enrich） |
 | `cost` | 单价记录（只记不拒） |

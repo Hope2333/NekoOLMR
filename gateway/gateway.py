@@ -8147,6 +8147,10 @@ def _registry_save() -> str:
     _invalidate_cfg_cache()
     # base_url/key_path/proxy 可能被改 → 旧探活结论失效，清缓存让下次重探
     ONLINE_PROBE.clear()
+    # 主显示名/配置变化 → 总览短 TTL 缓存立即失效（否则保存后 1.5s 内仍返回旧名）
+    _OVERVIEW_CACHE["ts"] = -1e9
+    _OVERVIEW_CACHE["key"] = None
+    _OVERVIEW_CACHE["value"] = None
     return backup
 
 
@@ -8542,6 +8546,9 @@ def _validate_model_op(core: str, name: str, cfg: dict, *, is_image: bool):
         cerr = _validate_cost_cfg(cfg.get("cost"))
         if cerr is not None:
             return JSONResponse({"error": cerr}, status_code=400)
+        dn = cfg.get("display_name")
+        if dn is not None and (not isinstance(dn, str) or len(dn) > 200):
+            return JSONResponse({"error": "display_name 须为字符串（≤200 字符）"}, status_code=400)
     backend_kind = str(cfg.get("backend") or "").strip().lower()
     if core in ("add", "update") and backend_kind in ("online", "auto") and not is_image:
         err = _validate_online_cfg(cfg, is_image=False)
