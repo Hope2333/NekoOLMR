@@ -20,9 +20,11 @@ import path from "node:path";
 
 const CHROME = process.env.CHROME_BIN || "/usr/bin/chromium";
 const ALL_PAGES = [
-  "overview", "models", "providers", "keys", "teams", "sessions",
-  "metrics", "analysis", "investigate", "blueprints", "net", "nr", "wsprobe",
+  "overview", "models", "media", "sessions", "metrics", "providers", "keys", "net", "teams",
+  "investigate", "blueprints", "analysis", "nr", "components", "wsprobe",
 ];
+// 设置页 7 面板逐面板巡检（与 index.html 的 [data-set] 一一对应）
+const SET_PANES = ["rules", "apply", "global", "system", "appearance", "plugins", "ext"];
 const THEMES = { dark: "dark", light: "light", auto: "light" };
 
 function arg(name, dflt = null) {
@@ -283,6 +285,43 @@ async function main() {
             ].filter(Boolean).join(" ");
             const wflag = s.hasMain ? "" : "MAIN!";
             console.log(`${themeName.padEnd(5)} ${String(vp.w).padEnd(4)} ${name.padEnd(12)} STRUCT img=${s.imgNoAlt} name=${s.a11yNoName} icon=${s.iconNoLabel} dup=${dupN} form=${s.formUnlabeled} head=${s.headingSkip} h1=${s.h1} main=${s.hasMain ? "ok" : "WARN"}${sbad || wflag ? "  <<<" : ""}${sflags ? " " + sflags : ""}`);
+          }
+        }
+        if (name === "blueprints") {
+          // 设置 7 面板逐面板巡检：点 [data-set] 切换后跑同一 PROBE
+          for (const pane of SET_PANES) {
+            await evaluate(cdp, sessionId, `document.querySelector('[data-set="${pane}"]')?.click()`);
+            await sleep(450);
+            let pr;
+            try {
+              pr = await Promise.race([
+                evaluate(cdp, sessionId, PROBE),
+                new Promise((_, rej) => setTimeout(() => rej(new Error("probe 超时")), timeoutMs)),
+              ]);
+            } catch (e) {
+              pr = { page: null, sw: 0, cw: 0, sk: -1, empty: -1, unlabeled: -1, title: "", error: String(e.message) };
+            }
+            const pbad = !pr.page || pr.sw > pr.cw + 1 || pr.sk > 0 || pr.empty > 0 || pr.unlabeled > 0 || pr.error;
+            const prow = { theme: themeName, viewport: vp.w, name: `blueprints:${pane}`, check: "settings-pane", ...pr, bad: !!pbad };
+            rows.push(prow);
+            results.push(prow);
+            if (keepShots) {
+              try {
+                const shot = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false }, sessionId);
+                fs.writeFileSync(path.join(outDir, `${themeName}-${vp.w}-blueprints_${pane}.png`), Buffer.from(shot.data, "base64"));
+              } catch { /* 截图失败不致命 */ }
+            }
+            if (!asJson) {
+              const flags = [
+                pr.page ? "" : "PAGE!",
+                pr.sw > pr.cw + 1 ? "OVERFLOW" : "",
+                pr.sk > 0 ? `SK=${pr.sk}` : "",
+                pr.empty > 0 ? `EMPTY=${pr.empty}` : "",
+                pr.unlabeled > 0 ? `A11Y=${pr.unlabeled}` : "",
+                pr.error ? `ERR=${pr.error}` : "",
+              ].filter(Boolean).join(" ");
+              console.log(`${themeName.padEnd(5)} ${String(vp.w).padEnd(4)} set:${pane.padEnd(11)} ${String(pr.page || "-").padEnd(16)} sw=${pr.sw} cw=${pr.cw} ${flags}${flags ? "  <<<" : ""}`);
+            }
           }
         }
       }

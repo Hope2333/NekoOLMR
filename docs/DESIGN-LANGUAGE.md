@@ -425,9 +425,9 @@ FlClash 的核心手法：**层次靠色调，不靠阴影**。
 
 ### 11.7 审计与回归
 
-- `bun tools/ui-audit.mjs [--keep-shots] [--update-baseline]`：真实 Chromium，3 主题 × 2 视口 × 13 页 = 78 检查，违例退出码 1。
+- `bun tools/ui-audit.mjs [--keep-shots] [--update-baseline]`：真实 Chromium，3 主题 × 3 视口 × (15 路由 + 7 设置面板) + 15 结构卫生 = **213 检查**，违例退出码 1。`--pages` 可只跑指定页（设置面板随 `blueprints` 一起巡检）。
 
-- 基线：`.omo/evidence/ui-audit/baseline.json` + 78 张 PNG。
+- 基线：`.omo/evidence/ui-audit/baseline.json` + 198 张 PNG（`--keep-shots`）。
 
 ---
 

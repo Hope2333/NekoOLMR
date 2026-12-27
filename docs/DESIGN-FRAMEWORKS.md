@@ -130,7 +130,7 @@ PRESETS.push(["myframe", "prism", "solid", "normal"]);
 | 门禁 | 命令 | 期望 |
 |---|---|---|
 | 单元测试 | `bun test tests/ui/` | 全绿（10 文件，**156** 个 `test()`；实测：shell-viewport 26、frameworks-batch3 28、skins 20、frameworks-batch1 16、frameworks-batch2 15、theme 13、audience 12、canvas-dock 11、slots 10、design-details 5；156 = 8×3+2 的 26 + 其余 130） |
-| UI 审计 | `node tools/ui-audit.mjs` | `AUDIT OK`，**117 项** = 3 主题(dark/light/auto) × 3 视口(1440/834/**390**) × 13 页(overview/models/providers/keys/teams/sessions/metrics/analysis/investigate/blueprints/net/nr/wsprobe)。2026-12-15 实测 `AUDIT OK（117 检查）`、console 0 |
+| UI 审计 | `node tools/ui-audit.mjs` | `AUDIT OK`，**213 项** = 3 主题(dark/light/auto) × 3 视口(1440/834/**390**) × 22 巡检点(15 路由 overview/models/media/sessions/metrics/providers/keys/net/teams/investigate/blueprints/analysis/nr/components/wsprobe + 7 设置面板 blueprints:rules/apply/global/system/appearance/plugins/ext) + 15 结构卫生（每页 1 次）。`ALL_PAGES` 与 `core.js TITLES`、`SET_PANES` 与 `index.html` 面板由 `tests/ui/audit-contract.test.js` 契约强制 |
 | 三视口 | 1440×1000 · 834×1180 · 390×820 | 0 横向溢出 / 0 骨架残留 / 0 空卡 / 0 无可访问名 / console 0 |
 
 > 注：视口**含 390**（`tools/ui-audit.mjs` VIEWPORTS 明确列出 390×820 mobile:true；计划 IS-6 亦为
@@ -157,4 +157,4 @@ PRESETS.push(["myframe", "prism", "solid", "normal"]);
 - `bento` 卡片拖拽**触屏**需按钮兜底（拖拽 `cursor:grab` 主要针对指针设备）。
 - 4 个 `reserved` 壳（split/sidebar/command/workbench）拓扑已备、DOM 未接，不算「已支持」。
 - `DESIGNS` 首行注释「35 套」为过时值，与运行时 `DESIGNS.length=47` 不符——已在本节与 §1 标注。
-- 审计 `ALL_PAGES` 覆盖 13 页，未含未列出的新页（如将来新增页需同步进 audit 列表）。
+- 审计 `ALL_PAGES` 覆盖 15 路由 + 7 设置面板；新增页/面板由 `tests/ui/audit-contract.test.js` 契约测试强制同步（`ALL_PAGES == TITLES`、`SET_PANES == index.html 面板`）。
