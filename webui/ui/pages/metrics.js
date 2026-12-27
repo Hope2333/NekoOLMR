@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/metrics.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, emptyRow, esc, fmtAge, fmtBytesBin as fmtBytes, fmtCtx, fmtInt, jsonFetch, metricsWindow, positionSegHl, reduceMotion, refreshMetrics, state, statTile, syncSeg, toast, wireSeg } from "../core.js";
+import { $, $$, emptyRow, esc, fmtAge, fmtBytesBin as fmtBytes, fmtCtx, fmtInt, jsonFetch, metricsWindow, positionSegHl, reduceMotion, refreshMetrics, state, statTile, syncSeg, tipLeftFor, toast, wireSeg } from "../core.js";
 import { smoothPath } from "../../ui.js";
 import { budgetState, byCurrencyRows, fmtMoney, fmtMoneyIn, histGeometry, histSummary, mqHistoryQuery, mqRangeSecs, parseMqRange, parseUsageRange, seriesToBuckets, symbolForCurrency, usageAnalysisQuery, usageDaily, usageDailyColumns, usageDailyMax, usageMetricsQuery, usageRangeLabel, usageRangeSpec, usageRows, usageTotals, USAGE_PRESETS } from "../chart-data.js";
 import { fmtRangeLabel, mountRangePicker } from "../calendar-picker.js";
@@ -515,7 +515,9 @@ function wireHistHover() {
       const tcached = Number(p.tokens_cached) || 0, tcw = Number(p.tokens_cache_write) || 0, treason = Number(p.tokens_reasoning) || 0;
       const ttotal = Number(p.tokens_total) || tin + tout;
       tip.innerHTML = `<b>${histFmtTs(p.ts)}</b> 调用 ${fmtInt(p.n || 0)} · 均 ${fmtInt(Math.round(p.avg_ms || 0))}ms · P95 ${fmtInt(Math.round(p.p95_ms || 0))}ms · 错 ${fmtInt(p.errors || 0)} · 复合 Tokens 合计 ${fmtInt(ttotal)} · 入 ${fmtInt(tin)} · 出 ${fmtInt(tout)} · 缓存命中 ${fmtInt(tcached)} · 缓存写入 ${fmtInt(tcw)} · 推理 ${fmtInt(treason)}`;
-      tip.style.left = `${((x / d.g.W) * 100).toFixed(2)}%`;
+      const wr = wrap ? wrap.getBoundingClientRect() : rect;
+      const anchor = (x / d.g.W) * rect.width + (rect.left - wr.left);
+      tip.style.left = `${tipLeftFor(tip, anchor, wr.width)}px`;
       tip.classList.add("on");
     }
   });
@@ -558,7 +560,9 @@ function wireChartHover() {
       } else {
         tip.innerHTML = `<b>${histFmtTs(b.t)}</b> 调用 ${fmtInt(b.n)} · P95 ${fmtInt(Math.round(b.p95))}ms · 错 ${fmtInt(b.err)}`;
       }
-      tip.style.left = `${((x / d.width) * 100).toFixed(2)}%`;
+      const wr = wrap ? wrap.getBoundingClientRect() : rect;
+      const anchor = (x / d.width) * rect.width + (rect.left - wr.left);
+      tip.style.left = `${tipLeftFor(tip, anchor, wr.width)}px`;
       tip.classList.add("on");
     }
   });
@@ -807,7 +811,10 @@ function wireUsageDailyHover() {
     if (!day) return;
     tip.innerHTML = esc(usageTip(day, d.billing));
     const cx = d.padL + i * d.stepX + d.stepX / 2;
-    tip.style.left = `${((cx / d.width) * 100).toFixed(2)}%`;
+    const wrap = svg.closest(".hist-wrap");
+    const wr = wrap ? wrap.getBoundingClientRect() : rect;
+    const anchor = (cx / d.width) * rect.width + (rect.left - wr.left);
+    tip.style.left = `${tipLeftFor(tip, anchor, wr.width)}px`;
     tip.classList.add("on");
   });
   svg.addEventListener("pointerleave", hide);

@@ -3,7 +3,7 @@
  * 与 V3 的 #stats/#probes/#online-grid/#recent-body 并存而不冲突。数据源仍是同一份
  * /api/ui/overview + /api/ui/metrics（core.js 轮询后分发）。
  */
-import { $, $$, act, clockLabel, emptyRow, esc, fmtCtx, fmtInt, reduceMotion, state } from "../core.js";
+import { $, $$, act, clockLabel, emptyRow, esc, fmtCtx, fmtInt, reduceMotion, state, tipLeftFor } from "../core.js";
 import { sparkFromSeries, fmtMoney } from "../chart-data.js";
 
 const ROOT_ID = "ov-legacy";
@@ -258,7 +258,9 @@ function wireSpark(el) {
     const p = d.b.p95[i];
     tip.innerHTML = "<b>" + label + "</b> 调用 " + d.b.counts[i] + " · 错误 " + d.b.errs[i]
       + " · p95 " + (p == null ? "—" : p + "ms");
-    tip.style.left = (rel * 100).toFixed(2) + "%";
+    const wr = wrap.getBoundingClientRect();
+    const anchor = rel * rect.width + (rect.left - wr.left);
+    tip.style.left = `${tipLeftFor(tip, anchor, wr.width)}px`;
     tip.classList.add("on");
   });
   svg.addEventListener("pointerleave", hide);

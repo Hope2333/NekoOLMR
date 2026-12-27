@@ -135,3 +135,25 @@ export function smoothPath(points) {
   return d;
 }
 
+/**
+ * 悬浮信息条水平夹紧（图表 hover tooltip 共用；避开过左/过右出界）：
+ * tip 需为 `position:absolute` + `transform: translate(-50%, …)` 的居中锚点写法。
+ * 返回应写入 `tip.style.left` 的像素值：锚点尽量居中，但左右边缘不越出容器。
+ * - tipWidth ≤ 0 / containerW ≤ 0（隐形或未布局）→ 原样返回锚点；
+ * - tip 宽于容器 → 贴容器左缘（配合 CSS max-width 不横向溢出）。
+ */
+export function clampTipLeft(tipWidth, anchorPx, containerW) {
+  const w = Number(tipWidth) || 0;
+  const W = Number(containerW) || 0;
+  const a = Number(anchorPx) || 0;
+  if (w <= 0 || W <= 0) return a;
+  const half = w / 2;
+  const maxLeft = Math.max(half, W - half);
+  return Math.min(Math.max(a, Math.min(half, maxLeft)), maxLeft);
+}
+
+/** 悬浮信息条夹紧的 DOM 便利包装：读 tip.offsetWidth，返回 left(px)。 */
+export function tipLeftFor(tip, anchorPx, containerW) {
+  return clampTipLeft(tip ? tip.offsetWidth : 0, anchorPx, containerW);
+}
+

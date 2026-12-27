@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · pages/overview.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, act, clockLabel, emptyRow, esc, fmtCtx, fmtInt, pill, reduceMotion, rel, state } from "../core.js";
+import { $, $$, act, clockLabel, emptyRow, esc, fmtCtx, fmtInt, pill, reduceMotion, rel, state, tipLeftFor } from "../core.js";
 import { hudLampState } from "../hud.js";
 import { sparkFromSeries, fmtMoney } from "../chart-data.js";
 /* --------------------------------------------------------------- overview */
@@ -285,7 +285,9 @@ function wireSpark(el) {
     const p = d.b.p95[i];
     tip.innerHTML = "<b>" + label + "</b> 调用 " + d.b.counts[i] + " · 错误 " + d.b.errs[i]
       + " · p95 " + (p == null ? "—" : p + "ms");
-    tip.style.left = (rel * 100).toFixed(2) + "%";
+    const wr = wrap.getBoundingClientRect();
+    const anchor = rel * rect.width + (rect.left - wr.left);
+    tip.style.left = `${tipLeftFor(tip, anchor, wr.width)}px`;
     tip.classList.add("on");
   });
   svg.addEventListener("pointerleave", hide);

@@ -1,5 +1,5 @@
 /* NekoOLMR WebUI · core.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
-import { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, segHTML, overlayDismissed, fmtBytesDec, fmtBytesBin, fmtAge, fmtUptime } from "../ui.js";
+import { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, segHTML, overlayDismissed, fmtBytesDec, fmtBytesBin, fmtAge, fmtUptime, clampTipLeft, tipLeftFor } from "../ui.js";
 import { refreshBlueprints } from "./pages/blueprints.js";
 import { loadHistory, loadUsage, refreshLogs, renderBars, renderChart, renderMetricStats } from "./pages/metrics.js";
 import { refreshProviders, renderModels } from "./pages/models.js";
@@ -1408,7 +1408,7 @@ async function refreshPluginState() {
 
 export { detailVars, DETAIL_DEFAULT,
   MOBILE_MORE, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyOverviewStyle, applyPage, applyShell, applyTheme, applyThemeCfg, askConfirm, askText, clockLabel, closeOverlay, cycleTheme, ddifyAll, dialogDone, finishDialog, fmtCtx, fmtInt, focusables, initDropdowns, jsonFetch, loadTiles, metricsWindow, mqRange, openOverlay, overlayStack, ovStyle, positionMtabInd, positionRail, prepareDialog, reduceMotion, refreshMetrics, refreshOverview, refreshPluginState, rel, renderAtlasToc, resetThemeCfg, saveMqRange, saveTiles, setLink, showPage, state, testOnline, themeCfg, toast, trapKeys, wireOverlayDismiss };
-export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl, positionAllSegs, ensureSegHl, segHTML, overlayDismissed, fmtBytesDec, fmtBytesBin, fmtAge, fmtUptime };
+export { $, $$, esc, pill, statTile, emptyRow, skeleton, probeToast, applyRailMode, applyNavMode, applyBrandPos, syncSeg, wireSeg, positionSegHl, positionAllSegs, ensureSegHl, segHTML, overlayDismissed, fmtBytesDec, fmtBytesBin, fmtAge, fmtUptime, clampTipLeft, tipLeftFor };
 export { NOVICE_PAGES, isNovicePage, audienceGate, normalizeAudience } from "./audience.js";
 export { ACCENT_STEPS, ACCENT_SWATCHES, PALETTES, PRESETS, RAMP_COUNTS, RAMP_KINDS, accentRamp };
 export { DESIGNS, applyDesign };
