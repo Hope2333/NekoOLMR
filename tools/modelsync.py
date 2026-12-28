@@ -6,6 +6,8 @@ Shape: {providerId: {id, env, npm, api, name, doc, models: {modelId: {id, name, 
 
 Contract (GAP-10 / plan todo 14):
   * ONLY add/update. Never delete or rename any model in registry["models"].
+  * v2 registry（有 ``providers`` 键）：online 模型的真源是 provider 子条目覆盖差量；
+    enrich 写入子条目（及顶层派生镜像），保证网关重载后仍生效。
   * Never touch non-model top-level keys (default, idle_seconds, port_pool,
     image_models, online_groups, templates) nor per-model boundary fields
     (backend, base_url, key_path, proxy, model_prefix, group, tiers, prefer, upstream_model, id, kind, note).
@@ -213,9 +215,56 @@ def compute_target(model_id: str, current: dict, indexes: dict) -> tuple[dict, d
 # --------------------------------------------------------------------------- #
 # sync engine
 # --------------------------------------------------------------------------- #
+_V2_META_KEYS = ("id", "models", "enabled", "provider_group")
+
+
+def _is_v2(registry: dict) -> bool:
+    return isinstance(registry.get("providers"), dict)
+
+
+def effective_models(registry: dict) -> dict:
+    """Return the model view the gateway would see after ``_rebuild_mirror()``.
+
+    v1（无 ``providers``）直接返回顶层 ``models``。v2 下顶层 ``models`` 只是派生镜像：
+    非 online 条目留在顶层，online 条目由启用的 provider 基座 + 子条目覆盖合并而来。
+    """
+    models = registry.get("models") or {}
+    if not _is_v2(registry):
+        return models
+    out: dict = {}
+    for name, cfg in models.items():
+        if str((cfg or {}).get("backend") or "").lower() != "online":
+            out[name] = cfg
+    for provider in (registry.get("providers") or {}).values():
+        if not isinstance(provider, dict):
+            continue
+        if not bool(provider.get("enabled", True)):
+            continue
+        base = {
+            k: v for k, v in provider.items()
+            if k not in _V2_META_KEYS and v is not None
+        }
+        for child, override in (provider.get("models") or {}).items():
+            merged = dict(base)
+            merged.update(override or {})
+            out[child] = merged
+    return out
+
+
+def _find_child_override(registry: dict, model_id: str) -> dict | None:
+    """v2 下找到包含 model_id 的 provider 子条目 dict（可原地修改）。"""
+    for provider in (registry.get("providers") or {}).values():
+        if not isinstance(provider, dict):
+            continue
+        children = provider.get("models") or {}
+        if model_id in children and isinstance(children[model_id], dict):
+            return children[model_id]
+    return None
+
+
 def build_diff(registry: dict, indexes: dict) -> dict:
     """Compute per-model diff without mutating registry. Returns the diff document."""
-    models = registry.get("models") or {}
+    models = effective_models(registry)
     per_model = []
     changes = 0
     enriched = 0
@@ -255,17 +304,29 @@ def build_diff(registry: dict, indexes: dict) -> dict:
 
 
 def apply_diff(registry: dict, diff: dict) -> dict:
-    """Return a deep-copied registry with the diff applied (add/update only)."""
+    """Return a deep-copied registry with the diff applied (add/update only).
+
+    v2 下 online 模型的 source of truth 是 provider 子条目覆盖差量：改动同时写入
+    顶层镜像（使其与文件一致）与包含该模型的 provider 子条目，保证网关
+    ``_rebuild_mirror()`` 重载后 enrich 仍然生效。非 online 模型只在顶层。
+    """
     new_reg = copy.deepcopy(registry)
+    v2 = _is_v2(new_reg)
     models = new_reg.get("models") or {}
     for entry in diff["models"]:
         model_id = entry["model"]
-        # recompute target to get authoritative values (diff already carries them)
-        current = models.get(model_id)
-        if current is None or not isinstance(current, dict):
+        changes = entry["changed_fields"]
+        if not changes:
             continue
-        for field, ch in entry["changed_fields"].items():
-            current[field] = ch["new"]
+        current = models.get(model_id)
+        if isinstance(current, dict):
+            for field, ch in changes.items():
+                current[field] = ch["new"]
+        if v2:
+            override = _find_child_override(new_reg, model_id)
+            if override is not None:
+                for field, ch in changes.items():
+                    override[field] = ch["new"]
     return new_reg
 
 
