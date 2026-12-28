@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "probes": [
+    {
+      "id": "health",
+      "method": "GET",
+      "path": "/health",
+      "expect": {"status": 200}
+    },
+    {
+      "id": "root",
+      "method": "GET",
+      "path": "/",
+      "expect": {"status": 200, "keys": ["service", "ui", "models"]}
+    },
+    {
+      "id": "v1_models",
+      "method": "GET",
+      "path": "/v1/models",
+      "expect": {
+        "status": 200,
+        "object": "list",
+        "schema_items": [{"path": "data", "schema": "model-card"}]
+      }
+    },
+    {
+      "id": "v1beta_models",
+      "method": "GET",
+      "path": "/v1beta/models",
+      "expect": {"status": 200, "keys": ["models"]}
+    },
+    {
+      "id": "ui_overview",
+      "method": "GET",
+      "path": "/api/ui/overview",
+      "expect": {"status": 200, "schema": "overview"}
+    },
+    {
+      "id": "ui_metrics",
+      "method": "GET",
+      "path": "/api/ui/metrics?window=3600",
+      "expect": {"status": 200, "schema": "metrics"}
+    },
+    {
+      "id": "ui_analysis",
+      "method": "GET",
+      "path": "/api/ui/analysis?dim=model&window=3600",
+      "expect": {"status": 200, "schema": "analysis"}
+    },
+    {
+      "id": "ui_billing",
+      "method": "GET",
+      "path": "/api/ui/billing",
+      "expect": {"status": 200, "schema": "billing"}
+    },
+    {
+      "id": "ui_settlement",
+      "method": "GET",
+      "path": "/api/ui/settlement",
+      "expect": {"status": 200, "schema": "settlement"}
+    },
+    {
+      "id": "net_status",
+      "method": "GET",
+      "path": "/api/net/status",
+      "expect": {"status": 200, "schema": "net-status"}
+    },
+    {
+      "id": "ui_metrics_history",
+      "method": "GET",
+      "path": "/api/ui/metrics/history",
+      "expect": {"status": 200}
+    },
+    {
+      "id": "ui_storage",
+      "method": "GET",
+      "path": "/api/ui/storage",
+      "expect": {"status": 200}
+    },
+    {
+      "id": "error_unknown_model",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "body": {"model": "GP/no-such-model-conf", "messages": [{"role": "user", "content": "hi"}]},
+      "expect": {
+        "status": 404,
+        "schema": "error",
+        "fields": {"error.type": "invalid_request_error"}
+      }
+    },
+    {
+      "id": "error_bad_json",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "headers": {"Content-Type": "application/json"},
+      "body": "not json",
+      "expect": {
+        "status": 400,
+        "schema": "error",
+        "fields": {"error.type": "invalid_request_error"}
+      }
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+# T1 证据（2026-12-28，活体生产网关 http://127.0.0.1:8100）
+#
+# 偏差与实测结论（重要）：
+# A. error_unknown_model：裸未知模型（如 "no-such-model-conf"）在活体上被路由到在线上游
+#    → 503 neko.upstream_error(model_missing)，耗时不稳定（实测 0.34s / 12.4s / 31.6s，随上游而变化），
+#    不适合作为 10s 超时的稳定契约探针；改用 GP 前缀未知模型 "GP/no-such-model-conf"
+#    → 本地确定性 404 invalid_request_error（0.01s，gateway/gateway.py:2386 _gp_translate），
+#    与计划 §4 期望的「404 + error schema」一致。裸未知模型实测记录在此备查。
+# B. ui_overview 在活体上 FAIL：真契约问题（未改 gateway/schema，按边界仅报告）。
+#    contracts/schemas/overview.schema.json 的 models[].required = [id,name,object,cfg,runtime]，
+#    runtime.required 含 static/running/port/active；但 gateway/gateway.py:6576-6625
+#    `_plugin_model_entries()` 注入的 nekorouter 插件模型条目（models[50..59]，如 big-pickle）
+#    没有 name，runtime 只有 {online,available,plugin}。schema 写于插件模型并入之前，已漂移。
+#    修复方向（超出 T1 边界，留给后续）：或网关插件条目补齐 name/runtime 键，或 overview.schema.json 放宽。
+# C. 结论：14 条探针 13 PASS / 1 FAIL（ui_overview，B 项），exit=1；
+#    其余验收项（--only、桩自检 exit=1、probes.json 自检）全部通过。
+
+### 1) 全量 --base (活体 8100)
+$ python3 tools/conformance.py --base http://127.0.0.1:8100 --json-out /tmp/conf-base.json
+PASS health
+PASS root
+PASS v1_models
+PASS v1beta_models
+FAIL ui_overview (schema:overview: $.models[50]: 缺少必需键 'name'; $.models[50].runtime: 缺少必需键 'static'; $.models[50].runtime: 缺少必需键 'running'; $.models[50].runtime: 缺少必需键 'port'; $.models[50].runtime: 缺少必需键 'active')
+PASS ui_metrics
+PASS ui_analysis
+PASS ui_billing
+PASS ui_settlement
+PASS net_status
+PASS ui_metrics_history
+PASS ui_storage
+PASS error_unknown_model
+PASS error_bad_json
+SUMMARY total=14 passed=13 failed=1
+EXIT=1
+
+### 2) --only health,v1_models
+$ python3 tools/conformance.py --base http://127.0.0.1:8100 --only health,v1_models
+PASS health
+PASS v1_models
+SUMMARY total=2 passed=2 failed=0
+EXIT=0
+
+### 3) 自检有效性：坏 /v1/models 桩（stdlib http.server）→ 应 exit 1
+$ python3 - <<EOF  (起桩 :18931 返回 {"object":"list","data":[{"id":1}]})
+PASS health
+FAIL v1_models (schema_items:data:model-card: data[0]: $: 缺少必需键 'name'; data[0]: $: 缺少必需键 'object'; data[0]: $.id: 期望类型 string，实际 int（值 1）)
+SUMMARY total=2 passed=1 failed=1
+EXIT=1
+
+### 4) probes.json 合法性自检
+$ python3 -c ...（version==1 / id 唯一 / schema 引用存在 / total>=12）
+probes.json OK: total=14 ids=['health', 'root', 'v1_models', 'v1beta_models', 'ui_overview', 'ui_metrics', 'ui_analysis', 'ui_billing', 'ui_settlement', 'net_status', 'ui_metrics_history', 'ui_storage', 'error_unknown_model', 'error_bad_json'] refs=['analysis', 'billing', 'error', 'metrics', 'model-card', 'net-status', 'overview', 'settlement']
+
+### 5) 报告 JSON 抽样（/tmp/conf-base.json 摘要）
+{"impl": "base", "base": "http://127.0.0.1:8100", "started_at": "2026-12-28T15:35:09Z", "summary": {"total": 14, "passed": 13, "failed": 1}, "failed_probes": ["ui_overview"]}
+  FAIL ui_overview [{"name": "schema:overview", "ok": false, "detail": "$.models[50]: 缺少必需键 'name'; $.models[50].runtime: 缺少必需键 'static'; $.models[50].runtime: 缺少必需键 'running'; $.models[50].runtime: 缺少必需键 'port'; $.models[50].runtime: 缺少必需键 'active'"}]
