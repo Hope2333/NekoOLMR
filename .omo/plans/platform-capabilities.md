@@ -108,7 +108,8 @@ P0.1 `contract-export` 已产出对外契约资产（89 路由、10 schema、16 
 
 ### Wave 2 — 统一能力探测模块 + 单元测试
 
-- [ ] 2. `gateway/capabilities.py` 统一探测与降级模块 + `tests/test_capabilities.py`
+- [x] 2. `gateway/capabilities.py` 统一探测与降级模块 + `tests/test_capabilities.py`
+  - 完成（2026-12-29）：`gateway/capabilities.py`（585 行，纯 stdlib，11 能力固定表 + probe/probe_all/run_cmd/_which/TTL 缓存/clear_cache）+ `tests/test_capabilities.py`（338 行，19 用例覆盖 T2 六类用例）；`pytest tests/test_capabilities.py -q` 19 passed，全量 `pytest tests/ -q` 1456 passed/4 skipped；实测快照与说明见 `.omo/evidence/platform-capabilities/T2-capabilities.txt`。与 `contracts/capabilities/capabilities.snapshot.json`（T1 占位）有差异，仅报告未改契约文件（回填归 T5）。
   - What to do:
     - 新建 `gateway/capabilities.py`（纯 stdlib；不 import `gateway/gateway.py`、不 import fastapi）：
       - `CAPABILITIES: tuple[str, ...]` 固定常量表（与 `docs/CAPABILITIES.md` 一一对应）。

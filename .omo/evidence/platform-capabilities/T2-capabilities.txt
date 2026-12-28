@@ -1,0 +1,173 @@
+# P0.3 T2 证据：gateway/capabilities.py + tests/test_capabilities.py
+
+日期：2026-12-29
+基线：HEAD 20fbf1c（未提交工作区；本任务只新增 `gateway/capabilities.py`、`tests/test_capabilities.py`、本证据文件，并勾选计划 T2）
+平台：linux x86_64
+
+## 1. 实测 probe_all() 快照
+
+来源命令：
+~/.venvs/neko-test/bin/python -c "import json; from gateway import capabilities as c; print(json.dumps(c.probe_all(), ensure_ascii=False, indent=2))"
+
+```json
+{
+  "schema_version": "1",
+  "platform": {
+    "os": "linux",
+    "arch": "x86_64"
+  },
+  "capabilities": {
+    "gpu": {
+      "available": false,
+      "reason": "nonzero_exit",
+      "tool_path": "/usr/bin/nvidia-smi",
+      "version": null,
+      "detail": {
+        "returncode": 6,
+        "stdout": "No devices were found\n"
+      }
+    },
+    "fs_mounts": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/proc/mounts",
+      "version": null,
+      "detail": {
+        "path": "/home/miao/Projects/NekoOLMR",
+        "fstype": "zfs",
+        "mount": "/home",
+        "total_bytes": 1240316903424,
+        "free_bytes": 472440111104,
+        "used_bytes": 767876792320
+      }
+    },
+    "compsize": {
+      "available": false,
+      "reason": "missing_binary",
+      "tool_path": null,
+      "version": null,
+      "detail": {}
+    },
+    "zfs": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/zfs",
+      "version": null,
+      "detail": {
+        "stdout": "1.35\tcompressratio\n773968203776\tused\n1039000375808\tlogicalused\n",
+        "returncode": 0,
+        "applicable": true
+      }
+    },
+    "ffmpeg": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/ffmpeg",
+      "version": "ffmpeg version n9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+      "detail": {
+        "path": "/usr/bin/ffmpeg"
+      }
+    },
+    "ffprobe": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/ffprobe",
+      "version": "ffprobe version n9.0.2 Copyright (c) 2007-2026 the FFmpeg developers",
+      "detail": {
+        "duration_s": null
+      }
+    },
+    "git": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/git",
+      "version": "git version 2.56.0",
+      "detail": {
+        "commit": "20fbf1c66422e0784cd1c4443f5f8c73b857be99",
+        "short": "20fbf1c",
+        "branch": "master",
+        "describe": "20fbf1c",
+        "date": "2026-12-29T00:29:21+08:00",
+        "subject": "docs(capabilities): P0.3 T1 能力清单与契约（11 能力 + schema/inventory/snapshot）+ P3.1 nekomo-go-fork 计划",
+        "dirty": true,
+        "remote": "https://github.com/Hope2333/NekoOLMR.git"
+      }
+    },
+    "chromium": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/chromium",
+      "version": null,
+      "detail": {
+        "source": "default_path"
+      }
+    },
+    "xz": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/xz",
+      "version": "xz (XZ Utils) 5.8.4",
+      "detail": {}
+    },
+    "paddle_worker": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/home/miao/.venvs/ocr/bin/python",
+      "version": null,
+      "detail": {
+        "paddle_python": "/home/miao/.venvs/ocr/bin/python",
+        "paddle_worker": "/home/miao/Projects/NekoOLMR/ocr/paddle_worker.py"
+      }
+    },
+    "service_manager": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/systemctl",
+      "version": "systemd 262 (262.1-1-arch)",
+      "detail": {
+        "manager": "systemd"
+      }
+    }
+  }
+}
+```
+
+## 2. 与 contracts/capabilities/capabilities.snapshot.json 的差异（仅报告，未改契约文件）
+
+- 契约文件是 T1 结构占位（`_note` 标明「不是实测结果」，11 个能力全为 `probe_failed` + `detail.placeholder=true`）。
+- 实测快照与其差异：gpu=`nonzero_exit`（nvidia-smi 可执行但本机无 GPU 设备，rc=6）、compsize=`missing_binary`（未安装），其余 9 个能力 `available=true` 并带真实 detail。
+- 契约文件未改动；是否回填由 T5（计划 Wave 5）决定。
+
+## 3. 验收命令输出要点
+
+### 3.1 单元测试
+命令：`~/.venvs/neko-test/bin/python -m pytest tests/test_capabilities.py -q`
+结果：`19 passed in 0.50s`（exit 0）
+
+### 3.2 实测探测
+命令：`~/.venvs/neko-test/bin/python -c "from gateway import capabilities as c; s=c.probe_all(); print(sorted(s['capabilities'])); print({k:(v['available'],v['reason']) for k,v in s['capabilities'].items()})"`
+结果：
+- 键集合：`['chromium', 'compsize', 'ffmpeg', 'ffprobe', 'fs_mounts', 'git', 'gpu', 'paddle_worker', 'service_manager', 'xz', 'zfs']`（与 `CAPABILITIES` 一致）
+- `{'gpu': (False, 'nonzero_exit'), 'fs_mounts': (True, None), 'compsize': (False, 'missing_binary'), 'zfs': (True, None), 'ffmpeg': (True, None), 'ffprobe': (True, None), 'git': (True, None), 'chromium': (True, None), 'xz': (True, None), 'paddle_worker': (True, None), 'service_manager': (True, None)}`
+
+### 3.3 import AST 检查
+命令：`~/.venvs/neko-test/bin/python -c "import ast,pathlib; t=ast.parse(pathlib.Path('gateway/capabilities.py').read_text()); mods={n.module for n in ast.walk(t) if isinstance(n,ast.ImportFrom)}|{a.name for n in ast.walk(t) if isinstance(n,ast.Import) for a in n.names}; print(sorted(m for m in mods if m))"`
+结果：`['__future__', 'copy', 'json', 'os', 'pathlib', 'platform', 'shutil', 'subprocess', 'sys', 'time', 'typing']`（全部 stdlib；无 fastapi/httpx/requests/gateway.gateway）
+
+### 3.4 全量测试
+命令：`~/.venvs/neko-test/bin/python -m pytest tests/ -q`
+结果：`1456 passed, 4 skipped, 1 warning in 40.33s`（0 failed）
+
+### 3.5 文件规模
+- `gateway/capabilities.py`：585 行
+- `tests/test_capabilities.py`：338 行
+
+## 4. 实现要点
+
+- `CAPABILITIES` 固定 11 个能力 id，与 docs/CAPABILITIES.md §1 一一对应。
+- `probe(name)` 返回 `{available, reason, tool_path, version, detail}`；未知能力 / 任何异常 → `probe_failed`，永不抛；`available=true` 时 reason 强制 `null`。
+- `probe_all()` 返回 `{schema_version:"1", platform:{os,arch}, capabilities:{...}}`，`os` 归一为 linux/darwin/win32。
+- `run_cmd(name, args, timeout)` 先查能力（`_which` 缓存），`OSError`/`SubprocessError`/`TimeoutExpired`/`FileNotFoundError` 记录 `last_reason(name)` 并返回 None，永不抛；非零返回码记录 `nonzero_exit` 但仍返回 CompletedProcess。
+- `_which(binary)` 是唯一 `shutil.which` 调用处；进程内 TTL 缓存 5s（`_CACHE` + `time.monotonic`），`clear_cache()` 清空 `_CACHE`/`_WHICH`/`_REASONS`。
+- 平台门控：非 linux 的 `fs_mounts`/`compsize` → `not_supported_platform`；win32 的 `zfs`/`paddle_worker` → `not_supported_platform`；`service_manager` 按平台映射 systemctl/launchctl/schtasks。
+- 模块顶层无 POSIX-only 常量求值；在 sys.platform 被改成 win32 时（先导入 stdlib shutil）import 不炸（测试覆盖）。
