@@ -1,0 +1,398 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nekolmr.local/contracts/schemas/metrics.schema.json",
+  "title": "NekoOLMR UI metrics response",
+  "description": "/api/ui/metrics 响应（gateway/gateway.py:7796 ui_metrics → _metrics_agg L7603）。字段名取自 127.0.0.1:8100 活体响应。",
+  "type": "object",
+  "required": [
+    "window_seconds",
+    "range",
+    "calls",
+    "series",
+    "series_meta",
+    "calls_meta",
+    "rollup",
+    "summary",
+    "cache",
+    "cost",
+    "sessions",
+    "retry",
+    "usage",
+    "billing"
+  ],
+  "properties": {
+    "window_seconds": {"type": "integer"},
+    "range": {
+      "type": "object",
+      "required": ["since", "until"],
+      "properties": {
+        "since": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+        "until": {"anyOf": [{"type": "number"}, {"type": "null"}]}
+      },
+      "additionalProperties": true
+    },
+    "calls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ts", "status", "ms", "model", "backend"],
+        "properties": {
+          "ts": {"type": "number"},
+          "status": {"type": "integer"},
+          "ms": {"type": "number"},
+          "model": {"type": "string"},
+          "backend": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "series": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "ts",
+          "n",
+          "errors",
+          "avg_ms",
+          "p95_ms",
+          "tokens_in",
+          "tokens_out",
+          "tokens_total",
+          "tokens_cached",
+          "tokens_cache_write",
+          "tokens_reasoning"
+        ],
+        "properties": {
+          "ts": {"type": "number"},
+          "n": {"type": "integer"},
+          "errors": {"type": "integer"},
+          "avg_ms": {"type": "number"},
+          "p95_ms": {"type": "number"},
+          "tokens_in": {"type": "integer"},
+          "tokens_out": {"type": "integer"},
+          "tokens_total": {"type": "integer"},
+          "tokens_cached": {"type": "integer"},
+          "tokens_cache_write": {"type": "integer"},
+          "tokens_reasoning": {"type": "integer"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "series_meta": {
+      "type": "object",
+      "required": ["bucket", "points"],
+      "properties": {
+        "bucket": {"type": "integer"},
+        "points": {"type": "integer"}
+      },
+      "additionalProperties": true
+    },
+    "calls_meta": {
+      "type": "object",
+      "required": ["schema", "fields", "limit", "returned", "truncated"],
+      "properties": {
+        "schema": {"type": "string"},
+        "fields": {"type": "array", "items": {"type": "string"}},
+        "limit": {"type": "integer"},
+        "returned": {"type": "integer"},
+        "truncated": {"type": "boolean"}
+      },
+      "additionalProperties": true
+    },
+    "rollup": {
+      "type": "array",
+      "items": {"type": "object"}
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "total",
+        "errors",
+        "avg_ms",
+        "p50_ms",
+        "p95_ms",
+        "max_ms",
+        "by_backend",
+        "status_buckets",
+        "tokens_per_sec",
+        "tokens_in",
+        "tokens_out",
+        "tokens_total",
+        "tokens_prompt",
+        "tokens_cached",
+        "tokens_cache_write",
+        "tokens_reasoning"
+      ],
+      "properties": {
+        "total": {"type": "integer"},
+        "errors": {"type": "integer"},
+        "avg_ms": {"type": "number"},
+        "p50_ms": {"type": "number"},
+        "p95_ms": {"type": "number"},
+        "max_ms": {"type": "number"},
+        "by_backend": {
+          "type": "object",
+          "additionalProperties": {"type": "integer"}
+        },
+        "status_buckets": {
+          "type": "object",
+          "properties": {
+            "ok": {"type": "integer"},
+            "rate_limited": {"type": "integer"},
+            "client_error": {"type": "integer"},
+            "server_error": {"type": "integer"}
+          },
+          "additionalProperties": true
+        },
+        "tokens_per_sec": {"type": "number"},
+        "tokens_in": {"type": "integer"},
+        "tokens_out": {"type": "integer"},
+        "tokens_total": {"type": "integer"},
+        "tokens_prompt": {"type": "integer"},
+        "tokens_cached": {"type": "integer"},
+        "tokens_cache_write": {"type": "integer"},
+        "tokens_reasoning": {"type": "integer"}
+      },
+      "additionalProperties": true
+    },
+    "cache": {
+      "type": "object",
+      "required": [
+        "cached_tokens",
+        "prompt_tokens",
+        "hit_ratio",
+        "saved_tokens",
+        "saved_usd_est",
+        "priced_models"
+      ],
+      "properties": {
+        "cached_tokens": {"type": "integer"},
+        "prompt_tokens": {"type": "integer"},
+        "hit_ratio": {"type": "number"},
+        "saved_tokens": {"type": "integer"},
+        "saved_usd_est": {"type": "number"},
+        "priced_models": {"type": "integer"}
+      },
+      "additionalProperties": true
+    },
+    "cost": {
+      "type": "object",
+      "required": [
+        "theoretical_usd",
+        "actual_usd",
+        "saved_usd",
+        "priced",
+        "priced_calls",
+        "currency",
+        "currency_rate",
+        "by_model",
+        "by_time_tier",
+        "by_currency"
+      ],
+      "properties": {
+        "theoretical_usd": {"type": "number"},
+        "actual_usd": {"type": "number"},
+        "saved_usd": {"type": "number"},
+        "priced": {"type": "boolean"},
+        "priced_calls": {"type": "integer"},
+        "currency": {"type": "string"},
+        "currency_rate": {"type": "number"},
+        "by_model": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "theoretical_usd": {"type": "number"},
+              "actual_usd": {"type": "number"},
+              "saved_usd": {"type": "number"},
+              "priced": {"type": "boolean"},
+              "priced_calls": {"type": "integer"},
+              "currency": {"type": "string"},
+              "currency_rate": {"type": "number"}
+            },
+            "additionalProperties": true
+          }
+        },
+        "by_time_tier": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "calls": {"type": "integer"},
+              "theoretical_usd": {"type": "number"},
+              "actual_usd": {"type": "number"},
+              "saved_usd": {"type": "number"}
+            },
+            "additionalProperties": true
+          }
+        },
+        "by_currency": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "calls": {"type": "integer"},
+              "priced_calls": {"type": "integer"},
+              "actual_native": {"type": "number"},
+              "theoretical_native": {"type": "number"},
+              "saved_native": {"type": "number"},
+              "actual_usd": {"type": "number"},
+              "theoretical_usd": {"type": "number"},
+              "saved_usd": {"type": "number"}
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "sessions": {
+      "type": "object",
+      "required": ["tracked", "active", "ttl_seconds", "max_ctx", "top"],
+      "properties": {
+        "tracked": {"type": "integer"},
+        "active": {"type": "integer"},
+        "ttl_seconds": {"type": "number"},
+        "max_ctx": {"type": "integer"},
+        "top": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["sid", "calls", "max_ctx", "last"],
+            "properties": {
+              "sid": {"type": "string"},
+              "calls": {"type": "integer"},
+              "max_ctx": {"type": "integer"},
+              "last": {"type": "number"}
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "retry": {
+      "type": "object",
+      "required": [
+        "retries",
+        "hedge_wins",
+        "hedge_waves",
+        "cooldown_disabled",
+        "exhausted",
+        "local_limited",
+        "budget_exhausted",
+        "degenerate",
+        "key_rotated",
+        "transport",
+        "by_class",
+        "net_bypass_retries"
+      ],
+      "properties": {
+        "retries": {"type": "integer"},
+        "hedge_wins": {"type": "integer"},
+        "hedge_waves": {"type": "integer"},
+        "cooldown_disabled": {"type": "integer"},
+        "exhausted": {"type": "integer"},
+        "local_limited": {"type": "integer"},
+        "budget_exhausted": {"type": "integer"},
+        "degenerate": {"type": "integer"},
+        "key_rotated": {"type": "integer"},
+        "transport": {"type": "integer"},
+        "by_class": {
+          "type": "object",
+          "additionalProperties": {"type": "integer"}
+        },
+        "net_bypass_retries": {
+          "type": "object",
+          "required": ["total", "by_provider"],
+          "properties": {
+            "total": {"type": "integer"},
+            "by_provider": {"type": "object"}
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "usage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "backend",
+          "model",
+          "calls",
+          "tokens_in",
+          "tokens_out",
+          "errors",
+          "p50_ms",
+          "p95_ms",
+          "last_ts"
+        ],
+        "properties": {
+          "backend": {"type": "string"},
+          "model": {"type": "string"},
+          "calls": {"type": "integer"},
+          "tokens_in": {"type": "integer"},
+          "tokens_out": {"type": "integer"},
+          "errors": {"type": "integer"},
+          "p50_ms": {"type": "number"},
+          "p95_ms": {"type": "number"},
+          "last_ts": {"type": "number"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "billing": {
+      "type": "object",
+      "required": [
+        "currency",
+        "rate",
+        "rates",
+        "symbol",
+        "base",
+        "defaults",
+        "fx_source",
+        "fx"
+      ],
+      "properties": {
+        "currency": {"type": "string"},
+        "rate": {"type": "number"},
+        "rates": {"type": "object", "additionalProperties": {"type": "number"}},
+        "symbol": {"type": "string"},
+        "base": {"type": "string"},
+        "defaults": {"type": "object", "additionalProperties": {"type": "number"}},
+        "fx_source": {"type": "string"},
+        "fx": {
+          "type": "object",
+          "required": [
+            "source",
+            "source_url",
+            "fetched_at",
+            "upstream_updated_at",
+            "provider",
+            "stale",
+            "error",
+            "sources",
+            "ttl_s"
+          ],
+          "properties": {
+            "source": {"type": "string"},
+            "source_url": {"type": "string"},
+            "fetched_at": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+            "upstream_updated_at": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+            "provider": {"type": "string"},
+            "stale": {"type": "boolean"},
+            "error": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "sources": {"type": "object", "additionalProperties": {"type": "string"}},
+            "ttl_s": {"type": "number"}
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

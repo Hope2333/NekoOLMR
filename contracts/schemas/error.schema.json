@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nekolmr.local/contracts/schemas/error.schema.json",
+  "title": "NekoOLMR error envelope",
+  "description": "四类错误体：OpenAI 默认（error.message/type/code）、Anthropic（type:error）、Ollama（error 字符串）、Gemini（error.code/message/status）。出处：gateway/gateway.py:3512 error_payload。",
+  "type": "object",
+  "required": ["error"],
+  "properties": {
+    "error": {
+      "description": "对象（OpenAI/Anthropic/Gemini）或字符串（Ollama），具体由 anyOf 约束",
+      "anyOf": [{"type": "object"}, {"type": "string"}]
+    },
+    "type": {"type": "string"}
+  },
+  "anyOf": [
+    {
+      "description": "OpenAI 默认 / backend_unavailable / SSE 错误帧：{error:{message,type,code?}}",
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["message", "type"],
+          "properties": {
+            "message": {"type": "string"},
+            "type": {"type": "string"},
+            "code": {"anyOf": [{"type": "integer"}, {"type": "string"}]}
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    {
+      "description": "Anthropic：{type:\"error\",error:{type,message}}",
+      "type": "object",
+      "required": ["type", "error"],
+      "properties": {
+        "type": {"type": "string", "enum": ["error"]},
+        "error": {
+          "type": "object",
+          "required": ["type", "message"],
+          "properties": {
+            "type": {"type": "string"},
+            "message": {"type": "string"}
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    {
+      "description": "Ollama：{error:\"…\"}",
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    {
+      "description": "Gemini：{error:{code,message,status}}",
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["code", "message", "status"],
+          "properties": {
+            "code": {"type": "integer"},
+            "message": {"type": "string"},
+            "status": {"type": "string"}
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nekolmr.local/contracts/schemas/net-status.schema.json",
+  "title": "NekoOLMR net layer status response",
+  "description": "/api/net/status 响应（gateway/gateway.py:11142 net_status；降级时 available=false 仍 200）。字段名取自活体响应。",
+  "type": "object",
+  "required": [
+    "available",
+    "running",
+    "pid",
+    "mixed_port",
+    "ec_url",
+    "nodes",
+    "egress",
+    "updated_at"
+  ],
+  "properties": {
+    "available": {"type": "boolean"},
+    "running": {"type": "boolean"},
+    "pid": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+    "mixed_port": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+    "ec_url": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    "nodes": {
+      "type": "object",
+      "required": ["total", "alive", "selected"],
+      "properties": {
+        "total": {"type": "integer"},
+        "alive": {"type": "integer"},
+        "selected": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "egress": {
+      "type": "object",
+      "required": ["ip", "country", "ms"],
+      "properties": {
+        "ip": {"type": "string"},
+        "country": {"type": "string"},
+        "ms": {"type": "number"}
+      },
+      "additionalProperties": true
+    },
+    "updated_at": {"type": "string"}
+  },
+  "additionalProperties": true
+}

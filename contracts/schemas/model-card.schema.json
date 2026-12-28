@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nekolmr.local/contracts/schemas/model-card.schema.json",
+  "title": "NekoOLMR model card",
+  "description": "/v1/models 的 data 条目（gateway/gateway.py:3622 openai_models；overview.models 条目同构并附带 cfg/runtime）。宽松 required 仅 id/name/object。",
+  "type": "object",
+  "required": ["id", "name", "object"],
+  "properties": {
+    "id": {"type": "string"},
+    "name": {"type": "string"},
+    "object": {"type": "string", "enum": ["model"]},
+    "created": {"type": "integer"},
+    "owned_by": {"type": "string"},
+    "context_length": {"type": "integer"},
+    "capabilities": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "meta": {
+      "type": "object",
+      "properties": {
+        "parameters": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "quantization": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "backend": {"type": "string"},
+        "provider": {"anyOf": [{"type": "string"}, {"type": "null"}]}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

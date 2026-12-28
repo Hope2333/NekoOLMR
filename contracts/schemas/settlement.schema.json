@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nekolmr.local/contracts/schemas/settlement.schema.json",
+  "title": "NekoOLMR UI settlement response",
+  "description": "/api/ui/settlement 响应（gateway/gateway.py:10434 ui_settlement）。字段名取自活体响应。",
+  "type": "object",
+  "required": ["period", "billing", "spend", "cost", "budget"],
+  "properties": {
+    "period": {
+      "type": "object",
+      "required": ["label", "start", "end"],
+      "properties": {
+        "label": {"type": "string"},
+        "start": {"type": "number"},
+        "end": {"type": "number"}
+      },
+      "additionalProperties": true
+    },
+    "billing": {
+      "type": "object",
+      "required": [
+        "currency",
+        "rate",
+        "rates",
+        "symbol",
+        "base",
+        "defaults",
+        "fx_source",
+        "fx"
+      ],
+      "properties": {
+        "currency": {"type": "string"},
+        "rate": {"type": "number"},
+        "rates": {"type": "object", "additionalProperties": {"type": "number"}},
+        "symbol": {"type": "string"},
+        "base": {"type": "string"},
+        "defaults": {"type": "object", "additionalProperties": {"type": "number"}},
+        "fx_source": {"type": "string"},
+        "fx": {
+          "type": "object",
+          "required": [
+            "source",
+            "source_url",
+            "fetched_at",
+            "upstream_updated_at",
+            "provider",
+            "stale",
+            "error",
+            "sources",
+            "ttl_s"
+          ],
+          "properties": {
+            "source": {"type": "string"},
+            "source_url": {"type": "string"},
+            "fetched_at": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+            "upstream_updated_at": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+            "provider": {"type": "string"},
+            "stale": {"type": "boolean"},
+            "error": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "sources": {"type": "object", "additionalProperties": {"type": "string"}},
+            "ttl_s": {"type": "number"}
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "spend": {
+      "type": "object",
+      "required": ["usd", "display", "currency", "symbol"],
+      "properties": {
+        "usd": {"type": "number"},
+        "display": {"type": "number"},
+        "currency": {"type": "string"},
+        "symbol": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "cost": {
+      "type": "object",
+      "required": [
+        "theoretical_usd",
+        "actual_usd",
+        "saved_usd",
+        "priced_calls",
+        "by_currency"
+      ],
+      "properties": {
+        "theoretical_usd": {"type": "number"},
+        "actual_usd": {"type": "number"},
+        "saved_usd": {"type": "number"},
+        "priced_calls": {"type": "integer"},
+        "by_currency": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "calls",
+              "priced_calls",
+              "actual_native",
+              "theoretical_native",
+              "saved_native",
+              "actual_usd",
+              "theoretical_usd",
+              "saved_usd"
+            ],
+            "properties": {
+              "calls": {"type": "integer"},
+              "priced_calls": {"type": "integer"},
+              "actual_native": {"type": "number"},
+              "theoretical_native": {"type": "number"},
+              "saved_native": {"type": "number"},
+              "actual_usd": {"type": "number"},
+              "theoretical_usd": {"type": "number"},
+              "saved_usd": {"type": "number"}
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "budget": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "limit",
+        "used_display",
+        "pct",
+        "over",
+        "warn"
+      ],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "limit": {"type": "number"},
+        "used_display": {"type": "number"},
+        "pct": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+        "over": {"type": "boolean"},
+        "warn": {"type": "boolean"}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

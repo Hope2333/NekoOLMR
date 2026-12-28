@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nekolmr.local/contracts/schemas/costing.schema.json",
+  "title": "NekoOLMR costing estimate / aggregate",
+  "description": "gateway/costing.py:273 estimate 与 gateway/costing.py:415 aggregate 的输出。anyOf：单次估算 或 多行聚合。",
+  "type": "object",
+  "required": ["theoretical_usd", "actual_usd", "saved_usd"],
+  "properties": {
+    "theoretical_usd": {"type": "number"},
+    "actual_usd": {"type": "number"},
+    "saved_usd": {"type": "number"},
+    "priced": {"type": "boolean"},
+    "priced_calls": {"type": "integer"},
+    "currency": {"type": "string"},
+    "currency_rate": {"type": "number"},
+    "time_tier": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    "discount": {"type": "number"},
+    "theoretical_native": {"type": "number"},
+    "actual_native": {"type": "number"},
+    "saved_native": {"type": "number"},
+    "by_model": {"type": "object"},
+    "by_time_tier": {"type": "object"},
+    "by_currency": {"type": "object"}
+  },
+  "anyOf": [
+    {
+      "description": "estimate()：单次调用费用估算（金额 round 6）",
+      "type": "object",
+      "required": [
+        "theoretical_usd",
+        "actual_usd",
+        "saved_usd",
+        "theoretical_native",
+        "actual_native",
+        "saved_native",
+        "priced",
+        "time_tier",
+        "discount",
+        "currency",
+        "currency_rate"
+      ],
+      "properties": {
+        "theoretical_usd": {"type": "number"},
+        "actual_usd": {"type": "number"},
+        "saved_usd": {"type": "number"},
+        "theoretical_native": {"type": "number"},
+        "actual_native": {"type": "number"},
+        "saved_native": {"type": "number"},
+        "priced": {"type": "boolean"},
+        "time_tier": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "discount": {"type": "number"},
+        "currency": {"type": "string"},
+        "currency_rate": {"type": "number"}
+      },
+      "additionalProperties": true
+    },
+    {
+      "description": "aggregate()：多行聚合（total + by_model + by_time_tier + by_currency）",
+      "type": "object",
+      "required": [
+        "theoretical_usd",
+        "actual_usd",
+        "saved_usd",
+        "priced",
+        "priced_calls",
+        "currency",
+        "currency_rate",
+        "by_model",
+        "by_time_tier",
+        "by_currency"
+      ],
+      "properties": {
+        "theoretical_usd": {"type": "number"},
+        "actual_usd": {"type": "number"},
+        "saved_usd": {"type": "number"},
+        "priced": {"type": "boolean"},
+        "priced_calls": {"type": "integer"},
+        "currency": {"type": "string"},
+        "currency_rate": {"type": "number"},
+        "by_model": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "theoretical_usd",
+              "actual_usd",
+              "saved_usd",
+              "priced",
+              "priced_calls",
+              "currency",
+              "currency_rate"
+            ],
+            "properties": {
+              "theoretical_usd": {"type": "number"},
+              "actual_usd": {"type": "number"},
+              "saved_usd": {"type": "number"},
+              "priced": {"type": "boolean"},
+              "priced_calls": {"type": "integer"},
+              "currency": {"type": "string"},
+              "currency_rate": {"type": "number"}
+            },
+            "additionalProperties": true
+          }
+        },
+        "by_time_tier": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["calls", "theoretical_usd", "actual_usd", "saved_usd"],
+            "properties": {
+              "calls": {"type": "integer"},
+              "theoretical_usd": {"type": "number"},
+              "actual_usd": {"type": "number"},
+              "saved_usd": {"type": "number"}
+            },
+            "additionalProperties": true
+          }
+        },
+        "by_currency": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "calls",
+              "priced_calls",
+              "actual_native",
+              "theoretical_native",
+              "saved_native",
+              "actual_usd",
+              "theoretical_usd",
+              "saved_usd"
+            ],
+            "properties": {
+              "calls": {"type": "integer"},
+              "priced_calls": {"type": "integer"},
+              "actual_native": {"type": "number"},
+              "theoretical_native": {"type": "number"},
+              "saved_native": {"type": "number"},
+              "actual_usd": {"type": "number"},
+              "theoretical_usd": {"type": "number"},
+              "saved_usd": {"type": "number"}
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  ]
+}

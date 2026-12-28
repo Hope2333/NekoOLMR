@@ -1,0 +1,214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nekolmr.local/contracts/schemas/registry.schema.json",
+  "title": "NekoOLMR registry",
+  "description": "gateway/registry.json 顶层结构与 model 条目（宽松，additionalProperties true）。只写属性名，不写任何密钥值。",
+  "type": "object",
+  "required": [
+    "default",
+    "idle_seconds",
+    "port_pool",
+    "models",
+    "image_models",
+    "video_models",
+    "templates",
+    "tool_mode",
+    "providers",
+    "teams",
+    "blueprints",
+    "plugins",
+    "version",
+    "settings",
+    "provider_groups"
+  ],
+  "properties": {
+    "default": {"type": "string"},
+    "idle_seconds": {"type": "number"},
+    "port_pool": {
+      "type": "array",
+      "items": {"type": "integer"}
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["backend", "kind"],
+        "properties": {
+          "backend": {"type": "string"},
+          "kind": {"type": "string"},
+          "ctx_source": {"type": "string"},
+          "display_name": {"type": "string"},
+          "note": {"type": "string"},
+          "provider": {"type": "string"},
+          "provider_id": {"type": "string"},
+          "provider_display_name": {"type": "string"},
+          "upstream_model": {"type": "string"},
+          "base_url": {"type": "string"},
+          "url": {"type": "string"},
+          "key_path": {"type": "string"},
+          "proxy": {"type": "string"},
+          "proxy_mode": {"type": "string"},
+          "ctx": {"type": "integer"},
+          "max_output": {"type": "integer"},
+          "quant": {"type": "string"},
+          "params": {"type": "string"},
+          "file": {"type": "string"},
+          "path": {"type": "string"},
+          "mmproj": {"type": "string"},
+          "device": {"type": "string"},
+          "n_gpu_layers": {"type": "integer"},
+          "threads": {"type": "integer"},
+          "temp": {"type": "number"},
+          "top_p": {"type": "number"},
+          "top_k": {"type": "integer"},
+          "presence_penalty": {"type": "number"},
+          "team": {"type": "string"},
+          "group": {"type": "string"},
+          "aliases": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object"}]}},
+          "modalities": {"type": "object"},
+          "attachment": {"type": "boolean"},
+          "accounts": {"type": "array", "items": {"type": "object"}},
+          "tiers": {"anyOf": [{"type": "array"}, {"type": "object"}]},
+          "cost": {"type": "object"},
+          "retry": {"type": "object"},
+          "tool_call": {"anyOf": [{"type": "boolean"}, {"type": "object"}]},
+          "reasoning": {"anyOf": [{"type": "boolean"}, {"type": "string"}, {"type": "object"}]},
+          "override": {"anyOf": [{"type": "string"}, {"type": "array"}, {"type": "object"}]},
+          "extra_args": {"type": "array"},
+          "model_prefix": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": true
+      }
+    },
+    "image_models": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["kind", "provider", "provider_id", "upstream_model"],
+        "properties": {
+          "backend": {"type": "string"},
+          "kind": {"type": "string"},
+          "provider": {"type": "string"},
+          "provider_id": {"type": "string"},
+          "upstream_model": {"type": "string"},
+          "base_url": {"type": "string"},
+          "key_path": {"type": "string"},
+          "proxy": {"type": "string"},
+          "ctx": {"type": "integer"},
+          "note": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "video_models": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["kind", "provider", "provider_id", "upstream_model"],
+        "properties": {
+          "kind": {"type": "string"},
+          "provider": {"type": "string"},
+          "provider_id": {"type": "string"},
+          "upstream_model": {"type": "string"},
+          "note": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "providers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "backend": {"type": "string"},
+          "base_url": {"type": "string"},
+          "key_path": {"type": "string"},
+          "proxy_mode": {"type": "string"},
+          "provider_display_name": {"type": "string"},
+          "provider_group": {"type": "string"},
+          "blueprint": {"type": "string"},
+          "models": {"anyOf": [{"type": "array"}, {"type": "object"}]},
+          "accounts": {"type": "array", "items": {"type": "object"}},
+          "retry": {"type": "object"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "teams": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "kind": {"type": "string"},
+          "name": {"type": "string"},
+          "passthrough": {"type": "boolean"},
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {"type": "string"}
+              },
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "templates": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "type": {"type": "string"},
+          "note": {"type": "string"},
+          "fields": {"type": "object"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "tool_mode": {"type": "string"},
+    "blueprints": {"type": "object"},
+    "plugins": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "enabled": {"type": "boolean"},
+          "config": {"type": "object"}
+        },
+        "additionalProperties": true
+      }
+    },
+    "version": {"type": "integer"},
+    "settings": {
+      "type": "object",
+      "properties": {
+        "metrics_max": {"type": "integer"},
+        "metrics_flush_s": {"type": "number"},
+        "session_ttl_s": {"type": "number"},
+        "team_probe_cooldown_s": {"type": "number"},
+        "model_hide_after": {"type": "integer"},
+        "model_hide_ttl_s": {"type": "number"},
+        "t1_reserve_mib": {"type": "integer"},
+        "net_proxy_mode": {"type": "string"},
+        "billing_currency": {"type": "string"},
+        "fx_source": {"type": "string"},
+        "lan_access": {"type": "boolean"},
+        "billing_budget_monthly": {"type": "number"},
+        "fx_usd_cny": {"type": "number"},
+        "fx_usd_eur": {"type": "number"},
+        "fx_usd_hkd": {"type": "number"},
+        "fx_usd_gbp": {"type": "number"}
+      },
+      "additionalProperties": true
+    },
+    "provider_groups": {
+      "type": "array",
+      "items": {"type": "object"}
+    }
+  },
+  "additionalProperties": true
+}

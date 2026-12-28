@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nekolmr.local/contracts/schemas/billing.schema.json",
+  "title": "NekoOLMR UI billing response",
+  "description": "/api/ui/billing 响应（gateway/gateway.py:10259 ui_billing；_billing_cfg 结构）。字段名取自活体响应。",
+  "type": "object",
+  "required": [
+    "currency",
+    "rate",
+    "rates",
+    "symbol",
+    "base",
+    "defaults",
+    "fx_source",
+    "fx"
+  ],
+  "properties": {
+    "currency": {"type": "string"},
+    "rate": {"type": "number"},
+    "rates": {
+      "type": "object",
+      "additionalProperties": {"type": "number"}
+    },
+    "symbol": {"type": "string"},
+    "base": {"type": "string"},
+    "defaults": {
+      "type": "object",
+      "additionalProperties": {"type": "number"}
+    },
+    "fx_source": {"type": "string"},
+    "fx": {
+      "type": "object",
+      "required": [
+        "source",
+        "source_url",
+        "fetched_at",
+        "upstream_updated_at",
+        "provider",
+        "stale",
+        "error",
+        "sources",
+        "ttl_s"
+      ],
+      "properties": {
+        "source": {"type": "string"},
+        "source_url": {"type": "string"},
+        "fetched_at": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+        "upstream_updated_at": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+        "provider": {"type": "string"},
+        "stale": {"type": "boolean"},
+        "error": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "sources": {
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        },
+        "ttl_s": {"type": "number"}
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

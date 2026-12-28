@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nekolmr.local/contracts/schemas/analysis.schema.json",
+  "title": "NekoOLMR UI analysis response",
+  "description": "/api/ui/analysis 响应（gateway/gateway.py:7870 ui_analysis）。字段名取自活体响应 dim=model&window=3600。",
+  "type": "object",
+  "required": [
+    "dim",
+    "window",
+    "since",
+    "until",
+    "bucket",
+    "total",
+    "errors",
+    "avg_ms",
+    "p95_ms",
+    "tokens_total",
+    "tokens_cached",
+    "tokens_prompt",
+    "tokens_cache_write",
+    "tokens_reasoning",
+    "cost",
+    "settlement",
+    "billing",
+    "rows"
+  ],
+  "properties": {
+    "dim": {"type": "string"},
+    "window": {"type": "integer"},
+    "since": {"type": "number"},
+    "until": {"type": "number"},
+    "bucket": {"type": "integer"},
+    "total": {"type": "integer"},
+    "errors": {"type": "integer"},
+    "avg_ms": {"type": "number"},
+    "p95_ms": {"type": "number"},
+    "tokens_total": {"type": "integer"},
+    "tokens_cached": {"type": "integer"},
+    "tokens_prompt": {"type": "integer"},
+    "tokens_cache_write": {"type": "integer"},
+    "tokens_reasoning": {"type": "integer"},
+    "cost": {
+      "type": "object",
+      "required": [
+        "theoretical_usd",
+        "actual_usd",
+        "saved_usd",
+        "priced_calls",
+        "by_currency"
+      ],
+      "properties": {
+        "theoretical_usd": {"type": "number"},
+        "actual_usd": {"type": "number"},
+        "saved_usd": {"type": "number"},
+        "priced_calls": {"type": "integer"},
+        "by_currency": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "calls": {"type": "integer"},
+              "priced_calls": {"type": "integer"},
+              "actual_native": {"type": "number"},
+              "theoretical_native": {"type": "number"},
+              "saved_native": {"type": "number"},
+              "actual_usd": {"type": "number"},
+              "theoretical_usd": {"type": "number"},
+              "saved_usd": {"type": "number"}
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "settlement": {
+      "type": "object",
+      "required": ["by_currency"],
+      "properties": {
+        "by_currency": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "calls": {"type": "integer"},
+              "priced_calls": {"type": "integer"},
+              "actual_native": {"type": "number"},
+              "theoretical_native": {"type": "number"},
+              "saved_native": {"type": "number"},
+              "actual_usd": {"type": "number"},
+              "theoretical_usd": {"type": "number"},
+              "saved_usd": {"type": "number"}
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "billing": {
+      "type": "object",
+      "required": [
+        "currency",
+        "rate",
+        "rates",
+        "symbol",
+        "base",
+        "defaults",
+        "fx_source",
+        "fx"
+      ],
+      "properties": {
+        "currency": {"type": "string"},
+        "rate": {"type": "number"},
+        "rates": {"type": "object", "additionalProperties": {"type": "number"}},
+        "symbol": {"type": "string"},
+        "base": {"type": "string"},
+        "defaults": {"type": "object", "additionalProperties": {"type": "number"}},
+        "fx_source": {"type": "string"},
+        "fx": {
+          "type": "object",
+          "required": [
+            "source",
+            "source_url",
+            "fetched_at",
+            "upstream_updated_at",
+            "provider",
+            "stale",
+            "error",
+            "sources",
+            "ttl_s"
+          ],
+          "properties": {
+            "source": {"type": "string"},
+            "source_url": {"type": "string"},
+            "fetched_at": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+            "upstream_updated_at": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+            "provider": {"type": "string"},
+            "stale": {"type": "boolean"},
+            "error": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "sources": {"type": "object", "additionalProperties": {"type": "string"}},
+            "ttl_s": {"type": "number"}
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "key",
+          "n",
+          "errors",
+          "avg_ms",
+          "p95_ms",
+          "tokens_in",
+          "tokens_out",
+          "tokens_total",
+          "tokens_cached",
+          "tokens_cache_write",
+          "tokens_reasoning",
+          "cost_theoretical",
+          "cost_actual",
+          "cost_saved",
+          "priced_calls",
+          "cost_currency",
+          "cost_actual_native",
+          "cost_theoretical_native"
+        ],
+        "properties": {
+          "key": {"type": "string"},
+          "n": {"type": "integer"},
+          "errors": {"type": "integer"},
+          "avg_ms": {"type": "number"},
+          "p95_ms": {"type": "number"},
+          "tokens_in": {"type": "integer"},
+          "tokens_out": {"type": "integer"},
+          "tokens_total": {"type": "integer"},
+          "tokens_cached": {"type": "integer"},
+          "tokens_cache_write": {"type": "integer"},
+          "tokens_reasoning": {"type": "integer"},
+          "cost_theoretical": {"type": "number"},
+          "cost_actual": {"type": "number"},
+          "cost_saved": {"type": "number"},
+          "priced_calls": {"type": "integer"},
+          "cost_currency": {"type": "string"},
+          "cost_actual_native": {"type": "number"},
+          "cost_theoretical_native": {"type": "number"}
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}
