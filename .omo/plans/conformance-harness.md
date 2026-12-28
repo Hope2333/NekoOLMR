@@ -76,7 +76,7 @@ P0.1 `contract-export` 已产出契约资产（`docs/CONTRACT.md` 89 路由、`c
 
 ### Wave 2 — 沙盒启动 + conformance registry + 5 类故障注入
 
-- [ ] 2. 实现启动/清理（`--impl python`、`--cmd <template>`）+ `contracts/conformance/registry.json` + mock 上游 + 5 类故障探针 + `NEKO_UPSTREAM_TIMEOUT` seam
+- [x] 2. 实现启动/清理（`--impl python`、`--cmd <template>`）+ `contracts/conformance/registry.json` + mock 上游 + 5 类故障探针 + `NEKO_UPSTREAM_TIMEOUT` seam
   - What to do:
     - `tools/conformance.py` 加 `Sandbox`：`tempfile.mkdtemp` 建 `home/ state/`；写 dummy key 文件；生成 conformance registry（模板 `contracts/conformance/registry.json` 替换 `{{MOCK_PORT}}`/`{{KEY_FILE}}`）；设 env：`HOME`、`GATEWAY_REGISTRY`、`GATEWAY_PORT`、`GATEWAY_METRICS_STATE`、`GATEWAY_TELEMETRY_DIR`、`NEKO_FX_STATE`、`NEKO_MODEL_COSTS_PATH`（复制 `gateway/model_costs.json` 或留空）、`NEKO_NET_DISABLED=1`、`NEKO_LOG_LEVEL=ERROR`、`NEKO_PVL_HEALTH=http://127.0.0.1:1/health`、`NEKO_UPSTREAM_TIMEOUT=2`；`--impl python` 预设在 `subprocess.Popen([sys.executable, "gateway/gateway.py"], env=…)`；`--cmd` 支持占位 `{python} {registry} {port} {home}`（用 `shlex.split` 后 fill）；轮询 `GET /health` 最多 60s；结束时 SIGTERM→5s→SIGKILL，清理临时目录；打印/记录启动日志到临时文件（失败时输出末 30 行）。
     - `contracts/conformance/registry.json`：最小 registry（`default: "conf-ok"`、`idle_seconds`、`models`: `conf-ok`、`conf-429`、`conf-500`、`conf-hang`、`conf-cut`、`conf-slow` 各 `{backend:"online", base_url:"http://127.0.0.1:{{MOCK_PORT}}/f/<mode>/v1", key_path:"{{KEY_FILE}}", ctx:8192, max_output:512, retry:{max:1, on:{rate_limit:[{kind:"retry",wait_ms:0}], server:[…], timeout:[…]}}}`；`providers` 空或按 v2 格式可选；**先实测 Python 网关能以此 registry 启动**；若最小 registry 不能启动，改为「运行时从 `gateway/registry.json` 复制 + 注入 conformance 模型/提供者」并在 README 注明）。
