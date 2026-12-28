@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 
 import pytest
 
@@ -225,3 +226,109 @@ def test_async_aquire_wrapper():
         return b.in_flight()
 
     assert asyncio.run(scenario()) == 2  # l1 已 record，l2+l3 在途
+
+
+# 11. P2-3：est > tpm 单条宽限 -------------------------------------------------------
+
+
+def test_over_tpm_single_request_grace():
+    b = Bucket(tpm=100)
+    lease = b.try_acquire(200, now=0.0)  # 空桶 + est>tpm → 放行（单条宽限）
+    assert isinstance(lease, Lease)
+    assert b.in_flight() == 1
+    b.record(lease, 200, now=0.0)
+    # 窗口内已有 200 > tpm：再来一条 est>tpm 须等待（不是永久 429）
+    with pytest.raises(RateLimited) as ei:
+        b.try_acquire(200, now=1.0)
+    assert ei.value.reason == "tpm"
+    assert ei.value.wait_s > 0.0
+    # 等满窗口排空后可再次走宽限
+    lease2 = b.try_acquire(200, now=61.0)
+    assert isinstance(lease2, Lease)
+    assert b.in_flight() == 1
+    b.record(lease2, 0, now=61.0)
+
+
+def test_over_tpm_grace_not_applied_to_nonempty_bucket():
+    b = Bucket(tpm=100)
+    b.try_acquire(50, now=0.0)  # 桶非空（50 tokens）
+    with pytest.raises(RateLimited) as ei:
+        b.try_acquire(200, now=0.0)  # est>tpm 但桶非空 → 等待
+    assert ei.value.reason == "tpm"
+    assert ei.value.wait_s > 0.0
+    lease = b.try_acquire(200, now=60.5)  # ts=0 出窗 → 桶空 → 宽限放行
+    assert isinstance(lease, Lease)
+
+
+# 12. P2-3：慢请求 record 不丢 actual ------------------------------------------------
+
+
+def test_slow_request_record_after_purge_keeps_actual():
+    b = Bucket(tpm=1000)
+    lease = b.try_acquire(100, now=0.0)
+    # 其它请求在 t=70 触发 purge：慢请求条目（done=False）已被清掉
+    b.try_acquire(10, now=70.0)
+    assert not any(e[1] is lease for e in b._entries)
+    b.record(lease, 1500, now=70.0)  # record 找不到 lease → 补回 actual 记录
+    assert any(e[1] is lease and e[2] == 1500 and e[3] is True for e in b._entries)
+    assert b.in_flight() == 1  # 只剩 t=70 那条
+    with pytest.raises(RateLimited):  # 10 + 1500 > 1000 → tpm 生效
+        b.try_acquire(100, now=70.0)
+
+
+def test_slow_request_record_without_purge_keeps_actual():
+    b = Bucket(tpm=1000)
+    lease = b.try_acquire(100, now=0.0)
+    b.record(lease, 1500, now=70.0)  # 无其它准入触发 purge，但条目已滑出窗口
+    entry = [e for e in b._entries if e[1] is lease]
+    assert len(entry) == 1 and entry[0][2] == 1500 and entry[0][3] is True
+    assert entry[0][0] == 70.0  # 锚点移到完成时刻
+    with pytest.raises(RateLimited):
+        b.try_acquire(100, now=70.0)
+
+
+def test_slow_request_record_idempotent():
+    b = Bucket(tpm=1000)
+    lease = b.try_acquire(100, now=0.0)
+    b.record(lease, 500, now=70.0)
+    b.record(lease, 9999, now=80.0)  # 幂等：第二次不覆写
+    assert any(e[1] is lease and e[2] == 500 for e in b._entries)
+
+
+# 13. 时钟注入 / 单调时钟 -------------------------------------------------------------
+
+
+def test_default_clocks_are_monotonic(tmp_path):
+    assert Bucket()._now_fn is time.monotonic
+    mgr = LimitManager(state_path=str(tmp_path / "s.json"))
+    assert mgr._now_fn is time.monotonic
+
+
+def test_bucket_uses_injected_clock():
+    clock = Clock(500.0)
+    b = Bucket(tpm=100)
+    b._now_fn = clock
+    lease = b.try_acquire(50)
+    assert isinstance(lease, Lease)
+    with pytest.raises(RateLimited) as ei:
+        b.try_acquire(60)
+    assert ei.value.wait_s == pytest.approx(60.0)
+    clock.advance(60.0)
+    assert isinstance(b.try_acquire(60), Lease)  # 无需真实等待
+
+
+def test_cooldown_persist_roundtrip_wall_clock(tmp_path, monkeypatch):
+    state = tmp_path / "limits.json"
+    monkeypatch.setenv("GATEWAY_LIMITS_STATE", str(state))
+    clock = Clock(1000.0)
+    mgr = LimitManager(now_fn=clock)
+    mgr.cooldown("p", 30.0)
+    mgr.flush()
+    payload = json.loads(state.read_text(encoding="utf-8"))
+    assert abs(payload["cooldowns"]["p"] - (time.time() + 30.0)) < 5.0  # 文件里是墙钟
+    c2 = Clock(1000.0)
+    mgr2 = LimitManager(now_fn=c2)
+    assert mgr2.in_cooldown("p")
+    assert 20.0 < mgr2.pending_cooldown_s("p") <= 30.0
+    c2.advance(31.0)  # 推进注入钟：无需真实等待
+    assert not mgr2.in_cooldown("p")

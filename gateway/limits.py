@@ -11,13 +11,21 @@ gateway.* 模块，import 时无 I/O（状态文件只在 LimitManager.load/pers
   因此 RateLimited.wait_s 严格可行——等待恰好 wait_s 后最早那条条目已出窗。
 - limit 0 = 不限。try_acquire 检查顺序：concurrency（硬顶，wait_s=0.0）
   → rpm → tpm。
+- tpm 单条宽限：窗口内已计 token 为 0（空桶）且单请求 est_tokens > tpm
+  时直接放行该条，不再返回 RateLimited(wait_s=60) 造成该请求永久 429；
+  非空桶时仍等待窗口排空后再走该宽限。宽限条目照常计入窗口（est→actual）。
 - 并发：in-flight = 已 acquire 未 record；record() 释放一个。in-flight
   不随重启恢复（在途请求不跨重启）。
 - est→actual 修正：record(lease, actual) 把该条目 tokens 覆写为 actual，
-  tpm 按 actual 计。
-- 持久化：状态为 JSON。persist() 节流——实墙时钟 5s 内至多写一次；
-  flush()/close() 必写。load() 在构造时执行：文件缺失 = 干净启动；
-  文件损坏 = 干净启动 + stderr 日志，永不 raise。
+  tpm 按 actual 计。慢请求（>WINDOW_S）的条目可能已被 _purge 清掉：record
+  找不到 lease 时补回一条以完成时刻为锚点的 done 条目；条目仍在但已滑出
+  窗口时把锚点移到完成时刻——两种情况下 actual tokens 都计入完成后的窗口。
+- 时钟：窗口/冷却使用可注入时钟（Bucket 默认 time.monotonic，LimitManager
+  默认同为 time.monotonic），对外 wait_s 语义不变，不受墙钟回拨影响。
+- 持久化：状态为 JSON（时间戳以墙钟写出，load 时换算回内部时钟）。
+  persist() 节流——实墙时钟 5s 内至多写一次；flush()/close() 必写。load()
+  在构造时执行：文件缺失 = 干净启动；文件损坏 = 干净启动 + stderr 日志，
+  永不 raise。
 - 重启降级（计划 §2.4 不变量 4）：load() 恢复的条目 token 计数不可信，
   一律降为 0——只保留请求数（rpm 有效），不放大 tpm 额度。
 """
@@ -66,7 +74,7 @@ class Bucket:
         # 条目形态 [ts, lease, tokens, done]；lease 可为 None（reload 降级条目）
         self._entries: deque[list[Any]] = deque()
         self._in_flight = 0
-        self._now_fn: Callable[[], float] = time.time
+        self._now_fn: Callable[[], float] = time.monotonic
         self._provider = ""
         self._account = ""
 
@@ -105,7 +113,10 @@ class Bucket:
         if self.tpm > 0:
             used = sum(e[2] for e in self._entries)
             if used + est_tokens > self.tpm:
-                raise RateLimited(self._tpm_wait(est_tokens, t), "tpm")
+                # 单条宽限：空桶且单请求估值超 tpm 时放行（否则每轮都等满窗口
+                # 返回 429，该请求永久不可达）。非空桶仍返回 wait_s 等待排空。
+                if not (est_tokens > self.tpm and used == 0):
+                    raise RateLimited(self._tpm_wait(est_tokens, t), "tpm")
         lease = Lease(self._provider, self._account, est_tokens)
         self._entries.append([t, lease, int(est_tokens), False])
         self._in_flight += 1
@@ -121,25 +132,38 @@ class Bucket:
         if lease._recorded:
             return
         lease._recorded = True
-        # 先回写 actual，再 purge：耗时 >WINDOW_S 的请求 lease 可能已滑出窗口，
-        # purge 在前会导致 actual 永不入账（TPM 漏计慢请求）。
-        for e in self._entries:
+        actual = int(actual_tokens)
+        entries = self._entries
+        found_idx: int | None = None
+        for i, e in enumerate(entries):
             if e[1] is lease:
-                e[2] = int(actual_tokens)
-                e[3] = True
+                found_idx = i
                 break
+        if found_idx is not None and entries[found_idx][0] <= t - WINDOW_S:
+            # 慢请求（>WINDOW_S）的条目已滑出窗口（本会随即被 purge）：把锚点
+            # 移到完成时刻，actual tokens 计入完成后的窗口。
+            del entries[found_idx]
+            entries.append([t, lease, actual, True])
+        elif found_idx is not None:
+            entries[found_idx][2] = actual
+            entries[found_idx][3] = True
+        else:
+            # 条目已被 _purge 清掉（慢请求在途期间有其它准入触发 purge）：
+            # 补回一条以完成时刻为锚点的 done 条目，actual tokens 仍入账。
+            entries.append([t, lease, actual, True])
         self._in_flight = max(self._in_flight - 1, 0)
         self._purge(t)
 
     def in_flight(self) -> int:
         return self._in_flight
 
-    def decay_from_persisted(self, data: dict, *, now: float) -> None:
+    def decay_from_persisted(self, data: dict, *, now: float, offset: float = 0.0) -> None:
         """reload 合并：过 60s 窗的条目衰减丢弃；部分窗口保留请求计数。
 
         token 计数重载后不可信——一律降级为 0（只计请求数，不放大 tpm 额度）；
         in-flight 不恢复（在途请求不跨重启）；limits 仅对 data 中出现的键原地更新，
         缺键保留现值（load() 路径上桶为新建，现值即 0，行为不变）。
+        offset = 持久化墙钟 ts − 内部 now 时钟，用于把文件里的墙钟 ts 换算回内部时钟。
         """
         if "rpm" in data:
             self.rpm = int(data.get("rpm") or 0)
@@ -153,7 +177,7 @@ class Bucket:
             if not isinstance(e, (list, tuple)) or len(e) < 2:
                 continue
             try:
-                ts = float(e[0])
+                ts = float(e[0]) - offset
             except (TypeError, ValueError):
                 continue
             # e[1]（tokens）刻意不用：重载后 tokens 不可信 → 降级为 0
@@ -168,7 +192,7 @@ class Bucket:
 class LimitManager:
     """桶注册表 + 冷却注册表 + 状态持久化（状态文件 I/O 只发生在这里）。"""
 
-    def __init__(self, state_path: str | None = None, *, now_fn: Callable[[], float] = time.time):
+    def __init__(self, state_path: str | None = None, *, now_fn: Callable[[], float] = time.monotonic):
         self._now_fn = now_fn
         self._buckets: dict[tuple[str, str], Bucket] = {}
         self._cooldowns: dict[str, float] = {}
@@ -222,6 +246,8 @@ class LimitManager:
 
     def _snapshot(self) -> dict[str, Any]:
         now = self._now_fn()
+        wall_now = time.time()
+        offset = wall_now - now  # 内部时钟（单调/注入钟）→ 墙钟，持久化可跨进程读
         buckets: dict[str, dict[str, dict[str, Any]]] = {}
         for (provider, account), b in self._buckets.items():
             buckets.setdefault(provider, {})[account] = {
@@ -229,12 +255,12 @@ class LimitManager:
                 "tpm": b.tpm,
                 "concurrency": b.concurrency,
                 "in_flight": b.in_flight(),
-                "entries": [[e[0], e[2]] for e in b._entries],
+                "entries": [[e[0] + offset, e[2]] for e in b._entries],
             }
         return {
             "version": 1,
-            "ts": now,
-            "cooldowns": {p: d for p, d in self._cooldowns.items() if d > now},
+            "ts": wall_now,
+            "cooldowns": {p: d + offset for p, d in self._cooldowns.items() if d > now},
             "buckets": buckets,
         }
 
@@ -272,16 +298,19 @@ class LimitManager:
             print(f"[limits] state corrupted, starting clean ({path}): {exc}", file=sys.stderr)
             return
         now = self._now_fn()
+        offset = time.time() - now  # 文件里的墙钟 ts → 内部时钟
         for provider, accounts in (data.get("buckets") or {}).items():
             if not isinstance(accounts, dict):
                 continue
             for account, bdata in accounts.items():
                 if not isinstance(bdata, dict):
                     continue
-                self.bucket(str(provider), str(account)).decay_from_persisted(bdata, now=now)
+                self.bucket(str(provider), str(account)).decay_from_persisted(
+                    bdata, now=now, offset=offset
+                )
         for provider, deadline in (data.get("cooldowns") or {}).items():
             try:
-                d = float(deadline)
+                d = float(deadline) - offset
             except (TypeError, ValueError):
                 continue
             if d > now:
