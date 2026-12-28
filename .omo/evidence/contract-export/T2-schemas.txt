@@ -1,0 +1,4 @@
+# T2 schema
+schemas 10
+readme maps 35
+all valid True

@@ -1,0 +1,8 @@
+# F1-F3 final
+$ route_inventory --check
+OK: routes.json 一致（count=89, decorator_lines=91）
+$ export_contract --check
+[check] OK：/home/miao/Projects/NekoOLMR/contracts/fixtures 与重新生成结果逐字节一致
+secrets_matches=0
+registry_sha=0c6c3cd6aec4ad87e5760eed92090d4e36415e79cfaf159f8cc57054655f47cb
+deps_commits=0

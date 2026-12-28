@@ -77,7 +77,7 @@
 
 ### Wave 4 — 测试与门禁接线
 
-- [ ] 4. 测试 `tests/test_contract_export.py` + `tests/test_route_inventory.py` + `tests/test_contract_schemas.py` 与 `tools/check.sh` 接线（可选）
+- [x] 4. 测试 `tests/test_contract_export.py` + `tests/test_route_inventory.py` + `tests/test_contract_schemas.py` 与 `tools/check.sh` 接线（可选）
   - What to do: 写三个 pytest 文件：① `test_route_inventory.py`：`route_inventory --check` 退出 0、count==91、每条路径在 CONTRACT.md 中出现；② `test_contract_schemas.py`：10 个 schema 可解析、必备键在、README 映射表覆盖全部；③ `test_contract_export.py`：调用 `export_contract` 到 tmp_path 两次结果一致、`--check` 通过、manifest sha 与文件一致、敏感串 grep 为空、生产 registry sha 未变（前后读）。若 3 个测试都安全快速，可在 `tools/check.sh` 的 pytest 步骤自动覆盖（不新增步骤）；不要在此 todo 改 `docs/` 以外生产文件。
   - Acceptance: `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/test_route_inventory.py tests/test_contract_schemas.py tests/test_contract_export.py -q` 全绿；全量 pytest 0 failed；`--check` 二次仍 0。
   - QA: 上述命令 + `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/ -q | tail -2`。
@@ -86,7 +86,7 @@
 
 ### Wave 5 — 文档收尾
 
-- [ ] 5. 文档索引：`docs/CONTRACT.md` 补 fixtures/schema 清单与再生成命令；`docs/REWRITE-STUDY.md` 增加指向 `contracts/` 的引用一节（仅加链接说明，不改既有冻结表）；`docs/DEVELOPING.md` 加「契约资产再生成」小节（`python tools/export_contract.py`、`--check`）
+- [x] 5. 文档索引：`docs/CONTRACT.md` 补 fixtures/schema 清单与再生成命令；`docs/REWRITE-STUDY.md` 增加指向 `contracts/` 的引用一节（仅加链接说明，不改既有冻结表）；`docs/DEVELOPING.md` 加「契约资产再生成」小节（`python tools/export_contract.py`、`--check`）
   - What to do: 只在 docs 加/改说明段；列出命令、产物路径、消费方（P0.2 conformance runner）；不得修改既有冻结表字段。
   - Acceptance: 三份文档含命令与路径，grep 可证；`bash tools/check.sh` 不因文档改动失败（至少 pytest + ui-audit 不引入寄存器数据变更；ui-audit 全量可另外跑）。
   - QA: `grep -n 'export_contract\|contracts/fixtures\|contracts/schemas' docs/CONTRACT.md docs/DEVELOPING.md docs/REWRITE-STUDY.md` 均命中；`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/ -q | tail -2`。
@@ -95,9 +95,9 @@
 
 ## 5. Final verification wave
 
-- [ ] F1. Plan compliance：5 个 todo 全 `[x]`、每 todo 有实现 commit + 证据文件（`.omo/evidence/contract-export/` 存命令输出）；`git status` 不含 `gateway/registry.json` 被本计划提交的痕迹；`contracts/` 下文件齐全
-- [ ] F2. 可复现：`export_contract.py --check` 退出 0；`route_inventory.py --check` 退出 0；全量 pytest 0 failed；manifest sha 与文件逐项一致
-- [ ] F3. 安全/边界：fixtures 无秘钥明文；生产 registry sha 未变；未新增第三方依赖（`git diff` 检查无 requirements/pyproject 改动）
+- [x] F1. Plan compliance：5 个 todo 全 `[x]`、每 todo 有实现 commit + 证据文件（`.omo/evidence/contract-export/` 存命令输出）；`git status` 不含 `gateway/registry.json` 被本计划提交的痕迹；`contracts/` 下文件齐全
+- [x] F2. 可复现：`export_contract.py --check` 退出 0；`route_inventory.py --check` 退出 0；全量 pytest 0 failed；manifest sha 与文件逐项一致
+- [x] F3. 安全/边界：fixtures 无秘钥明文；生产 registry sha 未变；未新增第三方依赖（`git diff` 检查无 requirements/pyproject 改动）
 
 ---
 
