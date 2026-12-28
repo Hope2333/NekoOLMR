@@ -3858,6 +3858,8 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
     checked = 0
     blank_chunks = 0
     hit: tuple[dict, str] | None = None
+    saw_done = False
+    saw_finish = False
     try:
         async for line in response.aiter_lines():
             if not line.strip():
@@ -3866,6 +3868,8 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
             delta = ""
             if line.startswith("data:"):
                 chunk = line[5:].strip()
+                if chunk == "[DONE]":
+                    saw_done = True
                 if chunk and chunk != "[DONE]":
                     try:
                         obj = json.loads(chunk)
@@ -3877,6 +3881,10 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
                             got = obj.get("usageMetadata")
                         if isinstance(got, dict) and got:
                             usage = got
+                        chs = obj.get("choices")
+                        if isinstance(chs, list) and any(
+                                isinstance(c, dict) and c.get("finish_reason") for c in chs):
+                            saw_finish = True
                         delta = _sse_delta_text(obj)
             yield (line + "\n\n").encode()
             if not (cfg["enabled"] and delta):
@@ -3938,6 +3946,16 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
             err = {"error": {"message": "upstream stream closed without data", "type": "upstream_error"}}
             yield f"data: {json.dumps(err)}\n\n".encode()
             yield b"data: [DONE]\n\n"
+        elif not saw_done:
+            if saw_finish:
+                # 上游给了 finish_reason 却没发 [DONE]：按 OpenAI 流终止规范补齐
+                yield b"data: [DONE]\n\n"
+            else:
+                # 上游干净 EOF 但既无 finish_reason 也无 [DONE]：不能静默截断，补错误帧
+                log.warning("[route] SSE upstream closed prematurely (no [DONE]/finish_reason) -> emitting error chunk")
+                err = {"error": {"message": "upstream stream ended without [DONE]", "type": "upstream_error"}}
+                yield f"data: {json.dumps(err)}\n\n".encode()
+                yield b"data: [DONE]\n\n"
     except Exception as exc:
         log.warning(f"[route] SSE upstream broken ({type(exc).__name__}: {exc}, started={started}) -> emitting error chunk")
         err = {"error": {"message": f"upstream stream interrupted: {exc}", "type": "upstream_error"}}
@@ -4017,6 +4035,7 @@ async def _relay_sse_with_tools(
         content_parts: list[str] = []
         acc: dict[int, dict[str, Any]] = {}
         finish_reason: str | None = None
+        saw_done = False
         raw_meta = getattr(response, "_neko", None)
         meta = raw_meta if isinstance(raw_meta, dict) else {}
         try:
@@ -4030,6 +4049,7 @@ async def _relay_sse_with_tools(
                 chunk = s[5:].strip()
                 if not chunk or chunk == "[DONE]":
                     if chunk == "[DONE]":
+                        saw_done = True
                         break
                     continue
                 try:
@@ -4094,6 +4114,13 @@ async def _relay_sse_with_tools(
         if not started:
             log.warning("[stream-tools] SSE zero-byte stream -> emitting error chunk")
             err = {"error": {"message": "upstream stream closed without data", "type": "upstream_error"}}
+            yield f"data: {json.dumps(err, ensure_ascii=False)}\n\n".encode()
+            yield b"data: [DONE]\n\n"
+            return
+        if not finish_reason and not saw_done:
+            # 上游干净 EOF 既无 finish_reason 也无 [DONE]：不能伪装成正常 stop
+            log.warning("[stream-tools] upstream closed prematurely (no [DONE]/finish_reason) -> error chunk")
+            err = {"error": {"message": "upstream stream ended without [DONE]", "type": "upstream_error"}}
             yield f"data: {json.dumps(err, ensure_ascii=False)}\n\n".encode()
             yield b"data: [DONE]\n\n"
             return

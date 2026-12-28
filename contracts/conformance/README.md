@@ -165,7 +165,7 @@ SSE 解析口径：原始字节按 `\n\n` 切帧（行尾 `\r\n`/`\r` 归一）�
 | `fault_500` | `conf-500` | 503 + `error` schema + `error.type=neko.upstream_error` |
 | `fault_hang` | `conf-hang` | 503 + `error` schema + `error.type=backend_unavailable`（`NEKO_UPSTREAM_TIMEOUT=2`） |
 | `fault_slow` | `conf-slow` | 200 JSON + 顶层含 `choices` |
-| `fault_cut` | `conf-cut`（`stream:true`） | 200 + SSE：`min_data_frames≥1` + `require_done`（**实测**：2 个 JSON 帧（部分 content `"par"` + `finish_reason:"stop"` 收尾帧）+ `[DONE]`，**无 error 帧**；见下「已知限制」） |
+| `fault_cut` | `conf-cut`（`stream:true`） | 200 + SSE：`min_data_frames≥1` + `require_done` + `require_error_frame`（上游写 1 个 content 帧后干净 EOF → 网关补 `error` 帧（`error.type=upstream_error`）+ `[DONE]`，不得补 `finish_reason:"stop"` 伪装正常完成；由 `tests/test_stream_premature_eof.py` 固化） |
 | `sse_ok` | `conf-ok`（`stream:true`） | 200 + SSE：`min_data_frames≥1` + `require_done`（正常流基线） |
 
 ## 头语义探针（非 `sandbox_only`）
@@ -178,9 +178,9 @@ SSE 解析口径：原始字节按 `\n\n` 切帧（行尾 `\r\n`/`\r` 归一）�
 ## 已知限制
 
 - SSE 探针只覆盖 **OpenAI chat 路径**（`POST /v1/chat/completions`）；`/v1/completions`、`/v1/messages`、`/v1beta` 流式由后续子计划扩展。
-- `fault_cut` 实测与 `docs/CONTRACT.md §2`「错误帧 + `[DONE]`」描述**不一致**：沙盒中网关对上游 mid-stream cut 回 200 SSE，
-  输出 1 个部分 content 帧 + 1 个 `finish_reason:"stop"` 收尾帧 + `[DONE]`，**不发 `error` 帧**。探针按实测真实行为写
-  （`require_error_frame` 未置 true）；修网关属另一任务，本套件不改 gateway。
+- `fault_cut` 的切流形态是「干净 EOF」（mock 上游写完 1 个 content 帧后正常关闭连接，httpx 不抛异常）。网关现检测
+  「流结束但既无 `finish_reason` 也无 `[DONE]`」并补 `error` 帧（`error.type=upstream_error`）+ `[DONE]`
+  （`docs/CONTRACT.md §2`；`tests/test_stream_premature_eof.py`）。
 - `etag_304` 仅覆盖 `/v1/models`；`gzip` 仅覆盖 `/api/ui/overview`（>1024 bytes 才压缩）；其余路由的头语义未纳入。
 - 沙盒探针依赖 `NEKO_UPSTREAM_TIMEOUT=2` 压缩 `fault_hang`；`--base` 模式不连真实上游。
 

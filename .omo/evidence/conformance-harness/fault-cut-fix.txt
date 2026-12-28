@@ -1,0 +1,31 @@
+fault_cut 真 bug 修复证据（2026-12-29）
+
+根因：
+  mock 上游写完 1 个 content 帧后以 HTTP/1.0 Connection close 正常结束 —— httpx 视作干净 EOF（不抛异常）。
+  修复前：_relay_sse_with_tools 合成 finish_reason:"stop" + [DONE]（把截断伪装成正常完成）；
+          _relay_sse 静默结束（无 [DONE]、无 error 帧）。
+  与 docs/CONTRACT.md §2「错误帧 → [DONE]」不一致。
+
+修复 gateway/gateway.py：
+  _relay_sse（L3837）：saw_done/saw_finish 跟踪；循环结束 not saw_done：
+    saw_finish -> 只补 "data: [DONE]\n\n"；否则 error 帧 {"error": {"message": "upstream stream ended without [DONE]", "type": "upstream_error"}} + [DONE]。
+  _relay_sse_with_tools（L4013）：saw_done 跟踪；无 finish_reason 且无 [DONE] -> error 帧（同上）+ [DONE] 并 return。
+
+新增测试 tests/test_stream_premature_eof.py（5 passed）。
+
+命令与结果：
+$ ~/.venvs/neko-test/bin/python -m pytest tests/test_stream_premature_eof.py -q
+5 passed in 0.31s
+$ ~/.venvs/neko-test/bin/python tools/conformance.py --impl python --json-out /tmp/conf-eof.json
+SUMMARY total=22 passed=22 failed=0
+  fault_cut PASS (now require_error_frame:true) ; sse_ok PASS
+$ bash tools/check.sh
+PASS py_compile / pytest / bun test / webui JS 语法门 / ui-audit (213) -> CHECK OK
+$ systemctl --user restart llm-gateway.service; curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8100/health
+200
+
+contracts 同步：
+  contracts/conformance/probes.json  fault_cut.expect.sse.require_error_frame=true
+  contracts/conformance/README.md    fault_cut 行 + 已知限制更新
+  contracts/routes.json              重新生成（gateway.py 行号漂移；--check OK count=89 decorator_lines=91）
+  docs/CONTRACT.md                   §1 路由表重新拼接；§2 新增「流终止语义」+ 行号刷新

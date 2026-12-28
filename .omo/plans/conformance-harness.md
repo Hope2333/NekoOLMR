@@ -93,7 +93,8 @@ P0.1 `contract-export` 已产出契约资产（`docs/CONTRACT.md` 89 路由、`c
 
 ### Wave 3 — SSE 帧边界 + 头语义 + `--impl python` 端到端基线
 
-- [ ] 3. SSE 校验与头语义探针（ETag/304、gzip、content-type）+ `--impl python` 全量基线
+- [x] 3. SSE 校验与头语义探针（ETag/304、gzip、content-type）+ `--impl python` 全量基线
+  - 完成（2026-12-29，`5acba1b`）：`--impl python` 22/22；fault_cut 暴露网关注流截断真 bug（`_relay_sse` 无 error 帧、`_relay_sse_with_tools` 合成 stop）→ 已修（同批提交）；probe 升级为 `require_error_frame: true`，routes/CONTRACT 同步；证据 `T3-*`、`fault-cut-fix.txt`。
   - What to do:
     - runner 加 SSE 解析：对 `expect.sse` 的探针读取原始流（`http.client` handshake 后按行/按块读，带整体超时），按 `\n\n` 切帧，解析 `data:` 载荷（JSON 或 `[DONE]`）；检查项：`status==200`、`content-type` 含 `text/event-stream`、`min_data_frames`（≥1 个 JSON 帧）、`require_done`（最后一帧 `[DONE]`）、`require_error_frame`（任一 JSON 帧含 `error` 字段；用于 fault_cut）、`allow_error_frames`。
     - 头语义探针：`etag_304`（先 GET /v1/models 断言有 ETag 头 → 再带 `If-None-Match` 得 304 且空体）；`gzip`（GET `/api/ui/overview` 带 `Accept-Encoding: gzip` → `content-encoding: gzip` 且响应可解压为 JSON——用 gzip 模块解压校验）；`sse_ok`（POST /v1/chat/completions `{model:"conf-ok", stream:true, messages:[…]}` → SSE 校验 sse{min_data_frames:1, require_done:true}）；`fault_cut` 探针在 `faults` 组里用 `sse{require_done:true, require_error_frame:true}`；`fault_slow` 用 `stream:true` 或非流式均可（以实测为准）。

@@ -179,7 +179,7 @@
       "body": {"model": "conf-cut", "stream": true, "messages": [{"role": "user", "content": "hi"}]},
       "expect": {
         "status": 200,
-        "sse": {"min_data_frames": 1, "require_done": true}
+        "sse": {"min_data_frames": 1, "require_done": true, "require_error_frame": true}
       }
     }
   ]
