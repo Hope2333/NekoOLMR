@@ -19,12 +19,13 @@ python3 tools/conformance.py --base http://127.0.0.1:8100 --only health,v1_model
 python3 tools/conformance.py --base http://127.0.0.1:8100 --timeout 10
 ```
 
-`--base` 模式自动跳过 `sandbox_only: true` 的故障注入探针，并在 `SUMMARY` 末尾追加 `skipped=N`。
+`--base` 模式自动跳过 `sandbox_only: true` 的探针（`sse_ok` + 5 个故障注入，共 6 条），
+并在 `SUMMARY` 末尾追加 `skipped=N`（当前清单 22 条：只读 16 + 沙盒 6）。
 
 ### `--impl python` / `--cmd TEMPLATE` 模式（隔离沙盒）
 
 ```bash
-# 沙盒启动内置 Python 网关 + mock 上游，跑全量（只读 + 故障注入）探针
+# 沙盒启动内置 Python 网关 + mock 上游，跑全量（只读 + 头语义 + SSE + 故障注入）探针
 python3 tools/conformance.py --impl python --json-out /tmp/conf-impl.json
 
 # 任意实现：模板占位替换后启动
@@ -131,11 +132,28 @@ gateway.log                 子进程 stdout/stderr
 | `expect.keys` | 响应体顶层对象必须含这些键 |
 | `expect.fields` | 对象 `{点分路径: 期望值}`，取值类型敏感精确相等（`True` ≠ `1`） |
 | `expect.object` | 响应体 `object` 字段精确相等（如 `"list"`） |
-| `expect.sse` | T2 轻检查：跳过 JSON 解析 + 响应体以 `data:` 开头；完整 SSE 帧边界/`[DONE]` 断言属 Todo 3 |
-| `expect.etag` / `expect.gzip` | 头语义 / 压缩（Todo 3 实装；本版清单里出现会报清单错误退出 2） |
+| `expect.sse` | SSE 帧边界校验。`true` 等价于 `{}`；对象子键见下表（默认 `min_data_frames=1`）。跳过隐含 `json` 检查 |
+| `expect.etag_304` | `true` 时两步头语义：先断言首个响应有 `etag` 头，再带 `If-None-Match: <etag>` 复查同一路径 → 304 且 body 为空 |
+| `expect.gzip` | `true` 时：断言响应头 `content-encoding` 含 `gzip`，原始字节用 `gzip` 解压并解析为 JSON（`http.client` 不自动解压）。若同时给 `expect.schema`，对解压后的 JSON 校验 |
+
+### `expect.sse` 子键（T3）
+
+| 子键 | 默认 | 含义 / 检查点 |
+|---|---|---|
+| `min_data_frames` | `1` | JSON data 帧数 ≥ N → 检查点 `sse.min_data_frames` |
+| `require_done` | `false` | 最后一个 data 帧必须为 `[DONE]` → 检查点 `sse.require_done` |
+| `require_error_frame` | `false` | 至少一个 JSON 帧顶层含 `error` 字段 → 检查点 `sse.require_error_frame` |
+| `allow_error_frames` | `false` | `false` 时出现未预期的 error 帧判失败（`require_error_frame: true` 时不算未预期）→ 检查点 `sse.error_frames` |
+
+SSE 解析口径：原始字节按 `\n\n` 切帧（行尾 `\r\n`/`\r` 归一），取每帧 `data:` 行载荷（多行 `data:` 以 `\n` 连接，`data:` 后可选一个空格）；
+非 `[DONE]` 的载荷必须是合法 JSON（检查点 `sse.data_json`）。恒定检查点：
+`sse.content_type`（`content-type` 含 `text/event-stream`）、`sse.data_json`、`sse.min_data_frames`、`sse.error_frames`；
+按需检查点：`sse.require_done`、`sse.require_error_frame`。
 
 除含 `sse`/`gzip` 的探针外，响应体必须能按 UTF-8 解析为 JSON（隐含 `json` 检查）。
-每个检查点记入 `checks[]`：`status` / `json` / `schema:<name>` / `schema_items:<path>:<name>` / `keys` / `fields` / `object` / `sse`。
+每个检查点记入 `checks[]`：`status` / `json` / `schema:<name>` / `schema_items:<path>:<name>` / `keys` / `fields` / `object` /
+`sse.content_type` / `sse.data_json` / `sse.min_data_frames` / `sse.require_done` / `sse.require_error_frame` / `sse.error_frames` /
+`etag.header` / `etag.304_status` / `etag.304_empty_body` / `gzip.content_encoding` / `gzip.decompress` / `gzip.json`。
 
 约定：探针只断言**稳定契约**（状态码、schema、键名、固定字段值），不断言运行态数字（calls/uptime/金额等）。
 
@@ -147,7 +165,24 @@ gateway.log                 子进程 stdout/stderr
 | `fault_500` | `conf-500` | 503 + `error` schema + `error.type=neko.upstream_error` |
 | `fault_hang` | `conf-hang` | 503 + `error` schema + `error.type=backend_unavailable`（`NEKO_UPSTREAM_TIMEOUT=2`） |
 | `fault_slow` | `conf-slow` | 200 JSON + 顶层含 `choices` |
-| `fault_cut` | `conf-cut`（`stream:true`） | 200 + `sse` 轻检查（完整流中断断言留 Todo 3） |
+| `fault_cut` | `conf-cut`（`stream:true`） | 200 + SSE：`min_data_frames≥1` + `require_done`（**实测**：2 个 JSON 帧（部分 content `"par"` + `finish_reason:"stop"` 收尾帧）+ `[DONE]`，**无 error 帧**；见下「已知限制」） |
+| `sse_ok` | `conf-ok`（`stream:true`） | 200 + SSE：`min_data_frames≥1` + `require_done`（正常流基线） |
+
+## 头语义探针（非 `sandbox_only`）
+
+| id | 断言 |
+|---|---|
+| `etag_304` | GET `/v1/models` → 200 + `etag` 头；带 `If-None-Match: <etag>` 再 GET → 304 + 空 body |
+| `gzip` | GET `/api/ui/overview`（`Accept-Encoding: gzip`）→ 200 + `content-encoding: gzip`；解压后合法 JSON 且通过 `overview` schema |
+
+## 已知限制
+
+- SSE 探针只覆盖 **OpenAI chat 路径**（`POST /v1/chat/completions`）；`/v1/completions`、`/v1/messages`、`/v1beta` 流式由后续子计划扩展。
+- `fault_cut` 实测与 `docs/CONTRACT.md §2`「错误帧 + `[DONE]`」描述**不一致**：沙盒中网关对上游 mid-stream cut 回 200 SSE，
+  输出 1 个部分 content 帧 + 1 个 `finish_reason:"stop"` 收尾帧 + `[DONE]`，**不发 `error` 帧**。探针按实测真实行为写
+  （`require_error_frame` 未置 true）；修网关属另一任务，本套件不改 gateway。
+- `etag_304` 仅覆盖 `/v1/models`；`gzip` 仅覆盖 `/api/ui/overview`（>1024 bytes 才压缩）；其余路由的头语义未纳入。
+- 沙盒探针依赖 `NEKO_UPSTREAM_TIMEOUT=2` 压缩 `fault_hang`；`--base` 模式不连真实上游。
 
 ## 如何加探针
 

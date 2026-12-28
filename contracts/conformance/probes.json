@@ -78,6 +78,19 @@
       "expect": {"status": 200}
     },
     {
+      "id": "etag_304",
+      "method": "GET",
+      "path": "/v1/models",
+      "expect": {"status": 200, "etag_304": true}
+    },
+    {
+      "id": "gzip",
+      "method": "GET",
+      "path": "/api/ui/overview",
+      "headers": {"Accept-Encoding": "gzip"},
+      "expect": {"status": 200, "gzip": true, "schema": "overview"}
+    },
+    {
       "id": "error_unknown_model",
       "method": "POST",
       "path": "/v1/chat/completions",
@@ -98,6 +111,17 @@
         "status": 400,
         "schema": "error",
         "fields": {"error.type": "invalid_request_error"}
+      }
+    },
+    {
+      "id": "sse_ok",
+      "sandbox_only": true,
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "body": {"model": "conf-ok", "stream": true, "messages": [{"role": "user", "content": "hi"}]},
+      "expect": {
+        "status": 200,
+        "sse": {"min_data_frames": 1, "require_done": true}
       }
     },
     {
@@ -155,7 +179,7 @@
       "body": {"model": "conf-cut", "stream": true, "messages": [{"role": "user", "content": "hi"}]},
       "expect": {
         "status": 200,
-        "sse": true
+        "sse": {"min_data_frames": 1, "require_done": true}
       }
     }
   ]

@@ -1,0 +1,138 @@
+=== T3 验收证据：SSE 帧边界 + 头语义探针 + --impl python 基线全绿 ===
+日期：2026-12-28T16:09:30Z
+命令执行者：~/.venvs/neko-test/bin/python tools/conformance.py
+
+## 1) --impl python 全量（第 1 次）
+$ ~/.venvs/neko-test/bin/python tools/conformance.py --impl python --json-out /tmp/conf-t3.json
+PASS health
+PASS root
+PASS v1_models
+PASS v1beta_models
+PASS ui_overview
+PASS ui_metrics
+PASS ui_analysis
+PASS ui_billing
+PASS ui_settlement
+PASS net_status
+PASS ui_metrics_history
+PASS ui_storage
+PASS etag_304
+PASS gzip
+PASS error_unknown_model
+PASS error_bad_json
+PASS sse_ok
+PASS fault_429
+PASS fault_500
+PASS fault_hang
+PASS fault_slow
+PASS fault_cut
+SUMMARY total=22 passed=22 failed=0
+exit=0
+
+## 2) --impl python 全量（第 2 次）
+$ ~/.venvs/neko-test/bin/python tools/conformance.py --impl python --json-out /tmp/conf-t3b.json
+PASS health
+PASS root
+PASS v1_models
+PASS v1beta_models
+PASS ui_overview
+PASS ui_metrics
+PASS ui_analysis
+PASS ui_billing
+PASS ui_settlement
+PASS net_status
+PASS ui_metrics_history
+PASS ui_storage
+PASS etag_304
+PASS gzip
+PASS error_unknown_model
+PASS error_bad_json
+PASS sse_ok
+PASS fault_429
+PASS fault_500
+PASS fault_hang
+PASS fault_slow
+PASS fault_cut
+SUMMARY total=22 passed=22 failed=0
+exit=0
+
+## 3) 两次报告对比（去 started_at / elapsed_seconds）
+run1 summary={'total': 22, 'passed': 22, 'failed': 0, 'skipped': 0} elapsed=2.98s
+run2 summary={'total': 22, 'passed': 22, 'failed': 0, 'skipped': 0} elapsed=2.98s
+identical(excluding started_at/elapsed_seconds)=True
+（报告已落盘 .omo/evidence/conformance-harness/T3-impl-python.json = run1 报告）
+
+## 4) 新增/变更探针 checks 明细（取自 T3-impl-python.json）
+- etag_304 ok=True status=200
+    status: ok=True detail=''
+    json: ok=True detail=''
+    etag.header: ok=True detail=''
+    etag.304_status: ok=True detail=''
+    etag.304_empty_body: ok=True detail=''
+- gzip ok=True status=200
+    status: ok=True detail=''
+    gzip.content_encoding: ok=True detail=''
+    gzip.decompress: ok=True detail='解压成功'
+    gzip.json: ok=True detail=''
+    schema:overview: ok=True detail=''
+- sse_ok ok=True status=200
+    status: ok=True detail=''
+    sse.content_type: ok=True detail=''
+    sse.data_json: ok=True detail=''
+    sse.min_data_frames: ok=True detail=''
+    sse.require_done: ok=True detail=''
+    sse.error_frames: ok=True detail=''
+- fault_cut ok=True status=200
+    status: ok=True detail=''
+    sse.content_type: ok=True detail=''
+    sse.data_json: ok=True detail=''
+    sse.min_data_frames: ok=True detail=''
+    sse.require_done: ok=True detail=''
+    sse.error_frames: ok=True detail=''
+
+## 5) --base http://127.0.0.1:8100（只读组，sandbox_only 跳过）
+$ python3 tools/conformance.py --base http://127.0.0.1:8100
+PASS health
+PASS root
+PASS v1_models
+PASS v1beta_models
+PASS ui_overview
+PASS ui_metrics
+PASS ui_analysis
+PASS ui_billing
+PASS ui_settlement
+PASS net_status
+PASS ui_metrics_history
+PASS ui_storage
+PASS etag_304
+PASS gzip
+PASS error_unknown_model
+PASS error_bad_json
+SUMMARY total=16 passed=16 failed=0 skipped=6
+exit=0
+
+## 6) fault_cut 实测帧（沙盒 --impl python，conf-cut stream=true）
+HTTP 200，content-type: text/event-stream; charset=utf-8
+原始流（3 帧）：
+data: {"id": "chatcmpl-conf", "object": "chat.completion.chunk", "created": 0, "model": "conf-cut", "choices": [{"index": 0, "delta": {"content": "par"}, "finish_reason": null}]}
+data: {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}
+data: [DONE]
+→ 2 个 JSON data 帧 + [DONE]，**无 error 帧**；与 docs/CONTRACT.md §2「错误帧 + [DONE]」预期不一致。
+按任务约定：不改 gateway，探针按实测真实契约写 expect.sse={min_data_frames:1, require_done:true}（require_error_frame 未要求），并在 README「已知限制」记录差异。
+
+## 7) 端口残留检查
+$ ss -ltn | grep 8199 || true
+(空 = 无残留监听)
+
+## 8) bash tools/check.sh（末尾）
+结构卫生（15 项，每页 1 次）: img缺alt=0 无名称=0 图标无label=0 重复id=0 表单无标签=0 标题跳级=0 无h1页=0 | 告警: 无
+
+AUDIT OK（213 检查）
+
+======== 汇总 ========
+PASS  py_compile (gateway/ ocr/ net/ pvl/ oxr-serving/ tools/)
+PASS  pytest tests/
+PASS  bun test tests/ui/
+PASS  webui JS 语法门 (bun Transpiler)
+PASS  ui-audit (http://127.0.0.1:8100)
+CHECK OK

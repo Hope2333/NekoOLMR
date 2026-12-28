@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""conformance-harness P0.2：语言无关黑盒契约运行器（T1：--base；T2：沙盒 + 故障注入）。
+"""conformance-harness P0.2：语言无关黑盒契约运行器（T1：--base；T2：沙盒 + 故障注入；T3：SSE 帧边界 + 头语义）。
 
 纯 stdlib（http.client / json / argparse / importlib.util / http.server），不引入第三方依赖；
 schema 校验器复用 `tools/export_contract.py` 的 `validate()` / `load_schemas()`
@@ -22,6 +22,7 @@ schema 校验器复用 `tools/export_contract.py` 的 `validate()` / `load_schem
 from __future__ import annotations
 
 import argparse
+import gzip
 import http.client
 import importlib.util
 import json
@@ -47,10 +48,12 @@ EXPORT_CONTRACT_PATH = ROOT / "tools" / "export_contract.py"
 DEFAULT_PORT = 8199
 HEALTH_WAIT_S = 60.0
 
-# expect 检查键；`sse` 在 T2 只做“非 JSON 响应体 + data: 前缀”的轻检查（完整 SSE 解析属 T3）。
-SUPPORTED_EXPECT = frozenset({"status", "schema", "schema_items", "keys", "fields", "object", "sse"})
-# 这些 expect 键意味着响应体不是 JSON，跳过隐含的 json 检查。
-NON_JSON_EXPECT = frozenset({"sse", "gzip"})
+# expect 检查键（T3：完整 SSE 帧边界 + ETag/304 + gzip 头语义）。
+SUPPORTED_EXPECT = frozenset({
+    "status", "schema", "schema_items", "keys", "fields", "object", "sse", "etag_304", "gzip",
+})
+# expect.sse 允许的子键；`sse: true` 等价于空对象（默认 min_data_frames=1）。
+SSE_CFG_KEYS = frozenset({"min_data_frames", "require_done", "require_error_frame", "allow_error_frames"})
 
 
 # --------------------------------------------------------------------------- #
@@ -124,9 +127,26 @@ def load_probes(path: Path = PROBES_PATH) -> list[dict[str, Any]]:
             raise ValueError(f"{where}.expect 须为对象且含 status")
         unknown = sorted(set(expect) - SUPPORTED_EXPECT)
         if unknown:
-            raise ValueError(f"{where}.expect 含 T1 未实现的检查键：{unknown}")
+            raise ValueError(f"{where}.expect 含未实现的检查键：{unknown}")
         if "sandbox_only" in probe and not isinstance(probe["sandbox_only"], bool):
             raise ValueError(f"{where}.sandbox_only 须为 bool")
+        for bkey in ("etag_304", "gzip"):
+            if bkey in expect and not isinstance(expect[bkey], bool):
+                raise ValueError(f"{where}.expect.{bkey} 须为 bool")
+        if "sse" in expect:
+            sse_cfg = expect["sse"]
+            if not isinstance(sse_cfg, (bool, dict)):
+                raise ValueError(f"{where}.expect.sse 须为 bool 或对象")
+            if isinstance(sse_cfg, dict):
+                bad = sorted(set(sse_cfg) - SSE_CFG_KEYS)
+                if bad:
+                    raise ValueError(f"{where}.expect.sse 含未知子键：{bad}")
+                mdf = sse_cfg.get("min_data_frames", 1)
+                if not isinstance(mdf, int) or isinstance(mdf, bool) or mdf < 0:
+                    raise ValueError(f"{where}.expect.sse.min_data_frames 须为非负整数")
+                for bkey in ("require_done", "require_error_frame", "allow_error_frames"):
+                    if bkey in sse_cfg and not isinstance(sse_cfg[bkey], bool):
+                        raise ValueError(f"{where}.expect.sse.{bkey} 须为 bool")
     return probes
 
 
@@ -170,6 +190,32 @@ def http_call(
 
 
 # --------------------------------------------------------------------------- #
+# SSE 帧解析（T3）
+# --------------------------------------------------------------------------- #
+def parse_sse(raw: bytes) -> list[str]:
+    """把原始 SSE 字节流按空行（`\n\n`）切帧，返回每帧 data 载荷。
+
+    - 行尾 `\r\n` / `\r` 归一为 `\n`；`data:` 后可有一个可选空格（SSE 规范）。
+    - 同一帧多条 `data:` 行按规范以 `\n` 连接；无 data 行的帧（如纯注释/event）跳过。
+    - 载荷原样返回（不解析 JSON）——JSON 解析/`[DONE]` 判定由调用方按需做。
+    """
+    text = raw.decode("utf-8", "replace")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    payloads: list[str] = []
+    for block in text.split("\n\n"):
+        data_lines: list[str] = []
+        for line in block.split("\n"):
+            if line.startswith("data:"):
+                val = line[5:]
+                if val.startswith(" "):
+                    val = val[1:]
+                data_lines.append(val)
+        if data_lines:
+            payloads.append("\n".join(data_lines))
+    return payloads
+
+
+# --------------------------------------------------------------------------- #
 # 探针执行
 # --------------------------------------------------------------------------- #
 def run_probe(
@@ -198,16 +244,42 @@ def run_probe(
     add("status", status == expect["status"], "" if status == expect["status"] else
         f"期望 {expect['status']}，实际 {status}")
 
+    is_sse = "sse" in expect
+    is_gzip = "gzip" in expect
     body: Any = None
     json_ok = True
     json_detail = ""
-    try:
-        body = json.loads(raw.decode("utf-8"))
-    except Exception as exc:
-        json_ok = False
-        json_detail = f"响应体不是合法 JSON（{type(exc).__name__}: {exc}）"
-    if not (NON_JSON_EXPECT & set(expect)):
-        add("json", json_ok, json_detail)
+    if is_gzip:
+        # http.client 不自动解压；原始字节用 gzip 模块解压后按 JSON 解析。
+        ce = headers.get("content-encoding", "")
+        add("gzip.content_encoding", "gzip" in ce.lower(), "" if "gzip" in ce.lower() else
+            f"content-encoding 期望含 gzip，实际 {ce!r}")
+        decompressed: bytes | None = None
+        try:
+            decompressed = gzip.decompress(raw)
+            add("gzip.decompress", True, "解压成功")
+        except Exception as exc:
+            add("gzip.decompress", False, f"{type(exc).__name__}: {exc}")
+        if decompressed is not None:
+            try:
+                body = json.loads(decompressed.decode("utf-8"))
+                json_ok = True
+                add("gzip.json", True, "")
+            except Exception as exc:
+                json_ok = False
+                json_detail = f"解压后不是合法 JSON（{type(exc).__name__}: {exc}）"
+                add("gzip.json", False, json_detail)
+        else:
+            json_ok = False
+            json_detail = "gzip 解压失败"
+    else:
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except Exception as exc:
+            json_ok = False
+            json_detail = f"响应体不是合法 JSON（{type(exc).__name__}: {exc}）"
+        if not is_sse:
+            add("json", json_ok, json_detail)
 
     if "schema" in expect:
         name = expect["schema"]
@@ -262,10 +334,68 @@ def run_probe(
         add("object", _strict_eq(actual, wanted), "" if _strict_eq(actual, wanted) else
             f"object 期望 {wanted!r}，实际 {actual!r}")
 
-    if "sse" in expect:
-        text = raw.decode("utf-8", "replace")
-        ok_sse = text.startswith("data:")
-        add("sse", ok_sse, "" if ok_sse else f"响应体不是 SSE（前缀 {text[:40]!r}）")
+    if "etag_304" in expect and expect["etag_304"]:
+        # 两步：先取 ETag，再带 If-None-Match 复查 304 + 空体。
+        etag = headers.get("etag", "")
+        add("etag.header", bool(etag), "" if etag else "响应缺少 etag 头")
+        if etag:
+            probe2 = dict(probe)
+            h2 = dict(probe.get("headers") or {})
+            h2["If-None-Match"] = etag
+            probe2["headers"] = h2
+            try:
+                status2, headers2, raw2 = http_call(base, probe2, timeout)
+                add("etag.304_status", status2 == 304, "" if status2 == 304 else
+                    f"期望 304，实际 {status2}")
+                add("etag.304_empty_body", len(raw2) == 0, "" if len(raw2) == 0 else
+                    f"304 响应体应为空，实际 {len(raw2)} bytes")
+            except Exception as exc:
+                add("etag.304_status", False, f"第二请求失败 {type(exc).__name__}: {exc}")
+
+    if is_sse:
+        sse_cfg = expect["sse"] if isinstance(expect["sse"], dict) else {}
+        ct = headers.get("content-type", "")
+        add("sse.content_type", "text/event-stream" in ct.lower(), "" if
+            "text/event-stream" in ct.lower() else f"content-type 期望含 text/event-stream，实际 {ct!r}")
+        payloads = parse_sse(raw)
+        json_frames: list[Any] = []
+        error_frames: list[Any] = []
+        bad_payloads: list[str] = []
+        for payload in payloads:
+            if payload.strip() == "[DONE]":
+                continue
+            try:
+                obj = json.loads(payload)
+            except Exception as exc:
+                bad_payloads.append(f"{payload[:60]!r}（{type(exc).__name__}）")
+                continue
+            json_frames.append(obj)
+            if isinstance(obj, dict) and "error" in obj:
+                error_frames.append(obj)
+        add("sse.data_json", not bad_payloads, "" if not bad_payloads else
+            f"data 载荷不是合法 JSON：{'; '.join(bad_payloads[:3])}")
+        min_frames = int(sse_cfg.get("min_data_frames", 1))
+        add("sse.min_data_frames", len(json_frames) >= min_frames,
+            "" if len(json_frames) >= min_frames else
+            f"JSON data 帧数 {len(json_frames)}，要求 ≥{min_frames}")
+        if sse_cfg.get("require_done"):
+            last_done = bool(payloads) and payloads[-1].strip() == "[DONE]"
+            if last_done:
+                done_detail = ""
+            elif payloads:
+                done_detail = f"最后一帧 data 应为 [DONE]，实际 {payloads[-1][:60]!r}"
+            else:
+                done_detail = "流中没有 data 帧"
+            add("sse.require_done", last_done, done_detail)
+        if sse_cfg.get("require_error_frame"):
+            ok_err = bool(error_frames)
+            add("sse.require_error_frame", ok_err, "" if ok_err else
+                f"要求 error 帧但未出现（JSON data 帧 {len(json_frames)} 个）")
+        allow_errors = bool(sse_cfg.get("allow_error_frames", False))
+        require_errors = bool(sse_cfg.get("require_error_frame", False))
+        err_ok = (not error_frames) or allow_errors or require_errors
+        add("sse.error_frames", err_ok, "" if err_ok else
+            f"出现 {len(error_frames)} 个未预期 error 帧：{json.dumps(error_frames[0], ensure_ascii=False)[:120]}")
 
     ok = all(c["ok"] for c in checks)
     return {
