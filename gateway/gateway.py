@@ -70,7 +70,11 @@ try:
     from gateway.state import create_state  # noqa: E402
 except ImportError:  # 脚本模式：gateway 包未建立时回落顶层模块
     from state import create_state  # type: ignore[no-redef]  # noqa: E402
-from gateway import capabilities as _capabilities  # noqa: E402
+# 平台能力探测层（P0.3）：脚本模式下 gateway 命名空间被遮蔽 → 回落顶层模块。
+try:
+    from gateway import capabilities as _capabilities  # noqa: E402
+except ImportError:
+    import capabilities as _capabilities  # type: ignore[no-redef]  # noqa: E402
 
 # 可变状态容器集中在 state.py；下方仍以原模块名绑定，monkeypatch 缝零改动。
 _state = create_state()

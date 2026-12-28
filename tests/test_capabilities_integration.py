@@ -11,12 +11,17 @@
 from __future__ import annotations
 
 import builtins
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 import gateway.capabilities as capabilities
 import gateway.gateway as gw
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture()
@@ -103,3 +108,24 @@ def test_tier_decision_free_zero_without_gpu(monkeypatch):
     finally:
         gw._T1_STATE["tier"] = prev_tier
         capabilities.clear_cache()
+
+
+# ----------------------------- 脚本模式导入回归 ----------------------------- #
+def test_script_mode_import_does_not_shadow_gateway():
+    """脚本模式（python gateway/gateway.py）下 sys.path 里 gateway 目录的 gateway.py 遮蔽命名空间，
+    `from gateway import capabilities` 必须包 try/except 回落顶层模块，否则网关重启即 ImportError crash-loop。"""
+    code = (
+        "import sys, runpy; "
+        "sys.path.insert(0, 'gateway'); sys.path.insert(0, '.'); "
+        "ns = runpy.run_path('gateway/gateway.py', run_name='gateway_script_mode_probe'); "
+        "assert '_capabilities' in ns; print('ok')"
+    )
+    p = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert p.returncode == 0, p.stderr
+    assert p.stdout.strip() == "ok"

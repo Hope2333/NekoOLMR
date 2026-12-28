@@ -106,7 +106,7 @@ P0.1 `contract-export` 已产出契约资产（`docs/CONTRACT.md` 89 路由、`c
 
 ### Wave 4 — 回归测试、入口约定文档与收尾
 
-- [ ] 4. `tests/test_conformance.py` + 文档（`contracts/conformance/README.md`、`docs/CONTRACT.md` §7、`docs/DEVELOPING.md`）+ 证据
+- [x] 4. `tests/test_conformance.py` + 文档（`contracts/conformance/README.md`、`docs/CONTRACT.md` §7、`docs/DEVELOPING.md`）+ 证据
   - What to do:
     - `tests/test_conformance.py`（pytest，快速、不启真网关）：① probes.json 结构合法、id 唯一、schema 引用均存在；② `parse_sse`/帧断言函数单测（ok 帧、缺 DONE、错误帧、空流）；③ 桩检测：起 stdlib HTTP 桩（/v1/models 回坏数据、/health 回 200）→ 运行器 `--base http://127.0.0.1:<port> --only health,v1_models` 必须 exit 1，报告 failed 含 v1_models、passed 含 health；④ `--only` 过滤与 `--json-out` 报告结构。
     - `contracts/conformance/README.md`：完整用法（`--base`/`--impl python`/`--cmd`）、探针字段表、故障模式表、Rust/Go 入口约定（env `GATEWAY_PORT`/`GATEWAY_REGISTRY` + CLI `--config`/`--port` 示例）、已知限制（只覆盖 OpenAI chat 路径 SSE；timeout 依赖 `NEKO_UPSTREAM_TIMEOUT` seam；真实上游不参与）。

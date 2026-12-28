@@ -198,3 +198,15 @@ SSE 解析口径：原始字节按 `\n\n` 切帧（行尾 `\r\n`/`\r` 归一）�
 
 - Rust：`--cmd "cargo run -p olmr-gateway -- --config {registry} --port {port}"`
 - Go：`--cmd "olmr-gateway --config {registry} --port {port}"`
+
+## 回归测试
+
+运行器本身有快速离线回归（pytest，不起真网关、不访问外网）：
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/test_conformance.py -q
+```
+
+覆盖：`probes.json` 结构/id 唯一/schema 引用存在/未知 expect 键拒绝、`parse_sse` 帧解析单测（多帧、多 data 行、`\r\n` 归一、注释帧、空流、`data:` 后可选空格）、`run_probe` 的 SSE 断言（正常流、缺 DONE、error 帧需/不许、空流）——内起 stdlib `ThreadingHTTPServer` 桩；`--base` 桩检测（`/health` 200 + `/v1/models` 回坏数据 → 运行器 exit 1、报告 `failed` 含 `v1_models`、`passed` 含 `health`）；`--only` 过滤、`--json-out` 报告结构、未知 `--only` id 退出码 2。
+
+`bash tools/check.sh` 的 pytest 步骤包含 `tests/test_conformance.py`（随全量 pytest 一起跑）。每次改 `tools/conformance.py`、`probes.json`、`contracts/conformance/registry.json` 后必须跑上面这条回归。

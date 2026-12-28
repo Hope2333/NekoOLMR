@@ -55,12 +55,15 @@ GitHub Actions 门禁（`.github/workflows/ci.yml`，push/PR 触发）只跑离�
 | `python3 tools/route_inventory.py` | `contracts/routes.json`（机读路由清单：`count`/`meta`/`routes[]`） |
 | `python3 tools/export_contract.py --out contracts/fixtures` | `contracts/fixtures/*.json` + `contracts/fixtures/manifest.json`（每个文件 sha256 + `schema_count`/`route_count`） |
 | `python3 tools/export_contract.py --check` | 退出码 0 = 与仓内目录逐字节一致；漂移 exit 1 |
+| `python3 tools/conformance.py --impl python` | 沙盒全量 22 条一致性探针（16 只读 + 6 故障/SSE）；退出码 0/1/2，`--json-out` 落报告 |
+| `python3 tools/conformance.py --base http://127.0.0.1:8100` | 对活体跑 16 条只读探针（自动跳过 `sandbox_only`，可 `--only id1,id2`） |
 
 一致性校验（提交前跑，任一漂移即 exit 1）：
 
 - `python3 tools/route_inventory.py --check`（路由清点与源码重新清点比对）
 - `python3 tools/export_contract.py --check`（fixtures + manifest 与临时重生成逐字节比对）
 - 导出器内置轻量 schema 校验器，按 `contracts/schemas/README.md` 映射对每个 fixture 校验，失败 exit 1
+- conformance 套件（`contracts/conformance/README.md`、`docs/CONTRACT.md` §7）：`--impl python` 22/22；回归 `tests/test_conformance.py` 随全量 pytest 跑
 
 **何时必须重生成**：增删路由、改响应形状/字段、改 schema 契约。
 规则：**改路由须同 commit 重生成 `contracts/routes.json` 并更新 `docs/CONTRACT.md`**；改响应形状/字段须同 commit 重生成全部 fixture + `manifest.json`。
