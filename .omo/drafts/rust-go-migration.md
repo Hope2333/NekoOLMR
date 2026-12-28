@@ -3,8 +3,8 @@ slug: rust-go-migration
 status: drafting
 intent: unclear
 review_required: true
-pending-action: 等待用户裁定 Q1–Q8（语言分工/双轨、nekomo 范围、平台优先级、内存目标）后，再拆成 ~12 个子计划写入 .omo/plans/
-approach: 契约冻结 → 语言无关一致性套件 → 增量 strangler 迁移（Rust 数据面 / Go 控制+网络层，待 Q1 裁定）→ nekomo（mihomo Go fork 裁剪 + Rust 子集实现）→ 影子对比与单开关切流；每子计划 ≤4 任务、逐任务有验收命令；ML 推理服务不迁（保留 Python sidecar）。
+pending-action: 用户已裁定 D11 静态可分发打包 + D12 Python 逐步退出；Q1–Q2/Q4–Q8 按推荐默认。下一步拆 `.omo/plans/contract-export.md`（P0.1）子计划
+approach: 契约冻结 → 语言无关一致性套件 → 增量 strangler 迁移（Rust 数据面 / Go 控制+网络层，默认推荐）→ nekomo（mihomo Go fork 裁剪 + Rust 子集实现）→ 影子对比与单开关切流 → 中后期静态可分发打包（自带全部依赖、开箱即用、无外部共享库/运行时）→ ML 去 Python 化、Python 逐步退出；每子计划 ≤4 任务、逐任务有验收命令。
 ---
 
 # Draft: rust-go-migration
@@ -99,6 +99,8 @@ approach: 契约冻结 → 语言无关一致性套件 → 增量 strangler 迁�
 - D8 **语言分工默认**：Rust = 数据面；Go = 控制面/网络层/进程编排（见 A1，Q1 可推翻为双轨全量）。
 - D9 **registry.json 保持唯一事实源**，各语言实现读同一文件并共享 schema 校验测试；写路径同一时刻只有一个属主（迁移期间 Python 写，切流后由 Go 写）。理由：防双写漂移。
 - D10 **DeepSeek tokenizer**：`gateway/tokenizers/deepseek_v4/tokenizer.json` 6.37MB 作为数据文件随二进制分发；Rust/Go 侧需等价 BPE/Unigram 计数（验收：与 `gateway/token_count.py` 在样例句集上 0 差异）。
+- D11 **交付形态 = 可分发打包的静态软件（用户裁定 2026-12-28）**：最终产物是自带全部依赖、开箱即用的静态可分布包——单二进制或自包含归档（Linux/macOS/Windows × amd64/arm64），**不要求目标机器自备共享库/运行时**（Rust 静态链接 musl/无 glibc 依赖，Go CGO_ENABLED=0），内嵌 webui、tokenizer、schema、model-costs 等资源，一条命令即启（P5 负责打包、安装器/服务模板、干净环境 smoke 验收）。原话：「中后期软件要做成可分发打包的静态软件，不可能要求其他机器都自备带库，且能即开即用」。
+- D12 **Python 逐步退出（用户裁定）**：Python 实现只在迁移期充当参考/golden 生成器与回退（`OLMR_EDGE=python`）；P4 soak 通过后删除 Python 运行路径，P5 打包产物不得依赖 Python；golden fixtures 必须在移除前完整入仓（不能依赖运行 Python 再生成）。ML 服务（ocr/pvl/oxr-serving/llama-server 的 Python 壳）在 P6 去 Python 化（改编译型/静态二进制，功能不降级）。原话：「python逐步会退出」。
 
 ## Scope IN
 
@@ -111,9 +113,9 @@ approach: 契约冻结 → 语言无关一致性套件 → 增量 strangler 迁�
 ## Scope OUT (Must NOT have)
 
 - 不以迁移为名新增功能、不改 `/v1/*` 与 `/api/ui/*` 对外契约语义（除非用户单独要求）。
-- 不重写 WebUI（webui/ 原样）；不迁 ML 推理服务（ocr/pvl/oxr/llama-server）除非 Q6 反转。
+- 不重写 WebUI（webui/ 原样）；ML 推理服务（ocr/pvl/oxr-serving/llama-server）不在 P1 数据面迁移范围内，但作为 P6 去 Python 化的对象（D12），不得永久依赖 Python。
 - 不引入 CGO/重型运行时（除非开 ADR）；不引入遥测、不引入远程构建依赖。
-- 不要求 Python 参考实现在迁移后立即删除（保留到 soak 结束、Q3 决定）。
+- Python 参考实现仅保留至 soak 结束（D12：逐步退出，期间作 golden/回退）；P5 静态包中不得出现 Python 依赖。
 - 不在一致性套件未绿前切生产流量。
 
 ## 分阶段计划骨架（待裁定后展开为子计划）
@@ -151,7 +153,18 @@ approach: 契约冻结 → 语言无关一致性套件 → 增量 strangler 迁�
 
 **P4 切流与收尾（2 个子计划）**
 - P4.1 `shadow-soak-cutover`：生产影子对比 ≥7 天（响应差异=0、错误率、延迟、RSS），灰度 10%→100%，`OLMR_EDGE` 单开关回退演练。
-- P4.2 `release-crossplatform`：三平台产物/安装脚本/文档（DEVELOPING/ARCHITECTURE/REWRITE-STUDY 更新）、CI matrix 全绿、Python 去留（Q3）。
+- P4.2 `release-crossplatform`：三平台产物/安装脚本/文档（DEVELOPING/ARCHITECTURE/REWRITE-STUDY 更新）、CI matrix 全绿、Python 退出清理（D12）。
+
+**P5 静态分发打包（2–3 个子计划，中后期；D11）**
+- P5.1 `static-packaging`：定义产物形态（单二进制/自包含归档，Linux/macOS/Windows × amd64/arm64）；静态链接（Rust musl/无 glibc、Go CGO_ENABLED=0）；内嵌资源（webui、tokenizer、schema、model-costs、服务模板）并校验无动态库依赖（ldd 无 dynamic）、无外部运行时需求。
+- P5.2 `installer-service`：安装/升级/回滚命令 + systemd/launchd/Windows service 模板；一条命令启动与自检。
+- P5.3 `offline-smoke`：干净环境（无 Python、无 venv、无共享库）CI 冒烟 + conformance，证明即开即用。
+
+**P6 ML 去 Python 化（后期，D12 硬前提）**
+- P6.1 `ml-python-inventory`：盘点 ocr/pvl/oxr-serving/llama-server 的 Python 用量与依赖（哪些只是 Python HTTP 壳、哪些是模型推理本体）。
+- P6.2 `oxr-serving-port`：oxr-serving 轻壳改 Rust/Go（调用 llama-server 二进制）；等价验收。
+- P6.3 `ocr-pvl-depython`：PaddleOCR-VL / OXR docparse 去 Python 化路线（ORT/ONNX/candle 或静态打包运行时），功能等价验收。
+- P6.4 `python-retire`：删除 Python 运行路径与 venv 依赖；打包产物零 Python 验收。
 
 ### 第一份子计划示例（P0.1 `contract-export`，2–4 任务）
 - T1：列契约面清单 → `docs/CONTRACT.md`（85 路由 × 方法/入参/出参/错误；SSE 帧语法；错误体三个 type；registry.json schema 等）。验证：清单与 `grep @app.` 数一致（85），评审勾完。
@@ -171,10 +184,10 @@ approach: 契约冻结 → 语言无关一致性套件 → 增量 strangler 迁�
 
 - **Q1 语言分工**：按推荐 A1「Rust 数据面 + Go 控制/网络层」？还是「Rust 与 Go 各自完整重写全部后端」（双轨全量，约 2× 工作量）？
 - **Q2 nekomo 语言范围**：A8 的「Go fork 保留全量 + Rust 实现 NekoOLMR 配置面子集」可行？还是要求 Rust 也全量 mihomo 特性？
-- **Q3 Python 去留**：迁移完成后 Python 参考实现留仓作 golden 生成器/回退（推荐），还是最终删除？
-- **Q4 平台优先级**：Linux amd64/arm64 + macOS arm64 必选、Windows best-effort（默认）？还是 Windows 也必须官方支持？
-- **Q5 内存目标**：A9 的默认线（网关 Rust≤96/Go≤128 MiB；nekomo Rust≤3/Go≤6 MiB）接受吗？
-- **Q6 ML 服务**：ocr/pvl/oxr/llama-server 确认不迁（保留现状 sidecar）？
+- **Q3 Python 去留**：**已裁定（D12）**——Python 逐步退出：迁移期作 golden/回退，soak 后删除，P5 打包零 Python。
+- **Q4 平台优先级**：Linux amd64/arm64 + macOS arm64 必选、Windows best-effort（默认，未修订）；D11 要求静态可分发产物覆盖三平台构建（Windows 构建产物存在）。
+- **Q5 内存目标**：A9 的默认线（网关 Rust≤96/Go≤128 MiB；nekomo Rust≤3/Go≤6 MiB）接受吗？（默认未改）
+- **Q6 ML 服务**：**已裁定（D12）**——不能永久保留 Python；P1 不迁，P6 做去 Python 化（静态二进制/端口化），功能不降级。
 - **Q7 节奏**：先 Rust 数据面（P1）再做 Go 控制/net（P2）与 nekomo（P3）的串行（默认），还是 Rust 与 Go 两轨并行？
 - **Q8 仓库形态**：Rust/Go 放本仓子目录（`rust/`、`go/`）+ nekomo 独立仓 `Hope2333/nekomo`（默认）？
 
