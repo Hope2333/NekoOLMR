@@ -280,6 +280,7 @@ textarea {
   background: color-mix(in srgb, var(--surface) 86%, transparent);
   backdrop-filter: blur(16px) saturate(130%);
   border-bottom: 1px solid var(--outline-variant);
+  overflow-wrap: anywhere;
 }
 
 .topbar-inner {
@@ -364,6 +365,7 @@ main { min-width: 0; }
   min-width: 0;
   margin-inline: auto;
   display: none;
+  overflow-wrap: anywhere;
 }
 
 .page[data-active] { display: block; }
@@ -534,6 +536,8 @@ main { min-width: 0; }
 .card-head {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 10px;
   margin-bottom: var(--sp-4);
 }
@@ -606,14 +610,18 @@ main { min-width: 0; }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
-  padding: 0 10px;
+  min-height: 24px;
+  height: auto;
+  padding: 2px 10px;
   border-radius: var(--r-full);
   font-size: 11px;
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.35;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  white-space: normal;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   letter-spacing: 0.01em;
 }
 
@@ -796,7 +804,7 @@ table.data input[type="checkbox"] { accent-color: var(--primary); width: 15px; h
 
 .models-table td.mods-cell { font-size: 12px; }
 
-.models-table td.ov-cell .pill { height: 22px; padding: 0 8px; }
+.models-table td.ov-cell .pill { min-height: 22px; height: auto; padding: 1px 8px; }
 
 .models-table .muted { color: var(--on-surface-variant); opacity: 0.7; }
 
@@ -1602,6 +1610,7 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
   background: var(--scrim);
   backdrop-filter: blur(3px);
   animation: scrim-in 180ms var(--ease-standard) both;
+  overflow-wrap: anywhere;
 }
 
 
@@ -2162,6 +2171,7 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 .team-id {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 7px;
   min-width: 0;
   font-size: 13px;
@@ -2370,12 +2380,13 @@ input[type="range"] { accent-color: var(--primary-fill); }
   align-items: start;
 }
 
-.bp-list { display: grid; gap: 8px; }
+.bp-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 
 .bp-item {
   display: grid;
   gap: 6px;
   padding: 12px 14px;
+  min-width: 0;
   border: 1px solid var(--outline-variant);
   border-radius: var(--r-md);
   background: var(--surface-container);
@@ -2388,7 +2399,7 @@ input[type="range"] { accent-color: var(--primary-fill); }
 
 .bp-item:hover { background: var(--surface-high); }
 .bp-item.is-active { background: var(--primary-container); border-color: transparent; color: var(--on-primary-container); }
-.bp-item-head { display: flex; align-items: center; gap: 8px; }
+.bp-item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .bp-item-hint {
   color: var(--on-surface-variant);
   font-size: 12px;
@@ -2397,19 +2408,20 @@ input[type="range"] { accent-color: var(--primary-fill); }
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .bp-item.is-active .bp-item-hint { color: inherit; opacity: 0.75; }
 
 .bp-item-chips { max-width: 100%; overflow: hidden; }
 .bp-item-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .bp-item-chips .pill {
-  height: 20px;
-  padding: 0 7px;
+  min-height: 20px;
+  height: auto;
+  padding: 1px 7px;
   font-size: 11px;
   max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .bp-editor { display: grid; gap: 12px; padding: 16px 18px; }
@@ -3076,6 +3088,8 @@ body.no-local #gpu-meter { display: none; }
   gap: 2px;
   padding: 3px;
   max-width: 100%;
+  min-width: 0;
+  flex-shrink: 1;
   overflow-x: auto;
   scrollbar-width: none;
   border-radius: var(--r-full);
@@ -3090,6 +3104,8 @@ body.no-local #gpu-meter { display: none; }
   gap: 6px;
   padding: 3px;
   max-width: 100%;
+  min-width: 0;
+  flex-shrink: 1;
   overflow-x: auto;
   scrollbar-width: none;
   border-radius: var(--r-full);
@@ -3097,7 +3113,7 @@ body.no-local #gpu-meter { display: none; }
   border: 1px solid var(--outline-variant);
 }
 .pills::-webkit-scrollbar { display: none; }
-.pill {
+.pills .pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -3112,8 +3128,8 @@ body.no-local #gpu-meter { display: none; }
   cursor: pointer;
   transition: background 160ms var(--ease-standard), color 160ms var(--ease-standard);
 }
-.pill:hover { background: var(--surface-container-high); color: var(--on-surface); }
-.pill.is-on { background: var(--primary-fill); color: var(--on-primary-fill); }
+.pills .pill:hover { background: var(--surface-container-high); color: var(--on-surface); }
+.pills .pill.is-on { background: var(--primary-fill); color: var(--on-primary-fill); }
 #theme-presets .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--primary)); }
 .ramp { display: flex; height: 22px; max-width: 100%; border-radius: 8px; overflow: hidden; border: 1px solid var(--outline-variant); }
 .ramp span { flex: 1 1 0; }
@@ -3185,8 +3201,8 @@ body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; orde
 .section-title .ntf-filters { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* 调查页 */
-.inv-form { display: grid; gap: 10px; padding: 4px 0 12px; }
-.inv-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inv-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 4px 0 12px; }
+.inv-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .inv-key { width: 64px; color: var(--on-surface-variant); font-size: 12px; }
 .inv-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
 .inv-form input[type="datetime-local"],
@@ -3294,8 +3310,8 @@ body.brand-right .topbar-inner .brand { margin-right: 0; margin-left: auto; orde
 .sw { width: 20px; height: 20px; }
 .swatches { gap: 5px; }
 /* 临时「自定义」预设：选中但不可点 */
-.pill.is-custom { cursor: default; }
-.pill.is-custom[disabled] { opacity: 1; }
+.pills .pill.is-custom { cursor: default; }
+.pills .pill.is-custom[disabled] { opacity: 1; }
 
 /* 色阶行：色阶 + 右对齐色阶族药丸 / 阶数选择；移动端换行且药丸右对齐 */
 .ramp-row { display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }

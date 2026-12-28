@@ -35,6 +35,7 @@
 - **R10 门禁**：`bun test tests/ui/` 全绿；`bash tools/check.sh` 输出 `CHECK OK`（py_compile + pytest + bun + webui JS 语法门 + ui-audit）；改视觉/布局时还需 CDP 实测 3 视口（1440/834/390）× 亮/暗：无水平溢出、console 0 错、截图入 `.omo/evidence/`。`tools/ui-audit.mjs` 是必过审计（违例退出码 1）。
 - **R11 测试契约**：新增/修改共享纯函数必须有 tests/ui 用例（不许只断言源码字面，除非是结构锚点契约）；页面结构 id 断言保留在 tests/ui/*.test.js。
 - **R12 负向清单**（与 `docs/DESIGN-LANGUAGE.md §9` 一致）：渐变紫蓝 hero、大面积玻璃拟态、neon glow、卡片套卡片、emoji 图标团、装饰性粒子/插画。
+- **R13 超长内容防破限（溢出防线）**：可换文本容器统一 `overflow-wrap: anywhere`（`.page` 已设）；`.pill` **徽章**默认允许换行（`max-width:100%; min-width:0; white-space:normal; overflow-wrap:anywhere`），**禁止**在 `.pill` 徽章上只写 `nowrap`；切换按钮药丸只在 `.pills .pill` 内生效（`nowrap`），**禁止**再写无作用域 `.pill{}` 按钮覆盖（会顶破徽章，历史根因）；`.seg`/`.pills` 必须 `min-width:0`（flex 子项 `min-width:auto` 会压过 `max-width:100%`）；grid 列缺 `minmax(0,1fr)`、flex/grid 行长文本子项缺 `min-width:0`/`flex-wrap` 是溢出源；超长徽章必须有兜底（换行或含 max-width 的截断），禁止无上限 `nowrap`。测试锁：`tests/ui/overflow-guard.test.js`。
 
 ## 3. 共享原语目录（改 UI 前先查这里）
 
@@ -80,3 +81,4 @@
 | 2026-12 | 共享原语入 `ui.js`：`segHTML`、`overlayDismissed`、`fmtBytesDec/fmtBytesBin/fmtAge/fmtUptime`；`core.js` 增 `wireOverlayDismiss` 并 re-export 上述纯函数 | `1f22d49` |
 | 2026-12 | 迁移：`metrics.js`/`storage.js` 本地 `fmtBytes/fmtAge` 删除，改用 `fmtBytesDec`（存储）/`fmtBytesBin`（内存）/`fmtAge`/`fmtUptime`；`fmtAge` 统一为 floor 语义（`<60s`→「刚刚」，可注入 `nowSec`）；providers.js 5 个抽屉与 bind.js `#modal` 改 `overlayDismissed`；models.js 模型属性抽屉改 `wireOverlayDismiss`（补 backdrop 关闭）；手写 `<td class="empty">` 行改 `emptyRow`（investigate 带标签行保留例外） | `1f22d49` |
 | 2026-12 | 立本文件（规矩） | 见 commit 链 |
+| 2026-12-28 | 防止边缘破限（过长）：`.pill` 徽章改可换行 + `.pill` 双义收敛到 `.pills .pill`；`.seg`/`.pills`/`.inv-form`/`.bp-list`/`.bp-item-head`/`.team-id`/`.card-head` 收口 min-width/换行；`.page` 全页 `overflow-wrap:anywhere`；`tests/ui/overflow-guard.test.js` 回归 | 见 commit 链 |
