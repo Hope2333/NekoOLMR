@@ -82,3 +82,17 @@ describe("共享注册与页面接线（静态守卫）", () => {
     expect(chart).toContain("white-space: normal");
   });
 });
+
+describe("悬浮条稳定宽度（禁止 abspos shrink-to-fit 自压缩）", () => {
+  const css = read("webui/app.css");
+  test(".spark-tip 有 width:max-content（宽度不随 left 可用空间收缩）", () => {
+    const line = css.split("\n").find((l) => l.startsWith(".spark-tip {"));
+    expect(line).toContain("width: max-content;");
+    expect(line).toContain("max-width: min(100%, 460px)");
+  });
+  test(".chart-tip/.hist-tip 同样 width:max-content", () => {
+    const line = css.split("\n").find((l) => l.startsWith(".chart-tip, .hist-tip {"));
+    expect(line).toContain("width: max-content;");
+    expect(line).toContain("max-width: min(100%, 460px)");
+  });
+});

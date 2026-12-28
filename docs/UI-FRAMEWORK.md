@@ -35,7 +35,7 @@
 - **R10 门禁**：`bun test tests/ui/` 全绿；`bash tools/check.sh` 输出 `CHECK OK`（py_compile + pytest + bun + webui JS 语法门 + ui-audit）；改视觉/布局时还需 CDP 实测 3 视口（1440/834/390）× 亮/暗：无水平溢出、console 0 错、截图入 `.omo/evidence/`。`tools/ui-audit.mjs` 是必过审计（违例退出码 1）。
 - **R11 测试契约**：新增/修改共享纯函数必须有 tests/ui 用例（不许只断言源码字面，除非是结构锚点契约）；页面结构 id 断言保留在 tests/ui/*.test.js。
 - **R12 负向清单**（与 `docs/DESIGN-LANGUAGE.md §9` 一致）：渐变紫蓝 hero、大面积玻璃拟态、neon glow、卡片套卡片、emoji 图标团、装饰性粒子/插画。
-- **R13 超长内容防破限（溢出防线）**：可换文本容器统一 `overflow-wrap: anywhere`（`.page` 已设）；`.pill` **徽章**默认允许换行（`max-width:100%; min-width:0; white-space:normal; overflow-wrap:anywhere`），**禁止**在 `.pill` 徽章上只写 `nowrap`；切换按钮药丸只在 `.pills .pill` 内生效（`nowrap`），**禁止**再写无作用域 `.pill{}` 按钮覆盖（会顶破徽章，历史根因）；`.seg`/`.pills` 必须 `min-width:0`（flex 子项 `min-width:auto` 会压过 `max-width:100%`）；grid 列缺 `minmax(0,1fr)`、flex/grid 行长文本子项缺 `min-width:0`/`flex-wrap` 是溢出源；超长徽章必须有兜底（换行或含 max-width 的截断），禁止无上限 `nowrap`。测试锁：`tests/ui/overflow-guard.test.js`。
+- **R13 超长内容防破限（溢出防线）**：可换文本容器统一 `overflow-wrap: anywhere`（`.page` 已设）；`.pill` **徽章**默认允许换行（`max-width:100%; min-width:0; white-space:normal; overflow-wrap:anywhere`），**禁止**在 `.pill` 徽章上只写 `nowrap`；切换按钮药丸只在 `.pills .pill` 内生效（`nowrap`），**禁止**再写无作用域 `.pill{}` 按钮覆盖（会顶破徽章，历史根因）；`.seg`/`.pills` 必须 `min-width:0`（flex 子项 `min-width:auto` 会压过 `max-width:100%`）；grid 列缺 `minmax(0,1fr)`、flex/grid 行长文本子项缺 `min-width:0`/`flex-wrap` 是溢出源；超长徽章必须有兜底（换行或含 max-width 的截断），禁止无上限 `nowrap`。悬浮提示条（`.spark-tip`/`.chart-tip`/`.hist-tip`）绝对定位 + clamp left 必须 `width:max-content`（否则 width:auto 走 shrink-to-fit，越靠右可用宽度越小 → 正反馈压窄 → 文字竖排向上越界）；测试锁：`tests/ui/overflow-guard.test.js`、`tests/ui/tip-clamp.test.js`。
 
 ## 3. 共享原语目录（改 UI 前先查这里）
 

@@ -1926,7 +1926,7 @@ svg.chart .draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--l
 .spark-chip[data-series="latency"].is-on b { color: var(--warning); }
 .spark-chip[data-series="errors"].is-on { border-color: color-mix(in srgb, var(--error) 45%, var(--outline-variant)); background: color-mix(in srgb, var(--error) 10%, transparent); }
 .spark-chip[data-series="errors"].is-on b { color: var(--error); }
-.spark-tip { position: absolute; top: 0; left: 0; z-index: 2; transform: translate(-50%, -112%); pointer-events: none; opacity: 0; transition: opacity 120ms var(--ease); background: var(--surface-container-high); border: 1px solid var(--outline-variant); border-radius: var(--r-sm); padding: 5px 9px; font-size: 11px; color: var(--on-surface); max-width: min(100%, 460px); white-space: normal; overflow-wrap: anywhere; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.spark-tip { position: absolute; top: 0; left: 0; z-index: 2; transform: translate(-50%, -112%); pointer-events: none; opacity: 0; transition: opacity 120ms var(--ease); background: var(--surface-container-high); border: 1px solid var(--outline-variant); border-radius: var(--r-sm); padding: 5px 9px; font-size: 11px; color: var(--on-surface); width: max-content; max-width: min(100%, 460px); white-space: normal; overflow-wrap: anywhere; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .spark-tip.on { opacity: 1; }
 .spark-tip b { color: var(--primary); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .spark-tip, .spark-chip { transition: none; } }
@@ -4538,7 +4538,7 @@ body[data-audience="novice"] #page-settings .hint { line-height: 1.5; }
 .hist-legend { margin-bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
 .hist-legend .series-chip b { font-weight: 600; color: var(--on-surface); font-variant-numeric: tabular-nums; margin-left: 2px; }
 .chart-wrap, .hist-wrap { position: relative; }
-.chart-tip, .hist-tip { position: absolute; top: 0; left: 0; z-index: 3; transform: translate(-50%, -112%); pointer-events: none; opacity: 0; transition: opacity 120ms var(--ease); background: var(--surface-container-high); border: 1px solid var(--outline-variant); border-radius: var(--r-sm); padding: 5px 9px; font-size: 11px; color: var(--on-surface); max-width: min(100%, 460px); white-space: normal; overflow-wrap: anywhere; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.chart-tip, .hist-tip { position: absolute; top: 0; left: 0; z-index: 3; transform: translate(-50%, -112%); pointer-events: none; opacity: 0; transition: opacity 120ms var(--ease); background: var(--surface-container-high); border: 1px solid var(--outline-variant); border-radius: var(--r-sm); padding: 5px 9px; font-size: 11px; color: var(--on-surface); width: max-content; max-width: min(100%, 460px); white-space: normal; overflow-wrap: anywhere; line-height: 1.45; font-variant-numeric: tabular-nums; }
 .chart-tip.on, .hist-tip.on { opacity: 1; }
 .chart-tip b, .hist-tip b { color: var(--primary); font-weight: 600; }
 .chart-cross, .hist-cross { stroke: var(--on-surface-variant); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.7; pointer-events: none; }
