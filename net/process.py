@@ -21,6 +21,7 @@ import logging.handlers
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -201,6 +202,38 @@ def _logs_dir() -> Path:
     return constants.STATE_DIR / "logs"
 
 
+def _popen_session_kwargs() -> dict[str, Any]:
+    """子进程独立会话/进程组的平台分支 kwargs。
+
+    POSIX：``start_new_session=True``（setsid，独立进程组，便于按组发信号）；
+    Windows：``creationflags=subprocess.CREATE_NEW_PROCESS_GROUP``（无 setsid 概念）。
+    """
+    if sys.platform.startswith("win"):
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    return {"start_new_session": True}
+
+
+# Windows Python 无 signal.SIGKILL；用可移植占位值，_signal_group 在 Windows 侧映射为 proc.kill()
+_SIGKILL = getattr(signal, "SIGKILL", -9)
+
+
+def _signal_group(proc: subprocess.Popen[Any], sig: int) -> None:
+    """向子进程（组）发送信号：POSIX 走 killpg，Windows 降级 terminate/kill。
+
+    Windows 无进程组信号：SIGTERM → proc.terminate()，SIGKILL → proc.kill()。
+    """
+    if sys.platform.startswith("win"):
+        if sig == _SIGKILL:
+            proc.kill()
+        else:
+            try:
+                proc.terminate()
+            except OSError:
+                proc.kill()
+        return
+    os.killpg(os.getpgid(proc.pid), sig)
+
+
 def _start_mihomo_unlocked(
     path: Path | str | None = None,
     mihomo: Path | str | None = None,
@@ -227,7 +260,7 @@ def _start_mihomo_unlocked(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            start_new_session=True,
+            **_popen_session_kwargs(),
             cwd=str(run_dir),
         )
     except OSError as exc:
@@ -290,14 +323,14 @@ def stop_mihomo(handle: ProcessHandle) -> None:
     proc = handle._proc
     if proc.poll() is None:
         try:
-            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            _signal_group(proc, signal.SIGTERM)
         except ProcessLookupError:
             pass
         try:
             proc.wait(timeout=STOP_GRACE)
         except subprocess.TimeoutExpired:
             try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                _signal_group(proc, _SIGKILL)
             except ProcessLookupError:
                 pass
             proc.wait(timeout=STOP_GRACE)

@@ -155,7 +155,7 @@ P0.1 `contract-export` 已产出对外契约资产（89 路由、10 schema、16 
 
 ### Wave 4 — 跨平台进程/信号/service 模板抽象 + 平台矩阵测试
 
-- [ ] 4. `net/process.py` 与 gateway spawn 平台分支 + `deploy/launchd/`、`deploy/windows/` 模板 + 平台矩阵测试
+- [x] 4. `net/process.py` 与 gateway spawn 平台分支 + `deploy/launchd/`、`deploy/windows/` 模板 + 平台矩阵测试
   - What to do:
     - `net/process.py`：新增内部抽象 `_popen_session_kwargs() -> dict`（POSIX：`start_new_session=True`；Windows：`creationflags=subprocess.CREATE_NEW_PROCESS_GROUP`）与 `_signal_group(proc, sig)`（POSIX：`os.killpg(os.getpgid(proc.pid), sig)`；Windows：`proc.terminate()`/`proc.kill()` 或可选 `taskkill /PID <pid> /T /F`，缺失则 `proc.kill()`）；`stop_mihomo`（`:285-300`）改走 `_signal_group`，保留 `STOP_GRACE=5.0`（`:51`）SIGTERM→5s→SIGKILL 语义；`_start_mihomo_unlocked`（`:230`）改走 `_popen_session_kwargs()`；`ProcessError` 文案不变。
     - `gateway/gateway.py`：`_die_with_parent`（`:335`）加 `sys.platform.startswith("linux")` 守卫（非 Linux no-op，并写注释说明「父死子不随退」的降级）；`log_path`（`:1946`）改 `os.path.join(tempfile.gettempdir(), f"llama-backend-{name}.log")`（文件名不变）；spawn（`:1949`）改走平台分支（POSIX 保留 `start_new_session=True, preexec_fn=_die_with_parent`；Windows 去掉 `preexec_fn` 用 `CREATE_NEW_PROCESS_GROUP`）。

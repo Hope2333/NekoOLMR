@@ -1,0 +1,22 @@
+# conformance-harness F1–F3 终验（2026-12-29）
+
+## F1 Plan compliance — PASS
+- todos 4/4 `[x]`；每 todo 有实现 commit + 本目录证据：T1-base.txt / T2-faults.txt / T3-sse-headers.txt+T3-impl-python.json / T4-tests.txt+T4-impl-python.*。
+- F1 白名单已按执行期修订：+ tests/test_stream_premature_eof.py（fault_cut 提前 EOF 真缺陷 36c8372）、+ contracts/routes.json（行数变化重生成）、+ tests/test_capabilities_integration.py（脚本模式 capabilities 导入回落回归 c339131）；gateway.py 改动含对应修复 + NEKO_UPSTREAM_TIMEOUT seam。
+- 未含 gateway/registry.json（工作树他人改动，未提交）。
+
+## F2 可复现全绿 — PASS
+- conformance --impl python 连跑两次：均 `SUMMARY total=22 passed=22 failed=0`，exit 0（F2-impl-python-run1.txt / /tmp 二次同）。
+- conformance --base http://127.0.0.1:8100：`SUMMARY total=16 passed=16 failed=0 skipped=6`，exit 0（F2-base-8100.txt）。
+- pytest tests/test_conformance.py -q：15 passed；全量 pytest：1539 passed / 4 skipped。
+- bash tools/check.sh：CHECK OK（F2-check-sh.txt）。
+- route_inventory.py --check：OK: routes.json 一致（count=89, decorator_lines=91），exit 0。
+- export_contract.py --check（neko-test venv）：[check] OK 逐字节一致，exit 0。
+- 结束后 `ss -ltn` 无 8199 残留。
+
+## F3 安全/边界 — PASS
+- 无第三方依赖新增：`git diff 200e3af..HEAD --stat -- requirements* pyproject* uv.lock Pipfile*` 空。
+- contracts/fixtures、contracts/schemas 相对 200e3af 无改动（`git diff --stat` 空）。
+- conformance probes/registry 无真实厂商 host（grep http(s):// 仅 127.0.0.1）。
+- `NEKO_UPSTREAM_TIMEOUT` 未设默认 1800（gateway.py:102 `float(os.environ.get("NEKO_UPSTREAM_TIMEOUT", "1800") or 1800)`）。
+- 生产网关活体 /health=200。

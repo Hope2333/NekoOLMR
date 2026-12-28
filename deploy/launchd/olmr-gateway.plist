@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.neko-olmr.gateway</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/USER/.venvs/oxr/bin/python</string>
+    <string>-u</string>
+    <string>/Users/USER/Projects/NekoOLMR/gateway/gateway.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/USER/Projects/NekoOLMR/gateway</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>GATEWAY_PORT</key>
+    <string>8100</string>
+    <key>GATEWAY_NAME</key>
+    <string>NekoOLMR</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/tmp/neko-olmr-gateway.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/neko-olmr-gateway.log</string>
+</dict>
+</plist>

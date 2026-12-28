@@ -17,7 +17,7 @@ import re
 import shutil
 import socket
 import subprocess
-import sys
+import sys, tempfile
 import threading
 import contextvars
 import time
@@ -336,7 +336,8 @@ TEAM_ALIASES = {
 
 
 def _die_with_parent() -> None:
-    ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 9)
+    if sys.platform.startswith("linux"):  # 非 Linux 无 prctl(PDEATHSIG)：降级「父死子不随退」no-op
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, 9)
 
 
 def _account_label(cfg: dict[str, Any], backend: Any) -> str:
@@ -1945,11 +1946,10 @@ async def ensure(name: str, vision: bool = False) -> Backend:
                 ]
             elif cfg.get("spec_type"):
                 args += ["--spec-type", str(cfg["spec_type"])]
-            log_path = f"/tmp/llama-backend-{name}.log"
+            log_path = os.path.join(tempfile.gettempdir(), f"llama-backend-{name}.log")
             backend.proc = subprocess.Popen(
                 args, stdout=open(log_path, "ab"), stderr=subprocess.STDOUT,
-                start_new_session=True, preexec_fn=_die_with_parent,
-            )
+                **_backend_spawn_kwargs())
             # 复用单个 client（审计 R4#9）：避免 360 轮轮询每轮新建 AsyncClient。
             client = httpx.AsyncClient(timeout=2.0)
             try:
@@ -11613,6 +11613,13 @@ async def zen_proxy(request: Request, tail: str) -> Any:
 
 # /GP/ 镜像作用域（t14）：全部 @app./mount 注册完成后才包裸 ASGI 前缀改写层
 app = _gp_scope.install(app)
+
+
+def _backend_spawn_kwargs() -> dict[str, Any]:
+    """后端 spawn 平台分支：POSIX 独立会话 + PDEATHSIG；Windows 新进程组（父死子不随退）。"""
+    if sys.platform.startswith("win"):
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    return {"start_new_session": True, "preexec_fn": _die_with_parent}
 
 
 if __name__ == "__main__":
