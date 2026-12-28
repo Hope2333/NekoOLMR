@@ -1,0 +1,65 @@
+=== 2026-12-29T00:04:04+08:00 T2 acceptance evidence ===
+
+## 1) --impl python full suite
+PASS health
+PASS root
+PASS v1_models
+PASS v1beta_models
+PASS ui_overview
+PASS ui_metrics
+PASS ui_analysis
+PASS ui_billing
+PASS ui_settlement
+PASS net_status
+PASS ui_metrics_history
+PASS ui_storage
+PASS error_unknown_model
+PASS error_bad_json
+PASS fault_429
+PASS fault_500
+PASS fault_hang
+PASS fault_slow
+PASS fault_cut
+SUMMARY total=19 passed=19 failed=0
+exit=0 elapsed=3.89s
+-- json summary --
+{'total': 19, 'passed': 19, 'failed': 0, 'skipped': 0} elapsed_seconds= 2.98
+
+## 2) --base http://127.0.0.1:8100 (sandbox_only skipped)
+PASS health
+PASS root
+PASS v1_models
+PASS v1beta_models
+PASS ui_overview
+PASS ui_metrics
+PASS ui_analysis
+PASS ui_billing
+PASS ui_settlement
+PASS net_status
+PASS ui_metrics_history
+PASS ui_storage
+PASS error_unknown_model
+PASS error_bad_json
+SUMMARY total=14 passed=14 failed=0 skipped=5
+exit=0
+
+## 3) residue check
+-- ss -ltn | grep 8199 --
+(empty above = port 8199 free)
+-- processes matching conformance.py / gateway/gateway.py --
+ 370907 /home/miao/.venvs/oxr/bin/python -u /home/miao/Projects/NekoOLMR/gateway/gateway.py
+
+## 4) bash tools/check.sh (tail)
+AUDIT OK（213 检查）
+
+======== 汇总 ========
+PASS  py_compile (gateway/ ocr/ net/ pvl/ oxr-serving/ tools/)
+PASS  pytest tests/
+PASS  bun test tests/ui/
+PASS  webui JS 语法门 (bun Transpiler)
+PASS  ui-audit (http://127.0.0.1:8100)
+CHECK OK
+
+## 5) gateway seam diff stat
+ gateway/gateway.py | 14 +++++++-------
+ 1 file changed, 7 insertions(+), 7 deletions(-)

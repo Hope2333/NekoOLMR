@@ -1,13 +1,15 @@
 # contracts/conformance — 语言无关黑盒一致性套件（P0.2）
 
 用途：对**任一实现**（Python 现状 / Rust / Go 以后）跑同一套黑盒契约探针，让「功能不降级」可以被一条命令证明。
-运行器 `tools/conformance.py` 纯 stdlib（`http.client` / `json` / `argparse` / `importlib.util`），不引入第三方依赖；
+运行器 `tools/conformance.py` 纯 stdlib（`http.client` / `json` / `argparse` / `importlib.util` / `http.server`），不引入第三方依赖；
 schema 校验器直接 importlib 复用 `tools/export_contract.py` 的 `validate()` / `load_schemas()`（单源，不复制）。
 
-## 用法（T1：`--base` 模式）
+## 用法
+
+### `--base` 模式（对已跑实例）
 
 ```bash
-# 对已跑实例跑全部探针（退出码 0=全过 / 1=有失败 / 2=用法或清单错误）
+# 对已跑实例跑只读探针组（退出码 0=全过 / 1=有失败 / 2=用法或清单错误）
 python3 tools/conformance.py --base http://127.0.0.1:8100 --json-out /tmp/conf-base.json
 
 # 只跑指定探针（逗号分隔）
@@ -17,11 +19,99 @@ python3 tools/conformance.py --base http://127.0.0.1:8100 --only health,v1_model
 python3 tools/conformance.py --base http://127.0.0.1:8100 --timeout 10
 ```
 
-控制台每探针一行 `PASS id` / `FAIL id (原因...)`，末尾 `SUMMARY total=N passed=N failed=N`。
-`--json-out` 报告结构：
-`{impl, base, started_at, probes:[{id, method, path, ok, status, checks:[{name, ok, detail}]}], summary:{total, passed, failed}}`。
+`--base` 模式自动跳过 `sandbox_only: true` 的故障注入探针，并在 `SUMMARY` 末尾追加 `skipped=N`。
 
-`--impl python` / `--cmd TEMPLATE`（隔离沙盒启动实现）在 Todo 2 实装，本版传了会直接报错退出 2。
+### `--impl python` / `--cmd TEMPLATE` 模式（隔离沙盒）
+
+```bash
+# 沙盒启动内置 Python 网关 + mock 上游，跑全量（只读 + 故障注入）探针
+python3 tools/conformance.py --impl python --json-out /tmp/conf-impl.json
+
+# 任意实现：模板占位替换后启动
+python3 tools/conformance.py --cmd "cargo run -p olmr-gateway -- --config {registry} --port {port}"
+python3 tools/conformance.py --cmd "olmr-gateway --config {registry} --port {port}"
+```
+
+- 端口默认 `8199`（`--port N` 可改；端口被占用时直接报错退出 2）。
+- 子进程 `/health` 轮询最长 60s（间隔 0.3s）；启动失败/超时会打印子进程日志末 30 行并退出 2。
+- 退出保证：`finally` 中 SIGTERM → 等 5s → SIGKILL，关闭 mock 线程，删除临时目录；`--keep` 保留临时目录用于调试。
+- `--cmd` 模板 token 替换：`{python}` → `sys.executable`、`{registry}` → 沙盒 registry 路径、
+  `{port}` → 沙盒端口、`{home}` → 沙盒 HOME 目录。
+
+### 沙盒布局与环境变量
+
+临时目录 `neko-conformance-*`（`--keep` 可见）：
+
+```
+home/.secrets/conf-key      dummy key（内容 sk-conf-dummy，0600）
+registry.json               由 contracts/conformance/registry.json 模板占位替换生成
+state/metrics.json          metrics 状态种子（retry_stats 带齐 schema 要求的键）
+state/fx.json               汇率快照种子（provider 字符串 + 新鲜 fetched_at）
+state/telemetry/            遥测目录
+model_costs.json            复制 gateway/model_costs.json；不存在则空对象占位
+outputs/                    输出目录
+gateway.log                 子进程 stdout/stderr
+```
+
+注入 env（其余继承父进程，PATH 等保留）：
+
+| 变量 | 值 |
+|---|---|
+| `HOME` | `<tmp>/home` |
+| `GATEWAY_REGISTRY` | `<tmp>/registry.json` |
+| `GATEWAY_PORT` | `<port>`（默认 8199） |
+| `GATEWAY_METRICS_STATE` | `<tmp>/state/metrics.json` |
+| `GATEWAY_TELEMETRY_DIR` | `<tmp>/state/telemetry` |
+| `NEKO_FX_STATE` | `<tmp>/state/fx.json` |
+| `NEKO_MODEL_COSTS_PATH` | `<tmp>/model_costs.json` |
+| `NEKO_NET_DISABLED` | `1` |
+| `NEKO_LOG_LEVEL` | `ERROR` |
+| `NEKO_PVL_HEALTH` | `http://127.0.0.1:<port>/health`（见下方说明） |
+| `NEKO_UPSTREAM_TIMEOUT` | `2`（秒；压缩 hang 探针） |
+| `GATEWAY_OUTPUT_DIR` | `<tmp>/outputs` |
+
+**registry 方案（实测选定）**：沙盒使用 `contracts/conformance/registry.json` 的最小 v2 模板
+（占位 `{{MOCK_PORT}}`、`{{KEY_FILE}}`，运行时替换），内含一个 `conf-mock` provider 与 6 个 `conf-*` 模型
+（`conf-ok` / `conf-429` / `conf-500` / `conf-hang` / `conf-cut` / `conf-slow`），base_url 指向 mock 上游 `/f/auto`。
+选它的原因：最小 v1 registry（无 `providers` 段）会让 `ui_overview` 的 `models[].cfg.kind` / `online[].provider` /
+`online[].provider_label` 为 `null` 而失败；最小 v2 + 状态种子后 14 个只读探针全过，无需复制生产 `gateway/registry.json`。
+
+**`NEKO_PVL_HEALTH` 说明**：`ui_overview` 的 schema 要求 `probes.pvl.status` 为 integer；
+不可达地址（如 `http://127.0.0.1:1/health`）会得到 `status: null` 导致只读探针失败。
+沙盒把它指向网关自身 `/health`（同样完全隔离，不触碰真实 PVL），换取只读组全绿。
+
+## mock 上游（5 类故障注入 + 正常/慢响应）
+
+运行器内 stdlib `ThreadingHTTPServer` 绑 `127.0.0.1:0`（daemon 线程），入口：
+`POST /f/<mode>/v1/chat/completions`。`<mode>=auto` 时按请求体 `model` 名推导
+（`conf-429` → `429`，其余 `conf-*` 同理，未知 → `ok`）。
+
+| mode | 行为 |
+|---|---|
+| `ok` | `stream=false`：200 JSON（`choices[0].message.content="ok"`，usage 4 tokens）；`stream=true`：200 `text/event-stream`，1 个 content chunk + 1 个 stop chunk（带 usage）+ `data: [DONE]` |
+| `429` | 429 + `Retry-After: 0`，body `{"error":{"message":"rate limit exceeded","type":"rate_limit"}}` |
+| `500` | 500，body `{"error":{"message":"boom","type":"server_error"}}` |
+| `hang` | 接受请求后 sleep 10s 不写响应（客户端由 `NEKO_UPSTREAM_TIMEOUT` 截断） |
+| `cut` | 200 `text/event-stream`，写 1 个 chunk（`delta.content="par"`）后立刻关闭连接（模拟流中断） |
+| `slow` | sleep 0.8s 后按 `ok` 回 |
+
+`conf-*` 模型的 retry 策略（模板内）：`retry: {max: 1, on: {rate_limit/server/timeout: [{kind:"retry", wait_ms:0}]}}`
+——最多重试 1 次后终止，429/500 穷尽后网关自撰 503 `neko.upstream_error`；hang 走传输层
+`ReadTimeout`（不重试）→ 503 `backend_unavailable`。两者均在秒级返回。
+
+## `NEKO_UPSTREAM_TIMEOUT` seam（`gateway/gateway.py`）
+
+`UPSTREAM_TIMEOUT = float(os.environ.get("NEKO_UPSTREAM_TIMEOUT", "1800") or 1800)`：
+`_client_for(backend, timeout=None)` / `_with_proxy_fallback(backend, fn, *, timeout=None)`
+在 `timeout is None` 时回落该常量（默认仍 1800s，生产行为不变；显式传 timeout 的调用方不受影响）。
+沙盒注入 `NEKO_UPSTREAM_TIMEOUT=2`，把 hang 探针从 1800s 压到 2s 量级。
+
+## 输出
+
+控制台每探针一行 `PASS id` / `FAIL id (原因...)`，末尾 `SUMMARY total=N passed=N failed=N[ skipped=N]`。
+`--json-out` 报告结构：
+`{impl, base, started_at, elapsed_seconds, probes:[{id, method, path, ok, status, checks:[{name, ok, detail}]}], summary:{total, passed, failed, skipped}}`。
+`impl` 取值：`base` / `python` / `cmd`。
 
 ## 探针清单格式（`probes.json`）
 
@@ -30,6 +120,7 @@ python3 tools/conformance.py --base http://127.0.0.1:8100 --timeout 10
 | 字段 | 含义 |
 |---|---|
 | `id` | 探针唯一标识（`--only` 用） |
+| `sandbox_only` | 可选 bool。`true` 表示依赖 mock 故障注入，`--base` 模式跳过并计入 `skipped` |
 | `method` | HTTP 方法（`GET` / `POST` …） |
 | `path` | 请求路径，可带查询串（如 `/api/ui/metrics?window=3600`） |
 | `body` | 可选。对象/数组 → 按 JSON 编码并自动加 `Content-Type: application/json`；字符串 → 原样字节发送（用于非 JSON 体探针） |
@@ -40,23 +131,35 @@ python3 tools/conformance.py --base http://127.0.0.1:8100 --timeout 10
 | `expect.keys` | 响应体顶层对象必须含这些键 |
 | `expect.fields` | 对象 `{点分路径: 期望值}`，取值类型敏感精确相等（`True` ≠ `1`） |
 | `expect.object` | 响应体 `object` 字段精确相等（如 `"list"`） |
-| `expect.etag` / `expect.gzip` / `expect.sse` | 头语义 / 压缩 / SSE 帧边界（Todo 2 实装；本版清单里出现会报清单错误退出 2） |
+| `expect.sse` | T2 轻检查：跳过 JSON 解析 + 响应体以 `data:` 开头；完整 SSE 帧边界/`[DONE]` 断言属 Todo 3 |
+| `expect.etag` / `expect.gzip` | 头语义 / 压缩（Todo 3 实装；本版清单里出现会报清单错误退出 2） |
 
 除含 `sse`/`gzip` 的探针外，响应体必须能按 UTF-8 解析为 JSON（隐含 `json` 检查）。
-每个检查点记入 `checks[]`：`status` / `json` / `schema:<name>` / `schema_items:<path>:<name>` / `keys` / `fields` / `object`。
+每个检查点记入 `checks[]`：`status` / `json` / `schema:<name>` / `schema_items:<path>:<name>` / `keys` / `fields` / `object` / `sse`。
 
 约定：探针只断言**稳定契约**（状态码、schema、键名、固定字段值），不断言运行态数字（calls/uptime/金额等）。
+
+## 故障注入探针（`sandbox_only: true`）
+
+| id | model | 断言 |
+|---|---|---|
+| `fault_429` | `conf-429` | 503 + `error` schema + `error.type=neko.upstream_error` |
+| `fault_500` | `conf-500` | 503 + `error` schema + `error.type=neko.upstream_error` |
+| `fault_hang` | `conf-hang` | 503 + `error` schema + `error.type=backend_unavailable`（`NEKO_UPSTREAM_TIMEOUT=2`） |
+| `fault_slow` | `conf-slow` | 200 JSON + 顶层含 `choices` |
+| `fault_cut` | `conf-cut`（`stream:true`） | 200 + `sse` 轻检查（完整流中断断言留 Todo 3） |
 
 ## 如何加探针
 
 1. 用活体实测确认字段名与状态码（如 `curl http://127.0.0.1:8100/...`），不要凭猜测写断言。
 2. 在 `probes.json` 的 `probes` 数组追加一项，`id` 不得重复；需要 schema 时复用 `contracts/schemas/` 现有文件（新增 schema 另开任务）。
-3. 跑 `python3 tools/conformance.py --base http://127.0.0.1:8100 --only <新id>` 验证。
+3. 只读探针跑 `python3 tools/conformance.py --base http://127.0.0.1:8100 --only <新id>`；
+   故障注入探针（带 `sandbox_only: true`）跑 `python3 tools/conformance.py --impl python --only <新id>`。
 
-## 实现入口约定（Todo 2 实装）
+## 实现入口约定
 
 被运行器启动的实现必须遵守：读环境变量 `GATEWAY_PORT` / `GATEWAY_REGISTRY`（Python 已支持），
-或由 `--cmd` 模板占位 `{registry}` / `{port}` / `{home}` 注入。示例：
+或由 `--cmd` 模板占位 `{registry}` / `{port}` / `{home}` / `{python}` 注入。示例：
 
 - Rust：`--cmd "cargo run -p olmr-gateway -- --config {registry} --port {port}"`
 - Go：`--cmd "olmr-gateway --config {registry} --port {port}"`

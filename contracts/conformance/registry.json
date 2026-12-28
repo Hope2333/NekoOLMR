@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "default": "conf-ok",
+  "providers": {
+    "conf-mock": {
+      "id": "conf-mock",
+      "backend": "online",
+      "base_url": "http://127.0.0.1:{{MOCK_PORT}}/f/auto",
+      "key_path": "{{KEY_FILE}}",
+      "provider_display_name": "Conformance Mock",
+      "proxy_mode": "direct",
+      "retry": {
+        "max": 1,
+        "on": {
+          "rate_limit": [{"kind": "retry", "wait_ms": 0}],
+          "server": [{"kind": "retry", "wait_ms": 0}],
+          "timeout": [{"kind": "retry", "wait_ms": 0}]
+        }
+      },
+      "models": {
+        "conf-ok": {"provider": "conformance", "kind": "text", "ctx": 8192, "max_output": 512, "upstream_model": "conf-ok"},
+        "conf-429": {"provider": "conformance", "kind": "text", "ctx": 8192, "max_output": 512, "upstream_model": "conf-429"},
+        "conf-500": {"provider": "conformance", "kind": "text", "ctx": 8192, "max_output": 512, "upstream_model": "conf-500"},
+        "conf-hang": {"provider": "conformance", "kind": "text", "ctx": 8192, "max_output": 512, "upstream_model": "conf-hang"},
+        "conf-cut": {"provider": "conformance", "kind": "text", "ctx": 8192, "max_output": 512, "upstream_model": "conf-cut"},
+        "conf-slow": {"provider": "conformance", "kind": "text", "ctx": 8192, "max_output": 512, "upstream_model": "conf-slow"}
+      }
+    }
+  },
+  "models": {}
+}

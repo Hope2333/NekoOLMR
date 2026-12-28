@@ -93,8 +93,8 @@ RETRY_CAP_SECONDS = float(os.environ.get("GATEWAY_RETRY_CAP", "30"))
 RETRY_BASE_SECONDS = float(os.environ.get("GATEWAY_RETRY_BASE", "1.0"))
 FAILOVER_ENABLED = os.environ.get("GATEWAY_FAILOVER", "1") not in ("0", "false", "no")
 SESSION_AFFINITY_TTL = float(os.environ.get("GATEWAY_SESSION_TTL", "300"))
-
-
+# 上游 HTTP 客户端默认超时（秒）；沙盒用 NEKO_UPSTREAM_TIMEOUT=2 压缩 hang 探针。
+UPSTREAM_TIMEOUT = float(os.environ.get("NEKO_UPSTREAM_TIMEOUT", "1800") or 1800)
 # key_path 白名单根（resolve 后必须落在这两个目录内，防任意文件读当密钥外发）
 _SECRET_PATH_ROOTS = ("~/.secrets", "~/.config/neko-olmr")
 
@@ -2762,13 +2762,13 @@ def _proxy_plan(backend: Any) -> Any:
     return _proxy_mode.plan_for(cfg, _global_proxy_mode(), getattr(backend, "proxy", None), online=True)
 
 
-def _client_for(backend: Any, timeout: float = 1800.0, *, stream: bool = False) -> httpx.AsyncClient:
+def _client_for(backend: Any, timeout: float | None = None, *, stream: bool = False) -> httpx.AsyncClient:
     """集中入口：按 proxy_mode 首跳代理返回池化 AsyncClient。"""
     plan = _proxy_plan(backend)
-    return _pool_client(plan.proxy, timeout, stream=stream)
+    return _pool_client(plan.proxy, UPSTREAM_TIMEOUT if timeout is None else timeout, stream=stream)
 
 
-async def _with_proxy_fallback(backend: Any, fn: Any, *, timeout: float = 1800.0,
+async def _with_proxy_fallback(backend: Any, fn: Any, *, timeout: float | None = None,
                                stream: bool = False) -> Any:
     """按 proxy_mode 执行 ``await fn(client)``；on_error 仅连接级失败后代理重试一次。
 
@@ -2776,14 +2776,14 @@ async def _with_proxy_fallback(backend: Any, fn: Any, *, timeout: float = 1800.0
     代理重试仍失败时归因原直连错误；每次重试记入 net_bypass_retries（provider 维度）。
     """
     plan = _proxy_plan(backend)
-    client = _client_for(backend, timeout, stream=stream)
+    client = _client_for(backend, UPSTREAM_TIMEOUT if timeout is None else timeout, stream=stream)
     try:
         return await fn(client)
     except Exception as exc:
         if plan.mode != "on_error" or not plan.fallback_proxy or not _proxy_mode.is_connect_error(exc):
             raise
         _proxy_mode.note_bypass_retry(str(getattr(backend, "name", "?") or "?"))
-        retry_client = _pool_client(plan.fallback_proxy, timeout, stream=stream)
+        retry_client = _pool_client(plan.fallback_proxy, UPSTREAM_TIMEOUT if timeout is None else timeout, stream=stream)
         try:
             return await fn(retry_client)
         except Exception:
