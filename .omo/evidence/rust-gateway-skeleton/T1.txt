@@ -1,0 +1,26 @@
+# P1.1 rust-gateway-skeleton · T1 验收证据（主代理实跑）
+# 2026-12-29T03:16:03+08:00 HEAD e086109
+$ cargo check --workspace --manifest-path rust/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s
+$ cargo test -p olmr-registry --manifest-path rust/Cargo.toml
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 8 tests
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+$ cargo tree -p olmr-registry --depth 1
+olmr-registry v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-registry)
+├── serde v1.0.230
+└── serde_json v1.0.157
+$ git status --short | grep -E "rust|target"
+?? rust/.gitignore
+?? rust/Cargo.lock
+?? rust/Cargo.toml
+?? rust/DEPS.md
+?? rust/crates/olmr-gateway/Cargo.toml
+?? rust/crates/olmr-gateway/src/main.rs
+?? rust/crates/olmr-registry/Cargo.toml
+?? rust/crates/olmr-registry/src/lib.rs
+?? rust/crates/olmr-registry/tests/registry_test.rs
+?? rust/rust-toolchain.toml

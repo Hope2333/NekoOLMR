@@ -1,0 +1,12 @@
+[package]
+name = "olmr-gateway"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "olmr-gateway"
+path = "src/main.rs"
+
+[dependencies]
+# T1 无依赖（最小占位二进制）；T2 起加 axum/tokio/serde_json/sha1/olmr-registry。

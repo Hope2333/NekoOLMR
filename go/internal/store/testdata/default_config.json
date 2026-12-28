@@ -1,0 +1,56 @@
+{
+  "api_keys": [],
+  "attach": {
+    "path": "",
+    "port": 8318
+  },
+  "bindings": {
+    "muse": {
+      "node": ""
+    }
+  },
+  "cache": {
+    "enabled": false,
+    "max_entries": 256,
+    "ttl_seconds": 3600
+  },
+  "health": {
+    "free_tier_rotate_ttl": 3600,
+    "ip_ttl": 600,
+    "muse_probe": "on-demand",
+    "pool_size": 5,
+    "probe_interval": 600
+  },
+  "logging": {
+    "backups": 3,
+    "console": true,
+    "file": true,
+    "level": "INFO",
+    "max_bytes": 5242880
+  },
+  "models": {},
+  "nodes": [],
+  "notify": {
+    "available_floor": 1,
+    "cooldown": 300.0,
+    "enabled": true,
+    "gate3_failures": 3,
+    "heartbeat_max_age": 90.0,
+    "morgue_min_group": 2,
+    "morgue_ratio": 0.5
+  },
+  "privacy": {
+    "body_variation": true,
+    "https_only": true,
+    "per_ip_sessions": true,
+    "redact_logs": true
+  },
+  "router": {
+    "listen": "127.0.0.1",
+    "passthrough_session_header": false,
+    "port": 8317,
+    "retry": 2,
+    "translate_responses": false
+  },
+  "subscriptions": []
+}

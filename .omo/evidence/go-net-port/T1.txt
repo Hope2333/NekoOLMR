@@ -1,0 +1,18 @@
+# P2.1 go-net-port · T1 验收证据（主代理实跑）
+# 2026-12-29T03:16:03+08:00 HEAD e086109
+$ (cd go && go vet ./... && go test ./internal/store/... -count=1)
+ok  	neko-olmr/go/internal/store	0.010s
+$ (cd go && go list -m all)
+neko-olmr/go
+gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405
+gopkg.in/yaml.v3 v3.0.1
+$ ~/.venvs/neko-test/bin/python tools/export_net_goldens.py --check
+ok: go/internal/store/testdata/default_config.json
+ok: go/internal/store/testdata/validate_cases.json
+ok: go/internal/store/testdata/save_state_cases.json
+ok: go/internal/store/testdata/load_state_cases.json
+ok: go/internal/store/testdata/default_model_entries.json
+rc=0
+$ (cd go && CGO_ENABLED=0 go build ./...)
+BUILD_OK
+$ git diff --stat -- net/ (期望空)

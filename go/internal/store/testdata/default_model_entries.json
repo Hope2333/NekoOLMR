@@ -1,0 +1,10 @@
+{
+  "gpt-5": {
+    "binding": "direct",
+    "enabled": true
+  },
+  "muse-alpha": {
+    "binding": "muse",
+    "enabled": true
+  }
+}

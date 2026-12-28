@@ -100,7 +100,7 @@ P0.1 `contract-export` 已冻结对外契约资产（89 路由、10 schema、16 
 
 ### Wave 1 — 工作区骨架 + registry 快照与热读版本号 + 最小依赖清单
 
-- [ ] 1. `rust/` 工作区 + `olmr-registry` 库（v1/v2 加载、派生镜像、热读版本号）+ `rust/DEPS.md`
+- [x] 1. `rust/` 工作区 + `olmr-registry` 库（v1/v2 加载、派生镜像、热读版本号）+ `rust/DEPS.md`
   - What to do:
     - 新建 `rust/Cargo.toml`（`[workspace]` members `crates/olmr-registry`、`crates/olmr-gateway`，`resolver = "2"`，`[workspace.package]` edition 2021、version 0.1.0、license "MIT"）；`rust/.gitignore` 忽略 `target/`；`rust/rust-toolchain.toml` 只写 `channel = "stable"`（不锁具体版本，避免本机 1.101 与 CI 冲突）。
     - 新建 `crates/olmr-registry/src/lib.rs`：

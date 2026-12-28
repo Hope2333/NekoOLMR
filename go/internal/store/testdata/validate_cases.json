@@ -1,0 +1,1408 @@
+[
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": null,
+    "name": "default_ok"
+  },
+  {
+    "config": {},
+    "error": "配置校验失败：\n  - 缺少配置段 'router'（删除 config.yaml 可重建内置模板）\n  - 缺少配置段 'models'（删除 config.yaml 可重建内置模板）\n  - 缺少配置段 'bindings'（删除 config.yaml 可重建内置模板）\n  - 缺少配置段 'nodes'（删除 config.yaml 可重建内置模板）\n  - 缺少配置段 'subscriptions'（删除 config.yaml 可重建内置模板）\n  - 缺少配置段 'health'（删除 config.yaml 可重建内置模板）\n  - 缺少配置段 'privacy'（删除 config.yaml 可重建内置模板）\n  - 缺少配置段 'logging'（删除 config.yaml 可重建内置模板）\n  - router 必须是映射，实际是 空值(null)\n  - bindings 必须是映射，实际是 空值(null)\n  - models 必须是映射，实际是 空值(null)\n  - nodes 必须是列表，实际是 空值(null)\n  - subscriptions 必须是列表，实际是 空值(null)\n  - health 必须是映射，实际是 空值(null)\n  - privacy 必须是映射，实际是 空值(null)\n  - logging 必须是映射，实际是 空值(null)\n  - notify 必须是映射，实际是 空值(null)",
+    "name": "missing_sections"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - router.listen 必须是非空字符串（只允许本机回环：127.0.0.1 / ::1 / localhost）",
+    "name": "router_listen_empty"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "0.0.0.0",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - router.listen='0.0.0.0' 不是本机回环地址；本项目红线是所有监听只绑本机（允许值：127.0.0.1 / ::1 / localhost）",
+    "name": "router_listen_nonloopback"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": "yes",
+        "port": 0,
+        "retry": 11,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - router.port=0 小于下限 1\n  - router.retry=11 超过上限 10\n  - router.passthrough_session_header 必须是布尔值（true/false），实际是 字符串",
+    "name": "router_port_retry_bool"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "direct": {
+          "node": ""
+        },
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - bindings.direct 是保留名，不得在 bindings 中定义（direct 表示直连、不生成 listener）",
+    "name": "bindings_reserved_direct"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": "direct"
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - bindings.muse.node direct 只能作为链式绑定的末段兜底：'direct'",
+    "name": "bindings_node_direct"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": "direct|muse"
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - bindings.muse.node 链式绑定 direct 只能作为末段兜底：'direct|muse'",
+    "name": "bindings_chain_direct_not_last"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": "pool:auto||direct"
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - bindings.muse.node 链式绑定含空段（'|' 分隔，各段不得为空）：'pool:auto||direct'",
+    "name": "bindings_chain_empty_segment"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": 123
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - bindings.muse.node 必须是字符串（节点名 / 'pool:auto' / 空串表示尚未指派 / 链式 '段1|段2'，'|' 分隔首可用者胜），实际是 整数",
+    "name": "bindings_node_not_string"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {}
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - bindings.muse.node 缺失（空串表示尚未指派）",
+    "name": "bindings_missing_node"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": [],
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - bindings 必须是映射，实际是 列表",
+    "name": "bindings_not_map"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {
+        "gpt-x": {
+          "binding": "nope",
+          "enabled": "yes"
+        }
+      },
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - models.gpt-x.enabled 必须是布尔值（true/false），实际是 字符串\n  - models.gpt-x.binding='nope' 未在 bindings 中定义（允许：'direct' 或 ['muse']）",
+    "name": "models_bad_entry"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {
+        "gpt-x": {
+          "binding": "direct",
+          "enabled": true
+        }
+      },
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": null,
+    "name": "models_direct_ok"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {
+        "muse-1": {
+          "binding": "muse",
+          "enabled": true
+        }
+      },
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": null,
+    "name": "models_muse_ok"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {
+        "gpt-x": {
+          "binding": "direct"
+        }
+      },
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - models.gpt-x.enabled 缺失",
+    "name": "models_missing_enabled"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [
+        1,
+        {
+          "name": "n"
+        }
+      ],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": [
+        1,
+        "http://example.test/sub"
+      ]
+    },
+    "error": "配置校验失败：\n  - nodes[0] 必须是映射，实际是 整数\n  - subscriptions[0] 必须是 URL 字符串，实际是 整数",
+    "name": "nodes_and_subscriptions_bad"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 0,
+        "ip_ttl": 0,
+        "muse_probe": "always",
+        "pool_size": "5",
+        "probe_interval": 0
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - health.probe_interval=0 小于下限 1\n  - health.pool_size 必须是整数，实际是 字符串\n  - health.ip_ttl=0 小于下限 1\n  - health.free_tier_rotate_ttl=0 小于下限 1\n  - health.muse_probe 只能是 'on-demand'（实际 'always'）；本项目红线是 muse 零周期性流量，仅在按需时探测",
+    "name": "health_bad"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": "x",
+        "per_ip_sessions": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - privacy.https_only 缺失\n  - privacy.body_variation 必须是布尔值（true/false），实际是 字符串\n  - privacy.redact_logs 缺失",
+    "name": "privacy_bad"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": -1,
+        "console": true,
+        "file": "yes",
+        "level": "TRACE",
+        "max_bytes": 0
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - logging.level 必须是 DEBUG/INFO/WARNING/ERROR/CRITICAL 之一，实际是 'TRACE'\n  - logging.file 必须是布尔值（true/false），实际是 字符串\n  - logging.max_bytes=0 小于下限 1\n  - logging.backups=-1 小于下限 0",
+    "name": "logging_bad"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 0,
+        "cooldown": -1,
+        "enabled": 1,
+        "gate3_failures": 0,
+        "heartbeat_max_age": 0,
+        "morgue_min_group": 1,
+        "morgue_ratio": 2.0
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - notify.enabled 必须是布尔值（true/false），实际是 整数\n  - notify.available_floor=0 小于下限 1\n  - notify.morgue_min_group=1 小于下限 2\n  - notify.gate3_failures=0 小于下限 1\n  - notify.cooldown=-1 小于下限 0\n  - notify.heartbeat_max_age=0 小于下限 1\n  - notify.morgue_ratio=2.0 超过上限 1",
+    "name": "notify_bad"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": "配置校验失败：\n  - notify 必须是映射，实际是 空值(null)",
+    "name": "notify_missing"
+  },
+  {
+    "config": {
+      "api_keys": [],
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "custom": {
+        "x": 1
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": null,
+    "name": "unknown_section_allowed"
+  },
+  {
+    "config": {
+      "api_keys": "oops",
+      "attach": {
+        "path": "",
+        "port": 8318
+      },
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "cache": {
+        "enabled": false,
+        "max_entries": 256,
+        "ttl_seconds": 3600
+      },
+      "health": {
+        "free_tier_rotate_ttl": 3600,
+        "ip_ttl": 600,
+        "muse_probe": "on-demand",
+        "pool_size": 5,
+        "probe_interval": 600
+      },
+      "logging": {
+        "backups": 3,
+        "console": true,
+        "file": true,
+        "level": "INFO",
+        "max_bytes": 5242880
+      },
+      "models": {},
+      "nodes": [],
+      "notify": {
+        "available_floor": 1,
+        "cooldown": 300.0,
+        "enabled": true,
+        "gate3_failures": 3,
+        "heartbeat_max_age": 90.0,
+        "morgue_min_group": 2,
+        "morgue_ratio": 0.5
+      },
+      "privacy": {
+        "body_variation": true,
+        "https_only": true,
+        "per_ip_sessions": true,
+        "redact_logs": true
+      },
+      "router": {
+        "listen": "127.0.0.1",
+        "passthrough_session_header": false,
+        "port": 8317,
+        "retry": 2,
+        "translate_responses": false
+      },
+      "subscriptions": []
+    },
+    "error": null,
+    "name": "api_keys_not_validated"
+  },
+  {
+    "config": [],
+    "error": "配置根必须是映射，实际是 列表",
+    "name": "root_not_map"
+  }
+]

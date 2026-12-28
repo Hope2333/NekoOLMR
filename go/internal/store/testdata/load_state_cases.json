@@ -1,0 +1,112 @@
+[
+  {
+    "error_contains": [
+      "运行时状态文件为空"
+    ],
+    "expect_error": true,
+    "expect_secret_generated": false,
+    "expect_state": null,
+    "name": "empty",
+    "text": ""
+  },
+  {
+    "error_contains": [
+      "运行时状态解析失败"
+    ],
+    "expect_error": true,
+    "expect_secret_generated": false,
+    "expect_state": null,
+    "name": "bad_json",
+    "text": "{not json"
+  },
+  {
+    "error_contains": [
+      "运行时状态根必须是映射"
+    ],
+    "expect_error": true,
+    "expect_secret_generated": false,
+    "expect_state": null,
+    "name": "root_not_map",
+    "text": "[]"
+  },
+  {
+    "error_contains": [
+      "state.msg_seq 必须是非负整数（msg_seq 单调递增），实际是 -1"
+    ],
+    "expect_error": true,
+    "expect_secret_generated": false,
+    "expect_state": null,
+    "name": "negative_msg_seq",
+    "text": "{\"msg_seq\": -1, \"secret\": \"x\"}"
+  },
+  {
+    "error_contains": [
+      "state.msg_seq 必须是非负整数（msg_seq 单调递增），实际是 1.5"
+    ],
+    "expect_error": true,
+    "expect_secret_generated": false,
+    "expect_state": null,
+    "name": "float_msg_seq",
+    "text": "{\"msg_seq\": 1.5, \"secret\": \"x\"}"
+  },
+  {
+    "error_contains": [
+      "state.msg_seq 必须是非负整数（msg_seq 单调递增），实际是 True"
+    ],
+    "expect_error": true,
+    "expect_secret_generated": false,
+    "expect_state": null,
+    "name": "bool_msg_seq",
+    "text": "{\"msg_seq\": true, \"secret\": \"x\"}"
+  },
+  {
+    "error_contains": [],
+    "expect_error": false,
+    "expect_secret_generated": false,
+    "expect_state": {
+      "msg_seq": 0,
+      "secret": "abc",
+      "sessions": {},
+      "usage": {
+        "bindings": {},
+        "models": {}
+      }
+    },
+    "name": "missing_fields_keeps_secret",
+    "text": "{\"secret\": \"abc\"}"
+  },
+  {
+    "error_contains": [],
+    "expect_error": false,
+    "expect_secret_generated": true,
+    "expect_state": {
+      "msg_seq": 3,
+      "sessions": {},
+      "usage": {
+        "bindings": {},
+        "models": {}
+      }
+    },
+    "name": "missing_secret_generated",
+    "text": "{\"msg_seq\": 3}"
+  },
+  {
+    "error_contains": [],
+    "expect_error": false,
+    "expect_secret_generated": false,
+    "expect_state": {
+      "extra": {
+        "keep": true
+      },
+      "msg_seq": 5,
+      "secret": "keep-me",
+      "sessions": {},
+      "usage": {
+        "bindings": {},
+        "models": {}
+      }
+    },
+    "name": "missing_usage_and_sessions",
+    "text": "{\"msg_seq\": 5, \"secret\": \"keep-me\", \"extra\": {\"keep\": true}}"
+  }
+]
