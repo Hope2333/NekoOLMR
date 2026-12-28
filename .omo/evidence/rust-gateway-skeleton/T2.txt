@@ -1,0 +1,32 @@
+# P1.1 rust-gateway-skeleton · T2 验收证据（子代理 t1049 续接修复 + 主代理实跑）
+# 2026-12-29T04:09:28+08:00 HEAD a800330
+$ cargo test --manifest-path rust/Cargo.toml -p olmr-gateway -p olmr-registry
+running 10 tests
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 7 tests
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 8 tests
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+$ conformance --cmd "rust/target/debug/olmr-gateway --config {registry} --port {port}" --only health,root,v1_models,etag_304
+PASS health
+PASS root
+PASS v1_models
+PASS etag_304
+SUMMARY total=4 passed=4 failed=0
+$ cargo tree -p olmr-gateway --depth 1
+olmr-gateway v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-gateway)
+├── axum v0.8.9
+├── olmr-registry v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-registry)
+├── serde v1.0.230
+├── serde_json v1.0.157
+├── sha1 v0.10.7
+└── tokio v1.55.1
+# 子代理 t1049 续接报告要点：serde_json preserve_order（indexmap 2.14.0 MIT/Apache），Python vs Rust /v1/models 顺序全等 + 卡片值与 ETag 字节一致；schema validate(model-card.schema.json, card) 全 []。

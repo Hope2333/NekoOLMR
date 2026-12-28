@@ -121,7 +121,7 @@ P0.1 `contract-export` 已冻结对外契约资产（89 路由、10 schema、16 
 
 ### Wave 2 — HTTP 服务 + `/health` `/` `/v1/models`（JSON/ETag/别名/插件卡形态）
 
-- [ ] 2. `olmr-gateway` 二进制：`/health`、`/`、`/v1/models` + 弱 ETag/304 + 别名/GP 透传/插件卡形态
+- [x] 2. `olmr-gateway` 二进制：`/health`、`/`、`/v1/models` + 弱 ETag/304 + 别名/GP 透传/插件卡形态
   - What to do:
     - 新建 `crates/olmr-gateway/src/main.rs` + `src/lib.rs`（`build_router(state) -> axum::Router` 供单测）+ `src/cli.rs`：CLI `--config <path>` / `--port <u16>` / `--host <addr>`，缺省回落 env `GATEWAY_REGISTRY` / `GATEWAY_PORT`（默认 8100）/ `GATEWAY_HOST`（默认 `127.0.0.1`），`--config` 优先于 env（沙盒同时注 env 与占位符，两者都能起）；`GATEWAY_NAME` env 默认 `"NekoOLMR"`；启动时 `RegistryStore::new(path)` 失败 → stderr 打错误并 exit 2（对齐 `tools/conformance.py:725-726` 提前退出会打日志）。
     - `src/model_card.rs`：按 `gateway/gateway.py:3574-3590` 逐字段生成 `model_card(name, cfg)`（`context_length` 回落顺序 `ctx → tiers[].ctx 最大值 → 32768`；`capabilities` vision 判定 `mmproj` 或 `kind=="vision"`；`owned_by` 本地 `{GATEWAY_NAME}/local`、在线 `{GATEWAY_NAME}/{provider}`）。别名卡：`id/name/alias_of` 覆盖（`:3631-3636`）。GP 透传卡：读 `teams.<id>.kind=="gp"` 且 `passthrough==true` 时按 `gateway/gp_scope.py:101-151` 生成（默认 registry 无 → 空列表；单测用夹具覆盖）。插件卡：`pub fn plugin_card(row: &PluginRow) -> Value` 按 `gateway/gateway.py:6632-6657` 的字段集合构造，仅单测调用，运行时不联网、不产出任何插件模型。

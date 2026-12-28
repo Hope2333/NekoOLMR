@@ -17,6 +17,7 @@ is missing or differs byte-for-byte. It writes nothing.
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import json
 import sys
@@ -28,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from net import store  # noqa: E402
+from net import linkparser, store  # noqa: E402
 
 
 def _dumps(value: Any) -> str:
@@ -284,14 +285,324 @@ def _default_model_entries() -> str:
     return _dumps(out)
 
 
+# --- linkparser goldens (P2.1 T2) -------------------------------------------
+
+_LINK_FIXTURES_DIR = ROOT / "tests" / "fixtures" / "links"
+_LINK_FIXTURE_NAMES = (
+    "vmess",
+    "vless",
+    "ss",
+    "ssr",
+    "trojan",
+    "hysteria2",
+    "tuic",
+    "duplicates",
+    "subscriptions",
+    "unsupported",
+    "name_collision",
+)
+
+
+def _link_fixture_text(name: str) -> str:
+    return (_LINK_FIXTURES_DIR / f"{name}.txt").read_text(encoding="utf-8")
+
+
+def _b64_url(text: str) -> str:
+    return base64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii")
+
+
+def _vmess_link(payload: dict[str, Any]) -> str:
+    return "vmess://" + _b64_url(json.dumps(payload, sort_keys=True))
+
+
+def _ssr_link(port: str) -> str:
+    inner_pw = _b64_url("FAKEssrPw099")
+    body = (
+        f"bad-ssr.example.com:{port}:origin:aes-256-cfb:plain:{inner_pw}"
+        f"/?remarks={_b64_url('bad-ssr')}"
+    )
+    return "ssr://" + _b64_url(body)
+
+
+def _error_kind_name(exc: linkparser.LinkParseError) -> str:
+    return "unsupported_scheme" if isinstance(exc, linkparser.UnsupportedScheme) else "invalid_link"
+
+
+def _parse_line_case(name: str, line: str) -> dict[str, Any]:
+    try:
+        link = linkparser.parse_line(line)
+    except linkparser.LinkParseError as exc:
+        return {
+            "name": name,
+            "input": line,
+            "expect_error": True,
+            "error": {
+                "kind": _error_kind_name(exc),
+                "scheme": exc.scheme,
+                "line": exc.line,
+                "message": str(exc),
+            },
+            "result": None,
+        }
+    if link.kind == "subscription":
+        result: dict[str, Any] = {
+            "kind": link.kind,
+            "scheme": link.scheme,
+            "url": link.url,
+            "proxy": None,
+            "proxy_keys": None,
+        }
+    else:
+        proxy = dict(link.proxy or {})
+        result = {
+            "kind": link.kind,
+            "scheme": link.scheme,
+            "url": None,
+            "proxy": proxy,
+            "proxy_keys": list(proxy.keys()),
+        }
+    return {
+        "name": name,
+        "input": line,
+        "expect_error": False,
+        "error": None,
+        "result": result,
+    }
+
+
+def _linkparser_parse_line_cases() -> str:
+    cases: list[dict[str, Any]] = []
+    for fixture in _LINK_FIXTURE_NAMES:
+        for lineno, line in enumerate(_link_fixture_text(fixture).splitlines(), start=1):
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            cases.append(_parse_line_case(f"{fixture}_line{lineno}", line))
+
+    bad_vmess_base = {
+        "v": "2",
+        "ps": "bad-vmess",
+        "add": "bad-vmess.example.com",
+        "port": "443",
+        "id": "00000000-0000-4000-8000-000000000099",
+        "aid": "0",
+        "scy": "auto",
+        "net": "tcp",
+    }
+    extra: list[tuple[str, str]] = [
+        ("ss_plain_2022", "ss://2022-blake3-aes-256-gcm:FAKEssPw03@ss-c.example.com:8391#ss-c"),
+        ("hysteria2_default_port", "hysteria2://FAKEhy2Pw05@hy2-c.example.com/?sni=sni.example.com#hy2-c"),
+        ("snell_unsupported", "snell://FAKEsnellPw@snell.example.com:8388#snell-node"),
+        (
+            "hysteria_v1_unsupported",
+            "hysteria://hy1.example.com:443?auth=FAKEauthPw&peer=sni.example.com#hy1",
+        ),
+        (
+            "vless_port_out_of_range",
+            "vless://00000000-0000-4000-8000-000000000098@v.example.com:99999#bad-port",
+        ),
+        (
+            "vless_port_text",
+            "vless://00000000-0000-4000-8000-000000000098@v.example.com:notaport#bad-port",
+        ),
+        ("ss_port_out_of_range", "ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@s.example.com:99999#bad-port"),
+        ("ss_port_text", "ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@s.example.com:notaport#bad-port"),
+        ("trojan_port_out_of_range", "trojan://FAKEtrojanPw09@t.example.com:99999?sni=sni.example.com#bad-port"),
+        ("trojan_port_text", "trojan://FAKEtrojanPw09@t.example.com:notaport?sni=sni.example.com#bad-port"),
+        ("hysteria2_port_out_of_range", "hysteria2://FAKEhy2Pw09@hy2.example.com:99999#bad-port"),
+        (
+            "vmess_bad_aid",
+            _vmess_link({**bad_vmess_base, "aid": "abc"}),
+        ),
+        (
+            "vmess_bad_port",
+            _vmess_link({**bad_vmess_base, "port": "notaport"}),
+        ),
+        ("vmess_non_object", "vmess://" + _b64_url("[]")),
+        ("ssr_port_zero", _ssr_link("0")),
+        ("ssr_port_65536", _ssr_link("65536")),
+        ("ssr_port_99999", _ssr_link("99999")),
+        ("ssr_port_65535_ok", _ssr_link("65535")),
+        ("ssr_port_1_ok", _ssr_link("1")),
+        ("no_scheme_text", "this line has no scheme at all"),
+        ("host_port_text", "example.com:443"),
+        ("missing_scheme", "://missing-scheme"),
+        ("empty_input", ""),
+        ("whitespace_input", "   "),
+        ("newline_input", "\n"),
+        ("comment_single", "# 只是注释"),
+        ("uppercase_subscription", "HTTPS://sub.example.com/x?token=FAKETOKEN000000"),
+        ("uppercase_unsupported", "SNELL://snell.example.com:8388"),
+        (
+            "vless_ws_path_only",
+            "vless://00000000-0000-4000-8000-000000000041@vless-ws.example.com:443"
+            "?encryption=none&security=tls&sni=sni.example.com&type=ws&path=%2Fpath-only#vl-path",
+        ),
+        (
+            "vless_ws_host_only",
+            "vless://00000000-0000-4000-8000-000000000042@vless-ws.example.com:443"
+            "?encryption=none&security=tls&sni=sni.example.com&type=ws&host=host.example.com#vl-host",
+        ),
+        (
+            "vless_grpc_transport",
+            "vless://00000000-0000-4000-8000-000000000043@vless-grpc.example.com:443"
+            "?encryption=none&security=tls&sni=sni.example.com&type=grpc&serviceName=svc#vl-grpc",
+        ),
+        (
+            "ss_plugin_v2ray",
+            "ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@ss-d.example.com:8389/"
+            "?plugin=v2ray-plugin%3Btls%3Bhost%3Dexample.com#ss-d",
+        ),
+        (
+            "ss_plugin_obfs_host_only",
+            "ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@ss-e.example.com:8389/"
+            "?plugin=obfs-local%3Bobfs-host%3Dhost.example.com#ss-e",
+        ),
+        (
+            "trojan_insecure_not_mapped",
+            "trojan://FAKEtrojanPw03@trojan-c.example.com:443?sni=sni.example.com&insecure=1#trojan-c",
+        ),
+    ]
+    for name, line in extra:
+        cases.append(_parse_line_case(name, line))
+    return _dumps(cases)
+
+
+def _parse_lines_expect(text: str) -> dict[str, Any]:
+    result = linkparser.parse_text(text)
+    proxies = [dict(proxy) for proxy in result.proxies]
+    return {
+        "proxies": proxies,
+        "proxy_keys": [list(proxy.keys()) for proxy in result.proxies],
+        "subscriptions": list(result.subscriptions),
+        "duplicates": [
+            {
+                "key": event.key,
+                "name": event.name,
+                "first_line": event.first_line,
+                "line": event.line,
+            }
+            for event in result.duplicates
+        ],
+        "errors": [
+            {
+                "kind": _error_kind_name(exc),
+                "scheme": exc.scheme,
+                "line": exc.line,
+                "message": str(exc),
+            }
+            for exc in result.errors
+        ],
+    }
+
+
+def _linkparser_parse_lines_cases() -> str:
+    cases: list[dict[str, Any]] = []
+    for fixture in _LINK_FIXTURE_NAMES:
+        cases.append(
+            {
+                "name": f"fixture_{fixture}",
+                "text": _link_fixture_text(fixture),
+                "expect": _parse_lines_expect(_link_fixture_text(fixture)),
+            }
+        )
+
+    extra_texts: list[tuple[str, str]] = []
+    extra_texts.append(
+        ("crlf_vmess", _link_fixture_text("vmess").replace("\n", "\r\n"))
+    )
+    extra_texts.append(
+        (
+            "comments_and_blanks",
+            "# 注释行\n\n   \n"
+            "trojan://FAKEtrojanPw01@trojan-a.example.com:443?sni=sni.example.com#c-ok\n"
+            "# 又一条注释\n",
+        )
+    )
+    extra_texts.append(("empty_text", ""))
+    extra_texts.append(("only_blank_lines", "\n\n   \n"))
+    extra_texts.append(
+        (
+            "no_scheme_mix",
+            "this line has no scheme at all\nexample.com:443\n://missing-scheme\n",
+        )
+    )
+
+    good_trojan = "trojan://FAKEtrojanPw01@trojan-a.example.com:443?sni=sni.example.com#ok-good"
+    bad_port = "vless://00000000-0000-4000-8000-000000000098@v.example.com:99999#bad-port"
+    bad_text_port = "ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@s.example.com:notaport#bad-port"
+    bad_aid = _vmess_link(
+        {
+            "v": "2",
+            "ps": "bad-vmess",
+            "add": "bad-vmess.example.com",
+            "port": "443",
+            "id": "00000000-0000-4000-8000-000000000099",
+            "aid": "abc",
+            "scy": "auto",
+            "net": "tcp",
+        }
+    )
+    bad_ssr = _ssr_link("99999")
+    extra_texts.append(
+        (
+            "value_errors_mix",
+            "\n".join(["# 注释行", good_trojan, bad_port, bad_text_port, bad_aid, "", bad_ssr]) + "\n",
+        )
+    )
+
+    sub1 = "https://sub.example.com/api/v1/client/subscribe?token=FAKETOKENnotreal000000"
+    sub2 = "https://sub3.example.com/x?token=FAKETOKEN3"
+    extra_texts.append(
+        (
+            "subscription_dedup",
+            "\n".join([sub1, "# between", sub1, sub2, sub2]) + "\n",
+        )
+    )
+    extra_texts.append(
+        (
+            "mixed_batch",
+            "\n".join(
+                [
+                    "# mixed batch",
+                    sub1,
+                    "socks5://FAKEsocksUser:FAKEsocksPw@socks.example.com:1080#socks5-node",
+                    "trojan://FAKEdupPw01@dup.example.com:443?sni=sni.example.com#dup-trojan-first",
+                    "trojan://FAKEdupPw01@dup.example.com:443?sni=sni.example.com#dup-trojan-again",
+                    "vless://00000000-0000-4000-8000-000000000011@vless-ws.example.com:443"
+                    "?encryption=none&security=tls&sni=sni.example.com&type=ws&host=cdn.example.com"
+                    "&path=%2Fvless-ws-path&alpn=h2%2Chttp%2F1.1#vless-ws-tls",
+                    "",
+                    good_trojan,
+                    sub2,
+                ]
+            )
+            + "\n",
+        )
+    )
+    extra_texts.append(
+        (
+            "name_collision_and_default_name",
+            "trojan://FAKEnamePw01@name-a.example.com:443?sni=sni.example.com#shared-name\n"
+            "trojan://FAKEnamePw02@name-b.example.com:443?sni=sni.example.com#shared-name\n"
+            "trojan://FAKEnamePw03@name-c.example.com:443?sni=sni.example.com#shared-name\n"
+            "trojan://FAKEnamePw04@name-e.example.com:8443#\n",
+        )
+    )
+    for name, text in extra_texts:
+        cases.append({"name": name, "text": text, "expect": _parse_lines_expect(text)})
+    return _dumps(cases)
+
+
 # Fixture generators: path (relative to repo root) -> text producer.
-# Later phases (P2.1 T2/T3) append linkparser/configgen fixtures here.
+# Later phases (P2.1 T3) append configgen fixtures here.
 GENERATORS: list[tuple[str, Any]] = [
     ("go/internal/store/testdata/default_config.json", _default_config),
     ("go/internal/store/testdata/validate_cases.json", _validate_cases),
     ("go/internal/store/testdata/save_state_cases.json", _save_state_cases),
     ("go/internal/store/testdata/load_state_cases.json", _load_state_cases),
     ("go/internal/store/testdata/default_model_entries.json", _default_model_entries),
+    ("go/internal/linkparser/testdata/parse_line_cases.json", _linkparser_parse_line_cases),
+    ("go/internal/linkparser/testdata/parse_lines_cases.json", _linkparser_parse_lines_cases),
 ]
 
 

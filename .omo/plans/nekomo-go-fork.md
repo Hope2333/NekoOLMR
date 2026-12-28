@@ -61,7 +61,7 @@
 
 ### Wave 1 — fork/仓库初始化与基线锁定
 
-- [ ] 1. 创建 `Hope2333/nekomo` fork 自 mihomo v1.19.33 + 基线标签 + 署名/许可证 + 可复现构建记录
+- [x] 1. 创建 `Hope2333/nekomo` fork 自 mihomo v1.19.33 + 基线标签 + 署名/许可证 + 可复现构建记录
   - What to do:
     - 前置：GitHub 需经代理（`HTTPS_PROXY=http://127.0.0.1:7890`）；`Hope2333/nekomo` 当前不存在（`git ls-remote` 返回 `Repository not found`）——用 `gh repo create Hope2333/nekomo --public` 或 GitHub 网页建空仓（**公开仓**：GPL-3.0 衍生必须提供源码），随后 `git clone --filter=blob:none --no-checkout https://github.com/Hope2333/nekomo` 或直接 `git clone https://github.com/MetaCubeX/mihomo` 加 remote。
     - 从上游 tag `v1.19.33`（commit `3f27ef39f8c96bbfbc8b0b9bb10f5c9ef60149d8`）拉源码到 `~/Projects/nekomo`；`origin` → `https://github.com/Hope2333/nekomo.git`，`upstream` → `https://github.com/MetaCubeX/mihomo.git`；推 `main` 与附注标签 `baseline-1.19.33`（指向上游 commit，记录上游 tag 与 commit）。

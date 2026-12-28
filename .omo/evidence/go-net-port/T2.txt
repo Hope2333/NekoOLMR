@@ -1,0 +1,19 @@
+# P2.1 go-net-port · T2 验收证据（子代理 t1050 超时后主代理核盘实跑）
+# 2026-12-29T04:09:28+08:00 HEAD a800330
+$ (cd go && go vet ./...)
+VET_OK
+$ (cd go && go test ./internal/linkparser/... -count=1)
+ok  	neko-olmr/go/internal/linkparser	0.006s
+$ (cd go && go test ./internal/linkparser -run TestGolden -v)
+275
+golden-fails listed above (empty=0)
+$ ~/.venvs/neko-test/bin/python tools/export_net_goldens.py --check
+ok: go/internal/store/testdata/default_model_entries.json
+ok: go/internal/linkparser/testdata/parse_line_cases.json
+ok: go/internal/linkparser/testdata/parse_lines_cases.json
+rc=0
+$ (cd go && CGO_ENABLED=0 go build ./...)
+BUILD_OK
+$ git diff --stat -- net/ (空)
+0
+# 子代理 t1050 超时（30min）但产物完整：go/internal/linkparser/{linkparser.go,linkparser_test.go,testdata/{parse_line_cases.json,parse_lines_cases.json}}；go/net.go 再导出；tools/export_net_goldens.py 增 linkparser goldens。

@@ -1,0 +1,39 @@
+T1-repo.txt — nekomo-go-fork T1 (2026-12-29)
+== repo ==
+url: https://github.com/Hope2333/nekomo
+origin	https://github.com/Hope2333/nekomo.git (fetch)
+origin	https://github.com/Hope2333/nekomo.git (push)
+upstream	https://github.com/MetaCubeX/mihomo.git (fetch)
+upstream	https://github.com/MetaCubeX/mihomo.git (push)
+== remote refs ==
+bc890796567577bbc9623aa30135c62fee1c4a22	refs/heads/main
+59c2dae17a7f5d404e895095a7433d2626c1d746	refs/tags/baseline-1.19.33
+3f27ef39f8c96bbfbc8b0b9bb10f5c9ef60149d8	refs/tags/baseline-1.19.33^{}
+== baseline ==
+upstream tag v1.19.33 -> 3f27ef39f8c96bbfbc8b0b9bb10f5c9ef60149d8
+baseline-1.19.33^{commit}: 3f27ef39f8c96bbfbc8b0b9bb10f5c9ef60149d8
+HEAD: bc890796 chore: fork mihomo v1.19.33 as nekomo baseline (origin/upstream remotes, NOTICE, reproducible build)
+== tracked files ==
+LICENSE
+NOTICE
+docs/REPRODUCIBLE.md
+docs/UPSTREAM-SYNC.md
+scripts/build.sh
+count: 5
+LICENSE first line:                     GNU GENERAL PUBLIC LICENSE
+== build ==
+command: bash ~/Projects/nekomo/scripts/build.sh linux amd64 /tmp/nekomo-baseline
+go: go version go1.27.5-X:nodwarf5 linux/amd64
+tags: none (no with_gvisor)
+built /tmp/nekomo-baseline goos=linux goarch=amd64 goversion=go1.27.5-X:nodwarf5 tags=none
+05d4e8f98c4c745573848e42fec2e64e0809ababee2fcef707a63eec0de05905  /tmp/nekomo-baseline
+built /tmp/nekomo-baseline goos=linux goarch=amd64 goversion=go1.27.5-X:nodwarf5 tags=none
+05d4e8f98c4c745573848e42fec2e64e0809ababee2fcef707a63eec0de05905  /tmp/nekomo-baseline
+05d4e8f98c4c745573848e42fec2e64e0809ababee2fcef707a63eec0de05905  /tmp/nekomo-baseline.1
+-v: Mihomo Meta 1.19.33 linux amd64 with go1.27.5-X:nodwarf5 unknown time
+size: 51232892
+upstream release binary (comparison only): 216d50c9675261b0e2ac54180477042936b81c4614ad0a1cf84989829a228ee6
+== log ==
+bc890796 chore: fork mihomo v1.19.33 as nekomo baseline (origin/upstream remotes, NOTICE, reproducible build)
+3f27ef39 chore: refactored and fixed issues for sudoku while also improving performance (#3333)
+2df147b9 feat: support `dns-mode` for tun (#3288)

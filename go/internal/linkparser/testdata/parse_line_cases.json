@@ -1,0 +1,1513 @@
+[
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "vmess://eyJ2IjoiMiIsInBzIjoidm1lc3Mtd3MtdGxzIiwiYWRkIjoidm1lc3Mtd3MuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJhaWQiOiIwIiwic2N5IjoiYXV0byIsIm5ldCI6IndzIiwidHlwZSI6Im5vbmUiLCJob3N0IjoiY2RuLmV4YW1wbGUuY29tIiwicGF0aCI6Ii92bWVzcy13cy1wYXRoIiwidGxzIjoidGxzIiwic25pIjoic25pLmV4YW1wbGUuY29tIiwiYWxwbiI6ImgyLGh0dHAvMS4xIn0=",
+    "name": "vmess_line4",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "alpn": [
+          "h2",
+          "http/1.1"
+        ],
+        "alterId": 0,
+        "cipher": "auto",
+        "name": "vmess-ws-tls",
+        "network": "ws",
+        "port": 443,
+        "server": "vmess-ws.example.com",
+        "servername": "sni.example.com",
+        "tls": true,
+        "type": "vmess",
+        "uuid": "00000000-0000-4000-8000-000000000001",
+        "ws-opts": {
+          "headers": {
+            "Host": "cdn.example.com"
+          },
+          "path": "/vmess-ws-path"
+        }
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "uuid",
+        "alterId",
+        "cipher",
+        "tls",
+        "servername",
+        "alpn",
+        "network",
+        "ws-opts"
+      ],
+      "scheme": "vmess",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "vmess://eyJ2IjoiMiIsInBzIjoidm1lc3MtdGNwLXBsYWluIiwiYWRkIjoidm1lc3MtdGNwLmV4YW1wbGUuY29tIiwicG9ydCI6Ijg0NDMiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMiIsImFpZCI6IjY0Iiwic2N5IjoiY2hhY2hhMjAtcG9seTEzMDUiLCJuZXQiOiJ0Y3AiLCJ0eXBlIjoibm9uZSIsImhvc3QiOiIiLCJwYXRoIjoiIiwidGxzIjoiIiwic25pIjoiIn0=",
+    "name": "vmess_line5",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "alterId": 64,
+        "cipher": "chacha20-poly1305",
+        "name": "vmess-tcp-plain",
+        "network": "tcp",
+        "port": 8443,
+        "server": "vmess-tcp.example.com",
+        "type": "vmess",
+        "uuid": "00000000-0000-4000-8000-000000000002"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "uuid",
+        "alterId",
+        "cipher",
+        "network"
+      ],
+      "scheme": "vmess",
+      "url": null
+    }
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "vmess://bm90LWpzb24=",
+      "message": "vmess 载荷 base64 解码后不是合法 JSON",
+      "scheme": "vmess"
+    },
+    "expect_error": true,
+    "input": "vmess://bm90LWpzb24=",
+    "name": "vmess_line7",
+    "result": null
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "vless://00000000-0000-4000-8000-000000000011@vless-ws.example.com:443?encryption=none&security=tls&sni=sni.example.com&type=ws&host=cdn.example.com&path=%2Fvless-ws-path&alpn=h2%2Chttp%2F1.1#vless-ws-tls",
+    "name": "vless_line4",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "alpn": [
+          "h2",
+          "http/1.1"
+        ],
+        "name": "vless-ws-tls",
+        "network": "ws",
+        "port": 443,
+        "server": "vless-ws.example.com",
+        "servername": "sni.example.com",
+        "tls": true,
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000011",
+        "ws-opts": {
+          "headers": {
+            "Host": "cdn.example.com"
+          },
+          "path": "/vless-ws-path"
+        }
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "uuid",
+        "tls",
+        "servername",
+        "alpn",
+        "network",
+        "ws-opts"
+      ],
+      "scheme": "vless",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "vless://00000000-0000-4000-8000-000000000012@vless-tcp.example.com:8443?encryption=none&security=tls&sni=sni.example.com&type=tcp&flow=xtls-rprx-vision#vless-tcp-vision",
+    "name": "vless_line5",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "flow": "xtls-rprx-vision",
+        "name": "vless-tcp-vision",
+        "network": "tcp",
+        "port": 8443,
+        "server": "vless-tcp.example.com",
+        "servername": "sni.example.com",
+        "tls": true,
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000012"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "uuid",
+        "tls",
+        "servername",
+        "flow",
+        "network"
+      ],
+      "scheme": "vless",
+      "url": null
+    }
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "vless://vless-broken.example.com",
+      "message": "vless 缺 uuid / server / port",
+      "scheme": "vless"
+    },
+    "expect_error": true,
+    "input": "vless://vless-broken.example.com",
+    "name": "vless_line7",
+    "result": null
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@ss-a.example.com:8388#ss-a",
+    "name": "ss_line5",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "cipher": "aes-256-gcm",
+        "name": "ss-a",
+        "password": "FAKEssPw01",
+        "port": 8388,
+        "server": "ss-a.example.com",
+        "type": "ss"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "cipher",
+        "password"
+      ],
+      "scheme": "ss",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpGQUtFc3NQdzAy@ss-b.example.com:8389/?plugin=obfs-local%3Bobfs%3Dhttp%3Bobfs-host%3Dbing.com#ss-b-obfs",
+    "name": "ss_line6",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "cipher": "chacha20-ietf-poly1305",
+        "name": "ss-b-obfs",
+        "password": "FAKEssPw02",
+        "plugin": "obfs",
+        "plugin-opts": {
+          "host": "bing.com",
+          "mode": "http"
+        },
+        "port": 8389,
+        "server": "ss-b.example.com",
+        "type": "ss"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "cipher",
+        "password",
+        "plugin",
+        "plugin-opts"
+      ],
+      "scheme": "ss",
+      "url": null
+    }
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "ss://ZmFrZQ@ss-broken.example.com:8388#ss-broken",
+      "message": "ss userinfo 不是 method:password 形态",
+      "scheme": "ss"
+    },
+    "expect_error": true,
+    "input": "ss://ZmFrZQ@ss-broken.example.com:8388#ss-broken",
+    "name": "ss_line8",
+    "result": null
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "ssr://c3NyLWEuZXhhbXBsZS5jb206ODM4OTphdXRoX3NoYTFfdjQ6YWVzLTI1Ni1jZmI6dGxzMS4yX3RpY2tldF9hdXRoOlJrRkxSWE56Y2xCM01ERXkvP29iZnNwYXJhbT1iMkptY3k1bGVHRnRjR3hsTG1OdmJRJnByb3RvcGFyYW09ZFhObGNqRSZyZW1hcmtzPWMzTnlMV0UmZ3JvdXA9UmtGTFJXZHliM1Z3",
+    "name": "ssr_line6",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "cipher": "aes-256-cfb",
+        "name": "ssr-a",
+        "obfs": "tls1.2_ticket_auth",
+        "obfs-param": "obfs.example.com",
+        "password": "FAKEssrPw012",
+        "port": 8389,
+        "protocol": "auth_sha1_v4",
+        "protocol-param": "user1",
+        "server": "ssr-a.example.com",
+        "type": "ssr"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "cipher",
+        "password",
+        "protocol",
+        "obfs",
+        "obfs-param",
+        "protocol-param"
+      ],
+      "scheme": "ssr",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "ssr://c3NyLWIuZXhhbXBsZS5jb206ODM5MDpvcmlnaW46Y2hhY2hhMjAtaWV0ZjpwbGFpbjpSa0ZMUlhOemNsQjNNRE0wLz9yZW1hcmtzPWMzTnlMV0k=",
+    "name": "ssr_line7",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "cipher": "chacha20-ietf",
+        "name": "ssr-b",
+        "obfs": "plain",
+        "password": "FAKEssrPw034",
+        "port": 8390,
+        "protocol": "origin",
+        "server": "ssr-b.example.com",
+        "type": "ssr"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "cipher",
+        "password",
+        "protocol",
+        "obfs"
+      ],
+      "scheme": "ssr",
+      "url": null
+    }
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "ssr://bm90LWFuLXNzci1saW5r",
+      "message": "ssr 载荷缺少 host:port:protocol:method:obfs:password 六段结构",
+      "scheme": "ssr"
+    },
+    "expect_error": true,
+    "input": "ssr://bm90LWFuLXNzci1saW5r",
+    "name": "ssr_line9",
+    "result": null
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "trojan://FAKEtrojanPw01@trojan-a.example.com:443?sni=sni.example.com&alpn=h2%2Chttp%2F1.1#trojan-a",
+    "name": "trojan_line4",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "alpn": [
+          "h2",
+          "http/1.1"
+        ],
+        "name": "trojan-a",
+        "network": "tcp",
+        "password": "FAKEtrojanPw01",
+        "port": 443,
+        "server": "trojan-a.example.com",
+        "sni": "sni.example.com",
+        "type": "trojan"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "password",
+        "sni",
+        "alpn",
+        "network"
+      ],
+      "scheme": "trojan",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "trojan://FAKEtrojanPw02@trojan-b.example.com:8443?sni=sni.example.com&type=ws&host=cdn.example.com&path=%2Ftrojan-ws-path#trojan-b-ws",
+    "name": "trojan_line5",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "trojan-b-ws",
+        "network": "ws",
+        "password": "FAKEtrojanPw02",
+        "port": 8443,
+        "server": "trojan-b.example.com",
+        "sni": "sni.example.com",
+        "type": "trojan",
+        "ws-opts": {
+          "headers": {
+            "Host": "cdn.example.com"
+          },
+          "path": "/trojan-ws-path"
+        }
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "password",
+        "sni",
+        "network",
+        "ws-opts"
+      ],
+      "scheme": "trojan",
+      "url": null
+    }
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "trojan://trojan-broken.example.com",
+      "message": "trojan 缺 password / server / port",
+      "scheme": "trojan"
+    },
+    "expect_error": true,
+    "input": "trojan://trojan-broken.example.com",
+    "name": "trojan_line7",
+    "result": null
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "hysteria2://FAKEhy2Pw01@hy2-a.example.com:443/?sni=sni.example.com&insecure=1#hy2-a",
+    "name": "hysteria2_line6",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "hy2-a",
+        "password": "FAKEhy2Pw01",
+        "port": 443,
+        "server": "hy2-a.example.com",
+        "skip-cert-verify": true,
+        "sni": "sni.example.com",
+        "type": "hysteria2"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "password",
+        "sni",
+        "skip-cert-verify"
+      ],
+      "scheme": "hysteria2",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "hysteria2://FAKEhy2Pw02@hy2-b.example.com:8443?sni=sni.example.com&obfs=salamander&obfs-password=FAKEobfsPw02#hy2-b",
+    "name": "hysteria2_line7",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "hy2-b",
+        "obfs": "salamander",
+        "obfs-password": "FAKEobfsPw02",
+        "password": "FAKEhy2Pw02",
+        "port": 8443,
+        "server": "hy2-b.example.com",
+        "sni": "sni.example.com",
+        "type": "hysteria2"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "password",
+        "sni",
+        "obfs",
+        "obfs-password"
+      ],
+      "scheme": "hysteria2",
+      "url": null
+    }
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "hysteria2://hy2-broken.example.com:443#hy2-broken",
+      "message": "hysteria2 缺 password / server",
+      "scheme": "hysteria2"
+    },
+    "expect_error": true,
+    "input": "hysteria2://hy2-broken.example.com:443#hy2-broken",
+    "name": "hysteria2_line9",
+    "result": null
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "tuic://00000000-0000-4000-8000-000000000021:FAKEtuicPw01@tuic-a.example.com:443?sni=sni.example.com&alpn=h3&congestion_control=bbr&udp_relay_mode=native#tuic-a",
+    "name": "tuic_line4",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "alpn": [
+          "h3"
+        ],
+        "congestion-controller": "bbr",
+        "name": "tuic-a",
+        "password": "FAKEtuicPw01",
+        "port": 443,
+        "server": "tuic-a.example.com",
+        "sni": "sni.example.com",
+        "type": "tuic",
+        "udp-relay-mode": "native",
+        "uuid": "00000000-0000-4000-8000-000000000021"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "uuid",
+        "password",
+        "sni",
+        "alpn",
+        "udp-relay-mode",
+        "congestion-controller"
+      ],
+      "scheme": "tuic",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "tuic://00000000-0000-4000-8000-000000000022:FAKEtuicPw02@tuic-b.example.com:8443?sni=sni.example.com&alpn=h3%2Ch2&udp_relay_mode=quic#tuic-b",
+    "name": "tuic_line5",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "alpn": [
+          "h3",
+          "h2"
+        ],
+        "name": "tuic-b",
+        "password": "FAKEtuicPw02",
+        "port": 8443,
+        "server": "tuic-b.example.com",
+        "sni": "sni.example.com",
+        "type": "tuic",
+        "udp-relay-mode": "quic",
+        "uuid": "00000000-0000-4000-8000-000000000022"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "uuid",
+        "password",
+        "sni",
+        "alpn",
+        "udp-relay-mode"
+      ],
+      "scheme": "tuic",
+      "url": null
+    }
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "tuic://00000000-0000-4000-8000-000000000023@tuic-broken.example.com:443?sni=sni.example.com#tuic-broken",
+      "message": "tuic 缺 uuid / password / server / port",
+      "scheme": "tuic"
+    },
+    "expect_error": true,
+    "input": "tuic://00000000-0000-4000-8000-000000000023@tuic-broken.example.com:443?sni=sni.example.com#tuic-broken",
+    "name": "tuic_line7",
+    "result": null
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "trojan://FAKEdupPw01@dup.example.com:443?sni=sni.example.com#dup-trojan-first",
+    "name": "duplicates_line11",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "dup-trojan-first",
+        "network": "tcp",
+        "password": "FAKEdupPw01",
+        "port": 443,
+        "server": "dup.example.com",
+        "sni": "sni.example.com",
+        "type": "trojan"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "password",
+        "sni",
+        "network"
+      ],
+      "scheme": "trojan",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "trojan://FAKEdupPw01@dup.example.com:443?sni=sni.example.com#dup-trojan-again",
+    "name": "duplicates_line12",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "dup-trojan-again",
+        "network": "tcp",
+        "password": "FAKEdupPw01",
+        "port": 443,
+        "server": "dup.example.com",
+        "sni": "sni.example.com",
+        "type": "trojan"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "password",
+        "sni",
+        "network"
+      ],
+      "scheme": "trojan",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "vmess://eyJ2IjoiMiIsInBzIjoiZHVwLXZtZXNzLW90aGVycHJvdG8iLCJhZGQiOiJkdXAuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDMiLCJhaWQiOiIwIiwic2N5IjoiYXV0byIsIm5ldCI6InRjcCIsInR5cGUiOiJub25lIiwiaG9zdCI6IiIsInBhdGgiOiIiLCJ0bHMiOiIiLCJzbmkiOiIifQ==",
+    "name": "duplicates_line13",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "alterId": 0,
+        "cipher": "auto",
+        "name": "dup-vmess-otherproto",
+        "network": "tcp",
+        "port": 443,
+        "server": "dup.example.com",
+        "type": "vmess",
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "uuid",
+        "alterId",
+        "cipher",
+        "network"
+      ],
+      "scheme": "vmess",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "vless://00000000-0000-4000-8000-000000000031@dup.example.com:443?encryption=none&security=tls&sni=sni.example.com#dup-vless-first",
+    "name": "duplicates_line14",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "dup-vless-first",
+        "network": "tcp",
+        "port": 443,
+        "server": "dup.example.com",
+        "servername": "sni.example.com",
+        "tls": true,
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000031"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "uuid",
+        "tls",
+        "servername",
+        "network"
+      ],
+      "scheme": "vless",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "vless://00000000-0000-4000-8000-000000000032@dup.example.com:443?encryption=none&security=tls&sni=sni.example.com#dup-vless-again",
+    "name": "duplicates_line15",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "dup-vless-again",
+        "network": "tcp",
+        "port": 443,
+        "server": "dup.example.com",
+        "servername": "sni.example.com",
+        "tls": true,
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000032"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "uuid",
+        "tls",
+        "servername",
+        "network"
+      ],
+      "scheme": "vless",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "https://sub.example.com/api/v1/client/subscribe?token=FAKETOKENnotreal000000",
+    "name": "subscriptions_line4",
+    "result": {
+      "kind": "subscription",
+      "proxy": null,
+      "proxy_keys": null,
+      "scheme": "https",
+      "url": "https://sub.example.com/api/v1/client/subscribe?token=FAKETOKENnotreal000000"
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "http://sub2.example.com/link/FAKECLASH",
+    "name": "subscriptions_line5",
+    "result": {
+      "kind": "subscription",
+      "proxy": null,
+      "proxy_keys": null,
+      "scheme": "http",
+      "url": "http://sub2.example.com/link/FAKECLASH"
+    }
+  },
+  {
+    "error": {
+      "kind": "unsupported_scheme",
+      "line": "socks5://FAKEsocksUser:FAKEsocksPw@socks.example.com:1080#socks5-node",
+      "message": "不支持的协议 'socks5'；本工具仅解析 vmess/vless/ss/ssr/trojan/hysteria2/tuic",
+      "scheme": "socks5"
+    },
+    "expect_error": true,
+    "input": "socks5://FAKEsocksUser:FAKEsocksPw@socks.example.com:1080#socks5-node",
+    "name": "unsupported_line5",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "unsupported_scheme",
+      "line": "snell://FAKEsnellPw@snell.example.com:8388#snell-node",
+      "message": "不支持的协议 'snell'；本工具仅解析 vmess/vless/ss/ssr/trojan/hysteria2/tuic",
+      "scheme": "snell"
+    },
+    "expect_error": true,
+    "input": "snell://FAKEsnellPw@snell.example.com:8388#snell-node",
+    "name": "unsupported_line6",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "unsupported_scheme",
+      "line": "hysteria://hy1.example.com:443?auth=FAKEauthPw&peer=sni.example.com#hysteria-v1-node",
+      "message": "不支持的协议 'hysteria'；本工具仅解析 vmess/vless/ss/ssr/trojan/hysteria2/tuic",
+      "scheme": "hysteria"
+    },
+    "expect_error": true,
+    "input": "hysteria://hy1.example.com:443?auth=FAKEauthPw&peer=sni.example.com#hysteria-v1-node",
+    "name": "unsupported_line7",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "unsupported_scheme",
+      "line": "wireguard://FAKEwgPw@wg.example.com:51820#wireguard-node",
+      "message": "不支持的协议 'wireguard'；本工具仅解析 vmess/vless/ss/ssr/trojan/hysteria2/tuic",
+      "scheme": "wireguard"
+    },
+    "expect_error": true,
+    "input": "wireguard://FAKEwgPw@wg.example.com:51820#wireguard-node",
+    "name": "unsupported_line8",
+    "result": null
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "trojan://FAKEnamePw01@name-a.example.com:443?sni=sni.example.com#shared-name",
+    "name": "name_collision_line8",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "shared-name",
+        "network": "tcp",
+        "password": "FAKEnamePw01",
+        "port": 443,
+        "server": "name-a.example.com",
+        "sni": "sni.example.com",
+        "type": "trojan"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "password",
+        "sni",
+        "network"
+      ],
+      "scheme": "trojan",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "trojan://FAKEnamePw02@name-b.example.com:443?sni=sni.example.com#shared-name",
+    "name": "name_collision_line9",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "shared-name",
+        "network": "tcp",
+        "password": "FAKEnamePw02",
+        "port": 443,
+        "server": "name-b.example.com",
+        "sni": "sni.example.com",
+        "type": "trojan"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "password",
+        "sni",
+        "network"
+      ],
+      "scheme": "trojan",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "trojan://FAKEnamePw03@name-c.example.com:443?sni=sni.example.com#shared-name",
+    "name": "name_collision_line10",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "shared-name",
+        "network": "tcp",
+        "password": "FAKEnamePw03",
+        "port": 443,
+        "server": "name-c.example.com",
+        "sni": "sni.example.com",
+        "type": "trojan"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "password",
+        "sni",
+        "network"
+      ],
+      "scheme": "trojan",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "trojan://FAKEnamePw04@name-e.example.com:8443#",
+    "name": "name_collision_line11",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "",
+        "network": "tcp",
+        "password": "FAKEnamePw04",
+        "port": 8443,
+        "server": "name-e.example.com",
+        "type": "trojan"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "password",
+        "network"
+      ],
+      "scheme": "trojan",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "ss://2022-blake3-aes-256-gcm:FAKEssPw03@ss-c.example.com:8391#ss-c",
+    "name": "ss_plain_2022",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "cipher": "2022-blake3-aes-256-gcm",
+        "name": "ss-c",
+        "password": "FAKEssPw03",
+        "port": 8391,
+        "server": "ss-c.example.com",
+        "type": "ss"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "cipher",
+        "password"
+      ],
+      "scheme": "ss",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "hysteria2://FAKEhy2Pw05@hy2-c.example.com/?sni=sni.example.com#hy2-c",
+    "name": "hysteria2_default_port",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "hy2-c",
+        "password": "FAKEhy2Pw05",
+        "port": 443,
+        "server": "hy2-c.example.com",
+        "sni": "sni.example.com",
+        "type": "hysteria2"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "password",
+        "sni"
+      ],
+      "scheme": "hysteria2",
+      "url": null
+    }
+  },
+  {
+    "error": {
+      "kind": "unsupported_scheme",
+      "line": "snell://FAKEsnellPw@snell.example.com:8388#snell-node",
+      "message": "不支持的协议 'snell'；本工具仅解析 vmess/vless/ss/ssr/trojan/hysteria2/tuic",
+      "scheme": "snell"
+    },
+    "expect_error": true,
+    "input": "snell://FAKEsnellPw@snell.example.com:8388#snell-node",
+    "name": "snell_unsupported",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "unsupported_scheme",
+      "line": "hysteria://hy1.example.com:443?auth=FAKEauthPw&peer=sni.example.com#hy1",
+      "message": "不支持的协议 'hysteria'；本工具仅解析 vmess/vless/ss/ssr/trojan/hysteria2/tuic",
+      "scheme": "hysteria"
+    },
+    "expect_error": true,
+    "input": "hysteria://hy1.example.com:443?auth=FAKEauthPw&peer=sni.example.com#hy1",
+    "name": "hysteria_v1_unsupported",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "vless://00000000-0000-4000-8000-000000000098@v.example.com:99999#bad-port",
+      "message": "vless 链接字段值非法：Port out of range 0-65535",
+      "scheme": "vless"
+    },
+    "expect_error": true,
+    "input": "vless://00000000-0000-4000-8000-000000000098@v.example.com:99999#bad-port",
+    "name": "vless_port_out_of_range",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "vless://00000000-0000-4000-8000-000000000098@v.example.com:notaport#bad-port",
+      "message": "vless 链接字段值非法：Port could not be cast to integer value as 'notaport'",
+      "scheme": "vless"
+    },
+    "expect_error": true,
+    "input": "vless://00000000-0000-4000-8000-000000000098@v.example.com:notaport#bad-port",
+    "name": "vless_port_text",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@s.example.com:99999#bad-port",
+      "message": "ss 链接字段值非法：Port out of range 0-65535",
+      "scheme": "ss"
+    },
+    "expect_error": true,
+    "input": "ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@s.example.com:99999#bad-port",
+    "name": "ss_port_out_of_range",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@s.example.com:notaport#bad-port",
+      "message": "ss 链接字段值非法：Port could not be cast to integer value as 'notaport'",
+      "scheme": "ss"
+    },
+    "expect_error": true,
+    "input": "ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@s.example.com:notaport#bad-port",
+    "name": "ss_port_text",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "trojan://FAKEtrojanPw09@t.example.com:99999?sni=sni.example.com#bad-port",
+      "message": "trojan 链接字段值非法：Port out of range 0-65535",
+      "scheme": "trojan"
+    },
+    "expect_error": true,
+    "input": "trojan://FAKEtrojanPw09@t.example.com:99999?sni=sni.example.com#bad-port",
+    "name": "trojan_port_out_of_range",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "trojan://FAKEtrojanPw09@t.example.com:notaport?sni=sni.example.com#bad-port",
+      "message": "trojan 链接字段值非法：Port could not be cast to integer value as 'notaport'",
+      "scheme": "trojan"
+    },
+    "expect_error": true,
+    "input": "trojan://FAKEtrojanPw09@t.example.com:notaport?sni=sni.example.com#bad-port",
+    "name": "trojan_port_text",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "hysteria2://FAKEhy2Pw09@hy2.example.com:99999#bad-port",
+      "message": "hysteria2 链接字段值非法：Port out of range 0-65535",
+      "scheme": "hysteria2"
+    },
+    "expect_error": true,
+    "input": "hysteria2://FAKEhy2Pw09@hy2.example.com:99999#bad-port",
+    "name": "hysteria2_port_out_of_range",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "vmess://eyJhZGQiOiAiYmFkLXZtZXNzLmV4YW1wbGUuY29tIiwgImFpZCI6ICJhYmMiLCAiaWQiOiAiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDk5IiwgIm5ldCI6ICJ0Y3AiLCAicG9ydCI6ICI0NDMiLCAicHMiOiAiYmFkLXZtZXNzIiwgInNjeSI6ICJhdXRvIiwgInYiOiAiMiJ9",
+      "message": "vmess 链接字段值非法：invalid literal for int() with base 10: 'abc'",
+      "scheme": "vmess"
+    },
+    "expect_error": true,
+    "input": "vmess://eyJhZGQiOiAiYmFkLXZtZXNzLmV4YW1wbGUuY29tIiwgImFpZCI6ICJhYmMiLCAiaWQiOiAiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDk5IiwgIm5ldCI6ICJ0Y3AiLCAicG9ydCI6ICI0NDMiLCAicHMiOiAiYmFkLXZtZXNzIiwgInNjeSI6ICJhdXRvIiwgInYiOiAiMiJ9",
+    "name": "vmess_bad_aid",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "vmess://eyJhZGQiOiAiYmFkLXZtZXNzLmV4YW1wbGUuY29tIiwgImFpZCI6ICIwIiwgImlkIjogIjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDA5OSIsICJuZXQiOiAidGNwIiwgInBvcnQiOiAibm90YXBvcnQiLCAicHMiOiAiYmFkLXZtZXNzIiwgInNjeSI6ICJhdXRvIiwgInYiOiAiMiJ9",
+      "message": "vmess 缺 add(server) / port / id(uuid)",
+      "scheme": "vmess"
+    },
+    "expect_error": true,
+    "input": "vmess://eyJhZGQiOiAiYmFkLXZtZXNzLmV4YW1wbGUuY29tIiwgImFpZCI6ICIwIiwgImlkIjogIjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDA5OSIsICJuZXQiOiAidGNwIiwgInBvcnQiOiAibm90YXBvcnQiLCAicHMiOiAiYmFkLXZtZXNzIiwgInNjeSI6ICJhdXRvIiwgInYiOiAiMiJ9",
+    "name": "vmess_bad_port",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "vmess://W10=",
+      "message": "vmess 载荷 JSON 根必须是对象",
+      "scheme": "vmess"
+    },
+    "expect_error": true,
+    "input": "vmess://W10=",
+    "name": "vmess_non_object",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "ssr://YmFkLXNzci5leGFtcGxlLmNvbTowOm9yaWdpbjphZXMtMjU2LWNmYjpwbGFpbjpSa0ZMUlhOemNsQjNNRGs1Lz9yZW1hcmtzPVltRmtMWE56Y2c9PQ==",
+      "message": "ssr 的 server / port 非法",
+      "scheme": "ssr"
+    },
+    "expect_error": true,
+    "input": "ssr://YmFkLXNzci5leGFtcGxlLmNvbTowOm9yaWdpbjphZXMtMjU2LWNmYjpwbGFpbjpSa0ZMUlhOemNsQjNNRGs1Lz9yZW1hcmtzPVltRmtMWE56Y2c9PQ==",
+    "name": "ssr_port_zero",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "ssr://YmFkLXNzci5leGFtcGxlLmNvbTo2NTUzNjpvcmlnaW46YWVzLTI1Ni1jZmI6cGxhaW46UmtGTFJYTnpjbEIzTURrNS8_cmVtYXJrcz1ZbUZrTFhOemNnPT0=",
+      "message": "ssr 的 server / port 非法",
+      "scheme": "ssr"
+    },
+    "expect_error": true,
+    "input": "ssr://YmFkLXNzci5leGFtcGxlLmNvbTo2NTUzNjpvcmlnaW46YWVzLTI1Ni1jZmI6cGxhaW46UmtGTFJYTnpjbEIzTURrNS8_cmVtYXJrcz1ZbUZrTFhOemNnPT0=",
+    "name": "ssr_port_65536",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "ssr://YmFkLXNzci5leGFtcGxlLmNvbTo5OTk5OTpvcmlnaW46YWVzLTI1Ni1jZmI6cGxhaW46UmtGTFJYTnpjbEIzTURrNS8_cmVtYXJrcz1ZbUZrTFhOemNnPT0=",
+      "message": "ssr 的 server / port 非法",
+      "scheme": "ssr"
+    },
+    "expect_error": true,
+    "input": "ssr://YmFkLXNzci5leGFtcGxlLmNvbTo5OTk5OTpvcmlnaW46YWVzLTI1Ni1jZmI6cGxhaW46UmtGTFJYTnpjbEIzTURrNS8_cmVtYXJrcz1ZbUZrTFhOemNnPT0=",
+    "name": "ssr_port_99999",
+    "result": null
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "ssr://YmFkLXNzci5leGFtcGxlLmNvbTo2NTUzNTpvcmlnaW46YWVzLTI1Ni1jZmI6cGxhaW46UmtGTFJYTnpjbEIzTURrNS8_cmVtYXJrcz1ZbUZrTFhOemNnPT0=",
+    "name": "ssr_port_65535_ok",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "cipher": "aes-256-cfb",
+        "name": "bad-ssr",
+        "obfs": "plain",
+        "password": "FAKEssrPw099",
+        "port": 65535,
+        "protocol": "origin",
+        "server": "bad-ssr.example.com",
+        "type": "ssr"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "cipher",
+        "password",
+        "protocol",
+        "obfs"
+      ],
+      "scheme": "ssr",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "ssr://YmFkLXNzci5leGFtcGxlLmNvbToxOm9yaWdpbjphZXMtMjU2LWNmYjpwbGFpbjpSa0ZMUlhOemNsQjNNRGs1Lz9yZW1hcmtzPVltRmtMWE56Y2c9PQ==",
+    "name": "ssr_port_1_ok",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "cipher": "aes-256-cfb",
+        "name": "bad-ssr",
+        "obfs": "plain",
+        "password": "FAKEssrPw099",
+        "port": 1,
+        "protocol": "origin",
+        "server": "bad-ssr.example.com",
+        "type": "ssr"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "cipher",
+        "password",
+        "protocol",
+        "obfs"
+      ],
+      "scheme": "ssr",
+      "url": null
+    }
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "this line has no scheme at all",
+      "message": "不是分享链接（缺少 scheme:// 前缀）",
+      "scheme": ""
+    },
+    "expect_error": true,
+    "input": "this line has no scheme at all",
+    "name": "no_scheme_text",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "example.com:443",
+      "message": "不是分享链接（缺少 scheme:// 前缀）",
+      "scheme": ""
+    },
+    "expect_error": true,
+    "input": "example.com:443",
+    "name": "host_port_text",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "://missing-scheme",
+      "message": "不是分享链接（scheme 为空）",
+      "scheme": ""
+    },
+    "expect_error": true,
+    "input": "://missing-scheme",
+    "name": "missing_scheme",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "",
+      "message": "不是分享链接（缺少 scheme:// 前缀）",
+      "scheme": ""
+    },
+    "expect_error": true,
+    "input": "",
+    "name": "empty_input",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "   ",
+      "message": "不是分享链接（缺少 scheme:// 前缀）",
+      "scheme": ""
+    },
+    "expect_error": true,
+    "input": "   ",
+    "name": "whitespace_input",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "\n",
+      "message": "不是分享链接（缺少 scheme:// 前缀）",
+      "scheme": ""
+    },
+    "expect_error": true,
+    "input": "\n",
+    "name": "newline_input",
+    "result": null
+  },
+  {
+    "error": {
+      "kind": "invalid_link",
+      "line": "# 只是注释",
+      "message": "不是分享链接（缺少 scheme:// 前缀）",
+      "scheme": ""
+    },
+    "expect_error": true,
+    "input": "# 只是注释",
+    "name": "comment_single",
+    "result": null
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "HTTPS://sub.example.com/x?token=FAKETOKEN000000",
+    "name": "uppercase_subscription",
+    "result": {
+      "kind": "subscription",
+      "proxy": null,
+      "proxy_keys": null,
+      "scheme": "https",
+      "url": "HTTPS://sub.example.com/x?token=FAKETOKEN000000"
+    }
+  },
+  {
+    "error": {
+      "kind": "unsupported_scheme",
+      "line": "SNELL://snell.example.com:8388",
+      "message": "不支持的协议 'snell'；本工具仅解析 vmess/vless/ss/ssr/trojan/hysteria2/tuic",
+      "scheme": "snell"
+    },
+    "expect_error": true,
+    "input": "SNELL://snell.example.com:8388",
+    "name": "uppercase_unsupported",
+    "result": null
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "vless://00000000-0000-4000-8000-000000000041@vless-ws.example.com:443?encryption=none&security=tls&sni=sni.example.com&type=ws&path=%2Fpath-only#vl-path",
+    "name": "vless_ws_path_only",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "vl-path",
+        "network": "ws",
+        "port": 443,
+        "server": "vless-ws.example.com",
+        "servername": "sni.example.com",
+        "tls": true,
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000041",
+        "ws-opts": {
+          "path": "/path-only"
+        }
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "uuid",
+        "tls",
+        "servername",
+        "network",
+        "ws-opts"
+      ],
+      "scheme": "vless",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "vless://00000000-0000-4000-8000-000000000042@vless-ws.example.com:443?encryption=none&security=tls&sni=sni.example.com&type=ws&host=host.example.com#vl-host",
+    "name": "vless_ws_host_only",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "vl-host",
+        "network": "ws",
+        "port": 443,
+        "server": "vless-ws.example.com",
+        "servername": "sni.example.com",
+        "tls": true,
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000042",
+        "ws-opts": {
+          "headers": {
+            "Host": "host.example.com"
+          }
+        }
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "uuid",
+        "tls",
+        "servername",
+        "network",
+        "ws-opts"
+      ],
+      "scheme": "vless",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "vless://00000000-0000-4000-8000-000000000043@vless-grpc.example.com:443?encryption=none&security=tls&sni=sni.example.com&type=grpc&serviceName=svc#vl-grpc",
+    "name": "vless_grpc_transport",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "vl-grpc",
+        "network": "grpc",
+        "port": 443,
+        "server": "vless-grpc.example.com",
+        "servername": "sni.example.com",
+        "tls": true,
+        "type": "vless",
+        "uuid": "00000000-0000-4000-8000-000000000043"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "uuid",
+        "tls",
+        "servername",
+        "network"
+      ],
+      "scheme": "vless",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@ss-d.example.com:8389/?plugin=v2ray-plugin%3Btls%3Bhost%3Dexample.com#ss-d",
+    "name": "ss_plugin_v2ray",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "cipher": "aes-256-gcm",
+        "name": "ss-d",
+        "password": "FAKEssPw01",
+        "plugin": "v2ray-plugin",
+        "plugin-opts": {
+          "host": "example.com",
+          "tls": true
+        },
+        "port": 8389,
+        "server": "ss-d.example.com",
+        "type": "ss"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "cipher",
+        "password",
+        "plugin",
+        "plugin-opts"
+      ],
+      "scheme": "ss",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@ss-e.example.com:8389/?plugin=obfs-local%3Bobfs-host%3Dhost.example.com#ss-e",
+    "name": "ss_plugin_obfs_host_only",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "cipher": "aes-256-gcm",
+        "name": "ss-e",
+        "password": "FAKEssPw01",
+        "plugin": "obfs",
+        "plugin-opts": {
+          "host": "host.example.com"
+        },
+        "port": 8389,
+        "server": "ss-e.example.com",
+        "type": "ss"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "cipher",
+        "password",
+        "plugin",
+        "plugin-opts"
+      ],
+      "scheme": "ss",
+      "url": null
+    }
+  },
+  {
+    "error": null,
+    "expect_error": false,
+    "input": "trojan://FAKEtrojanPw03@trojan-c.example.com:443?sni=sni.example.com&insecure=1#trojan-c",
+    "name": "trojan_insecure_not_mapped",
+    "result": {
+      "kind": "proxy",
+      "proxy": {
+        "name": "trojan-c",
+        "network": "tcp",
+        "password": "FAKEtrojanPw03",
+        "port": 443,
+        "server": "trojan-c.example.com",
+        "sni": "sni.example.com",
+        "type": "trojan"
+      },
+      "proxy_keys": [
+        "name",
+        "type",
+        "server",
+        "port",
+        "password",
+        "sni",
+        "network"
+      ],
+      "scheme": "trojan",
+      "url": null
+    }
+  }
+]

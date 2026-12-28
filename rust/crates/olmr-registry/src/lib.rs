@@ -13,7 +13,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::cell::OnceCell;
+use std::sync::OnceLock;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -104,7 +104,7 @@ pub struct Registry {
     path: PathBuf,
     data: Value,
     version: u64,
-    derived: OnceCell<Map<String, Value>>,
+    derived: OnceLock<Map<String, Value>>,
 }
 
 /// `_base_fields`：provider 条目去掉 meta 键且剔除 null 值后的基座。
@@ -188,7 +188,7 @@ impl Registry {
             path,
             data,
             version,
-            derived: OnceCell::new(),
+            derived: OnceLock::new(),
         };
         reg.validate_overrides()?;
         Ok(reg)

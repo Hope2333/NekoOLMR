@@ -1,0 +1,1099 @@
+[
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [
+        {
+          "kind": "invalid_link",
+          "line": "vmess://bm90LWpzb24=",
+          "message": "vmess 载荷 base64 解码后不是合法 JSON",
+          "scheme": "vmess"
+        }
+      ],
+      "proxies": [
+        {
+          "alpn": [
+            "h2",
+            "http/1.1"
+          ],
+          "alterId": 0,
+          "cipher": "auto",
+          "name": "vmess-ws-tls",
+          "network": "ws",
+          "port": 443,
+          "server": "vmess-ws.example.com",
+          "servername": "sni.example.com",
+          "tls": true,
+          "type": "vmess",
+          "uuid": "00000000-0000-4000-8000-000000000001",
+          "ws-opts": {
+            "headers": {
+              "Host": "cdn.example.com"
+            },
+            "path": "/vmess-ws-path"
+          }
+        },
+        {
+          "alterId": 64,
+          "cipher": "chacha20-poly1305",
+          "name": "vmess-tcp-plain",
+          "network": "tcp",
+          "port": 8443,
+          "server": "vmess-tcp.example.com",
+          "type": "vmess",
+          "uuid": "00000000-0000-4000-8000-000000000002"
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "uuid",
+          "alterId",
+          "cipher",
+          "tls",
+          "servername",
+          "alpn",
+          "network",
+          "ws-opts"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "uuid",
+          "alterId",
+          "cipher",
+          "network"
+        ]
+      ],
+      "subscriptions": []
+    },
+    "name": "fixture_vmess",
+    "text": "# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证\n# vmess 语料（2 有效变体 + 1 畸形）\n# 全部取值均为明显伪造的占位值（example.com / 00000000-0000-4000-8000-00000000000X）\nvmess://eyJ2IjoiMiIsInBzIjoidm1lc3Mtd3MtdGxzIiwiYWRkIjoidm1lc3Mtd3MuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJhaWQiOiIwIiwic2N5IjoiYXV0byIsIm5ldCI6IndzIiwidHlwZSI6Im5vbmUiLCJob3N0IjoiY2RuLmV4YW1wbGUuY29tIiwicGF0aCI6Ii92bWVzcy13cy1wYXRoIiwidGxzIjoidGxzIiwic25pIjoic25pLmV4YW1wbGUuY29tIiwiYWxwbiI6ImgyLGh0dHAvMS4xIn0=\nvmess://eyJ2IjoiMiIsInBzIjoidm1lc3MtdGNwLXBsYWluIiwiYWRkIjoidm1lc3MtdGNwLmV4YW1wbGUuY29tIiwicG9ydCI6Ijg0NDMiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMiIsImFpZCI6IjY0Iiwic2N5IjoiY2hhY2hhMjAtcG9seTEzMDUiLCJuZXQiOiJ0Y3AiLCJ0eXBlIjoibm9uZSIsImhvc3QiOiIiLCJwYXRoIjoiIiwidGxzIjoiIiwic25pIjoiIn0=\n# 畸形：base64 可解但内容不是 vmess JSON（期望 InvalidLink）\nvmess://bm90LWpzb24=\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [
+        {
+          "kind": "invalid_link",
+          "line": "vless://vless-broken.example.com",
+          "message": "vless 缺 uuid / server / port",
+          "scheme": "vless"
+        }
+      ],
+      "proxies": [
+        {
+          "alpn": [
+            "h2",
+            "http/1.1"
+          ],
+          "name": "vless-ws-tls",
+          "network": "ws",
+          "port": 443,
+          "server": "vless-ws.example.com",
+          "servername": "sni.example.com",
+          "tls": true,
+          "type": "vless",
+          "uuid": "00000000-0000-4000-8000-000000000011",
+          "ws-opts": {
+            "headers": {
+              "Host": "cdn.example.com"
+            },
+            "path": "/vless-ws-path"
+          }
+        },
+        {
+          "flow": "xtls-rprx-vision",
+          "name": "vless-tcp-vision",
+          "network": "tcp",
+          "port": 8443,
+          "server": "vless-tcp.example.com",
+          "servername": "sni.example.com",
+          "tls": true,
+          "type": "vless",
+          "uuid": "00000000-0000-4000-8000-000000000012"
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "uuid",
+          "tls",
+          "servername",
+          "alpn",
+          "network",
+          "ws-opts"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "uuid",
+          "tls",
+          "servername",
+          "flow",
+          "network"
+        ]
+      ],
+      "subscriptions": []
+    },
+    "name": "fixture_vless",
+    "text": "# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证\n# vless 语料（2 有效变体 + 1 畸形）\n# 全部取值均为明显伪造的占位值（example.com / 00000000-0000-4000-8000-00000000001X）\nvless://00000000-0000-4000-8000-000000000011@vless-ws.example.com:443?encryption=none&security=tls&sni=sni.example.com&type=ws&host=cdn.example.com&path=%2Fvless-ws-path&alpn=h2%2Chttp%2F1.1#vless-ws-tls\nvless://00000000-0000-4000-8000-000000000012@vless-tcp.example.com:8443?encryption=none&security=tls&sni=sni.example.com&type=tcp&flow=xtls-rprx-vision#vless-tcp-vision\n# 畸形：缺 uuid 与端口（期望 InvalidLink）\nvless://vless-broken.example.com\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [
+        {
+          "kind": "invalid_link",
+          "line": "ss://ZmFrZQ@ss-broken.example.com:8388#ss-broken",
+          "message": "ss userinfo 不是 method:password 形态",
+          "scheme": "ss"
+        }
+      ],
+      "proxies": [
+        {
+          "cipher": "aes-256-gcm",
+          "name": "ss-a",
+          "password": "FAKEssPw01",
+          "port": 8388,
+          "server": "ss-a.example.com",
+          "type": "ss"
+        },
+        {
+          "cipher": "chacha20-ietf-poly1305",
+          "name": "ss-b-obfs",
+          "password": "FAKEssPw02",
+          "plugin": "obfs",
+          "plugin-opts": {
+            "host": "bing.com",
+            "mode": "http"
+          },
+          "port": 8389,
+          "server": "ss-b.example.com",
+          "type": "ss"
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "cipher",
+          "password"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "cipher",
+          "password",
+          "plugin",
+          "plugin-opts"
+        ]
+      ],
+      "subscriptions": []
+    },
+    "name": "fixture_ss",
+    "text": "# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证\n# ss 语料（2 有效变体 + 1 畸形）\n# 全部取值均为明显伪造的占位值（example.com / FAKEssPw0X）\n# 变体 1 = SIP002 base64url(userinfo)，无 plugin；变体 2 = SIP002 + obfs-local plugin\nss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@ss-a.example.com:8388#ss-a\nss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTpGQUtFc3NQdzAy@ss-b.example.com:8389/?plugin=obfs-local%3Bobfs%3Dhttp%3Bobfs-host%3Dbing.com#ss-b-obfs\n# 畸形：userinfo base64 可解但没有 \"method:password\" 形态（期望 InvalidLink）\nss://ZmFrZQ@ss-broken.example.com:8388#ss-broken\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [
+        {
+          "kind": "invalid_link",
+          "line": "ssr://bm90LWFuLXNzci1saW5r",
+          "message": "ssr 载荷缺少 host:port:protocol:method:obfs:password 六段结构",
+          "scheme": "ssr"
+        }
+      ],
+      "proxies": [
+        {
+          "cipher": "aes-256-cfb",
+          "name": "ssr-a",
+          "obfs": "tls1.2_ticket_auth",
+          "obfs-param": "obfs.example.com",
+          "password": "FAKEssrPw012",
+          "port": 8389,
+          "protocol": "auth_sha1_v4",
+          "protocol-param": "user1",
+          "server": "ssr-a.example.com",
+          "type": "ssr"
+        },
+        {
+          "cipher": "chacha20-ietf",
+          "name": "ssr-b",
+          "obfs": "plain",
+          "password": "FAKEssrPw034",
+          "port": 8390,
+          "protocol": "origin",
+          "server": "ssr-b.example.com",
+          "type": "ssr"
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "cipher",
+          "password",
+          "protocol",
+          "obfs",
+          "obfs-param",
+          "protocol-param"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "cipher",
+          "password",
+          "protocol",
+          "obfs"
+        ]
+      ],
+      "subscriptions": []
+    },
+    "name": "fixture_ssr",
+    "text": "# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证\n# ssr 语料（2 有效变体 + 1 畸形）\n# 全部取值均为明显伪造的占位值（example.com / FAKEssrPwXYZ）\n# 载荷形态：base64url(host:port:protocol:method:obfs:base64url(password)/?obfsparam=&protoparam=&remarks=&group=)\n# 变体 1 = 无 padding 的 base64url；变体 2 = 带 \"=\" padding 的 base64url（两者都须接受）\nssr://c3NyLWEuZXhhbXBsZS5jb206ODM4OTphdXRoX3NoYTFfdjQ6YWVzLTI1Ni1jZmI6dGxzMS4yX3RpY2tldF9hdXRoOlJrRkxSWE56Y2xCM01ERXkvP29iZnNwYXJhbT1iMkptY3k1bGVHRnRjR3hsTG1OdmJRJnByb3RvcGFyYW09ZFhObGNqRSZyZW1hcmtzPWMzTnlMV0UmZ3JvdXA9UmtGTFJXZHliM1Z3\nssr://c3NyLWIuZXhhbXBsZS5jb206ODM5MDpvcmlnaW46Y2hhY2hhMjAtaWV0ZjpwbGFpbjpSa0ZMUlhOemNsQjNNRE0wLz9yZW1hcmtzPWMzTnlMV0k=\n# 畸形：base64url 可解但缺少 host:port:protocol:method:obfs:password 结构（期望 InvalidLink）\nssr://bm90LWFuLXNzci1saW5r\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [
+        {
+          "kind": "invalid_link",
+          "line": "trojan://trojan-broken.example.com",
+          "message": "trojan 缺 password / server / port",
+          "scheme": "trojan"
+        }
+      ],
+      "proxies": [
+        {
+          "alpn": [
+            "h2",
+            "http/1.1"
+          ],
+          "name": "trojan-a",
+          "network": "tcp",
+          "password": "FAKEtrojanPw01",
+          "port": 443,
+          "server": "trojan-a.example.com",
+          "sni": "sni.example.com",
+          "type": "trojan"
+        },
+        {
+          "name": "trojan-b-ws",
+          "network": "ws",
+          "password": "FAKEtrojanPw02",
+          "port": 8443,
+          "server": "trojan-b.example.com",
+          "sni": "sni.example.com",
+          "type": "trojan",
+          "ws-opts": {
+            "headers": {
+              "Host": "cdn.example.com"
+            },
+            "path": "/trojan-ws-path"
+          }
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "alpn",
+          "network"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "network",
+          "ws-opts"
+        ]
+      ],
+      "subscriptions": []
+    },
+    "name": "fixture_trojan",
+    "text": "# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证\n# trojan 语料（2 有效变体 + 1 畸形）\n# 全部取值均为明显伪造的占位值（example.com / FAKEtrojanPw0X）\ntrojan://FAKEtrojanPw01@trojan-a.example.com:443?sni=sni.example.com&alpn=h2%2Chttp%2F1.1#trojan-a\ntrojan://FAKEtrojanPw02@trojan-b.example.com:8443?sni=sni.example.com&type=ws&host=cdn.example.com&path=%2Ftrojan-ws-path#trojan-b-ws\n# 畸形：缺 password 与端口（期望 InvalidLink）\ntrojan://trojan-broken.example.com\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [
+        {
+          "kind": "invalid_link",
+          "line": "hysteria2://hy2-broken.example.com:443#hy2-broken",
+          "message": "hysteria2 缺 password / server",
+          "scheme": "hysteria2"
+        }
+      ],
+      "proxies": [
+        {
+          "name": "hy2-a",
+          "password": "FAKEhy2Pw01",
+          "port": 443,
+          "server": "hy2-a.example.com",
+          "skip-cert-verify": true,
+          "sni": "sni.example.com",
+          "type": "hysteria2"
+        },
+        {
+          "name": "hy2-b",
+          "obfs": "salamander",
+          "obfs-password": "FAKEobfsPw02",
+          "password": "FAKEhy2Pw02",
+          "port": 8443,
+          "server": "hy2-b.example.com",
+          "sni": "sni.example.com",
+          "type": "hysteria2"
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "skip-cert-verify"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "obfs",
+          "obfs-password"
+        ]
+      ],
+      "subscriptions": []
+    },
+    "name": "fixture_hysteria2",
+    "text": "# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证\n# hysteria2 语料（2 有效变体 + 1 畸形）\n# 全部取值均为明显伪造的占位值（example.com / FAKEhy2Pw0X / FAKEobfsPw02）\n# 变体 1 携带 URI 参数 insecure=1 —— 这是「分享链接」侧的名字，\n# mihomo 侧对应字段是 skip-cert-verify（实证见模块头注释出处），必须做映射而不是原样透传。\nhysteria2://FAKEhy2Pw01@hy2-a.example.com:443/?sni=sni.example.com&insecure=1#hy2-a\nhysteria2://FAKEhy2Pw02@hy2-b.example.com:8443?sni=sni.example.com&obfs=salamander&obfs-password=FAKEobfsPw02#hy2-b\n# 畸形：缺 password（期望 InvalidLink）\nhysteria2://hy2-broken.example.com:443#hy2-broken\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [
+        {
+          "kind": "invalid_link",
+          "line": "tuic://00000000-0000-4000-8000-000000000023@tuic-broken.example.com:443?sni=sni.example.com#tuic-broken",
+          "message": "tuic 缺 uuid / password / server / port",
+          "scheme": "tuic"
+        }
+      ],
+      "proxies": [
+        {
+          "alpn": [
+            "h3"
+          ],
+          "congestion-controller": "bbr",
+          "name": "tuic-a",
+          "password": "FAKEtuicPw01",
+          "port": 443,
+          "server": "tuic-a.example.com",
+          "sni": "sni.example.com",
+          "type": "tuic",
+          "udp-relay-mode": "native",
+          "uuid": "00000000-0000-4000-8000-000000000021"
+        },
+        {
+          "alpn": [
+            "h3",
+            "h2"
+          ],
+          "name": "tuic-b",
+          "password": "FAKEtuicPw02",
+          "port": 8443,
+          "server": "tuic-b.example.com",
+          "sni": "sni.example.com",
+          "type": "tuic",
+          "udp-relay-mode": "quic",
+          "uuid": "00000000-0000-4000-8000-000000000022"
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "uuid",
+          "password",
+          "sni",
+          "alpn",
+          "udp-relay-mode",
+          "congestion-controller"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "uuid",
+          "password",
+          "sni",
+          "alpn",
+          "udp-relay-mode"
+        ]
+      ],
+      "subscriptions": []
+    },
+    "name": "fixture_tuic",
+    "text": "# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证\n# tuic 语料（2 有效变体 + 1 畸形）\n# 全部取值均为明显伪造的占位值（example.com / 00000000-0000-4000-8000-00000000002X）\ntuic://00000000-0000-4000-8000-000000000021:FAKEtuicPw01@tuic-a.example.com:443?sni=sni.example.com&alpn=h3&congestion_control=bbr&udp_relay_mode=native#tuic-a\ntuic://00000000-0000-4000-8000-000000000022:FAKEtuicPw02@tuic-b.example.com:8443?sni=sni.example.com&alpn=h3%2Ch2&udp_relay_mode=quic#tuic-b\n# 畸形：只有 uuid 没有 password（期望 InvalidLink）\ntuic://00000000-0000-4000-8000-000000000023@tuic-broken.example.com:443?sni=sni.example.com#tuic-broken\n"
+  },
+  {
+    "expect": {
+      "duplicates": [
+        {
+          "first_line": 11,
+          "key": "trojan:dup.example.com:443",
+          "line": 12,
+          "name": "dup-trojan-again"
+        },
+        {
+          "first_line": 14,
+          "key": "vless:dup.example.com:443",
+          "line": 15,
+          "name": "dup-vless-again"
+        }
+      ],
+      "errors": [],
+      "proxies": [
+        {
+          "name": "dup-trojan-first",
+          "network": "tcp",
+          "password": "FAKEdupPw01",
+          "port": 443,
+          "server": "dup.example.com",
+          "sni": "sni.example.com",
+          "type": "trojan"
+        },
+        {
+          "alterId": 0,
+          "cipher": "auto",
+          "name": "dup-vmess-otherproto",
+          "network": "tcp",
+          "port": 443,
+          "server": "dup.example.com",
+          "type": "vmess",
+          "uuid": "00000000-0000-4000-8000-000000000003"
+        },
+        {
+          "name": "dup-vless-first",
+          "network": "tcp",
+          "port": 443,
+          "server": "dup.example.com",
+          "servername": "sni.example.com",
+          "tls": true,
+          "type": "vless",
+          "uuid": "00000000-0000-4000-8000-000000000031"
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "network"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "uuid",
+          "alterId",
+          "cipher",
+          "network"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "uuid",
+          "tls",
+          "servername",
+          "network"
+        ]
+      ],
+      "subscriptions": []
+    },
+    "name": "fixture_duplicates",
+    "text": "# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证（全部取值为明显伪造的占位值）\n# 去重语料：key = protocol + server + port（重复项跳过并记事件）\n#\n# 本文件的行号断言不写死数字——tests/test_linkparser.py 用 splitlines().index(...) 现算，\n# 免得改注释头就弄坏断言。四类样例依次为：\n#   1) trojan dup.example.com:443 首次出现                 -> 接受\n#   2) trojan dup.example.com:443 再次出现（remark 不同）  -> 重复，跳过\n#   3) vmess  dup.example.com:443                          -> 协议不同 => key 不同，必须接受（去重键含协议的负控）\n#   4) vless  dup.example.com:443 首次出现                 -> 接受\n#   5) vless  dup.example.com:443 再次出现                 -> 重复，跳过\ntrojan://FAKEdupPw01@dup.example.com:443?sni=sni.example.com#dup-trojan-first\ntrojan://FAKEdupPw01@dup.example.com:443?sni=sni.example.com#dup-trojan-again\nvmess://eyJ2IjoiMiIsInBzIjoiZHVwLXZtZXNzLW90aGVycHJvdG8iLCJhZGQiOiJkdXAuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDMiLCJhaWQiOiIwIiwic2N5IjoiYXV0byIsIm5ldCI6InRjcCIsInR5cGUiOiJub25lIiwiaG9zdCI6IiIsInBhdGgiOiIiLCJ0bHMiOiIiLCJzbmkiOiIifQ==\nvless://00000000-0000-4000-8000-000000000031@dup.example.com:443?encryption=none&security=tls&sni=sni.example.com#dup-vless-first\nvless://00000000-0000-4000-8000-000000000032@dup.example.com:443?encryption=none&security=tls&sni=sni.example.com#dup-vless-again\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [],
+      "proxies": [],
+      "proxy_keys": [],
+      "subscriptions": [
+        "https://sub.example.com/api/v1/client/subscribe?token=FAKETOKENnotreal000000",
+        "http://sub2.example.com/link/FAKECLASH"
+      ]
+    },
+    "name": "fixture_subscriptions",
+    "text": "# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证\n# 订阅语料：http(s):// 归 subscriptions，绝不当作节点\n# token 为明显伪造的占位值，非任何真实订阅凭证\nhttps://sub.example.com/api/v1/client/subscribe?token=FAKETOKENnotreal000000\nhttp://sub2.example.com/link/FAKECLASH\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [
+        {
+          "kind": "unsupported_scheme",
+          "line": "socks5://FAKEsocksUser:FAKEsocksPw@socks.example.com:1080#socks5-node",
+          "message": "不支持的协议 'socks5'；本工具仅解析 vmess/vless/ss/ssr/trojan/hysteria2/tuic",
+          "scheme": "socks5"
+        },
+        {
+          "kind": "unsupported_scheme",
+          "line": "snell://FAKEsnellPw@snell.example.com:8388#snell-node",
+          "message": "不支持的协议 'snell'；本工具仅解析 vmess/vless/ss/ssr/trojan/hysteria2/tuic",
+          "scheme": "snell"
+        },
+        {
+          "kind": "unsupported_scheme",
+          "line": "hysteria://hy1.example.com:443?auth=FAKEauthPw&peer=sni.example.com#hysteria-v1-node",
+          "message": "不支持的协议 'hysteria'；本工具仅解析 vmess/vless/ss/ssr/trojan/hysteria2/tuic",
+          "scheme": "hysteria"
+        },
+        {
+          "kind": "unsupported_scheme",
+          "line": "wireguard://FAKEwgPw@wg.example.com:51820#wireguard-node",
+          "message": "不支持的协议 'wireguard'；本工具仅解析 vmess/vless/ss/ssr/trojan/hysteria2/tuic",
+          "scheme": "wireguard"
+        }
+      ],
+      "proxies": [],
+      "proxy_keys": [],
+      "subscriptions": []
+    },
+    "name": "fixture_unsupported",
+    "text": "# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证\n# 非 7 协议语料：必须抛 UnsupportedScheme（特定的、可断言的异常），不得静默丢弃\n# 全部取值均为明显伪造的占位值（example.com / FAKE*）\n# 注意 hysteria（v1）与 hysteria2 是两个不同协议，v1 不在本计划的 7 协议内。\nsocks5://FAKEsocksUser:FAKEsocksPw@socks.example.com:1080#socks5-node\nsnell://FAKEsnellPw@snell.example.com:8388#snell-node\nhysteria://hy1.example.com:443?auth=FAKEauthPw&peer=sni.example.com#hysteria-v1-node\nwireguard://FAKEwgPw@wg.example.com:51820#wireguard-node\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [],
+      "proxies": [
+        {
+          "name": "shared-name",
+          "network": "tcp",
+          "password": "FAKEnamePw01",
+          "port": 443,
+          "server": "name-a.example.com",
+          "sni": "sni.example.com",
+          "type": "trojan"
+        },
+        {
+          "name": "shared-name-2",
+          "network": "tcp",
+          "password": "FAKEnamePw02",
+          "port": 443,
+          "server": "name-b.example.com",
+          "sni": "sni.example.com",
+          "type": "trojan"
+        },
+        {
+          "name": "shared-name-3",
+          "network": "tcp",
+          "password": "FAKEnamePw03",
+          "port": 443,
+          "server": "name-c.example.com",
+          "sni": "sni.example.com",
+          "type": "trojan"
+        },
+        {
+          "name": "trojan-name-e.example.com:8443",
+          "network": "tcp",
+          "password": "FAKEnamePw04",
+          "port": 8443,
+          "server": "name-e.example.com",
+          "type": "trojan"
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "network"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "network"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "network"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "network"
+        ]
+      ],
+      "subscriptions": []
+    },
+    "name": "fixture_name_collision",
+    "text": "# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证\n# 名称唯一性语料（mihomo 要求 proxies[].name 必填且唯一）\n# 全部取值均为明显伪造的占位值（example.com / FAKEnamePw0X）\n#\n# 前三条 server 各不相同但 #remark 都是 \"shared-name\"：三条都必须被接受（去重键不同），\n# 且产出的 name 必须两两唯一（后缀形态不做断言，只断言唯一性这一属性）。\n# 第四条 remark 为空 -> name 取默认值 \"<type>-<server>:<port>\"。\ntrojan://FAKEnamePw01@name-a.example.com:443?sni=sni.example.com#shared-name\ntrojan://FAKEnamePw02@name-b.example.com:443?sni=sni.example.com#shared-name\ntrojan://FAKEnamePw03@name-c.example.com:443?sni=sni.example.com#shared-name\ntrojan://FAKEnamePw04@name-e.example.com:8443#\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [
+        {
+          "kind": "invalid_link",
+          "line": "vmess://bm90LWpzb24=",
+          "message": "vmess 载荷 base64 解码后不是合法 JSON",
+          "scheme": "vmess"
+        }
+      ],
+      "proxies": [
+        {
+          "alpn": [
+            "h2",
+            "http/1.1"
+          ],
+          "alterId": 0,
+          "cipher": "auto",
+          "name": "vmess-ws-tls",
+          "network": "ws",
+          "port": 443,
+          "server": "vmess-ws.example.com",
+          "servername": "sni.example.com",
+          "tls": true,
+          "type": "vmess",
+          "uuid": "00000000-0000-4000-8000-000000000001",
+          "ws-opts": {
+            "headers": {
+              "Host": "cdn.example.com"
+            },
+            "path": "/vmess-ws-path"
+          }
+        },
+        {
+          "alterId": 64,
+          "cipher": "chacha20-poly1305",
+          "name": "vmess-tcp-plain",
+          "network": "tcp",
+          "port": 8443,
+          "server": "vmess-tcp.example.com",
+          "type": "vmess",
+          "uuid": "00000000-0000-4000-8000-000000000002"
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "uuid",
+          "alterId",
+          "cipher",
+          "tls",
+          "servername",
+          "alpn",
+          "network",
+          "ws-opts"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "uuid",
+          "alterId",
+          "cipher",
+          "network"
+        ]
+      ],
+      "subscriptions": []
+    },
+    "name": "crlf_vmess",
+    "text": "# sanitize_line 待 todo 2 绿测建立；本文件经人工确认零真实凭证\r\n# vmess 语料（2 有效变体 + 1 畸形）\r\n# 全部取值均为明显伪造的占位值（example.com / 00000000-0000-4000-8000-00000000000X）\r\nvmess://eyJ2IjoiMiIsInBzIjoidm1lc3Mtd3MtdGxzIiwiYWRkIjoidm1lc3Mtd3MuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwiaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJhaWQiOiIwIiwic2N5IjoiYXV0byIsIm5ldCI6IndzIiwidHlwZSI6Im5vbmUiLCJob3N0IjoiY2RuLmV4YW1wbGUuY29tIiwicGF0aCI6Ii92bWVzcy13cy1wYXRoIiwidGxzIjoidGxzIiwic25pIjoic25pLmV4YW1wbGUuY29tIiwiYWxwbiI6ImgyLGh0dHAvMS4xIn0=\r\nvmess://eyJ2IjoiMiIsInBzIjoidm1lc3MtdGNwLXBsYWluIiwiYWRkIjoidm1lc3MtdGNwLmV4YW1wbGUuY29tIiwicG9ydCI6Ijg0NDMiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMiIsImFpZCI6IjY0Iiwic2N5IjoiY2hhY2hhMjAtcG9seTEzMDUiLCJuZXQiOiJ0Y3AiLCJ0eXBlIjoibm9uZSIsImhvc3QiOiIiLCJwYXRoIjoiIiwidGxzIjoiIiwic25pIjoiIn0=\r\n# 畸形：base64 可解但内容不是 vmess JSON（期望 InvalidLink）\r\nvmess://bm90LWpzb24=\r\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [],
+      "proxies": [
+        {
+          "name": "c-ok",
+          "network": "tcp",
+          "password": "FAKEtrojanPw01",
+          "port": 443,
+          "server": "trojan-a.example.com",
+          "sni": "sni.example.com",
+          "type": "trojan"
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "network"
+        ]
+      ],
+      "subscriptions": []
+    },
+    "name": "comments_and_blanks",
+    "text": "# 注释行\n\n   \ntrojan://FAKEtrojanPw01@trojan-a.example.com:443?sni=sni.example.com#c-ok\n# 又一条注释\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [],
+      "proxies": [],
+      "proxy_keys": [],
+      "subscriptions": []
+    },
+    "name": "empty_text",
+    "text": ""
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [],
+      "proxies": [],
+      "proxy_keys": [],
+      "subscriptions": []
+    },
+    "name": "only_blank_lines",
+    "text": "\n\n   \n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [
+        {
+          "kind": "invalid_link",
+          "line": "this line has no scheme at all",
+          "message": "不是分享链接（缺少 scheme:// 前缀）",
+          "scheme": ""
+        },
+        {
+          "kind": "invalid_link",
+          "line": "example.com:443",
+          "message": "不是分享链接（缺少 scheme:// 前缀）",
+          "scheme": ""
+        },
+        {
+          "kind": "invalid_link",
+          "line": "://missing-scheme",
+          "message": "不是分享链接（scheme 为空）",
+          "scheme": ""
+        }
+      ],
+      "proxies": [],
+      "proxy_keys": [],
+      "subscriptions": []
+    },
+    "name": "no_scheme_mix",
+    "text": "this line has no scheme at all\nexample.com:443\n://missing-scheme\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [
+        {
+          "kind": "invalid_link",
+          "line": "vless://00000000-0000-4000-8000-000000000098@v.example.com:99999#bad-port",
+          "message": "vless 链接字段值非法：Port out of range 0-65535",
+          "scheme": "vless"
+        },
+        {
+          "kind": "invalid_link",
+          "line": "ss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@s.example.com:notaport#bad-port",
+          "message": "ss 链接字段值非法：Port could not be cast to integer value as 'notaport'",
+          "scheme": "ss"
+        },
+        {
+          "kind": "invalid_link",
+          "line": "vmess://eyJhZGQiOiAiYmFkLXZtZXNzLmV4YW1wbGUuY29tIiwgImFpZCI6ICJhYmMiLCAiaWQiOiAiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDk5IiwgIm5ldCI6ICJ0Y3AiLCAicG9ydCI6ICI0NDMiLCAicHMiOiAiYmFkLXZtZXNzIiwgInNjeSI6ICJhdXRvIiwgInYiOiAiMiJ9",
+          "message": "vmess 链接字段值非法：invalid literal for int() with base 10: 'abc'",
+          "scheme": "vmess"
+        },
+        {
+          "kind": "invalid_link",
+          "line": "ssr://YmFkLXNzci5leGFtcGxlLmNvbTo5OTk5OTpvcmlnaW46YWVzLTI1Ni1jZmI6cGxhaW46UmtGTFJYTnpjbEIzTURrNS8_cmVtYXJrcz1ZbUZrTFhOemNnPT0=",
+          "message": "ssr 的 server / port 非法",
+          "scheme": "ssr"
+        }
+      ],
+      "proxies": [
+        {
+          "name": "ok-good",
+          "network": "tcp",
+          "password": "FAKEtrojanPw01",
+          "port": 443,
+          "server": "trojan-a.example.com",
+          "sni": "sni.example.com",
+          "type": "trojan"
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "network"
+        ]
+      ],
+      "subscriptions": []
+    },
+    "name": "value_errors_mix",
+    "text": "# 注释行\ntrojan://FAKEtrojanPw01@trojan-a.example.com:443?sni=sni.example.com#ok-good\nvless://00000000-0000-4000-8000-000000000098@v.example.com:99999#bad-port\nss://YWVzLTI1Ni1nY206RkFLRXNzUHcwMQ==@s.example.com:notaport#bad-port\nvmess://eyJhZGQiOiAiYmFkLXZtZXNzLmV4YW1wbGUuY29tIiwgImFpZCI6ICJhYmMiLCAiaWQiOiAiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDk5IiwgIm5ldCI6ICJ0Y3AiLCAicG9ydCI6ICI0NDMiLCAicHMiOiAiYmFkLXZtZXNzIiwgInNjeSI6ICJhdXRvIiwgInYiOiAiMiJ9\n\nssr://YmFkLXNzci5leGFtcGxlLmNvbTo5OTk5OTpvcmlnaW46YWVzLTI1Ni1jZmI6cGxhaW46UmtGTFJYTnpjbEIzTURrNS8_cmVtYXJrcz1ZbUZrTFhOemNnPT0=\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [],
+      "proxies": [],
+      "proxy_keys": [],
+      "subscriptions": [
+        "https://sub.example.com/api/v1/client/subscribe?token=FAKETOKENnotreal000000",
+        "https://sub3.example.com/x?token=FAKETOKEN3"
+      ]
+    },
+    "name": "subscription_dedup",
+    "text": "https://sub.example.com/api/v1/client/subscribe?token=FAKETOKENnotreal000000\n# between\nhttps://sub.example.com/api/v1/client/subscribe?token=FAKETOKENnotreal000000\nhttps://sub3.example.com/x?token=FAKETOKEN3\nhttps://sub3.example.com/x?token=FAKETOKEN3\n"
+  },
+  {
+    "expect": {
+      "duplicates": [
+        {
+          "first_line": 4,
+          "key": "trojan:dup.example.com:443",
+          "line": 5,
+          "name": "dup-trojan-again"
+        }
+      ],
+      "errors": [
+        {
+          "kind": "unsupported_scheme",
+          "line": "socks5://FAKEsocksUser:FAKEsocksPw@socks.example.com:1080#socks5-node",
+          "message": "不支持的协议 'socks5'；本工具仅解析 vmess/vless/ss/ssr/trojan/hysteria2/tuic",
+          "scheme": "socks5"
+        }
+      ],
+      "proxies": [
+        {
+          "name": "dup-trojan-first",
+          "network": "tcp",
+          "password": "FAKEdupPw01",
+          "port": 443,
+          "server": "dup.example.com",
+          "sni": "sni.example.com",
+          "type": "trojan"
+        },
+        {
+          "alpn": [
+            "h2",
+            "http/1.1"
+          ],
+          "name": "vless-ws-tls",
+          "network": "ws",
+          "port": 443,
+          "server": "vless-ws.example.com",
+          "servername": "sni.example.com",
+          "tls": true,
+          "type": "vless",
+          "uuid": "00000000-0000-4000-8000-000000000011",
+          "ws-opts": {
+            "headers": {
+              "Host": "cdn.example.com"
+            },
+            "path": "/vless-ws-path"
+          }
+        },
+        {
+          "name": "ok-good",
+          "network": "tcp",
+          "password": "FAKEtrojanPw01",
+          "port": 443,
+          "server": "trojan-a.example.com",
+          "sni": "sni.example.com",
+          "type": "trojan"
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "network"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "uuid",
+          "tls",
+          "servername",
+          "alpn",
+          "network",
+          "ws-opts"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "network"
+        ]
+      ],
+      "subscriptions": [
+        "https://sub.example.com/api/v1/client/subscribe?token=FAKETOKENnotreal000000",
+        "https://sub3.example.com/x?token=FAKETOKEN3"
+      ]
+    },
+    "name": "mixed_batch",
+    "text": "# mixed batch\nhttps://sub.example.com/api/v1/client/subscribe?token=FAKETOKENnotreal000000\nsocks5://FAKEsocksUser:FAKEsocksPw@socks.example.com:1080#socks5-node\ntrojan://FAKEdupPw01@dup.example.com:443?sni=sni.example.com#dup-trojan-first\ntrojan://FAKEdupPw01@dup.example.com:443?sni=sni.example.com#dup-trojan-again\nvless://00000000-0000-4000-8000-000000000011@vless-ws.example.com:443?encryption=none&security=tls&sni=sni.example.com&type=ws&host=cdn.example.com&path=%2Fvless-ws-path&alpn=h2%2Chttp%2F1.1#vless-ws-tls\n\ntrojan://FAKEtrojanPw01@trojan-a.example.com:443?sni=sni.example.com#ok-good\nhttps://sub3.example.com/x?token=FAKETOKEN3\n"
+  },
+  {
+    "expect": {
+      "duplicates": [],
+      "errors": [],
+      "proxies": [
+        {
+          "name": "shared-name",
+          "network": "tcp",
+          "password": "FAKEnamePw01",
+          "port": 443,
+          "server": "name-a.example.com",
+          "sni": "sni.example.com",
+          "type": "trojan"
+        },
+        {
+          "name": "shared-name-2",
+          "network": "tcp",
+          "password": "FAKEnamePw02",
+          "port": 443,
+          "server": "name-b.example.com",
+          "sni": "sni.example.com",
+          "type": "trojan"
+        },
+        {
+          "name": "shared-name-3",
+          "network": "tcp",
+          "password": "FAKEnamePw03",
+          "port": 443,
+          "server": "name-c.example.com",
+          "sni": "sni.example.com",
+          "type": "trojan"
+        },
+        {
+          "name": "trojan-name-e.example.com:8443",
+          "network": "tcp",
+          "password": "FAKEnamePw04",
+          "port": 8443,
+          "server": "name-e.example.com",
+          "type": "trojan"
+        }
+      ],
+      "proxy_keys": [
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "network"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "network"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "sni",
+          "network"
+        ],
+        [
+          "name",
+          "type",
+          "server",
+          "port",
+          "password",
+          "network"
+        ]
+      ],
+      "subscriptions": []
+    },
+    "name": "name_collision_and_default_name",
+    "text": "trojan://FAKEnamePw01@name-a.example.com:443?sni=sni.example.com#shared-name\ntrojan://FAKEnamePw02@name-b.example.com:443?sni=sni.example.com#shared-name\ntrojan://FAKEnamePw03@name-c.example.com:443?sni=sni.example.com#shared-name\ntrojan://FAKEnamePw04@name-e.example.com:8443#\n"
+  }
+]
