@@ -629,7 +629,8 @@ function wireHist() {
       renderHistoryChart({ series: histPoints });
     });
   }
-  // 日历 + 时间范围选择器（自定义区间）
+  // 日历 + 时间范围选择器（自定义区间）；重挂前先销毁旧实例（审计 R13 P2-12）
+  window.__mqPicker?.destroy?.();
   const picker = mountRangePicker(document, {
     onChange: (since, until) => {
       const r = { mode: "custom", since, until };
@@ -662,13 +663,19 @@ function wireHist() {
   wireHistHover();
 }
 
+let _historySeq = 0;
 async function loadHistory() {
+  const seq = ++_historySeq;
   const hintEl = $("#hist-hint");
   const range = mqState();
   const qs = mqHistoryQuery(range);
   try {
     let d = await jsonFetch(`/api/ui/metrics/history?${qs}`);
-    if (!d.n) d = await jsonFetch(`/api/ui/metrics/history?${qs}&kind=raw`).catch(() => d);
+    if (seq !== _historySeq) return; // 慢响应后到，丢弃避免覆盖新选区间（审计 R13 P2-11）
+    if (!d.n) {
+      d = await jsonFetch(`/api/ui/metrics/history?${qs}&kind=raw`).catch(() => d);
+      if (seq !== _historySeq) return;
+    }
     // 审计 R10 P1-2：rollup 块行只有 ms_sum/ms[]（无 avg_ms/p95_ms）→ 前端补齐派生值，图与 CSV 才不为零线
     const norm = (arr) => (Array.isArray(arr) ? arr : []).map((p) => {
       if (!p || typeof p !== "object") return p;
@@ -687,6 +694,7 @@ async function loadHistory() {
       hintEl.textContent = `${d.n} 点 · ${d.kind} · 桶 ${d.bucket}s · ${histFmtTs(d.since)} → ${histFmtTs(d.until)} · 原始保留 ${days} 天 / ${cfg.raw_max_mib ?? "?"} MiB`;
     }
   } catch (e) {
+    if (seq !== _historySeq) return; // 陈旧请求的失败不弹错、不覆盖新结果
     toast(`历史查询失败：${e.message}`, "error");  // 审计 R10 P2-3：样式表只认 ok|error|warn
   }
 }
@@ -946,8 +954,10 @@ function renderUsage(data) {
   if (status) status.textContent = `${fmtInt(t.calls)} 条记录 · ${rangeLabel}`;
 }
 
+let _usageSeq = 0;
 async function loadUsage() {
   if (!$("#usage-stats")) return;
+  const seq = ++_usageSeq;
   const status = $("#usage-status");
   if (status) status.textContent = "读取中…";
   const now = Math.floor(Date.now() / 1000);
@@ -967,6 +977,7 @@ async function loadUsage() {
       jsonFetch("/api/ui/billing").catch(() => null),
       jsonFetch("/api/ui/settlement").catch(() => null),
     ]);
+    if (seq !== _usageSeq) return; // 慢响应后到，丢弃避免覆盖新选区间（审计 R13 P2-11）
     const bill = metrics?.billing || billing || { currency: "USD", rate: 1, symbol: "$" };
     renderUsage({
       metrics,
@@ -978,6 +989,7 @@ async function loadUsage() {
       rangeLabel,
     });
   } catch (err) {
+    if (seq !== _usageSeq) return;
     usageEmpty("用量暂不可用");
     if (status) status.textContent = `读取失败：${err.message}`;
   }
@@ -1041,6 +1053,7 @@ function wireUsage() {
     });
   }
   // 日历第二实例（自定义区间）；按钮 #usage-range-btn 点击由 picker 自身开关弹层
+  usagePicker?.destroy?.(); // 重挂前销毁旧实例，避免 document 监听器累积（审计 R13 P2-12）
   usagePicker = mountRangePicker(document, {
     btn: "#usage-range-btn",
     pop: "#usage-cal",

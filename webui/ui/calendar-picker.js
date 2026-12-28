@@ -1,6 +1,7 @@
 /* NekoOLMR WebUI · calendar-picker.js — 日历 + 时间范围选择器（纯函数可单测 + DOM 挂载）。
  * 纯函数：monthMatrix / fmtDateShort / fmtRangeLabel / combineLocal / applyTime。
- * 组件：mountRangePicker(rootEl, { onChange }) → { setRange, setLabel, open, close, getRange }。
+ * 组件：mountRangePicker(rootEl, { onChange }) → { setRange, setLabel, open, close, getRange, destroy }。
+ * destroy() 移除 document 级 keydown/pointerdown 与按钮/弹层监听器（审计 R13 P2-12）。
  * 仅在被调用时才访问 DOM，模块顶层无副作用，bun 可直接 import 纯函数。 */
 
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -71,12 +72,13 @@ const hmOf = (ts) => {
  */
 export function mountRangePicker(rootEl, opts = {}) {
   const root = rootEl || document;
+  const doc = root.nodeType === 9 ? root : (root.ownerDocument || document);
   const btnSel = opts.btn || "#mq-range-btn";
   const popSel = opts.pop || "#mq-cal";
   const idPrefix = opts.idPrefix || "mq-";
   const btn = root.querySelector(btnSel);
   const pop = root.querySelector(popSel);
-  if (!btn || !pop) return { setRange() {}, setLabel() {}, open() {}, close() {}, getRange() { return null; } };
+  if (!btn || !pop) return { setRange() {}, setLabel() {}, open() {}, close() {}, getRange() { return null; }, destroy() {} };
   const onChange = typeof opts.onChange === "function" ? opts.onChange : () => {};
   const btnText = btn.querySelector(`#${idPrefix}range-text`) || btn;
 
@@ -155,7 +157,7 @@ export function mountRangePicker(rootEl, opts = {}) {
   }
 
   function open() {
-    if (!pop.hidden) return;
+    if (destroyed || !pop.hidden) return;
     pop.hidden = false;
     btn.setAttribute("aria-expanded", "true");
     render();
@@ -186,9 +188,16 @@ export function mountRangePicker(rootEl, opts = {}) {
     renderDays();
   }
 
-  btn.addEventListener("click", () => (pop.hidden ? open() : close()));
+  let destroyed = false;
 
-  pop.addEventListener("click", (ev) => {
+  function onBtnClick() {
+    if (destroyed) return;
+    if (pop.hidden) open();
+    else close();
+  }
+
+  function onPopClick(ev) {
+    if (destroyed) return;
     const nav = ev.target.closest("[data-cal-nav]");
     if (nav) {
       const delta = Number(nav.dataset.calNav) || 0;
@@ -202,16 +211,35 @@ export function mountRangePicker(rootEl, opts = {}) {
     if (ev.target.closest("[data-cal-cancel]")) return close();
     const day = ev.target.closest(".cal-day");
     if (day) return onDay(day.dataset.key);
-  });
+  }
 
-  document.addEventListener("keydown", (ev) => {
+  function onDocKeydown(ev) {
+    if (destroyed) return;
     if (ev.key === "Escape" && !pop.hidden) close();
-  });
-  document.addEventListener("pointerdown", (ev) => {
+  }
+
+  function onDocPointerdown(ev) {
+    if (destroyed) return;
     if (pop.hidden) return;
     if (pop.contains(ev.target) || btn.contains(ev.target)) return;
     close();
-  });
+  }
+
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    doc.removeEventListener("keydown", onDocKeydown);
+    doc.removeEventListener("pointerdown", onDocPointerdown);
+    btn.removeEventListener("click", onBtnClick);
+    pop.removeEventListener("click", onPopClick);
+    pop.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+  }
+
+  btn.addEventListener("click", onBtnClick);
+  pop.addEventListener("click", onPopClick);
+  doc.addEventListener("keydown", onDocKeydown);
+  doc.addEventListener("pointerdown", onDocPointerdown);
 
   function setRange(range, labelText) {
     if (range && range.mode === "custom") {
@@ -244,6 +272,7 @@ export function mountRangePicker(rootEl, opts = {}) {
     setLabel,
     open,
     close,
+    destroy,
     getRange() {
       if (!selStart) return null;
       const { start, end } = currentTimes();

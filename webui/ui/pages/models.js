@@ -758,12 +758,16 @@ function syncSortIndicators() {
   });
 }
 
+let _modelHealthPending = false; // 单飞：并发调用复用在途请求结果，避免重复请求（审计 R13 P2-10）
 async function refreshModelHealth() {
   const el = $("#model-health");
   const btn = $("#model-unhide");
-  if (!el) return;
+  if (!el || _modelHealthPending) return;
+  _modelHealthPending = true;
   try {
-    const h = await (await fetch("/api/ui/model-health")).json();
+    const r = await fetch("/api/ui/model-health");
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const h = await r.json();
     const hidden = h.hidden || [];
     el.textContent = hidden.length ? `已隐藏 ${hidden.length} 个失败模型` : "";
     el.title = hidden.length
@@ -773,6 +777,8 @@ async function refreshModelHealth() {
   } catch {
     el.textContent = "";
     if (btn) btn.hidden = true;
+  } finally {
+    _modelHealthPending = false;
   }
 }
 
@@ -785,7 +791,7 @@ async function unhideModels() {
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     toast("已恢复全部隐藏模型");
-    await refreshOverview();
+    await Promise.all([refreshOverview(), refreshModelHealth()]);
   } catch (err) {
     toast(`恢复失败：${err.message}`, "error");
   }
@@ -801,6 +807,7 @@ function renderModels() {
   const overview = state.overview;
   const host = $("#models-body");
   if (!host) return;
+  refreshModelHealth(); // 刷新隐藏模型健康面板（#model-health/#model-unhide；单飞防并发）
   if (!overview) return;
   const pidx = providerIndex();
   const onlineIdx = new Map((overview.online || []).map((o) => [o.name, o]));
