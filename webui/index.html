@@ -412,7 +412,7 @@
         </div>
 
         <div class="section-title"><h2>后端调用分布</h2></div>
-        <div class="card"><div class="bars" id="bars"></div></div>
+        <div class="card"><div class="bars" id="bars"><div class="empty">加载中…</div></div></div>
 
         <div class="section-title"><h2>汇总</h2></div>
         <div class="stats" id="metric-stats"></div>
@@ -675,7 +675,7 @@
           <div class="row-actions">
             <span class="hint">key 文件只在仓外（~/.secrets）；网关按帐号轮询，401/429 自动切换</span>
             <label class="ctrl-wrap"><span class="sr-only">提供者</span>
-              <select id="keys-provider" class="sel"></select>
+              <select id="keys-provider" class="sel" aria-label="提供者"></select>
             </label>
             <button class="btn primary" id="keys-add">＋ 添加帐号</button>
           </div>
