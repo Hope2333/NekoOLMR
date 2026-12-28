@@ -50,10 +50,10 @@
 
 ### Wave 1 — 路由清点与契约文档
 
-- [ ] 1. 路由清点器 `tools/route_inventory.py` + `contracts/routes.json` + 路由契约文档 `docs/CONTRACT.md`
+- [x] 1. 路由清点器 `tools/route_inventory.py` + `contracts/routes.json` + 路由契约文档 `docs/CONTRACT.md`
   - What to do: `tools/route_inventory.py` 用正则解析 `gateway/gateway.py` 的 `@app.<method>("<path>")` 装饰器（含多行、相同 path 多方法、`/GP` 镜像不重复计）→ 输出 `contracts/routes.json`: `{count, routes:[{method, path, handler, line}]}`（排序稳定：按 path, method）；`--check` 与源码重算比对，漂移 exit 1。`docs/CONTRACT.md`：① 路由总表（按组：/v1 对话方言、/v1 媒体、/GP 镜像、/api/ui、/api/net、/ui、/outputs 等），每行 method path + 简要请求/响应/错误；② SSE 帧语法；③ 三种错误体形状；④ 认证/头（X-Session-ID、gzip、ETag/304）；⑤ 指向 `contracts/schemas/*.json` 与 `contracts/fixtures/` 的索引；⑥ 明确「本文件由 route_inventory 校验，不手写维护路由数」。
-  - Acceptance: `contracts/routes.json` 的 `count` == `grep -c '^@app\.' gateway/gateway.py`（当前 91）；`python tools/route_inventory.py --check` 退出码 0；`docs/CONTRACT.md` 含全部 91 条路径字符串（脚本 grep 断言）。
-  - QA: `~/.venvs/neko-test/bin/python tools/route_inventory.py --check`；`python - <<` 断言每条 `routes.json` 路径都出现在 `docs/CONTRACT.md`；`pytest tests/test_contract_inventory.py -q`。
+  - Acceptance: `contracts/routes.json` 的 `count` == 装饰器重新清点（当前 **89** 条路由 = 83 个 method 装饰行 + 1 个 `@app.api_route("/zen/{tail:path}", methods=[GET,POST,PUT,PATCH,DELETE,OPTIONS])` 展开 6 条；`grep -c '^@app\.' gateway/gateway.py` = 91 行 = 84 路由装饰行 + 7 非路由行[4 middleware + 3 exception_handler]，口径记录在 routes.json `meta`）；`python tools/route_inventory.py --check` 退出码 0；`docs/CONTRACT.md` 含全部 89 条路径字符串（脚本 grep 断言 0 缺失）。
+  - QA: `~/.venvs/neko-test/bin/python tools/route_inventory.py --check`；`python - <<` 断言每条 `routes.json` 路径都出现在 `docs/CONTRACT.md`（自动化测试归 Todo 4 `tests/test_route_inventory.py`）。
   - Commit: `docs(contracts): 路由清点器与契约面清单`
   - Recommended task executor category: deep-low
 
