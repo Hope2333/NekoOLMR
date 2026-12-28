@@ -1409,6 +1409,27 @@ def _emit_elastic(event: str, severity: str, provider: str, model: str | None, d
         pass
 
 
+# 记录本次请求的会话 ID：_record_call 用它把上游真实 prompt tokens 写回 SESSION_SEEN.max_ctx
+# （估算只能靠启发式；真实 prompt tokens 是最强信号）。各协议 handler 取到 sid 后 set。
+_SESSION_SID_CTX: contextvars.ContextVar[str | None] = contextvars.ContextVar("neko_session_sid", default=None)
+
+
+def _note_session_prompt(sid: str | None, prompt_tokens: int) -> None:
+    """用上游真实 prompt tokens 校正会话 max_ctx（best-effort，不涨 calls）。"""
+    if not sid or prompt_tokens <= 0:
+        return
+    try:
+        now = time.time()
+        rec = SESSION_SEEN.get(sid)
+        if not rec:
+            rec = {"first": now, "calls": 0, "max_ctx": 0}
+            SESSION_SEEN[sid] = rec
+        rec["last"] = now
+        rec["max_ctx"] = max(int(rec.get("max_ctx", 0)), int(prompt_tokens))
+    except Exception:
+        pass
+
+
 def _note_session(sid: str | None, ctx_hint: int = 0) -> None:
     """会话上下文统计：调用次数、最近活跃、最大 ctx 需求（写侧 best-effort）。"""
     if not sid:
@@ -1731,6 +1752,8 @@ def _record_call(name: str, upstream: str | None, response: Any, t0: float,
     """Best-effort call ledger for the WebUI. Never raises into the request path."""
     try:
         u = _extract_usage(response)
+        if u.get("prompt"):
+            _note_session_prompt(_SESSION_SID_CTX.get(), int(u["prompt"]))
         entry = {
             "ts": round(time.time(), 3),
             "backend": name,
@@ -3613,30 +3636,83 @@ async def openai_models(request: Request = None):
 
 
 def _est_tokens(body: dict[str, Any]) -> int:
-    """估算输入 token 数：DeepSeek 家族用官方 V4 tokenizer（可用时）；其余 ~4 字符/token 启发式。"""
-    total = 0
+    """估算输入 token 数：DeepSeek 家族用官方 V4 tokenizer（可用时）；其余按字符启发式。
+
+    计入：messages 文本块 / tool_calls（name+arguments）/ reasoning_content、
+    top-level system/instructions/systemInstruction、prompt/input/contents 块、
+    tools/functions JSON schema（工具定义是输入大头，漏计会低估数万 token）。
+    不计入图片 data-url（图片 token 由视觉模型另计）。
+    启发式：ASCII 4 字符/token；非 ASCII（CJK 等）2 字符/token（DeepSeek 实测 ~2.0-2.1）。
+    """
     pieces: list[str] = []
+
+    def add(s: Any) -> None:
+        if isinstance(s, str) and s:
+            pieces.append(s)
+
+    def add_blocks(v: Any, depth: int = 0) -> None:
+        if depth > 6 or v is None:
+            return
+        if isinstance(v, str):
+            add(v)
+        elif isinstance(v, list):
+            for x in v:
+                add_blocks(x, depth + 1)
+        elif isinstance(v, dict):
+            for k in ("text", "content", "input_text", "output_text", "output", "arguments"):
+                vv = v.get(k)
+                if isinstance(vv, (str, list, dict)):
+                    add_blocks(vv, depth + 1)
+            vv = v.get("parts")
+            if isinstance(vv, list):
+                add_blocks(vv, depth + 1)
+            if "input" in v:
+                vv = v["input"]
+                if isinstance(vv, str):
+                    add(vv)
+                elif isinstance(vv, (dict, list)):
+                    try:
+                        add(json.dumps(vv, ensure_ascii=False, separators=(",", ":")))
+                    except Exception:
+                        pass
+
     for m in body.get("messages") or []:
         if not isinstance(m, dict):
             continue
-        c = m.get("content")
-        if isinstance(c, str):
-            total += len(c)
-            pieces.append(c)
-        elif isinstance(c, list):
-            for b in c:
-                if isinstance(b, dict):
-                    t = b.get("text") or b.get("content")
-                    if isinstance(t, str):
-                        total += len(t)
-                        pieces.append(t)
-    if total <= 0:
+        add_blocks(m.get("content"))
+        for tc in m.get("tool_calls") or []:
+            if not isinstance(tc, dict):
+                continue
+            fn = tc.get("function") if isinstance(tc.get("function"), dict) else {}
+            add(fn.get("name"))
+            args = fn.get("arguments")
+            if isinstance(args, str):
+                add(args)
+            elif args is not None:
+                try:
+                    add(json.dumps(args, ensure_ascii=False, separators=(",", ":")))
+                except Exception:
+                    pass
+        add(m.get("reasoning_content"))
+    for key in ("prompt", "input", "system", "instructions", "systemInstruction", "contents"):
+        add_blocks(body.get(key))
+    tl = body.get("tools") or body.get("functions")
+    if tl:
+        try:
+            add(json.dumps(tl, ensure_ascii=False, separators=(",", ":")))
+        except Exception:
+            pass
+    if not pieces:
         return 0
+    text = "\n".join(pieces)
     if _token_count.is_deepseek_model(body.get("model")):
-        n = _token_count.count_text("\n".join(pieces))
+        n = _token_count.count_text(text)
         if n:
             return int(n)
-    return total // 4
+    ascii_n = sum(1 for ch in text if ord(ch) < 128)
+    other_n = len(text) - ascii_n
+    return ascii_n // 4 + other_n // 2
+
 
 
 @app.post("/v1/chat/completions")
@@ -3649,6 +3725,7 @@ async def openai_chat(request: Request):
     if _derr:
         return JSONResponse({"error": {"message": _derr, "type": "invalid_request_error"}}, status_code=404)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    _SESSION_SID_CTX.set(sid)
     ctx_hint = _est_tokens(body) + (body.get("max_tokens") or 0)
     member, gp_err = _gp_translate(body.get("model"), ctx_hint)
     if gp_err:
@@ -4360,7 +4437,8 @@ async def openai_completions(request: Request):
     if _derr:
         return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message": _derr}}, status_code=404)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
-    ctx_hint = body.get("max_tokens") or 0
+    _SESSION_SID_CTX.set(sid)
+    ctx_hint = _est_tokens(body) + (body.get("max_tokens") or 0)
     if body.get("stream"):
         client, response, _up = await _open_stream_with_retry("/completions", body, sid, body.get("model"), ctx_hint)
         if response.status_code >= 400:
@@ -4416,7 +4494,8 @@ async def openai_responses(request: Request):
     if _derr:
         return JSONResponse({"error": {"message": _derr, "type": "invalid_request_error"}}, status_code=404)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
-    ctx_hint = body.get("max_output_tokens") or 0
+    _SESSION_SID_CTX.set(sid)
+    ctx_hint = _est_tokens(body) + (body.get("max_output_tokens") or 0)
     member, gp_err = _gp_translate(body.get("model"), ctx_hint)
     if gp_err:
         return JSONResponse({"error": {"message": gp_err, "type": "invalid_request_error"}}, status_code=404)
@@ -4644,7 +4723,8 @@ async def anthropic_messages(request: Request):
     if _derr:
         return JSONResponse({"type": "error", "error": {"type": "not_found_error", "message": _derr}}, status_code=404)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
-    ctx_hint = body.get("max_tokens") or 0
+    _SESSION_SID_CTX.set(sid)
+    ctx_hint = _est_tokens(body) + (body.get("max_tokens") or 0)
     requested_model = str(body.get("model") or "")
     member, gp_err = _gp_translate(body.get("model"), ctx_hint)
     if gp_err:
@@ -4798,6 +4878,7 @@ async def _anthropic_stream(response: httpx.Response, client: httpx.AsyncClient,
 async def anthropic_count_tokens(request: Request):
     body = await request.json()
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    _SESSION_SID_CTX.set(sid)
     name, _upstream, _ = await route(body.get("model"), body.get("max_tokens") or 0, sid)
     payload = anthropic_to_openai(body)
     backend = BACKENDS[name]
@@ -5662,6 +5743,7 @@ async def ollama_ps():
 async def ollama_show(request: Request):
     body = await request.json()
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    _SESSION_SID_CTX.set(sid)
     name, _upstream, _ = await route(body.get("name") or body.get("model"), 0, sid)
     cfg = MODELS[name]
     return {
@@ -5720,13 +5802,14 @@ def ollama_options(body: dict[str, Any]) -> dict[str, Any]:
 async def ollama_chat(request: Request):
     body = await request.json()
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    _SESSION_SID_CTX.set(sid)
     _kind = _media_only_kind(body.get("model"))
     if _kind:
         return JSONResponse(error_payload("anthropic", _media_only_message(str(body.get("model")), _kind)), status_code=400)
     _derr = _disabled_model_error(body.get("model"))
     if _derr:
         return JSONResponse({"error": _derr}, status_code=404)
-    ctx_hint = (body.get("options") or {}).get("num_predict") or 0
+    ctx_hint = _est_tokens(body) + ((body.get("options") or {}).get("num_predict") or 0)
     name, upstream, _ = await route(body.get("model"), ctx_hint, sid)
     payload: dict[str, Any] = {"model": upstream, "messages": ollama_messages(body)}
     payload.update(ollama_options(body))
@@ -5780,13 +5863,14 @@ async def _ollama_chat_stream_with_retry(payload: dict[str, Any], sid: str | Non
 async def ollama_generate(request: Request):
     body = await request.json()
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
+    _SESSION_SID_CTX.set(sid)
     _kind = _media_only_kind(body.get("model"))
     if _kind:
         return JSONResponse(error_payload("ollama", _media_only_message(str(body.get("model")), _kind)), status_code=400)
     _derr = _disabled_model_error(body.get("model"))
     if _derr:
         return JSONResponse({"error": _derr}, status_code=404)
-    ctx_hint = (body.get("options") or {}).get("num_predict") or 0
+    ctx_hint = _est_tokens(body) + ((body.get("options") or {}).get("num_predict") or 0)
     name, upstream, _ = await route(body.get("model"), ctx_hint, sid)
     payload: dict[str, Any] = {
         "model": upstream,
@@ -5977,7 +6061,8 @@ async def gemini_generate(model_path: str, request: Request):
     if _derr:
         return JSONResponse({"error": {"code": 404, "message": _derr, "status": "NOT_FOUND"}}, status_code=404)
     sid = request.headers.get("X-Session-ID") or body.get("session_id")
-    ctx_hint = (body.get("generationConfig") or body.get("generation_config") or {}).get("maxOutputTokens") or 0
+    _SESSION_SID_CTX.set(sid)
+    ctx_hint = _est_tokens(body) + ((body.get("generationConfig") or body.get("generation_config") or {}).get("maxOutputTokens") or 0)
     member, gp_err = _gp_translate(raw_name, ctx_hint)
     if gp_err:
         return JSONResponse({"error": {"code": 404, "message": gp_err, "status": "NOT_FOUND"}}, status_code=404)
