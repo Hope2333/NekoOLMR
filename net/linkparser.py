@@ -441,7 +441,7 @@ def _parse_ssr(raw: str, line: str) -> dict[str, Any]:
             "ssr 载荷缺少 host:port:protocol:method:obfs:password 六段结构", scheme="ssr", line=line
         )
     server, port, protocol, method, obfs, password = match.groups()
-    if not server or port == "0":
+    if not server or not port.isdigit() or not 1 <= int(port) <= 65535:
         raise InvalidLink("ssr 的 server / port 非法", scheme="ssr", line=line)
 
     query = _query(query_text)
@@ -576,7 +576,10 @@ def parse_line(line: str) -> Link:
     raw = line.strip()
     if "://" not in raw:
         raise InvalidLink("不是分享链接（缺少 scheme:// 前缀）", line=line)
-    scheme = urlparse(raw).scheme.lower()
+    try:
+        scheme = urlparse(raw).scheme.lower()
+    except ValueError as exc:
+        raise InvalidLink(f"链接格式非法：{exc}", line=line) from exc
     if not scheme:
         raise InvalidLink("不是分享链接（scheme 为空）", line=line)
     if scheme in SUBSCRIPTION_SCHEMES:
@@ -587,7 +590,15 @@ def parse_line(line: str) -> Link:
             scheme=scheme,
             line=line,
         )
-    return Link(kind="proxy", proxy=_PARSERS[scheme](raw, line), scheme=scheme)
+    try:
+        proxy = _PARSERS[scheme](raw, line)
+    except LinkParseError:
+        raise
+    except ValueError as exc:
+        raise InvalidLink(
+            f"{scheme} 链接字段值非法：{exc}", scheme=scheme, line=line
+        ) from exc
+    return Link(kind="proxy", proxy=proxy, scheme=scheme)
 
 
 def _is_skippable(line: str) -> bool:
@@ -610,7 +621,9 @@ def parse_lines(lines: Iterable[str]) -> ParseResult:
             continue
         try:
             link = parse_line(line)
-        except LinkParseError as exc:
+        except (LinkParseError, ValueError) as exc:
+            if not isinstance(exc, LinkParseError):
+                exc = InvalidLink(f"链接解析失败：{exc}", line=line)
             if not exc.line:
                 exc.line = line
             result.errors.append(exc)
