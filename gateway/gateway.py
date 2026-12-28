@@ -3352,13 +3352,12 @@ async def _post_json_with_retry(
             except _RateLimited as rl:
                 _bump_retry("local_limited")
                 return _record_call(name, upstream, _authored_local_rate_limit(name, rl.wait_s), t0, requested=raw_model)
-        backend.active += 1
-        backend.last_used = time.monotonic()
+        backend.active += 1; backend.last_used = time.monotonic(); released = False
         try:
             try:
                 response = await _upstream_post(backend, path, p)
             except httpx.HTTPError as exc:
-                _release_lease(bucket, lease, ctx_hint or 0)
+                released = True; _release_lease(bucket, lease, ctx_hint or 0)
                 detail = _transport_error(name, backend, exc)
                 transport_n += 1
                 if _transport_retryable(exc, transport_n, time.monotonic() - t0):
@@ -3372,117 +3371,118 @@ async def _post_json_with_retry(
                     log.info(f"[route] {detail} -> failover")
                     continue
                 raise RuntimeError(detail) from exc
-        finally:
-            backend.active -= 1
-            backend.last_used = time.monotonic()
-        if response.status_code < 400:
-            _release_lease(bucket, lease, _usage_tokens(response))
-            _note_model_ok(raw_model or name)
-            response = _record_call(name, upstream, response, t0, requested=raw_model)
-            if _degeneracy_guard:
-                response = await _maybe_continue_degenerate(
-                    response, path, p0, sid, raw_model, ctx_hint, name, upstream, t0)
-            return response
-        if response.status_code in (401, 403):
-            _release_lease(bucket, lease, ctx_hint or 0)
-            _rotate_on_auth_fail(name)
-            try:
-                NOTIFY_STORE.emit("auth_fail", "warn", _notify_provider_label(name), upstream, f"HTTP {response.status_code}")
-            except Exception:
-                pass
-            return _record_call(name, upstream, response, t0, requested=raw_model)
-        # 400 走策略引擎（默认 bad_request=[strip_and_retry]：剥离 tools 重试一次；
-        # 本地后端 400 由下方「本地 4xx 直返」收口，不进策略）
-        if not backend.online and response.status_code != 429 and response.status_code < 500:
-            _release_lease(bucket, lease, ctx_hint or 0)
-            return _record_call(name, upstream, response, t0, requested=raw_model)
-        text = response.text
-        cls = _classify(response.status_code, text, None)
-        last_cls, last_text, last_name = cls, text, name
-        # 413 载荷过大：立即内部压缩重试（不向下游暴露）；压缩仍失败则换后端，最后自撰 503
-        if response.status_code == 413:
-            _release_lease(bucket, lease, ctx_hint or 0)
-            if shrink_level < _PAYLOAD_413_LEVELS:
-                shrink_level += 1
-                p0 = _shrink_payload(p0, shrink_level)
-                _bump_retry("payload_413")
-                log.info(f"[policy] {name} 413 -> 内部压缩重试 L{shrink_level}")
-                continue
-            pinned413 = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
-            if not pinned413 and chain < int(cfg.get("max_chain", 2) or 2):
-                attempted.add(name)
+            finally:
+                backend.active -= 1
+                backend.last_used = time.monotonic()
+            if response.status_code < 400:
+                released = True; _release_lease(bucket, lease, _usage_tokens(response))
+                _note_model_ok(raw_model or name)
+                response = _record_call(name, upstream, response, t0, requested=raw_model)
+                if _degeneracy_guard:
+                    response = await _maybe_continue_degenerate(
+                        response, path, p0, sid, raw_model, ctx_hint, name, upstream, t0)
+                return response
+            if response.status_code in (401, 403):
+                released = True; _release_lease(bucket, lease, ctx_hint or 0)
+                _rotate_on_auth_fail(name)
+                try:
+                    NOTIFY_STORE.emit("auth_fail", "warn", _notify_provider_label(name), upstream, f"HTTP {response.status_code}")
+                except Exception:
+                    pass
+                return _record_call(name, upstream, response, t0, requested=raw_model)
+            # 400 走策略引擎（默认 bad_request=[strip_and_retry]：剥离 tools 重试一次；
+            # 本地后端 400 由下方「本地 4xx 直返」收口，不进策略）
+            if not backend.online and response.status_code != 429 and response.status_code < 500:
+                released = True; _release_lease(bucket, lease, ctx_hint or 0)
+                return _record_call(name, upstream, response, t0, requested=raw_model)
+            text = response.text
+            cls = _classify(response.status_code, text, None)
+            last_cls, last_text, last_name = cls, text, name
+            # 413 载荷过大：立即内部压缩重试（不向下游暴露）；压缩仍失败则换后端，最后自撰 503
+            if response.status_code == 413:
+                released = True; _release_lease(bucket, lease, ctx_hint or 0)
+                if shrink_level < _PAYLOAD_413_LEVELS:
+                    shrink_level += 1
+                    p0 = _shrink_payload(p0, shrink_level)
+                    _bump_retry("payload_413")
+                    log.info(f"[policy] {name} 413 -> 内部压缩重试 L{shrink_level}")
+                    continue
+                pinned413 = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
+                if not pinned413 and chain < int(cfg.get("max_chain", 2) or 2):
+                    attempted.add(name)
+                    chain += 1
+                    log.warning(f"[policy] {name} 413 -> 压缩后仍超限，换后端")
+                    continue
+                _bump_retry("payload_413_exhausted")
+                _emit_elastic("retry_exhausted", "warn", name, upstream,
+                              {"class": "payload_too_large", "attempts": attempt + 1, "reason": "payload_413"})
+                return _record_call(name, upstream,
+                                    _authored_upstream_error("payload_too_large", name, upstream, text, attempt + 1, None), t0,
+                                    requested=raw_model)
+            if cls == "rate_limit":
+                _record_cooldown(backend, dict(response.headers), attempt)
+            pinned = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
+            engine = _PolicyEngine(
+                {"retry": _global_retry_cfg(cfg.get("retry")), "model": upstream},
+                max_chain=int(cfg.get("max_chain", 2) or 2),
+            )
+            decision, attempt, stripped, p0 = await _run_policy_actions(
+                engine, cls,
+                attempt=attempt, pinned=pinned, stripped=stripped,
+                payload=p0, name=name, upstream=upstream, cfg=cfg,
+                response_headers=response.headers,
+                on_blacklist=lambda: record_model_404(raw_model, name),
+            )
+            released = True; _release_lease(bucket, lease, ctx_hint or 0)
+            if decision == "route":
+                if not pinned:
+                    attempted.add(name)
                 chain += 1
-                log.warning(f"[policy] {name} 413 -> 压缩后仍超限，换后端")
+                if chain > int(cfg.get("max_chain", 2) or 2):
+                    log.warning(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503")
+                    _bump_retry("exhausted", cls)
+                    _note_model_fail(raw_model or name, cls)
+                    _emit_elastic("retry_exhausted", "warn", name, upstream,
+                                  {"class": cls, "attempts": attempt + 1, "reason": "chain_cap"})
+                    return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0, requested=raw_model)
+                log.info(f"[policy] {name} {cls} -> route (chain={chain})")
                 continue
-            _bump_retry("payload_413_exhausted")
-            _emit_elastic("retry_exhausted", "warn", name, upstream,
-                          {"class": "payload_too_large", "attempts": attempt + 1, "reason": "payload_413"})
-            return _record_call(name, upstream,
-                                _authored_upstream_error("payload_too_large", name, upstream, text, attempt + 1, None), t0,
-                                requested=raw_model)
-        if cls == "rate_limit":
-            _record_cooldown(backend, dict(response.headers), attempt)
-        pinned = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
-        engine = _PolicyEngine(
-            {"retry": _global_retry_cfg(cfg.get("retry")), "model": upstream},
-            max_chain=int(cfg.get("max_chain", 2) or 2),
-        )
-        decision, attempt, stripped, p0 = await _run_policy_actions(
-            engine, cls,
-            attempt=attempt, pinned=pinned, stripped=stripped,
-            payload=p0, name=name, upstream=upstream, cfg=cfg,
-            response_headers=response.headers,
-            on_blacklist=lambda: record_model_404(raw_model, name),
-        )
-        _release_lease(bucket, lease, ctx_hint or 0)
-        if decision == "route":
-            if not pinned:
-                attempted.add(name)
-            chain += 1
-            if chain > int(cfg.get("max_chain", 2) or 2):
-                log.warning(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503")
+# 与 chat 流式同源：预算/对冲均由 _plan_retry 统一；仅返回契约不同（此路径直接返回 Response），故不抽公共 helper。
+            if decision == "retry":
+                budget, waves, wall_s, exhausted, hn, hdelay = _plan_retry(cfg, waves, t0)
+                if exhausted:
+                    _bump_retry("budget_exhausted", cls)
+                    _note_model_fail(raw_model or name, cls)
+                    _emit_elastic("budget_exhausted", "error", name, upstream,
+                                  {"class": cls, "attempts": attempt + 1, "waves": waves, "wall_s": round(wall_s, 1)})
+                    log.warning(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波，网关自撰 503")
+                    return _record_call(
+                        name, upstream,
+                        _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves),
+                        t0, requested=raw_model,
+                    )
+                if hn >= 2 and backend.online:
+                    # 加量提速：n 路错峰重发，首个成功即采用（失败路由 helper 关闭）
+                    hres, hlaunched = await _hedge_post_json(
+                        backend, path, p, hn, hdelay,
+                        max_wall_s=budget["max_wall_s"], max_launches=budget["max_waves"],
+                    )
+                    waves += 1  # 预算按“轮”计：一轮内可并行多路替补，由 wall 与 max_parallel 限定总量
+                    _bump_retry("hedge_waves", None, hlaunched)
+                    if hres is not None and hres.status_code < 400:
+                        _bump_retry("hedge_wins")
+                        # 高频事件只进指标，不写通知 ring（否则 500 条全被它占满）
+                        return _record_call(name, upstream, hres, t0, requested=raw_model)
+                _bump_retry("retries", cls)
+                continue
+            if cls in ("rate_limit", "server", "timeout"):
                 _bump_retry("exhausted", cls)
                 _note_model_fail(raw_model or name, cls)
                 _emit_elastic("retry_exhausted", "warn", name, upstream,
-                              {"class": cls, "attempts": attempt + 1, "reason": "chain_cap"})
+                              {"class": cls, "attempts": attempt + 1, "reason": "terminal"})
                 return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0, requested=raw_model)
-            log.info(f"[policy] {name} {cls} -> route (chain={chain})")
-            continue
-# 与 chat 流式同源：预算/对冲均由 _plan_retry 统一；仅返回契约不同（此路径直接返回 Response），故不抽公共 helper。
-        if decision == "retry":
-            budget, waves, wall_s, exhausted, hn, hdelay = _plan_retry(cfg, waves, t0)
-            if exhausted:
-                _bump_retry("budget_exhausted", cls)
-                _note_model_fail(raw_model or name, cls)
-                _emit_elastic("budget_exhausted", "error", name, upstream,
-                              {"class": cls, "attempts": attempt + 1, "waves": waves, "wall_s": round(wall_s, 1)})
-                log.warning(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波，网关自撰 503")
-                return _record_call(
-                    name, upstream,
-                    _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves),
-                    t0, requested=raw_model,
-                )
-            if hn >= 2 and backend.online:
-                # 加量提速：n 路错峰重发，首个成功即采用（失败路由 helper 关闭）
-                hres, hlaunched = await _hedge_post_json(
-                    backend, path, p, hn, hdelay,
-                    max_wall_s=budget["max_wall_s"], max_launches=budget["max_waves"],
-                )
-                waves += 1  # 预算按“轮”计：一轮内可并行多路替补，由 wall 与 max_parallel 限定总量
-                _bump_retry("hedge_waves", None, hlaunched)
-                if hres is not None and hres.status_code < 400:
-                    _bump_retry("hedge_wins")
-                    # 高频事件只进指标，不写通知 ring（否则 500 条全被它占满）
-                    return _record_call(name, upstream, hres, t0, requested=raw_model)
-            _bump_retry("retries", cls)
-            continue
-        if cls in ("rate_limit", "server", "timeout"):
-            _bump_retry("exhausted", cls)
-            _note_model_fail(raw_model or name, cls)
-            _emit_elastic("retry_exhausted", "warn", name, upstream,
-                          {"class": cls, "attempts": attempt + 1, "reason": "terminal"})
-            return _record_call(name, upstream, _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers)), t0, requested=raw_model)
-        return _record_call(name, upstream, response, t0, requested=raw_model)
+            return _record_call(name, upstream, response, t0, requested=raw_model)
+        finally: None if released else _release_lease(bucket, lease, ctx_hint or 0)
 
 
 async def iter_openai_chunks(response: httpx.Response):
@@ -4285,173 +4285,173 @@ async def _open_stream_with_retry(
                 _record_call(name, upstream, syn, t0, requested=raw_model)
                 dead_client = dead_client or httpx.AsyncClient()
                 return dead_client, syn, upstream
-        backend.active += 1
-        backend.last_used = time.monotonic()
+        backend.active += 1; backend.last_used = time.monotonic()
+        active = 1; released = False
         try:
-            client, response = await _upstream_open_stream(backend, path, p)
-        except httpx.HTTPError as exc:
-            _release_lease(bucket, lease, ctx_hint or 0)
-            backend.active -= 1
-            backend.last_used = time.monotonic()
-            detail = _transport_error(name, backend, exc)
-            transport_n += 1
-            if _transport_retryable(exc, transport_n, time.monotonic() - t0):
-                _bump_retry("transport")
-                log.info(f"[route] {detail} -> transport retry {transport_n}/{_TRANSPORT_RETRY_MAX}")
-                await asyncio.sleep(0.15 * transport_n)
-                continue
-            if _transport_failover(raw_model, name, backend):
-                attempted.add(name)
-                chain += 1
-                log.info(f"[route] {detail} -> failover")
-                continue
-            raise RuntimeError(detail) from exc
-        except Exception:
-            _release_lease(bucket, lease, ctx_hint or 0)
-            backend.active -= 1
-            backend.last_used = time.monotonic()
-            raise
-        backend.active -= 1
-        backend.last_used = time.monotonic()
-        if response.status_code < 400:
-            # Round12 P2-3：流式响应尚未消费，response.json() 必失败 → 原 _usage_tokens 返回 0
-            # 把 lease 的 est 覆写成 0（tpm 对整条流式路径失效）。保留 est 作为 TPM 记账。
-            _est = int(getattr(lease, "est_tokens", 0) or 0) or int(ctx_hint or 0)
-            _release_lease(bucket, lease, _est)
-            _note_model_ok(raw_model or name)
-            # 流式调用由 _relay_sse 在收尾时补记（带 usage）；此处不重复计数
-            return _tap_stream(client, response, upstream, name, t0,
-                               payload=p0, path=path, sid=sid,
-                               raw_model=raw_model, ctx_hint=ctx_hint)
-        if response.status_code in (401, 403):
-            _release_lease(bucket, lease, ctx_hint or 0)
-            _rotate_on_auth_fail(name)
             try:
-                NOTIFY_STORE.emit("auth_fail", "warn", _notify_provider_label(name), upstream, f"HTTP {response.status_code}")
-            except Exception:
-                pass
-            _record_call(name, upstream, response, t0, requested=raw_model)
-            return _tap_stream(client, response, upstream, name, t0,
-                               payload=p0, path=path, sid=sid,
-                               raw_model=raw_model, ctx_hint=ctx_hint)
-        # 400 走策略引擎（strip_and_retry），与同步路径一致
-        if not backend.online and response.status_code != 429 and response.status_code < 500:
-            _release_lease(bucket, lease, ctx_hint or 0)
-            _record_call(name, upstream, response, t0, requested=raw_model)
-            return _tap_stream(client, response, upstream, name, t0,
-                               payload=p0, path=path, sid=sid,
-                               raw_model=raw_model, ctx_hint=ctx_hint)
-        # 非 2xx 的错误体必须带超时读：部分上游（实测 Google 503）会保持连接不关闭，
-        # 裸 aread() 会一直等到客户端超时（实测挂死 60s+）。
-        try:
-            raw_body = await asyncio.wait_for(response.aread(), timeout=STREAM_ERROR_READ_TIMEOUT)
-        except asyncio.TimeoutError:
-            _release_lease(bucket, lease, ctx_hint or 0)
-            await response.aclose()
-            await _stream_client_close(client)
-            raise RuntimeError(
-                f"{name} 返回 {response.status_code} 但错误响应体读取超时"
-                f"（{STREAM_ERROR_READ_TIMEOUT}s，上游保持连接未关闭）"
+                client, response = await _upstream_open_stream(backend, path, p)
+            except httpx.HTTPError as exc:
+                released = True; _release_lease(bucket, lease, ctx_hint or 0)
+                if active: active = 0; backend.active -= 1; backend.last_used = time.monotonic()
+                detail = _transport_error(name, backend, exc)
+                transport_n += 1
+                if _transport_retryable(exc, transport_n, time.monotonic() - t0):
+                    _bump_retry("transport")
+                    log.info(f"[route] {detail} -> transport retry {transport_n}/{_TRANSPORT_RETRY_MAX}")
+                    await asyncio.sleep(0.15 * transport_n)
+                    continue
+                if _transport_failover(raw_model, name, backend):
+                    attempted.add(name)
+                    chain += 1
+                    log.info(f"[route] {detail} -> failover")
+                    continue
+                raise RuntimeError(detail) from exc
+            if active: active = 0; backend.active -= 1; backend.last_used = time.monotonic()
+            if response.status_code < 400:
+                # Round12 P2-3：流式响应尚未消费，response.json() 必失败 → 原 _usage_tokens 返回 0
+                # 把 lease 的 est 覆写成 0（tpm 对整条流式路径失效）。保留 est 作为 TPM 记账。
+                _est = int(getattr(lease, "est_tokens", 0) or 0) or int(ctx_hint or 0)
+                released = True; _release_lease(bucket, lease, _est)
+                _note_model_ok(raw_model or name)
+                # 流式调用由 _relay_sse 在收尾时补记（带 usage）；此处不重复计数
+                return _tap_stream(client, response, upstream, name, t0,
+                                   payload=p0, path=path, sid=sid,
+                                   raw_model=raw_model, ctx_hint=ctx_hint)
+            if response.status_code in (401, 403):
+                released = True; _release_lease(bucket, lease, ctx_hint or 0)
+                _rotate_on_auth_fail(name)
+                try:
+                    NOTIFY_STORE.emit("auth_fail", "warn", _notify_provider_label(name), upstream, f"HTTP {response.status_code}")
+                except Exception:
+                    pass
+                _record_call(name, upstream, response, t0, requested=raw_model)
+                return _tap_stream(client, response, upstream, name, t0,
+                                   payload=p0, path=path, sid=sid,
+                                   raw_model=raw_model, ctx_hint=ctx_hint)
+            # 400 走策略引擎（strip_and_retry），与同步路径一致
+            if not backend.online and response.status_code != 429 and response.status_code < 500:
+                released = True; _release_lease(bucket, lease, ctx_hint or 0)
+                _record_call(name, upstream, response, t0, requested=raw_model)
+                return _tap_stream(client, response, upstream, name, t0,
+                                   payload=p0, path=path, sid=sid,
+                                   raw_model=raw_model, ctx_hint=ctx_hint)
+            # 非 2xx 的错误体必须带超时读：部分上游（实测 Google 503）会保持连接不关闭，
+            # 裸 aread() 会一直等到客户端超时（实测挂死 60s+）。
+            try:
+                raw_body = await asyncio.wait_for(response.aread(), timeout=STREAM_ERROR_READ_TIMEOUT)
+            except asyncio.TimeoutError:
+                released = True; _release_lease(bucket, lease, ctx_hint or 0)
+                await response.aclose()
+                await _stream_client_close(client)
+                raise RuntimeError(
+                    f"{name} 返回 {response.status_code} 但错误响应体读取超时"
+                    f"（{STREAM_ERROR_READ_TIMEOUT}s，上游保持连接未关闭）"
+                )
+            text = raw_body.decode("utf-8", "replace")
+            cls = _classify(response.status_code, text, None)
+            last_cls, last_text, last_name = cls, text, name
+            # 413 载荷过大：立即内部压缩重试（流首字节前拦截）
+            if response.status_code == 413:
+                released = True; _release_lease(bucket, lease, ctx_hint or 0)
+                await response.aclose()
+                await _stream_client_close(client)
+                if shrink_level < _PAYLOAD_413_LEVELS:
+                    shrink_level += 1
+                    p0 = _shrink_payload(p0, shrink_level)
+                    _bump_retry("payload_413")
+                    log.info(f"[policy] {name} 413 -> 内部压缩重试 L{shrink_level}（流）")
+                    continue
+                pinned413 = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
+                if not pinned413 and chain < int(cfg.get("max_chain", 2) or 2):
+                    attempted.add(name)
+                    chain += 1
+                    log.warning(f"[policy] {name} 413 -> 压缩后仍超限，换后端（流）")
+                    continue
+                _bump_retry("payload_413_exhausted")
+                _emit_elastic("retry_exhausted", "warn", name, upstream,
+                              {"class": "payload_too_large", "attempts": attempt + 1, "reason": "payload_413"})
+                syn = _authored_upstream_error("payload_too_large", name, upstream, text, attempt + 1, None)
+                _record_call(name, upstream, syn, t0, requested=raw_model)
+                return client, syn, upstream
+            if cls == "rate_limit":
+                _record_cooldown(backend, dict(response.headers), attempt)
+            pinned = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
+            engine = _PolicyEngine(
+                {"retry": _global_retry_cfg(cfg.get("retry")), "model": upstream},
+                max_chain=int(cfg.get("max_chain", 2) or 2),
             )
-        text = raw_body.decode("utf-8", "replace")
-        cls = _classify(response.status_code, text, None)
-        last_cls, last_text, last_name = cls, text, name
-        # 413 载荷过大：立即内部压缩重试（流首字节前拦截）
-        if response.status_code == 413:
-            _release_lease(bucket, lease, ctx_hint or 0)
+            decision, attempt, stripped, p0 = await _run_policy_actions(
+                engine, cls,
+                attempt=attempt, pinned=pinned, stripped=stripped,
+                payload=p0, name=name, upstream=upstream, cfg=cfg,
+                response_headers=response.headers,
+                on_blacklist=lambda: record_model_404(raw_model, name),
+            )
+            released = True; _release_lease(bucket, lease, ctx_hint or 0)
             await response.aclose()
             await _stream_client_close(client)
-            if shrink_level < _PAYLOAD_413_LEVELS:
-                shrink_level += 1
-                p0 = _shrink_payload(p0, shrink_level)
-                _bump_retry("payload_413")
-                log.info(f"[policy] {name} 413 -> 内部压缩重试 L{shrink_level}（流）")
-                continue
-            pinned413 = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
-            if not pinned413 and chain < int(cfg.get("max_chain", 2) or 2):
-                attempted.add(name)
+            if decision == "route":
+                if not pinned:
+                    attempted.add(name)
                 chain += 1
-                log.warning(f"[policy] {name} 413 -> 压缩后仍超限，换后端（流）")
+                if chain > int(cfg.get("max_chain", 2) or 2):
+                    _bump_retry("exhausted", cls)
+                    _note_model_fail(raw_model or name, cls)
+                    _emit_elastic("retry_exhausted", "warn", name, upstream,
+                                  {"class": cls, "attempts": attempt + 1, "reason": "chain_cap"})
+                    syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
+                    _record_call(name, upstream, syn, t0, requested=raw_model)
+                    log.warning(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503（流首字节前）")
+                    return client, syn, upstream
+                log.info(f"[policy] {name} {cls} -> route (chain={chain}, stream held)")
                 continue
-            _bump_retry("payload_413_exhausted")
-            _emit_elastic("retry_exhausted", "warn", name, upstream,
-                          {"class": "payload_too_large", "attempts": attempt + 1, "reason": "payload_413"})
-            syn = _authored_upstream_error("payload_too_large", name, upstream, text, attempt + 1, None)
-            _record_call(name, upstream, syn, t0, requested=raw_model)
-            return client, syn, upstream
-        if cls == "rate_limit":
-            _record_cooldown(backend, dict(response.headers), attempt)
-        pinned = _pinned_model(raw_model, name) or not backend.online or not FAILOVER_ENABLED
-        engine = _PolicyEngine(
-            {"retry": _global_retry_cfg(cfg.get("retry")), "model": upstream},
-            max_chain=int(cfg.get("max_chain", 2) or 2),
-        )
-        decision, attempt, stripped, p0 = await _run_policy_actions(
-            engine, cls,
-            attempt=attempt, pinned=pinned, stripped=stripped,
-            payload=p0, name=name, upstream=upstream, cfg=cfg,
-            response_headers=response.headers,
-            on_blacklist=lambda: record_model_404(raw_model, name),
-        )
-        _release_lease(bucket, lease, ctx_hint or 0)
-        await response.aclose()
-        await _stream_client_close(client)
-        if decision == "route":
-            if not pinned:
-                attempted.add(name)
-            chain += 1
-            if chain > int(cfg.get("max_chain", 2) or 2):
+# 与 chat 非流式同源：预算/对冲均由 _plan_retry 统一；仅返回契约不同（此路径返回 client/syn/upstream），故不抽公共 helper。
+            if decision == "retry":
+                budget, waves, wall_s, exhausted, hn, hdelay = _plan_retry(cfg, waves, t0)
+                if exhausted:
+                    _bump_retry("budget_exhausted", cls)
+                    _note_model_fail(raw_model or name, cls)
+                    _emit_elastic("budget_exhausted", "error", name, upstream,
+                                  {"class": cls, "attempts": attempt + 1, "waves": waves, "wall_s": round(wall_s, 1)})
+                    syn = _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves)
+                    _record_call(name, upstream, syn, t0, requested=raw_model)
+                    log.warning(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波（流）")
+                    return client, syn, upstream
+                if hn >= 2 and backend.online:
+                    # 加量提速：n 路错峰重开流，首个成功流即采用，其余取消关闭
+                    hcl, hresp, hlaunched = await _hedge_open_stream(
+                        backend, path, p, hn, hdelay,
+                        max_wall_s=budget["max_wall_s"], max_launches=budget["max_waves"],
+                    )
+                    waves += 1  # 预算按“轮”计：一轮内可并行多路替补，由 wall 与 max_parallel 限定总量
+                    _bump_retry("hedge_waves", None, hlaunched)
+                    if hcl is not None and hresp is not None:
+                        _bump_retry("hedge_wins")
+                        # 高频事件只进指标，不写通知 ring
+                        _note_model_ok(raw_model or name)
+                        _record_call(name, upstream, hresp, t0, requested=raw_model)
+                        log.info(f"[policy] {name} {cls} -> hedge wave n={hn} won (stream)")
+                        return hcl, hresp, upstream
+                _bump_retry("retries", cls)
+                continue
+            if cls in ("rate_limit", "server", "timeout"):
                 _bump_retry("exhausted", cls)
                 _note_model_fail(raw_model or name, cls)
                 _emit_elastic("retry_exhausted", "warn", name, upstream,
-                              {"class": cls, "attempts": attempt + 1, "reason": "chain_cap"})
+                              {"class": cls, "attempts": attempt + 1, "reason": "terminal"})
                 syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
                 _record_call(name, upstream, syn, t0, requested=raw_model)
-                log.warning(f"[policy] {name} {cls} -> chain cap {chain}，网关自撰 503（流首字节前）")
                 return client, syn, upstream
-            log.info(f"[policy] {name} {cls} -> route (chain={chain}, stream held)")
-            continue
-# 与 chat 非流式同源：预算/对冲均由 _plan_retry 统一；仅返回契约不同（此路径返回 client/syn/upstream），故不抽公共 helper。
-        if decision == "retry":
-            budget, waves, wall_s, exhausted, hn, hdelay = _plan_retry(cfg, waves, t0)
-            if exhausted:
-                _bump_retry("budget_exhausted", cls)
-                _note_model_fail(raw_model or name, cls)
-                _emit_elastic("budget_exhausted", "error", name, upstream,
-                              {"class": cls, "attempts": attempt + 1, "waves": waves, "wall_s": round(wall_s, 1)})
-                syn = _authored_budget_exhausted(cls, name, upstream, attempt + 1, wall_s, budget["max_wall_s"], waves)
-                _record_call(name, upstream, syn, t0, requested=raw_model)
-                log.warning(f"[policy] {name} {cls} -> 重试预算耗尽 {wall_s:.1f}s/{waves} 波（流）")
-                return client, syn, upstream
-            if hn >= 2 and backend.online:
-                # 加量提速：n 路错峰重开流，首个成功流即采用，其余取消关闭
-                hcl, hresp, hlaunched = await _hedge_open_stream(
-                    backend, path, p, hn, hdelay,
-                    max_wall_s=budget["max_wall_s"], max_launches=budget["max_waves"],
-                )
-                waves += 1  # 预算按“轮”计：一轮内可并行多路替补，由 wall 与 max_parallel 限定总量
-                _bump_retry("hedge_waves", None, hlaunched)
-                if hcl is not None and hresp is not None:
-                    _bump_retry("hedge_wins")
-                    # 高频事件只进指标，不写通知 ring
-                    _note_model_ok(raw_model or name)
-                    _record_call(name, upstream, hresp, t0, requested=raw_model)
-                    log.info(f"[policy] {name} {cls} -> hedge wave n={hn} won (stream)")
-                    return hcl, hresp, upstream
-            _bump_retry("retries", cls)
-            continue
-        if cls in ("rate_limit", "server", "timeout"):
-            _bump_retry("exhausted", cls)
-            _note_model_fail(raw_model or name, cls)
-            _emit_elastic("retry_exhausted", "warn", name, upstream,
-                          {"class": cls, "attempts": attempt + 1, "reason": "terminal"})
-            syn = _authored_upstream_error(cls, name, upstream, text, attempt + 1, _retry_after_s(response.headers))
-            _record_call(name, upstream, syn, t0, requested=raw_model)
-            return client, syn, upstream
-        _record_call(name, upstream, response, t0, requested=raw_model)
-        return _tap_stream(client, response, upstream, name, t0,
-                               payload=p0, path=path, sid=sid,
-                               raw_model=raw_model, ctx_hint=ctx_hint)
+            _record_call(name, upstream, response, t0, requested=raw_model)
+            return _tap_stream(client, response, upstream, name, t0,
+                                   payload=p0, path=path, sid=sid,
+                                   raw_model=raw_model, ctx_hint=ctx_hint)
+        finally:
+            if active:
+                active = 0
+                backend.active -= 1
+                backend.last_used = time.monotonic()
+            if not released: _release_lease(bucket, lease, ctx_hint or 0)
 
 
 @app.post("/v1/completions")
@@ -11003,11 +11003,11 @@ async def ui_providers_edit(request: Request):
 # 双模式导入仿 netctl（:622-627）：包模式走 gateway.notify；脚本模式（gateway.py
 # 遮蔽命名空间包）回落顶层 notify；仅当缺失的是被遮蔽的 gateway 包时才回落。
 try:
-    from gateway.notify import NotifyStore, make_store  # noqa: E402
+    from gateway.notify import NotifyStore, make_store, parse_iso_utc  # noqa: E402
 except ModuleNotFoundError as _notify_mnfe:  # noqa: F821
     if _notify_mnfe.name not in ("gateway", "gateway.notify"):
         raise
-    from notify import NotifyStore, make_store  # type: ignore[no-redef]  # noqa: E402
+    from notify import NotifyStore, make_store, parse_iso_utc  # type: ignore[no-redef]  # noqa: E402
 
 NOTIFY_STORE: NotifyStore = make_store()
 
@@ -11016,10 +11016,10 @@ NOTIFY_STORE: NotifyStore = make_store()
 async def ui_notifications(since: str | None = None, limit: int = 50, unread: bool = False) -> dict:
     """站内通知列表（最新在前）：since=ISO ts（排他），limit 钳制 1..200，unread=true 仅未读。"""
     limit = max(1, min(limit, 200))
-    return {
-        "items": NOTIFY_STORE.list(since=since, limit=limit, unread_only=unread),
-        "unread": NOTIFY_STORE.unread_count(),
-    }
+    if since:
+        try: parse_iso_utc(since)
+        except ValueError: raise HTTPException(status_code=400, detail="since 需为合法 ISO8601 时间")
+    return {"items": NOTIFY_STORE.list(since=since, limit=limit, unread_only=unread), "unread": NOTIFY_STORE.unread_count()}
 
 
 @app.post("/api/ui/notifications/{ntf_id}/read")

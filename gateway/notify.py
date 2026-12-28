@@ -85,6 +85,17 @@ def url_public_allowed(url: str) -> bool:
         return True
 
 
+def parse_iso_utc(value: Any) -> datetime:
+    """解析 ISO-8601 时间并统一为 UTC aware datetime；naive 视为 UTC，失败抛 ValueError。"""
+    s = str(value).strip()
+    if s.endswith(("Z", "z")):
+        s = s[:-1] + "+00:00"
+    dt = datetime.fromisoformat(s)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 def default_state_path() -> str:
     """默认状态文件路径：GATEWAY_NOTIFY_STATE 覆盖，缺省 ~/.local/share/neko-olmr/gateway/notifications.jsonl。"""
     return os.environ.get(
@@ -176,7 +187,7 @@ class NotifyStore:
         cutoff: datetime | None = None
         if since:
             try:
-                cutoff = datetime.fromisoformat(since)
+                cutoff = parse_iso_utc(since)
             except ValueError:
                 cutoff = None
         if cutoff is not None:
@@ -186,7 +197,7 @@ class NotifyStore:
     @staticmethod
     def _ts(item: dict) -> datetime:
         try:
-            return datetime.fromisoformat(str(item.get("ts", "")))
+            return parse_iso_utc(item.get("ts", ""))
         except ValueError:
             return datetime.min.replace(tzinfo=timezone.utc)
 
