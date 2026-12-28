@@ -1,0 +1,398 @@
+{
+  "schema_version": "1",
+  "capabilities": [
+    {
+      "id": "gpu",
+      "description": "NVIDIA GPU 余显存查询：分档路由 T1 选档（memory.free）与 /api/ui/overview 的 GPU 快照（全量 CSV）。",
+      "probe": {
+        "kind": "command",
+        "source": "nvidia-smi",
+        "command": ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+        "timeout_s": 5,
+        "extra_commands": [
+          {
+            "purpose": "overview 快照（_gpu_snapshot）",
+            "command": ["nvidia-smi", "--query-gpu=name,memory.total,memory.used,memory.free,utilization.gpu", "--format=csv,noheader,nounits"],
+            "timeout_s": 1.5
+          },
+          {
+            "purpose": "version 字段（driver_version）",
+            "command": ["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader,nounits"],
+            "timeout_s": 1.5
+          }
+        ],
+        "note": "二进制查找用 PATH（which）；输出按首行 CSV 解析。"
+      },
+      "result_fields": ["available", "reason", "tool_path", "version", "detail"],
+      "detail_fields": ["free_mib", "name", "total_mib", "used_mib", "util_pct"],
+      "degrade": {
+        "reason": "missing_binary",
+        "http": "200",
+        "promise": "缺失时 /api/ui/overview 恒 200 且 gpu.available=false（可选 gpu.error=原因类名）；_tier_decision 按 free=0 落最低档 bonsai-2b（阈值 7600/6200/4200 在 gateway/gateway.py:707-714），不抛。"
+      },
+      "platforms": {
+        "linux": {"status": "required", "probe": "which(nvidia-smi)", "absent_reason": "missing_binary"},
+        "macos": {"status": "required", "probe": "which(nvidia-smi)（Apple Silicon 无 NVIDIA 驱动 → 预期缺失）", "absent_reason": "missing_binary"},
+        "windows": {"status": "best_effort", "probe": "which(nvidia-smi)（NVIDIA 驱动自带 nvidia-smi.exe）", "absent_reason": "missing_binary"}
+      },
+      "consumers": [
+        {"file": "gateway/gateway.py", "line": 690, "symbol": "_tier_decision"},
+        {"file": "gateway/gateway.py", "line": 697, "symbol": "nvidia-smi memory.free"},
+        {"file": "gateway/gateway.py", "line": 6151, "symbol": "_gpu_snapshot"},
+        {"file": "gateway/gateway.py", "line": 6159, "symbol": "nvidia-smi full query"},
+        {"file": "gateway/gateway.py", "line": 6670, "symbol": "to_thread(_gpu_snapshot)"}
+      ],
+      "tests": [
+        "tests/test_correctness_hardening.py:55",
+        "tests/test_correctness_hardening.py:62",
+        "tests/test_capabilities.py (T2)",
+        "tests/test_capabilities_integration.py (T3)"
+      ]
+    },
+    {
+      "id": "fs_mounts",
+      "description": "Linux 挂载表 /proc/mounts 解析 + shutil.disk_usage 容量统计：数据根所在文件系统类型与挂载点。",
+      "probe": {
+        "kind": "os_read",
+        "source": "/proc/mounts",
+        "command": [],
+        "timeout_s": null,
+        "note": "os.path.realpath(path) 与挂载点最长前缀匹配；容量走 shutil.disk_usage(path)。"
+      },
+      "result_fields": ["available", "reason", "tool_path", "version", "detail"],
+      "detail_fields": ["path", "fstype", "mount", "total_bytes", "free_bytes", "used_bytes"],
+      "degrade": {
+        "reason": "not_supported_platform",
+        "http": "200",
+        "promise": "非 Linux / 读取失败时 /api/ui/storage 恒 200：fs.fstype=\"unknown\"、fs.mount=<path>、total_bytes/free_bytes/used_bytes 为 0；永不抛。"
+      },
+      "platforms": {
+        "linux": {"status": "required", "probe": "open(/proc/mounts) + shutil.disk_usage", "absent_reason": "parse_error"},
+        "macos": {"status": "required", "probe": "不适用（无 /proc/mounts）", "absent_reason": "not_supported_platform"},
+        "windows": {"status": "best_effort", "probe": "不适用（无 /proc/mounts）", "absent_reason": "not_supported_platform"}
+      },
+      "consumers": [
+        {"file": "gateway/gateway.py", "line": 7008, "symbol": "_fs_info"},
+        {"file": "gateway/gateway.py", "line": 7011, "symbol": "shutil.disk_usage"},
+        {"file": "gateway/gateway.py", "line": 7019, "symbol": "open(/proc/mounts)"},
+        {"file": "gateway/gateway.py", "line": 7090, "symbol": "_storage_snapshot"},
+        {"file": "gateway/gateway.py", "line": 7164, "symbol": "ui_storage"}
+      ],
+      "tests": [
+        "tests/test_metrics_range_storage_about.py:79",
+        "tests/test_capabilities.py (T2)",
+        "tests/test_platform_capabilities.py (T4)"
+      ]
+    },
+    {
+      "id": "compsize",
+      "description": "btrfs 透明压缩统计工具 compsize（按文件系统 fstype==btrfs 适用）。",
+      "probe": {
+        "kind": "command",
+        "source": "compsize",
+        "command": ["compsize", "-b", "<repo>"],
+        "timeout_s": 5,
+        "note": "二进制查找 which(compsize)；实际采样命令 compsize -b <repo>。"
+      },
+      "result_fields": ["available", "reason", "tool_path", "version", "detail"],
+      "detail_fields": ["stdout", "returncode", "applicable"],
+      "degrade": {
+        "reason": "missing_binary",
+        "http": "200",
+        "promise": "缺失时 /api/ui/storage 的 experimental.available=false、tool=\"compsize\"、transparent_compression=\"unsupported\"、note 中文原文「btrfs 透明压缩需 compsize 统计；当前未安装 compsize。」（gateway/gateway.py:7051）。"
+      },
+      "platforms": {
+        "linux": {"status": "required", "probe": "which(compsize)", "absent_reason": "missing_binary"},
+        "macos": {"status": "required", "probe": "不适用（macOS 无 btrfs）", "absent_reason": "not_supported_platform"},
+        "windows": {"status": "best_effort", "probe": "不适用（Windows 无 btrfs）", "absent_reason": "not_supported_platform"}
+      },
+      "consumers": [
+        {"file": "gateway/gateway.py", "line": 7036, "symbol": "_compression_probe"},
+        {"file": "gateway/gateway.py", "line": 7038, "symbol": "supported fstypes"},
+        {"file": "gateway/gateway.py", "line": 7047, "symbol": "shutil.which(compsize)"},
+        {"file": "gateway/gateway.py", "line": 7054, "symbol": "compsize -b"},
+        {"file": "gateway/gateway.py", "line": 7154, "symbol": "_compression_probe call"}
+      ],
+      "tests": [
+        "tests/test_metrics_range_storage_about.py:79",
+        "tests/test_capabilities.py (T2)",
+        "tests/test_capabilities_integration.py (T3)"
+      ]
+    },
+    {
+      "id": "zfs",
+      "description": "ZFS 透明压缩统计工具 zfs（按文件系统 fstype==zfs 适用）。",
+      "probe": {
+        "kind": "command",
+        "source": "zfs",
+        "command": ["zfs", "get", "-H", "-p", "-o", "value,property", "compressratio,used,logicalused", "<repo>"],
+        "timeout_s": 5,
+        "note": "二进制查找 which(zfs)。"
+      },
+      "result_fields": ["available", "reason", "tool_path", "version", "detail"],
+      "detail_fields": ["stdout", "returncode", "applicable"],
+      "degrade": {
+        "reason": "missing_binary",
+        "http": "200",
+        "promise": "缺失时 /api/ui/storage 的 experimental.available=false、tool=\"zfs\"、transparent_compression=\"unsupported\"、note 中文原文「zfs 透明压缩需 zfs 工具；当前未安装 zfs。」（gateway/gateway.py:7066）。"
+      },
+      "platforms": {
+        "linux": {"status": "required", "probe": "which(zfs)", "absent_reason": "missing_binary"},
+        "macos": {"status": "required", "probe": "which(zfs)（OpenZFS 可选，未装 → missing_binary）", "absent_reason": "missing_binary"},
+        "windows": {"status": "best_effort", "probe": "不适用（Windows 无 zfs CLI）", "absent_reason": "not_supported_platform"}
+      },
+      "consumers": [
+        {"file": "gateway/gateway.py", "line": 7062, "symbol": "shutil.which(zfs)"},
+        {"file": "gateway/gateway.py", "line": 7070, "symbol": "zfs get"},
+        {"file": "gateway/gateway.py", "line": 7154, "symbol": "_compression_probe call"}
+      ],
+      "tests": [
+        "tests/test_metrics_range_storage_about.py:79",
+        "tests/test_capabilities.py (T2)",
+        "tests/test_capabilities_integration.py (T3)"
+      ]
+    },
+    {
+      "id": "ffmpeg",
+      "description": "图像高压编码（WebP/JPEG/PNG）与视频抽帧。",
+      "probe": {
+        "kind": "command",
+        "source": "ffmpeg",
+        "command": ["ffmpeg", "-version"],
+        "timeout_s": 5,
+        "note": "二进制查找 which(ffmpeg)；抽帧命令 ffmpeg -y -loglevel error ...。"
+      },
+      "result_fields": ["available", "reason", "tool_path", "version", "detail"],
+      "detail_fields": ["path"],
+      "degrade": {
+        "reason": "missing_binary",
+        "http": "200",
+        "promise": "图片：_encode_ffmpeg 返回 None（ocr/multi_tools.py:363-365）→ PIL 回退（:394-398），img_encoder=auto 不失败；视频：_video_frames 返回 degraded=true + 中文 note「未找到 ffmpeg：视频抽帧不可用（已降级）；请安装 ffmpeg 或改走图像路径」（:795-797）；永不抛。"
+      },
+      "platforms": {
+        "linux": {"status": "required", "probe": "which(ffmpeg)", "absent_reason": "missing_binary"},
+        "macos": {"status": "required", "probe": "which(ffmpeg)", "absent_reason": "missing_binary"},
+        "windows": {"status": "best_effort", "probe": "which(ffmpeg)", "absent_reason": "missing_binary"}
+      },
+      "consumers": [
+        {"file": "ocr/multi_tools.py", "line": 726, "symbol": "_FFMPEG_CACHE"},
+        {"file": "ocr/multi_tools.py", "line": 729, "symbol": "_ffmpeg_tools"},
+        {"file": "ocr/multi_tools.py", "line": 732, "symbol": "shutil.which(ffmpeg)"},
+        {"file": "ocr/multi_tools.py", "line": 356, "symbol": "_encode_ffmpeg"},
+        {"file": "ocr/multi_tools.py", "line": 363, "symbol": "ffmpeg tool lookup"},
+        {"file": "ocr/multi_tools.py", "line": 776, "symbol": "_video_frames"},
+        {"file": "ocr/multi_tools.py", "line": 804, "symbol": "ffmpeg frames subprocess"}
+      ],
+      "tests": [
+        "tests/test_mt_ffmpeg_encode.py:20",
+        "tests/test_mt_ffmpeg_encode.py:92",
+        "tests/test_capabilities.py (T2)"
+      ]
+    },
+    {
+      "id": "ffprobe",
+      "description": "视频时长探测（format=duration，秒）。",
+      "probe": {
+        "kind": "command",
+        "source": "ffprobe",
+        "command": ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", "<path>"],
+        "timeout_s": 15,
+        "note": "二进制查找 which(ffprobe)。"
+      },
+      "result_fields": ["available", "reason", "tool_path", "version", "detail"],
+      "detail_fields": ["duration_s"],
+      "degrade": {
+        "reason": "missing_binary",
+        "http": "200",
+        "promise": "缺失时 _ffprobe_duration 返回 None（ocr/multi_tools.py:740-741），抽帧流程继续（时长未知）；永不抛。"
+      },
+      "platforms": {
+        "linux": {"status": "required", "probe": "which(ffprobe)", "absent_reason": "missing_binary"},
+        "macos": {"status": "required", "probe": "which(ffprobe)", "absent_reason": "missing_binary"},
+        "windows": {"status": "best_effort", "probe": "which(ffprobe)", "absent_reason": "missing_binary"}
+      },
+      "consumers": [
+        {"file": "ocr/multi_tools.py", "line": 733, "symbol": "shutil.which(ffprobe)"},
+        {"file": "ocr/multi_tools.py", "line": 737, "symbol": "_ffprobe_duration"},
+        {"file": "ocr/multi_tools.py", "line": 743, "symbol": "ffprobe subprocess"},
+        {"file": "ocr/multi_tools.py", "line": 798, "symbol": "_ffprobe_duration call"}
+      ],
+      "tests": [
+        "tests/test_mt_ffmpeg_encode.py:20",
+        "tests/test_capabilities.py (T2)"
+      ]
+    },
+    {
+      "id": "git",
+      "description": "版本信息查询：/api/ui/about 的 commit/branch/describe/dirty/remote 与最近提交。",
+      "probe": {
+        "kind": "command",
+        "source": "git",
+        "command": ["git", "-C", "<repo>", "rev-parse", "HEAD"],
+        "timeout_s": 3,
+        "note": "二进制查找 which(git)；version 取 git --version。"
+      },
+      "result_fields": ["available", "reason", "tool_path", "version", "detail"],
+      "detail_fields": ["commit", "short", "branch", "describe", "date", "subject", "dirty", "remote"],
+      "degrade": {
+        "reason": "missing_binary",
+        "http": "200",
+        "promise": "缺失时 _git_run 返回 None（gateway/gateway.py:7243-7247）；/api/ui/about 恒 200，git 字段回落默认 commit/short=\"unknown\"、branch/describe/date/subject/remote=\"\"、dirty=false（:7251-7253）。"
+      },
+      "platforms": {
+        "linux": {"status": "required", "probe": "which(git)", "absent_reason": "missing_binary"},
+        "macos": {"status": "required", "probe": "which(git)", "absent_reason": "missing_binary"},
+        "windows": {"status": "best_effort", "probe": "which(git)", "absent_reason": "missing_binary"}
+      },
+      "consumers": [
+        {"file": "gateway/gateway.py", "line": 7243, "symbol": "_git_run"},
+        {"file": "gateway/gateway.py", "line": 7245, "symbol": "git -C subprocess"},
+        {"file": "gateway/gateway.py", "line": 7251, "symbol": "_git_info"},
+        {"file": "gateway/gateway.py", "line": 7279, "symbol": "_about_info"},
+        {"file": "gateway/gateway.py", "line": 7322, "symbol": "ui_about"},
+        {"file": "tools/baseline.py", "line": 98, "symbol": "git rev-parse HEAD"}
+      ],
+      "tests": [
+        "tests/test_metrics_range_storage_about.py:115",
+        "tests/test_capabilities.py (T2)",
+        "tests/test_capabilities_integration.py (T3)"
+      ]
+    },
+    {
+      "id": "chromium",
+      "description": "开发工具 tools/ui-audit.mjs 的无头 Chromium（非网关运行时能力）。",
+      "probe": {
+        "kind": "env_or_path",
+        "source": "CHROME_BIN",
+        "command": [],
+        "timeout_s": null,
+        "note": "process.env.CHROME_BIN 或 /usr/bin/chromium（tools/ui-audit.mjs:21）。"
+      },
+      "result_fields": ["available", "reason", "tool_path", "version", "detail"],
+      "detail_fields": ["source"],
+      "degrade": {
+        "reason": "missing_binary",
+        "http": "n/a",
+        "promise": "缺失时 ui-audit 以非 0 退出并打印明确缺失原因（不静默）；不影响网关启动/路由。"
+      },
+      "platforms": {
+        "linux": {"status": "required", "probe": "CHROME_BIN 或 /usr/bin/chromium", "absent_reason": "missing_binary"},
+        "macos": {"status": "required", "probe": "CHROME_BIN（无默认路径）", "absent_reason": "missing_binary"},
+        "windows": {"status": "best_effort", "probe": "CHROME_BIN（无默认路径）", "absent_reason": "missing_binary"}
+      },
+      "consumers": [
+        {"file": "tools/ui-audit.mjs", "line": 21, "symbol": "CHROME"},
+        {"file": "tools/ui-audit.mjs", "line": 100, "symbol": "spawn(CHROME, ...)"}
+      ],
+      "tests": [
+        "tests/test_capabilities.py (T2，仅清单断言，不启动 chromium)",
+        "tests/ui/audit-contract.test.js:17"
+      ]
+    },
+    {
+      "id": "xz",
+      "description": "遥测归档块 xz -9 压制（缺则 stdlib lzma 回退）。",
+      "probe": {
+        "kind": "command",
+        "source": "xz",
+        "command": ["xz", "--version"],
+        "timeout_s": 5,
+        "note": "二进制查找 which(xz)；压制命令 xz -9 -f <path>（timeout=120）。"
+      },
+      "result_fields": ["available", "reason", "tool_path", "version", "detail"],
+      "detail_fields": [],
+      "degrade": {
+        "reason": "missing_binary",
+        "http": "200",
+        "promise": "缺失或调用失败 → stdlib lzma.open(target,\"wb\",preset=9) 回退（gateway/telemetry.py:226-230），压制行为不变。"
+      },
+      "platforms": {
+        "linux": {"status": "required", "probe": "which(xz)", "absent_reason": "missing_binary"},
+        "macos": {"status": "required", "probe": "which(xz)", "absent_reason": "missing_binary"},
+        "windows": {"status": "best_effort", "probe": "which(xz)", "absent_reason": "missing_binary"}
+      },
+      "consumers": [
+        {"file": "gateway/telemetry.py", "line": 216, "symbol": "shutil.which(xz)"},
+        {"file": "gateway/telemetry.py", "line": 222, "symbol": "xz -9 -f subprocess"},
+        {"file": "gateway/telemetry.py", "line": 227, "symbol": "lzma.open fallback"}
+      ],
+      "tests": [
+        "tests/test_telemetry_archive.py:41"
+      ]
+    },
+    {
+      "id": "paddle_worker",
+      "description": "PaddleOCR 子进程 worker（独立 venv 的 paddle_python + paddle_worker 脚本）。",
+      "probe": {
+        "kind": "path_exists",
+        "source": "ocr config: paddle_python / paddle_worker",
+        "command": [],
+        "timeout_s": null,
+        "note": "配置键 paddle_python/paddle_worker（ocr/ocr.py:73）指向的路径存在性（Path.is_file()，:116-120）。"
+      },
+      "result_fields": ["available", "reason", "tool_path", "version", "detail"],
+      "detail_fields": ["paddle_python", "paddle_worker"],
+      "degrade": {
+        "reason": "missing_binary",
+        "http": "500-free（结构化错误）",
+        "promise": "缺失/超时 → OcrConfigError（ocr/ocr.py:118-120）/OcrEngineError（:127-128），已有语义，不外抛裸 500。"
+      },
+      "platforms": {
+        "linux": {"status": "required", "probe": "配置路径存在性", "absent_reason": "missing_binary"},
+        "macos": {"status": "required", "probe": "配置路径存在性", "absent_reason": "missing_binary"},
+        "windows": {"status": "best_effort", "probe": "不适用（worker 未在 Windows 验证）", "absent_reason": "not_supported_platform"}
+      },
+      "consumers": [
+        {"file": "ocr/ocr.py", "line": 73, "symbol": "config required fields"},
+        {"file": "ocr/ocr.py", "line": 109, "symbol": "_run_paddle_worker"},
+        {"file": "ocr/ocr.py", "line": 116, "symbol": "Path(cfg[paddle_python/paddle_worker])"},
+        {"file": "ocr/ocr.py", "line": 126, "symbol": "subprocess.run(cmd, timeout=timeout)"}
+      ],
+      "tests": [
+        "tests/test_ocr_layer.py:57"
+      ]
+    },
+    {
+      "id": "service_manager",
+      "description": "平台服务管理器与进程/信号抽象：systemd（linux）/ launchd（darwin）/ 任务计划程序（win32）；模板只落文件不安装。",
+      "probe": {
+        "kind": "command",
+        "source": "systemctl | launchctl | schtasks",
+        "command": [],
+        "timeout_s": 5,
+        "note": "linux: which(systemctl) + /run/systemd/system；darwin: which(launchctl)；win32: which(schtasks)。detail.manager = systemd | launchd | schtasks。"
+      },
+      "result_fields": ["available", "reason", "tool_path", "version", "detail"],
+      "detail_fields": ["manager"],
+      "degrade": {
+        "reason": "not_supported_platform",
+        "http": "n/a",
+        "promise": "非 systemd 平台无 systemd 模板 → 文档说明前台启动 / deploy/launchd/ / deploy/windows/ 模板（T4 产出），不改变运行时；不安装不启用。"
+      },
+      "platforms": {
+        "linux": {"status": "required", "probe": "which(systemctl)", "absent_reason": "not_supported_platform"},
+        "macos": {"status": "required", "probe": "which(launchctl)", "absent_reason": "not_supported_platform"},
+        "windows": {"status": "best_effort", "probe": "which(schtasks)", "absent_reason": "not_supported_platform"}
+      },
+      "consumers": [
+        {"file": "deploy/systemd/llm-gateway.service", "line": 14, "symbol": "ExecStart"},
+        {"file": "deploy/systemd/llm-gateway.service", "line": 17, "symbol": "KillMode=mixed"},
+        {"file": "deploy/systemd/llm-gateway.service", "line": 18, "symbol": "KillSignal=SIGTERM"},
+        {"file": "net/process.py", "line": 230, "symbol": "start_new_session=True"},
+        {"file": "net/process.py", "line": 293, "symbol": "os.killpg SIGTERM"},
+        {"file": "net/process.py", "line": 300, "symbol": "os.killpg SIGKILL"},
+        {"file": "gateway/gateway.py", "line": 333, "symbol": "_die_with_parent"},
+        {"file": "gateway/gateway.py", "line": 334, "symbol": "prctl(1, 9)"},
+        {"file": "gateway/gateway.py", "line": 1944, "symbol": "log_path /tmp/llama-backend-*.log"},
+        {"file": "gateway/gateway.py", "line": 1945, "symbol": "subprocess.Popen"},
+        {"file": "gateway/gateway.py", "line": 1947, "symbol": "start_new_session + preexec_fn"},
+        {"file": "net/genconfig.py", "line": 262, "symbol": "mihomo -t subprocess"}
+      ],
+      "tests": [
+        "tests/test_net_process.py:92",
+        "tests/test_platform_templates.py (T4)",
+        "tests/test_platform_capabilities.py (T4)"
+      ]
+    }
+  ]
+}

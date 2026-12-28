@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nekolmr.local/contracts/capabilities/capabilities.schema.json",
+  "title": "NekoOLMR platform capabilities probe result",
+  "description": "P0.3 平台能力层探测结果契约（gateway/capabilities.py probe_all() 的返回形状）。顶层 {schema_version, platform:{os,arch}, capabilities:{<id>:probe}}；capabilities 键集合 = docs/CAPABILITIES.md §1 的 11 个能力 id（固定常量表 CAPABILITIES）。每个 probe = {available, reason, tool_path, version, detail}。reason 固定词表（见 docs/CAPABILITIES.md §4）；available=true 时 reason 必须为 null，available=false 时 reason 必须为六个词之一。仅用 draft 2020-12 子集（type/required/properties/additionalProperties/items/enum/anyOf/description），可被 tools/export_contract.py validate() 校验。",
+  "type": "object",
+  "required": ["schema_version", "platform", "capabilities"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": ["1"],
+      "description": "契约版本；probe_all() 固定返回 \"1\"。"
+    },
+    "platform": {
+      "type": "object",
+      "required": ["os", "arch"],
+      "properties": {
+        "os": {
+          "type": "string",
+          "enum": ["linux", "darwin", "win32"],
+          "description": "sys.platform 归一为 linux / darwin / win32 三值。"
+        },
+        "arch": {
+          "type": "string",
+          "description": "platform.machine() 原值（x86_64 / aarch64 / arm64 / AMD64 等）。"
+        }
+      },
+      "additionalProperties": true
+    },
+    "capabilities": {
+      "type": "object",
+      "required": [
+        "gpu",
+        "fs_mounts",
+        "compsize",
+        "zfs",
+        "ffmpeg",
+        "ffprobe",
+        "git",
+        "chromium",
+        "xz",
+        "paddle_worker",
+        "service_manager"
+      ],
+      "properties": {
+        "gpu": {
+          "description": "NVIDIA GPU 余显存查询（nvidia-smi）。detail 字段：name/total_mib/used_mib/free_mib/util_pct（全量快照）或 free_mib（分档路由）。消费点 gateway/gateway.py:690 _tier_decision、:6151 _gpu_snapshot。",
+          "type": "object",
+          "required": ["available", "reason", "tool_path", "version", "detail"],
+          "properties": {
+            "available": {"type": "boolean"},
+            "reason": {
+              "anyOf": [
+                {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]},
+                {"type": "null"}
+              ]
+            },
+            "tool_path": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "detail": {"type": "object", "additionalProperties": true}
+          },
+          "additionalProperties": true
+        },
+        "fs_mounts": {
+          "description": "Linux /proc/mounts 挂载表 + shutil.disk_usage 容量。detail 字段：fstype/mount/total_bytes/free_bytes/used_bytes（可含 path）。消费点 gateway/gateway.py:7008 _fs_info。",
+          "type": "object",
+          "required": ["available", "reason", "tool_path", "version", "detail"],
+          "properties": {
+            "available": {"type": "boolean"},
+            "reason": {
+              "anyOf": [
+                {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]},
+                {"type": "null"}
+              ]
+            },
+            "tool_path": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "detail": {"type": "object", "additionalProperties": true}
+          },
+          "additionalProperties": true
+        },
+        "compsize": {
+          "description": "btrfs 透明压缩统计工具 compsize。detail 字段：stdout/returncode（采样 compsize -b <repo>）或 applicable。消费点 gateway/gateway.py:7036 _compression_probe。",
+          "type": "object",
+          "required": ["available", "reason", "tool_path", "version", "detail"],
+          "properties": {
+            "available": {"type": "boolean"},
+            "reason": {
+              "anyOf": [
+                {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]},
+                {"type": "null"}
+              ]
+            },
+            "tool_path": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "detail": {"type": "object", "additionalProperties": true}
+          },
+          "additionalProperties": true
+        },
+        "zfs": {
+          "description": "ZFS 透明压缩统计工具 zfs。detail 字段：stdout/returncode（采样 zfs get -H -p -o value,property compressratio,used,logicalused <repo>）或 applicable。消费点 gateway/gateway.py:7036 _compression_probe。",
+          "type": "object",
+          "required": ["available", "reason", "tool_path", "version", "detail"],
+          "properties": {
+            "available": {"type": "boolean"},
+            "reason": {
+              "anyOf": [
+                {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]},
+                {"type": "null"}
+              ]
+            },
+            "tool_path": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "detail": {"type": "object", "additionalProperties": true}
+          },
+          "additionalProperties": true
+        },
+        "ffmpeg": {
+          "description": "图像高压编码 / 视频抽帧。detail 字段：path（可空）。消费点 ocr/multi_tools.py:729 _ffmpeg_tools、:356 _encode_ffmpeg、:776 _video_frames。",
+          "type": "object",
+          "required": ["available", "reason", "tool_path", "version", "detail"],
+          "properties": {
+            "available": {"type": "boolean"},
+            "reason": {
+              "anyOf": [
+                {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]},
+                {"type": "null"}
+              ]
+            },
+            "tool_path": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "detail": {"type": "object", "additionalProperties": true}
+          },
+          "additionalProperties": true
+        },
+        "ffprobe": {
+          "description": "视频时长探测（ffprobe）。detail 字段：duration_s（可空）。消费点 ocr/multi_tools.py:737 _ffprobe_duration。",
+          "type": "object",
+          "required": ["available", "reason", "tool_path", "version", "detail"],
+          "properties": {
+            "available": {"type": "boolean"},
+            "reason": {
+              "anyOf": [
+                {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]},
+                {"type": "null"}
+              ]
+            },
+            "tool_path": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "detail": {"type": "object", "additionalProperties": true}
+          },
+          "additionalProperties": true
+        },
+        "git": {
+          "description": "版本信息查询（git -C <repo>）。detail 字段：commit/short/branch/describe/date/subject/dirty/remote（同 /api/ui/about 的 git 字段）。消费点 gateway/gateway.py:7243 _git_run、:7251 _git_info、:7279 _about_info。",
+          "type": "object",
+          "required": ["available", "reason", "tool_path", "version", "detail"],
+          "properties": {
+            "available": {"type": "boolean"},
+            "reason": {
+              "anyOf": [
+                {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]},
+                {"type": "null"}
+              ]
+            },
+            "tool_path": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "detail": {"type": "object", "additionalProperties": true}
+          },
+          "additionalProperties": true
+        },
+        "chromium": {
+          "description": "开发工具 tools/ui-audit.mjs 的无头浏览器（非网关运行时）。detail 字段：source（env:CHROME_BIN | default_path）。消费点 tools/ui-audit.mjs:21。",
+          "type": "object",
+          "required": ["available", "reason", "tool_path", "version", "detail"],
+          "properties": {
+            "available": {"type": "boolean"},
+            "reason": {
+              "anyOf": [
+                {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]},
+                {"type": "null"}
+              ]
+            },
+            "tool_path": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "detail": {"type": "object", "additionalProperties": true}
+          },
+          "additionalProperties": true
+        },
+        "xz": {
+          "description": "遥测归档块 xz -9 压制。detail 字段：{}。消费点 gateway/telemetry.py:216、:222。",
+          "type": "object",
+          "required": ["available", "reason", "tool_path", "version", "detail"],
+          "properties": {
+            "available": {"type": "boolean"},
+            "reason": {
+              "anyOf": [
+                {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]},
+                {"type": "null"}
+              ]
+            },
+            "tool_path": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "detail": {"type": "object", "additionalProperties": true}
+          },
+          "additionalProperties": true
+        },
+        "paddle_worker": {
+          "description": "PaddleOCR 子进程 worker（独立 venv）。detail 字段：paddle_python/paddle_worker（配置路径存在性，不含密钥）。消费点 ocr/ocr.py:109 _run_paddle_worker。",
+          "type": "object",
+          "required": ["available", "reason", "tool_path", "version", "detail"],
+          "properties": {
+            "available": {"type": "boolean"},
+            "reason": {
+              "anyOf": [
+                {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]},
+                {"type": "null"}
+              ]
+            },
+            "tool_path": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "detail": {"type": "object", "additionalProperties": true}
+          },
+          "additionalProperties": true
+        },
+        "service_manager": {
+          "description": "平台服务管理器：linux=systemd（systemctl）、darwin=launchd（launchctl）、win32=任务计划程序（schtasks）。detail 字段：manager（systemd | launchd | schtasks）。消费点 deploy/systemd/*.service。",
+          "type": "object",
+          "required": ["available", "reason", "tool_path", "version", "detail"],
+          "properties": {
+            "available": {"type": "boolean"},
+            "reason": {
+              "anyOf": [
+                {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]},
+                {"type": "null"}
+              ]
+            },
+            "tool_path": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "version": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+            "detail": {"type": "object", "additionalProperties": true}
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": true
+}

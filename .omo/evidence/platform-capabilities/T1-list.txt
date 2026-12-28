@@ -1,0 +1,72 @@
+# T1 evidence — P0.3 platform-capabilities Todo 1（能力清单与探测结果契约）
+# generated: 2026-12-29T00:16:23+08:00  host: Linux 6.18.60-1-lts x86_64  HEAD: 5acba1b（计划基线 5713a06；所引源码文件自 5713a06 未改）
+
+## 1. 文件与行数
+  203 docs/CAPABILITIES.md
+   74 contracts/capabilities/README.md
+  249 contracts/capabilities/capabilities.schema.json
+   87 contracts/capabilities/capabilities.snapshot.json
+  155 contracts/capabilities/inventory.schema.json
+  398 contracts/capabilities/inventory.json
+ 1166 总计
+
+## 2. 能力条数（grep）
+grep -c '^### 1\.' docs/CAPABILITIES.md => 11
+grep -c '^| `[a-z_]*` |' docs/CAPABILITIES.md => 22
+grep -c '"id":' contracts/capabilities/inventory.json => 11
+grep -c 'file:line refs in docs' => 60
+
+## 3. JSON 合法 + schema 键 + validate() + id 集合一致
+JSON OK  capabilities.schema.json  top_keys=['$schema', '$id', 'title', 'description', 'type', 'required']
+JSON OK  capabilities.snapshot.json  top_keys=['_note', 'schema_version', 'platform', 'capabilities']
+JSON OK  inventory.json  top_keys=['schema_version', 'capabilities']
+JSON OK  inventory.schema.json  top_keys=['$schema', '$id', 'title', 'description', 'type', 'required']
+SCHEMA OK capabilities.schema.json  $schema=https://json-schema.org/draft/2020-12/schema  type=object  has_properties=True
+SCHEMA OK inventory.schema.json  $schema=https://json-schema.org/draft/2020-12/schema  type=object  has_properties=True
+validate(capabilities.schema, capabilities.snapshot) errors: []
+validate(inventory.schema, inventory) errors: []
+ids(schema)   : ['chromium', 'compsize', 'ffmpeg', 'ffprobe', 'fs_mounts', 'git', 'gpu', 'paddle_worker', 'service_manager', 'xz', 'zfs']
+ids(inventory): ['chromium', 'compsize', 'ffmpeg', 'ffprobe', 'fs_mounts', 'git', 'gpu', 'paddle_worker', 'service_manager', 'xz', 'zfs']
+ids equal: True count: 11
+validate_exit=0
+
+## 4. export_contract.py --check（既有契约不受影响）
+registry version=2 > 本地 CURRENT_SCHEMA_VERSION=1（/tmp/olmr-contract-tssmd5g9/registry.json，可能来自更新版本网关）
+registry version=2 > 本地 CURRENT_SCHEMA_VERSION=1（/tmp/olmr-contract-tssmd5g9/registry.json，可能来自更新版本网关）
+  from starlette.testclient import TestClient as TestClient  # noqa
+[check] OK：/home/miao/Projects/NekoOLMR/contracts/fixtures 与重新生成结果逐字节一致
+check_exit=0
+
+## 5. file:line 实测抽验
+doc file:line refs: 60  bad: []
+inventory consumers: 56  bad: []
+  gpu             gateway/gateway.py:690 | def _tier_decision(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
+  gpu             gateway/gateway.py:697 | ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+  gpu             gateway/gateway.py:6151 | def _gpu_snapshot() -> dict[str, Any]:
+  gpu             gateway/gateway.py:6159 | ["nvidia-smi", "--query-gpu=name,memory.total,memory.used,memory.free,utilization.gpu",
+  gpu             gateway/gateway.py:6670 | probes, _gpu = await asyncio.gather(_probe_all(), asyncio.to_thread(_gpu_snapshot))
+  fs_mounts       gateway/gateway.py:7008 | def _fs_info(path: str) -> dict[str, Any]:
+  fs_mounts       gateway/gateway.py:7011 | usage = shutil.disk_usage(path)
+  fs_mounts       gateway/gateway.py:7019 | with open("/proc/mounts", "r", encoding="utf-8") as fh:
+  fs_mounts       gateway/gateway.py:7090 | def _storage_snapshot() -> dict[str, Any]:
+  fs_mounts       gateway/gateway.py:7164 | async def ui_storage():
+  compsize        gateway/gateway.py:7036 | def _compression_probe(fstype: str) -> dict[str, Any]:
+  compsize        gateway/gateway.py:7038 | supported = ["btrfs", "zfs", "ntfs", "ntfs3"]
+  compsize        gateway/gateway.py:7047 | out["available"] = shutil.which("compsize") is not None
+  compsize        gateway/gateway.py:7054 | proc = subprocess.run(["compsize", "-b", _REPO],
+  compsize        gateway/gateway.py:7154 | experimental = _compression_probe(fs.get("fstype", "unknown"))
+  zfs             gateway/gateway.py:7062 | out["available"] = shutil.which("zfs") is not None
+  zfs             gateway/gateway.py:7070 | ["zfs", "get", "-H", "-p", "-o", "value,property",
+  ffmpeg          ocr/multi_tools.py:726 | _FFMPEG_CACHE: dict = {}  # {"ffmpeg": path|None, "ffprobe": path|None}
+  ffmpeg          ocr/multi_tools.py:729 | def _ffmpeg_tools() -> dict:
+  ffmpeg          ocr/multi_tools.py:732 | _FFMPEG_CACHE["ffmpeg"] = shutil.which("ffmpeg")
+  ffmpeg          ocr/multi_tools.py:356 | def _encode_ffmpeg(path: str, s: dict) -> bytes | None:
+  ffmpeg          ocr/multi_tools.py:363 | ffmpeg = _ffmpeg_tools().get("ffmpeg")
+  ffmpeg          ocr/multi_tools.py:776 | def _video_frames(path: str, cfg: dict | None = None, out_dir: str | None = None) -> dict:
+  ffmpeg          ocr/multi_tools.py:804 | r = subprocess.run([tools["ffmpeg"], "-y", "-loglevel", "error", *args],
+  ...（其余见 contracts/capabilities/inventory.json 的 consumers）
+
+## 6. git status --short -- 本次白名单路径
+?? .omo/evidence/platform-capabilities/
+?? contracts/capabilities/
+?? docs/CAPABILITIES.md

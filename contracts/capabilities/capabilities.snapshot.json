@@ -1,0 +1,87 @@
+{
+  "_note": "T1 结构占位，不是实测结果。由 T2 gateway/capabilities.py probe_all() 产出后回填（替换本文件为真实快照）。来源命令：~/.venvs/neko-test/bin/python -c \"import json; from gateway import capabilities as c; print(json.dumps(c.probe_all(), ensure_ascii=False, indent=2))\"。本文件用于自检 capabilities.schema.json 可被 tools/export_contract.py validate() 接受。",
+  "schema_version": "1",
+  "platform": {
+    "os": "linux",
+    "arch": "x86_64"
+  },
+  "capabilities": {
+    "gpu": {
+      "available": false,
+      "reason": "probe_failed",
+      "tool_path": null,
+      "version": null,
+      "detail": {"placeholder": true}
+    },
+    "fs_mounts": {
+      "available": false,
+      "reason": "probe_failed",
+      "tool_path": null,
+      "version": null,
+      "detail": {"placeholder": true}
+    },
+    "compsize": {
+      "available": false,
+      "reason": "probe_failed",
+      "tool_path": null,
+      "version": null,
+      "detail": {"placeholder": true}
+    },
+    "zfs": {
+      "available": false,
+      "reason": "probe_failed",
+      "tool_path": null,
+      "version": null,
+      "detail": {"placeholder": true}
+    },
+    "ffmpeg": {
+      "available": false,
+      "reason": "probe_failed",
+      "tool_path": null,
+      "version": null,
+      "detail": {"placeholder": true}
+    },
+    "ffprobe": {
+      "available": false,
+      "reason": "probe_failed",
+      "tool_path": null,
+      "version": null,
+      "detail": {"placeholder": true}
+    },
+    "git": {
+      "available": false,
+      "reason": "probe_failed",
+      "tool_path": null,
+      "version": null,
+      "detail": {"placeholder": true}
+    },
+    "chromium": {
+      "available": false,
+      "reason": "probe_failed",
+      "tool_path": null,
+      "version": null,
+      "detail": {"placeholder": true}
+    },
+    "xz": {
+      "available": false,
+      "reason": "probe_failed",
+      "tool_path": null,
+      "version": null,
+      "detail": {"placeholder": true}
+    },
+    "paddle_worker": {
+      "available": false,
+      "reason": "probe_failed",
+      "tool_path": null,
+      "version": null,
+      "detail": {"placeholder": true}
+    },
+    "service_manager": {
+      "available": false,
+      "reason": "probe_failed",
+      "tool_path": null,
+      "version": null,
+      "detail": {"placeholder": true}
+    }
+  }
+}

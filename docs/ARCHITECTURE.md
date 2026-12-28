@@ -94,3 +94,4 @@ tools/snapshot_registry.py --compare .omo/evidence/registry-before.json   # aggr
 
 数据面（转发/策略/限流/流式）与 Go/Rust 的边界分析、契约冻结项与灰度路径见
 `docs/REWRITE-STUDY.md`。控制面（registry/WebUI/蓝图编译）不进入迁移范围。
+平台能力层（外部命令探测与缺失降级语义，供 Rust/Go 对照实现）见 `docs/CAPABILITIES.md`。

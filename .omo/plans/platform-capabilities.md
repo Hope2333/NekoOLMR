@@ -5,7 +5,7 @@
 - **intent**: clear
 - **review_required**: false
 - **status**: plan-written
-- **approved**: 待批（用户批准后把本行改为日期）
+- **approved**: 2026-12-29（用户指示按计划并行推进）
 - **workspace_root**: `/home/miao/Projects/NekoOLMR`
 - **baseline_commit**: `200e3af`（HEAD 以 `git rev-parse --short HEAD` 为准；证据采集时 `gateway/registry.json` 与 `gateway/gateway.py` 有未提交改动，**不得触碰**）
 
@@ -89,7 +89,8 @@ P0.1 `contract-export` 已产出对外契约资产（89 路由、10 schema、16 
 
 ### Wave 1 — 能力清单与契约（单源文档 + JSON 契约）
 
-- [ ] 1. 能力清单与探测结果契约（`docs/CAPABILITIES.md` + `contracts/capabilities/`）
+- [x] 1. 能力清单与探测结果契约（`docs/CAPABILITIES.md` + `contracts/capabilities/`）
+  - 完成（2026-12-29）：`docs/CAPABILITIES.md`（11 能力）+ `contracts/capabilities/`（4 JSON + README）+ `docs/ARCHITECTURE.md` 尾注；snapshot/inventory schema 校验 `[]`；证据 `T1-list.txt`。
   - What to do:
     - 写 `docs/CAPABILITIES.md`：§1 能力表（id / 探测命令 / 结果字段 / 缺失语义 / 平台 / 消费点 `file:line` / 测试锚点），覆盖 `gpu`、`fs_mounts`、`compsize`、`zfs`、`ffmpeg`、`ffprobe`、`git`、`chromium`、`xz`、`paddle_worker`、`service_manager`；§2 §1.1 的「缺失时对外行为一诺」表；§3 平台矩阵（Linux amd64/arm64 必选、macOS arm64 必选、Windows amd64 best-effort，对齐 A7）；§4 降级 `reason` 词表；§5 验证命令。
     - 写 `contracts/capabilities/capabilities.schema.json`（沿用 `contracts/schemas/README.md` 的 draft 2020-12 子集：`type/required/properties/additionalProperties/items/enum/anyOf/description`）：顶层 `{schema_version, platform:{os,arch}, capabilities:{<id>:{available:bool, reason:string|null, tool_path:string|null, version:string|null, detail:object}}}`，`reason` 用 `enum` 列出固定词表。

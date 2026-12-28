@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nekolmr.local/contracts/capabilities/inventory.schema.json",
+  "title": "NekoOLMR platform capabilities inventory",
+  "description": "能力清单契约：contracts/capabilities/inventory.json 的形状。capabilities 数组每项描述一个能力的 id、探测方式、结果字段、缺失降级语义、平台矩阵、消费点与测试锚点。id 集合与 capabilities.schema.json 的 capabilities 键集合一致（11 个）。仅用 draft 2020-12 子集（type/required/properties/additionalProperties/items/enum/anyOf/description），可被 tools/export_contract.py validate() 校验。",
+  "type": "object",
+  "required": ["schema_version", "capabilities"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": ["1"],
+      "description": "契约版本。"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "probe",
+          "result_fields",
+          "detail_fields",
+          "degrade",
+          "platforms",
+          "consumers",
+          "tests"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "gpu",
+              "fs_mounts",
+              "compsize",
+              "zfs",
+              "ffmpeg",
+              "ffprobe",
+              "git",
+              "chromium",
+              "xz",
+              "paddle_worker",
+              "service_manager"
+            ],
+            "description": "能力 id（契约常量，与 capabilities.schema.json 的 capabilities 键一致）。"
+          },
+          "description": {"type": "string"},
+          "probe": {
+            "type": "object",
+            "required": ["kind", "source", "command", "timeout_s", "note"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["command", "os_read", "path_exists", "env_or_path"]
+              },
+              "source": {"type": "string", "description": "探测对象（二进制名 / OS 路径 / 配置键 / 环境变量）。"},
+              "command": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "探测命令 argv（不含占位符替换）；kind=command 时非空。"
+              },
+              "timeout_s": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+              "note": {"type": "string"}
+            },
+            "additionalProperties": true
+          },
+          "result_fields": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "probe 对象固定字段：available/reason/tool_path/version/detail。"
+          },
+          "detail_fields": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "能力专属 detail 字段名（契约字段名，Rust/Go 对齐用）。"
+          },
+          "degrade": {
+            "type": "object",
+            "required": ["reason", "http", "promise"],
+            "properties": {
+              "reason": {
+                "anyOf": [
+                  {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]},
+                  {"type": "null"}
+                ],
+                "description": "典型缺失原因；具体以运行时探测为准。"
+              },
+              "http": {"type": "string", "description": "对外 HTTP 语义（200 降级 / n/a）。"},
+              "promise": {"type": "string", "description": "缺失时降级语义（引用 docs/CAPABILITIES.md §2 一诺）。"}
+            },
+            "additionalProperties": true
+          },
+          "platforms": {
+            "type": "object",
+            "required": ["linux", "macos", "windows"],
+            "properties": {
+              "linux": {
+                "type": "object",
+                "required": ["status", "probe", "absent_reason"],
+                "properties": {
+                  "status": {"type": "string", "enum": ["required", "best_effort", "not_supported"]},
+                  "probe": {"type": "string"},
+                  "absent_reason": {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]}
+                },
+                "additionalProperties": true
+              },
+              "macos": {
+                "type": "object",
+                "required": ["status", "probe", "absent_reason"],
+                "properties": {
+                  "status": {"type": "string", "enum": ["required", "best_effort", "not_supported"]},
+                  "probe": {"type": "string"},
+                  "absent_reason": {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]}
+                },
+                "additionalProperties": true
+              },
+              "windows": {
+                "type": "object",
+                "required": ["status", "probe", "absent_reason"],
+                "properties": {
+                  "status": {"type": "string", "enum": ["required", "best_effort", "not_supported"]},
+                  "probe": {"type": "string"},
+                  "absent_reason": {"type": "string", "enum": ["missing_binary", "not_supported_platform", "timeout", "nonzero_exit", "parse_error", "probe_failed"]}
+                },
+                "additionalProperties": true
+              }
+            },
+            "additionalProperties": false
+          },
+          "consumers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["file", "line", "symbol"],
+              "properties": {
+                "file": {"type": "string"},
+                "line": {"type": "number"},
+                "symbol": {"type": "string"}
+              },
+              "additionalProperties": true
+            },
+            "description": "源码消费点 file:line（提交 5713a06 时实测）。"
+          },
+          "tests": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "测试锚点；T2/T3/T4 为计划中测试（未落地前仅作标注）。"
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}
