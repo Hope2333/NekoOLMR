@@ -49,10 +49,6 @@ CURATED = {
         "currency": "CNY", "input": 1.0, "output": 4.0, "cache_read": 0.1,
         "source": "official-cny",
     },
-    "sensenova-6.8-flash": {
-        "currency": "CNY", "input": 1.0, "output": 4.0, "cache_read": 0.1,
-        "source": "official-cny",
-    },
 }
 
 

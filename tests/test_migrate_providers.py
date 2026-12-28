@@ -62,12 +62,12 @@ def test_merges_three_providers(real_doc: dict) -> None:
         "api-agnes-ai-cn",
     }
     assert report["provider_sizes"] == {
-        "token-sensenova-cn": 5,
+        "token-sensenova-cn": 4,
         "apihub-agnes-ai-com": 5,
         "generativelanguage-googleapis-com": 18,
         "api-agnes-ai-cn": 6,
     }
-    assert sum(report["provider_sizes"].values()) == 34
+    assert sum(report["provider_sizes"].values()) == 33
     # 17 个本地/静态/路由模型不进入 provider
     assert "local" not in providers
     assert Registry("<plan>", new).derived_models() == real_doc["models"]
@@ -92,7 +92,7 @@ def test_pid_collision_appends_dash_2() -> None:
 
 def test_all_models_fields_unchanged_and_model_prefix_stays(real_doc: dict) -> None:
     before = real_doc["models"]
-    assert len(before) == 51
+    assert len(before) == 50
     new, _ = mp.plan_migration(real_doc)
     after = Registry("<plan>", new).derived_models()
     assert after == before
@@ -185,4 +185,4 @@ def test_migrated_load_derives_same_models(real_copy: Path, real_doc: dict) -> N
     loaded = load(real_copy)
     assert loaded.has_providers is True
     assert loaded.derived_models() == real_doc["models"]
-    assert len(loaded.derived_models()) == 51
+    assert len(loaded.derived_models()) == 50

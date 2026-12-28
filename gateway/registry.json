@@ -617,73 +617,6 @@
       },
       "display_name": "GLM 5.3"
     },
-    "sensenova-6.8-flash": {
-      "backend": "online",
-      "base_url": "https://token.sensenova.cn/v1",
-      "key_path": "~/.secrets/sensenova-api-key",
-      "retry": {
-        "max": -1,
-        "ignore_retry_after": true,
-        "no_cooldown": true,
-        "on": {
-          "rate_limit": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "server": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "timeout": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ]
-        },
-        "hedge": {
-          "n": 4,
-          "delay_ms": 320,
-          "adaptive": false,
-          "max_parallel": 4
-        },
-        "budget": {
-          "max_wall_s": 120,
-          "max_waves": 120,
-          "max_parallel": 4
-        }
-      },
-      "blueprint": "accelerate",
-      "accounts": [
-        {
-          "name": "主",
-          "key_path": "~/.secrets/sensenova-api-key"
-        },
-        {
-          "name": "Cat2333",
-          "key_path": "~/.secrets/sensenova-cat2333-api-key"
-        }
-      ],
-      "provider_display_name": "SenseNova · Token Plan",
-      "proxy_mode": "direct",
-      "provider": "sensenova",
-      "kind": "text",
-      "ctx": 1048576,
-      "upstream_model": "sensenova-6.9-flash",
-      "note": "兼容条目：上游已由平台重定向至 sensenova-6.9-flash；下线后失效",
-      "ctx_source": "local",
-      "display_name": "SenseNova 6.8 Flash（兼容至 2026-12-28）",
-      "cost": {
-        "currency": "CNY",
-        "input": 1,
-        "output": 4,
-        "cache_read": 0.1
-      }
-    },
     "sensenova-6.9-flash": {
       "backend": "online",
       "base_url": "https://token.sensenova.cn/v1",
@@ -2326,11 +2259,11 @@
       "type": "online",
       "fields": {
         "base_url": "https://token.sensenova.cn/v1",
-        "upstream_model": "sensenova-6.8-flash",
+        "upstream_model": "sensenova-6.9-flash",
         "ctx": 1048576,
         "proxy": "http://127.0.0.1:7890",
         "group": "主力",
-        "note": "Sensenova 6.8 flash · 实测 ctx 1M · key: SENSENOVA_API_KEY（需代理）",
+        "note": "Sensenova 6.9 flash · 实测 ctx 1M · key: SENSENOVA_API_KEY（需代理）",
         "key_path": "~/.secrets/sensenova-api-key"
       },
       "note": "sensenova 主力"
@@ -2644,21 +2577,6 @@
             "cache_write": 0
           },
           "display_name": "GLM 5.3"
-        },
-        "sensenova-6.8-flash": {
-          "provider": "sensenova",
-          "kind": "text",
-          "ctx": 1048576,
-          "upstream_model": "sensenova-6.9-flash",
-          "note": "兼容条目：上游已由平台重定向至 sensenova-6.9-flash；下线后失效",
-          "ctx_source": "local",
-          "display_name": "SenseNova 6.8 Flash（兼容至 2026-12-28）",
-          "cost": {
-            "currency": "CNY",
-            "input": 1,
-            "output": 4,
-            "cache_read": 0.1
-          }
         },
         "sensenova-6.9-flash": {
           "provider": "sensenova",

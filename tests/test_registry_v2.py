@@ -55,7 +55,7 @@ def test_v1_load_derived_equal_to_models(regfile: Path) -> None:
     reg = _load(regfile)
     assert not reg.has_providers
     assert reg.derived_models() == _v1_models()
-    assert len(reg.derived_models()) == 51
+    assert len(reg.derived_models()) == 50
 
 
 def test_v1_models_is_live_dict(regfile: Path) -> None:
@@ -67,7 +67,7 @@ def test_v1_models_is_live_dict(regfile: Path) -> None:
 
 def test_v1_resolved_returns_copy(regfile: Path) -> None:
     reg = _load(regfile)
-    name = "sensenova-6.8-flash"
+    name = "sensenova-6.9-flash"
     got = reg.resolved(name)
     got["ctx"] = 1
     assert reg.resolved(name)["ctx"] != 1
@@ -124,7 +124,7 @@ def test_v1_providers_view_groups_by_triple(regfile: Path) -> None:
     view = reg.providers_view()
     assert len(view) == 4                       # sensenova / agnes / gemini / agnes-cn 四个三元组
     sizes = sorted(len(p["models"]) for p in view.values())
-    assert sizes == [5, 5, 6, 18]
+    assert sizes == [4, 5, 6, 18]
     for p in view.values():
         assert p["backend"] == "online"
         assert p["base_url"] and p["key_path"]
