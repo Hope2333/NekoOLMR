@@ -5022,3 +5022,50 @@ body[data-audience="novice"] #page-settings .hint { line-height: 1.5; }
   #page-overview .stat.kpi .value { font-size: 20px; }
   .ov-trend { min-height: 216px; }
 }
+
+/* ==================================================== 列表组件（R14）：窄容器自动卡片化 */
+/* [data-list-auto] 包装器宽度 < data-list-min 时由 ui/list-view.js 加 .is-cards；
+ * td[data-label] 从表头自动标注，卡片式用 ::before 显示字段名。禁 box-shadow / 彩色侧条。 */
+.table-wrap.is-cards .models-table { min-width: 0; width: 100%; border: 0; }
+.table-wrap.is-cards table.data thead { display: none; }
+.table-wrap.is-cards table.data,
+.table-wrap.is-cards table.data tbody { display: block; width: 100%; }
+.table-wrap.is-cards table.data tbody {
+  display: flex; flex-direction: column; gap: var(--sp-2, 8px);
+  padding: var(--sp-3, 12px) var(--sp-3, 12px);
+}
+.table-wrap.is-cards table.data tbody tr {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--r-md, 14px);
+  background: var(--surface-container-low);
+  min-width: 0;
+}
+.table-wrap.is-cards table.data tbody tr:hover { background: var(--surface-container); }
+.table-wrap.is-cards table.data tbody td {
+  display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px;
+  align-items: baseline;
+  padding: 0; border: 0; text-align: left; white-space: normal;
+  min-width: 0; overflow-wrap: anywhere;
+}
+.table-wrap.is-cards table.data tbody td::before {
+  content: attr(data-label);
+  color: var(--on-surface-variant);
+  font-family: var(--font-mono);
+  font-size: 11px; line-height: 1.6; letter-spacing: 0.02em;
+}
+.table-wrap.is-cards table.data tbody td:not([data-label])::before,
+.table-wrap.is-cards table.data tbody td.empty::before { content: none; }
+.table-wrap.is-cards table.data tbody td.chk { display: flex; align-items: center; }
+.table-wrap.is-cards table.data tbody td.chk::before { content: none; }
+.table-wrap.is-cards table.data tbody td.empty {
+  display: block; grid-column: 1 / -1; text-align: center;
+  padding: 18px 0; color: var(--on-surface-variant);
+}
+.table-wrap.is-cards table.data tbody td.row-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.table-wrap.is-cards table.data tbody td.row-acts::before { flex: 0 0 76px; }
+@media (max-width: 420px) {
+  .table-wrap.is-cards table.data tbody td { grid-template-columns: 68px minmax(0, 1fr); gap: 8px; }
+  .table-wrap.is-cards table.data tbody td.row-acts::before { flex-basis: 68px; }
+}

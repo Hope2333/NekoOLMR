@@ -1,4 +1,5 @@
 /* NekoOLMR WebUI · bind.js — app.js 按 section 拆分；裸名互调，ES module 循环绑定安全。 */
+import { wireAutoList } from "./list-view.js";
 import { wireInvestigate } from "./pages/investigate.js";
 import { $, $$, THEMES, TILE_DEFAULTS, TITLES, act, applyAudience, applyBrandPos, applyDesign, applyNavMode, applyOverviewStyle, applyRailMode, applyThemeCfg, askConfirm, askText, closeOverlay, createPoller, cycleTheme, esc, finishDialog, initDropdowns, isActivationKey, jsonFetch, overlayDismissed, overlayStack, ovStyle, positionRail, probeToast, refreshMetrics, refreshOverview, saveTiles, showPage, skeleton, state, testOnline, toast, trapKeys, refreshPluginState, themeCfg, themeFromSearch, toggleGroupKey } from "./core.js";
 import { wireBlueprints, wireTeams } from "./pages/blueprints.js";
@@ -62,6 +63,7 @@ function wireMoreSheet() {
 /* --------------------------------------------------------------- wiring */
 
 function wire() {
+  wireAutoList();
   import("./pages/metrics.js").then((m) => m.wireHist()).catch(() => {});
   wireKeys();
   wireProvidersPage();
