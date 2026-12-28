@@ -70,6 +70,7 @@ try:
     from gateway.state import create_state  # noqa: E402
 except ImportError:  # 脚本模式：gateway 包未建立时回落顶层模块
     from state import create_state  # type: ignore[no-redef]  # noqa: E402
+from gateway import capabilities as _capabilities  # noqa: E402
 
 # 可变状态容器集中在 state.py；下方仍以原模块名绑定，monkeypatch 缝零改动。
 _state = create_state()
@@ -693,10 +694,9 @@ def _tier_decision(ctx_hint: int = 0, quiet: bool = False) -> dict[str, Any]:
         if pre is not None and int(pre.get("ctx_hint", -1) or 0) == int(ctx_hint or 0):
             return pre  # Round12 P0-1：本请求已由 route() 在线程里预取，不再事件循环内 spawn
     try:
-        out = subprocess.run(
-            ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=5,
-        )
+        out = _capabilities.run_cmd("gpu", [
+            _capabilities._BINARIES["gpu"], "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+            timeout=5)
         free = int(out.stdout.strip().splitlines()[0])
     except Exception:
         free = 0
@@ -6182,10 +6182,10 @@ def _gpu_snapshot() -> dict[str, Any]:
         return cached
     snap: dict[str, Any] = {"available": False}
     try:
-        raw = subprocess.run(
-            ["nvidia-smi", "--query-gpu=name,memory.total,memory.used,memory.free,utilization.gpu",
-             "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=1.5,
+        raw = _capabilities.run_cmd(
+            "gpu", [_capabilities._BINARIES["gpu"],
+                    "--query-gpu=name,memory.total,memory.used,memory.free,utilization.gpu",
+                    "--format=csv,noheader,nounits"], timeout=1.5,
         )
         name, total, used, free, util = [p.strip() for p in raw.stdout.strip().splitlines()[0].split(",")]
         snap = {
@@ -7041,20 +7041,14 @@ def _fs_info(path: str) -> dict[str, Any]:
         total = free = used = 0
     fstype, mount = "unknown", path
     try:
-        real = os.path.realpath(path)
-        best = ""
-        with open("/proc/mounts", "r", encoding="utf-8") as fh:
-            for line in fh:
-                parts = line.split()
-                if len(parts) < 3:
-                    continue
-                mp = parts[1]
-                if real == mp or real.startswith(mp.rstrip("/") + "/"):
-                    if len(mp) >= len(best):
-                        best = mp
-                        fstype = parts[2]
-                        mount = mp
-    except OSError:
+        info = _capabilities.probe("fs_mounts")
+        if info.get("available"):
+            detail = info.get("detail") or {}
+            fstype = str(detail.get("fstype") or "unknown")
+            mount = str(detail.get("mount") or path)
+        else:
+            fstype, mount = "unknown", path
+    except Exception:
         pass
     return {"path": path, "fstype": fstype, "mount": mount,
             "total_bytes": total, "free_bytes": free, "used_bytes": used}
@@ -7071,34 +7065,40 @@ def _compression_probe(fstype: str) -> dict[str, Any]:
     try:
         if fs == "btrfs":
             out["tool"] = "compsize"
-            out["available"] = shutil.which("compsize") is not None
+            compsize_bin = _capabilities._which(_capabilities._BINARIES["compsize"])
+            out["available"] = compsize_bin is not None
             out["transparent_compression"] = "available" if out["available"] else "unsupported"
             out["note"] = ("btrfs 透明压缩需 compsize 统计；当前环境已安装 compsize。"
                            if out["available"] else
                            "btrfs 透明压缩需 compsize 统计；当前未安装 compsize。")
             if out["available"]:
                 try:
-                    proc = subprocess.run(["compsize", "-b", _REPO],
-                                          capture_output=True, text=True, timeout=5)
-                    out["detail"] = {"stdout": (proc.stdout or "")[-4000:],
-                                     "returncode": proc.returncode}
+                    proc = _capabilities.run_cmd(
+                        "compsize", [compsize_bin, "-b", _REPO],
+                        timeout=5)
+                    if proc is not None:
+                        out["detail"] = {"stdout": (proc.stdout or "")[-4000:],
+                                         "returncode": proc.returncode}
                 except Exception:
                     out["detail"] = {}
         elif fs == "zfs":
             out["tool"] = "zfs"
-            out["available"] = shutil.which("zfs") is not None
+            zfs_bin = _capabilities._which(_capabilities._BINARIES["zfs"])
+            out["available"] = zfs_bin is not None
             out["transparent_compression"] = "available" if out["available"] else "unsupported"
             out["note"] = ("zfs 透明压缩用 zfs get compressratio/used/logicalused 统计。"
                            if out["available"] else
                            "zfs 透明压缩需 zfs 工具；当前未安装 zfs。")
             if out["available"]:
                 try:
-                    proc = subprocess.run(
-                        ["zfs", "get", "-H", "-p", "-o", "value,property",
+                    proc = _capabilities.run_cmd(
+                        "zfs",
+                        [zfs_bin, "get", "-H", "-p", "-o", "value,property",
                          "compressratio,used,logicalused", _REPO],
-                        capture_output=True, text=True, timeout=5)
-                    out["detail"] = {"stdout": (proc.stdout or "")[-4000:],
-                                     "returncode": proc.returncode}
+                        timeout=5)
+                    if proc is not None:
+                        out["detail"] = {"stdout": (proc.stdout or "")[-4000:],
+                                         "returncode": proc.returncode}
                 except Exception:
                     out["detail"] = {}
         elif fs in ("ntfs", "ntfs3"):
@@ -7269,8 +7269,8 @@ _ABOUT_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 
 def _git_run(args: list[str]) -> subprocess.CompletedProcess | None:
     try:
-        return subprocess.run(["git", "-C", _REPO, *args],
-                              capture_output=True, text=True, timeout=3)
+        return _capabilities.run_cmd(
+            "git", [_capabilities._BINARIES["git"], "-C", _REPO, *args], timeout=3)
     except Exception:
         return None
 

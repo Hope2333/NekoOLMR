@@ -135,7 +135,8 @@ P0.1 `contract-export` 已产出对外契约资产（89 路由、10 schema、16 
 
 ### Wave 3 — 网关调用点接入能力层（gpu / compsize / zfs / mounts / git）
 
-- [ ] 3. `gateway/gateway.py` 四类外部探测改走能力层，对外响应逐字节不变
+- [x] 3. `gateway/gateway.py` 四类外部探测改走能力层，对外响应逐字节不变
+  - 完成（2026-12-29）：`gateway/gateway.py` 的 `_tier_decision`/`_gpu_snapshot`（gpu→`run_cmd`，timeout 5/1.5）、`_fs_info`（`probe("fs_mounts")`，非 Linux/失败→`fstype="unknown",mount=path`）、`_compression_probe`（`_which` 检查 + `run_cmd("compsize"/"zfs")`，中文 note 逐字不变）、`_git_run`（`run_cmd("git", ..., timeout=3)`，失败 None）全部改走 `gateway/capabilities.py`，命令字面量仅留在 capabilities.py；新建 `tests/test_capabilities_integration.py`（6 用例，能力全缺失下 overview/storage/about 均 200 降级）。改动保持 `gateway.py` 行数净零（route_inventory --check exit 0），未触碰 `NEKO_UPSTREAM_TIMEOUT`/`_relay_sse*`/`_with_proxy_fallback` 段。验收：4 文件 pytest 26 passed；export_contract --check rc=0；route_inventory --check rc=0；全量 pytest（`--ignore=tests/test_conformance.py`）1478 passed/4 skipped/0 failed；`bash tools/check.sh` 仅因并发会话遗留的半成品未跟踪文件 `tests/test_conformance.py`（IndentationError，非本任务范围、未改动）在 collection 失败，其余 py_compile/bun/JS/ui-audit 全 PASS。证据见 `.omo/evidence/platform-capabilities/T3-integration.txt`。
   - What to do:
     - `_gpu_snapshot`（`:6155`）与 `_tier_decision`（`:692`）：nvidia-smi 调用改经 `capabilities.run_cmd("gpu", [...], timeout=1.5 / 5)`；保留函数名、`GPU_CACHE`（`:6151`）、2.0s TTL（`:6158`）、`to_thread(_gpu_snapshot)`（`:6674`，`tests/test_correctness_hardening.py:59` 源码断言）与 `available`/`error` 字段；缺失时 `free=0`（`:704`）分档行为不变。
     - `_fs_info`（`:7012`）：`/proc/mounts` 读取（`:7023`）改经 `capabilities` 的 `fs_mounts` 探测（Linux 走原解析；非 Linux/读取失败 → `fstype="unknown"`、`mount=path`，数值照旧 best-effort），函数签名与返回键不变。

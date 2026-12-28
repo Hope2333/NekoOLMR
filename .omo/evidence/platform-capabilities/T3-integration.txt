@@ -1,0 +1,87 @@
+# P0.3 T3 证据：gateway 外部探测改走能力层（gpu / compsize / zfs / mounts / git）
+
+日期：2026-12-29
+基线：HEAD 5d70e2c fix(ui): 命令面板 run() 只执行一次动作（审计 round13 P1-2：onRun 与 action 互斥）
+平台：Linux x86_64
+改动文件：gateway/gateway.py、tests/test_capabilities_integration.py（新建）、.omo/plans/platform-capabilities.md、本证据文件
+
+## 1. 改动摘要（gateway/gateway.py 行号）
+- L73: 引入 gateway.capabilities 为 _capabilities（单行，命令字面量只在 capabilities.py）
+- L691 _tier_decision（调用点 L696-700）经 _capabilities.run_cmd("gpu", [_capabilities._BINARIES["gpu"], ...], timeout=5)；失败 free=0 行为不变
+- L6178 _gpu_snapshot（调用点 L6184-6191）经 _capabilities.run_cmd("gpu", [...], timeout=1.5)；保留 GPU_CACHE/2.0s TTL/available/error
+- L7035 _fs_info（探测点 L7043-7051）经 _capabilities.probe("fs_mounts")；不可用→fstype="unknown"、mount=path；disk_usage 数值照旧
+- L7057 _compression_probe（调用点 L7064-7108）经 _capabilities._which + run_cmd("compsize"/"zfs")；中文 note 逐字不变
+- L7270 _git_run（调用点 L7271-7275）经 _capabilities.run_cmd("git", [_capabilities._BINARIES["git"], "-C", _REPO, *args], timeout=3)；失败 None
+- 行数净零（35+/35-），contracts/routes.json 89 路由行号不漂移；未触碰 NEKO_UPSTREAM_TIMEOUT (L96-97) / _with_proxy_fallback (L2765+) / _relay_sse* 段
+
+## 2. 指定 4 文件 pytest
+$ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/test_capabilities_integration.py tests/test_metrics_range_storage_about.py tests/test_correctness_hardening.py tests/test_seams.py -q
+../../.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1
+  /home/miao/.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+26 passed, 1 warning in 0.63s
+exit=0
+
+## 3. 契约导出与路由清单
+$ ~/.venvs/neko-test/bin/python tools/export_contract.py --check; echo $?
+/home/miao/.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+[check] OK：/home/miao/Projects/NekoOLMR/contracts/fixtures 与重新生成结果逐字节一致
+exit=0
+$ ~/.venvs/neko-test/bin/python tools/route_inventory.py --check; echo $?
+OK: routes.json 一致（count=89, decorator_lines=91）
+exit=0
+
+## 4. 命令字面量约束
+$ grep -n 'nvidia-smi|compsize|zfs get|/proc/mounts|"git", "-C"' gateway/gateway.py
+462:# Bonsai2 T1 显卡资源路由器：按 nvidia-smi 余显存 + 在跑后端数 + 请求上下文动态选档。
+628:# 把结果放进本请求的 ContextVar；_pick_tier → _tier_decision 读到预取即不再 spawn nvidia-smi
+7067:            out["tool"] = "compsize"
+7068:            compsize_bin = _capabilities._which(_capabilities._BINARIES["compsize"])
+7069:            out["available"] = compsize_bin is not None
+7071:            out["note"] = ("btrfs 透明压缩需 compsize 统计；当前环境已安装 compsize。"
+7073:                           "btrfs 透明压缩需 compsize 统计；当前未安装 compsize。")
+7077:                        "compsize", [compsize_bin, "-b", _REPO],
+7089:            out["note"] = ("zfs 透明压缩用 zfs get compressratio/used/logicalused 统计。"
+（命中仅为注释/中文文案/能力 id 参数与 _BINARIES 键；无 subprocess.run / shutil.which / open('/proc/mounts') 直接调用）
+
+## 5. 全量 pytest（排除并发会话遗留的未跟踪半成品 tests/test_conformance.py）
+$ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/ -q --ignore=tests/test_conformance.py
+../../.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1
+  /home/miao/.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1478 passed, 4 skipped, 1 warning in 39.88s
+exit=0
+
+说明：直接 pytest tests/ 会在 collection 阶段被未跟踪文件 tests/test_conformance.py（L91 IndentationError，mtime 01:12，非本任务文件、未改动）打断；其余 1478 passed / 4 skipped / 0 failed。
+
+## 6. bash tools/check.sh
+$ bash tools/check.sh  -> exit=1
+== py_compile (gateway/ ocr/ net/ pvl/ oxr-serving/ tools/)
+== pytest tests/
+==================================== ERRORS ====================================
+=============================== warnings summary ===============================
+=========================== short test summary info ============================
+== bun test tests/ui/
+== webui JS 语法门 (bun Transpiler)
+== ui-audit (http://127.0.0.1:8100)
+======== 汇总 ========
+PASS  py_compile (gateway/ ocr/ net/ pvl/ oxr-serving/ tools/)
+FAIL  pytest tests/
+PASS  bun test tests/ui/
+PASS  webui JS 语法门 (bun Transpiler)
+PASS  ui-audit (http://127.0.0.1:8100)
+CHECK FAIL
+
+结论：py_compile / bun test tests/ui/ / webui JS 语法门 / ui-audit 全部 PASS；唯一 FAIL 为 pytest tests/ —— collection 阶段因并发会话遗留的未跟踪半成品 tests/test_conformance.py（IndentationError，不在本任务可改范围）中断。该文件修复后 check.sh 预期 CHECK OK（全量 1478+ passed）。
+
+## 7. 可用路径行为抽查（本机 nvidia-smi rc=6 / zfs 存在）
+- _fs_info(_REPO) -> fstype='zfs', mount='/home', disk_usage 数值照旧
+- _compression_probe('zfs') -> available=True, transparent_compression='available', detail={'stdout','returncode'}
+- _compression_probe('btrfs')（本机无 compsize） -> available=False, transparent_compression='unsupported', note 原中文文案
+- _gpu_snapshot()（nvidia-smi rc=6） -> {'available': False, 'error': 'ValueError'}（与原基线一致）
+- _git_info() -> commit=5d70e2ce166e11d118958b993b0d371f46159ec1
