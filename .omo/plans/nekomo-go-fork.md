@@ -5,7 +5,7 @@
 - **intent**: clear
 - **review_required**: false
 - **status**: plan-written
-- **approved**: pending（待用户批准）
+- **approved**: 2026-12-29（用户 m11389「同意」）
 - **workspace_root**: `/home/miao/Projects/NekoOLMR`
 - **baseline_commit**: `5713a06`（HEAD 以 `git rev-parse --short HEAD` 为准）
 - **fork_repo**: `Hope2333/nekomo`（独立仓；2026-12-29 实测尚未创建，见 §2）
