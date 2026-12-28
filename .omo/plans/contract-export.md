@@ -68,7 +68,7 @@
 
 ### Wave 3 — 导出器
 
-- [ ] 3. `tools/export_contract.py`：离线导出 fixtures + manifest + 轻量 schema 校验器
+- [x] 3. `tools/export_contract.py`：离线导出 fixtures + manifest + 轻量 schema 校验器
   - What to do: 新建 `tools/export_contract.py`（stdlib + fastapi TestClient；不联网）。流程：① 复制 `gateway/registry.json` 到临时目录，`gw.REG/MODELS/REG_PATH/BACKENDS` monkeypatch 到临时副本（不写生产）；② 通过 `TestClient(app)` 获取（或调用 handler/纯函数）以下 fixtures：`v1_models.json`、`model-card.deepseek-flash.json`、`ui_overview.json`、`ui_models.json`、`ui_providers.json`、`ui_billing.json`、`ui_settlement.json`、`ui_analysis.json`（since/until 固定）、`ui_metrics.json`（window 固定、ts 归一化）、`api_net_status.json`、`error_not_found.json`（或错误体构造函数输出）；③ 离线函数 fixture：`costing_estimate.json`（固定 at_ts，覆盖 time_tiers/holiday/CNY）、`costing_aggregate.json`、`bluegraph_compile_graph.json`（复用/对齐 check_contract.py 字段）、`token_count.json`（固定样例文本，可跳过若 tokenizer 不可用则用可用性标记 `available:false` 写入 fixture 说明）、`replay_golden.json`（调用 tools/replay_diff.py 的离线管线或读取既有）；④ `--normalize-ts`：所有时间戳/耗时字段置换为固定占位（如 0 / "T"）避免抖动；⑤ `--out contracts/fixtures` 默认写仓；`manifest.json` 含 `{files:{name:sha256}, schema_count, route_count}`；`--check` 重新生成到临时目录，与仓内逐字节比较，漂移 exit 1；⑥ 内置 `validate(schema, value)` 轻量递归校验器（type/required/enum/items/anyOf），对每个 fixture 按 `schemas/README.md` 映射校验，失败 exit 1。UTF-8、`json.dumps(indent=2, ensure_ascii=False, sort_keys=True)` + 尾随换行。
   - Acceptance: 首跑生成 `contracts/fixtures/` 全部文件与 `manifest.json`；第二次 `--check` 退出码 0（逐字节一致）；生产 `gateway/registry.json` sha256 运行前后不变；无网络调用（可用 `socket` 禁连或断言无外呼）；每个 schema 至少校验 1 个 fixture 通过；fixture 内无 `api_key`/`sk-`/`bearer` 明文（grep 断言）。
   - QA: `~/.venvs/neko-test/bin/python tools/export_contract.py --out contracts/fixtures` 两次；`... --check`；`pytest tests/test_export_contract.py -q`。

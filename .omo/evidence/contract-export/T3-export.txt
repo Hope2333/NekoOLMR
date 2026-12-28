@@ -1,0 +1,11 @@
+# T3 导出器
+$ python tools/export_contract.py --check
+/home/miao/.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+[check] OK：/home/miao/Projects/NekoOLMR/contracts/fixtures 与重新生成结果逐字节一致
+exit=0
+
+manifest:
+schema_count 10 route_count 89 files 16
+secrets_grep_matches: 0
+prod_registry_sha: 0c6c3cd6aec4ad87e5760eed92090d4e36415e79cfaf159f8cc57054655f47cb
