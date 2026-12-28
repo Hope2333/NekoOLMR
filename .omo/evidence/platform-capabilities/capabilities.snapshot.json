@@ -1,0 +1,120 @@
+{
+  "schema_version": "1",
+  "platform": {
+    "os": "linux",
+    "arch": "x86_64"
+  },
+  "capabilities": {
+    "gpu": {
+      "available": false,
+      "reason": "nonzero_exit",
+      "tool_path": "/usr/bin/nvidia-smi",
+      "version": null,
+      "detail": {
+        "returncode": 6,
+        "stdout": "No devices were found\n"
+      }
+    },
+    "fs_mounts": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/proc/mounts",
+      "version": null,
+      "detail": {
+        "path": "/home/miao/Projects/NekoOLMR",
+        "fstype": "zfs",
+        "mount": "/home",
+        "total_bytes": 1233394991104,
+        "free_bytes": 456300429312,
+        "used_bytes": 777094561792
+      }
+    },
+    "compsize": {
+      "available": false,
+      "reason": "missing_binary",
+      "tool_path": null,
+      "version": null,
+      "detail": {}
+    },
+    "zfs": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/zfs",
+      "version": null,
+      "detail": {
+        "stdout": "1.36\tcompressratio\n783187402752\tused\n1056127542784\tlogicalused\n",
+        "returncode": 0,
+        "applicable": true
+      }
+    },
+    "ffmpeg": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/ffmpeg",
+      "version": "ffmpeg version n9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+      "detail": {
+        "path": "/usr/bin/ffmpeg"
+      }
+    },
+    "ffprobe": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/ffprobe",
+      "version": "ffprobe version n9.0.2 Copyright (c) 2007-2026 the FFmpeg developers",
+      "detail": {
+        "duration_s": null
+      }
+    },
+    "git": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/git",
+      "version": "git version 2.56.0",
+      "detail": {
+        "commit": "80173b267718693d9319feab00991176e9edb68b",
+        "short": "80173b2",
+        "branch": "master",
+        "describe": "80173b2",
+        "date": "2026-12-29T02:41:41+08:00",
+        "subject": "feat(platform): 进程/信号/service 模板抽象 + 平台矩阵测试（P0.3 T4）+ conformance F1–F3 终验",
+        "dirty": true,
+        "remote": "https://github.com/Hope2333/NekoOLMR.git"
+      }
+    },
+    "chromium": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/chromium",
+      "version": null,
+      "detail": {
+        "source": "default_path"
+      }
+    },
+    "xz": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/xz",
+      "version": "xz (XZ Utils) 5.8.4",
+      "detail": {}
+    },
+    "paddle_worker": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/home/miao/.venvs/ocr/bin/python",
+      "version": null,
+      "detail": {
+        "paddle_python": "/home/miao/.venvs/ocr/bin/python",
+        "paddle_worker": "/home/miao/Projects/NekoOLMR/ocr/paddle_worker.py"
+      }
+    },
+    "service_manager": {
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/systemctl",
+      "version": "systemd 262 (262.1-1-arch)",
+      "detail": {
+        "manager": "systemd"
+      }
+    }
+  }
+}

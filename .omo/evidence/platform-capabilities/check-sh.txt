@@ -1,0 +1,280 @@
+
+== py_compile (gateway/ ocr/ net/ pvl/ oxr-serving/ tools/)
+
+== pytest tests/
+........................................................................ [  4%]
+........................................................................ [  9%]
+........................................................................ [ 13%]
+........................................................................ [ 18%]
+........................................................................ [ 23%]
+........................................................................ [ 27%]
+........................................................................ [ 32%]
+........................................................................ [ 37%]
+........................................................................ [ 41%]
+........................................................................ [ 46%]
+...........................sss.......................................... [ 51%]
+........................................................................ [ 55%]
+........................................................................ [ 60%]
+...........s............................................................ [ 65%]
+........................................................................ [ 69%]
+........................................................................ [ 74%]
+........................................................................ [ 79%]
+........................................................................ [ 83%]
+........................................................................ [ 88%]
+........................................................................ [ 93%]
+........................................................................ [ 97%]
+...............................                                          [100%]
+=============================== warnings summary ===============================
+../../.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1
+  /home/miao/.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1539 passed, 4 skipped, 1 warning in 50.43s
+
+== bun test tests/ui/
+bun test v1.4.4 (38afee6c8)
+
+ 506 pass
+ 0 fail
+ 3107 expect() calls
+Ran 506 tests across 41 files. [113.00ms]
+
+== webui JS 语法门 (bun Transpiler)
+JS OK: 40 files
+
+== ui-audit (http://127.0.0.1:8100)
+dark  1440 overview     page-overview    sw=1440 cw=1440 
+dark  1440 overview     STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 models       page-models      sw=1440 cw=1440 
+dark  1440 models       STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 media        page-media       sw=1440 cw=1440 
+dark  1440 media        STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 sessions     page-sessions    sw=1440 cw=1440 
+dark  1440 sessions     STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 metrics      page-metrics     sw=1440 cw=1440 
+dark  1440 metrics      STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 providers    page-providers   sw=1440 cw=1440 
+dark  1440 providers    STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 keys         page-providers   sw=1440 cw=1440 
+dark  1440 keys         STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 net          page-net         sw=1440 cw=1440 
+dark  1440 net          STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 teams        page-teams       sw=1440 cw=1440 
+dark  1440 teams        STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 investigate  page-investigate sw=1440 cw=1440 
+dark  1440 investigate  STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 blueprints   page-blueprints  sw=1440 cw=1440 
+dark  1440 blueprints   STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 set:rules       page-blueprints  sw=1440 cw=1440 
+dark  1440 set:apply       page-blueprints  sw=1440 cw=1440 
+dark  1440 set:global      page-blueprints  sw=1440 cw=1440 
+dark  1440 set:system      page-blueprints  sw=1440 cw=1440 
+dark  1440 set:appearance  page-blueprints  sw=1440 cw=1440 
+dark  1440 set:plugins     page-blueprints  sw=1440 cw=1440 
+dark  1440 set:ext         page-blueprints  sw=1440 cw=1440 
+dark  1440 analysis     page-analysis    sw=1440 cw=1440 
+dark  1440 analysis     STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 nr           page-nr          sw=1440 cw=1440 
+dark  1440 nr           STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 components   page-components  sw=1440 cw=1440 
+dark  1440 components   STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark  1440 wsprobe      page-wsprobe     sw=1440 cw=1440 
+dark  1440 wsprobe      STRUCT img=0 name=0 icon=0 dup=0 form=0 head=0 h1=1 main=ok
+dark 1440 console_errors=0 []
+light 1440 overview     page-overview    sw=1440 cw=1440 
+light 1440 models       page-models      sw=1440 cw=1440 
+light 1440 media        page-media       sw=1440 cw=1440 
+light 1440 sessions     page-sessions    sw=1440 cw=1440 
+light 1440 metrics      page-metrics     sw=1440 cw=1440 
+light 1440 providers    page-providers   sw=1440 cw=1440 
+light 1440 keys         page-keys        sw=1440 cw=1440 
+light 1440 net          page-net         sw=1440 cw=1440 
+light 1440 teams        page-teams       sw=1440 cw=1440 
+light 1440 investigate  page-investigate sw=1440 cw=1440 
+light 1440 blueprints   page-blueprints  sw=1440 cw=1440 
+light 1440 set:rules       page-blueprints  sw=1440 cw=1440 
+light 1440 set:apply       page-blueprints  sw=1440 cw=1440 
+light 1440 set:global      page-blueprints  sw=1440 cw=1440 
+light 1440 set:system      page-blueprints  sw=1440 cw=1440 
+light 1440 set:appearance  page-blueprints  sw=1440 cw=1440 
+light 1440 set:plugins     page-blueprints  sw=1440 cw=1440 
+light 1440 set:ext         page-blueprints  sw=1440 cw=1440 
+light 1440 analysis     page-analysis    sw=1440 cw=1440 
+light 1440 nr           page-nr          sw=1440 cw=1440 
+light 1440 components   page-components  sw=1440 cw=1440 
+light 1440 wsprobe      page-wsprobe     sw=1440 cw=1440 
+light 1440 console_errors=0 []
+auto  1440 overview     page-overview    sw=1440 cw=1440 
+auto  1440 models       page-models      sw=1440 cw=1440 
+auto  1440 media        page-media       sw=1440 cw=1440 
+auto  1440 sessions     page-sessions    sw=1440 cw=1440 
+auto  1440 metrics      page-metrics     sw=1440 cw=1440 
+auto  1440 providers    page-providers   sw=1440 cw=1440 
+auto  1440 keys         page-keys        sw=1440 cw=1440 
+auto  1440 net          page-net         sw=1440 cw=1440 
+auto  1440 teams        page-teams       sw=1440 cw=1440 
+auto  1440 investigate  page-investigate sw=1440 cw=1440 
+auto  1440 blueprints   page-blueprints  sw=1440 cw=1440 
+auto  1440 set:rules       page-blueprints  sw=1440 cw=1440 
+auto  1440 set:apply       page-blueprints  sw=1440 cw=1440 
+auto  1440 set:global      page-blueprints  sw=1440 cw=1440 
+auto  1440 set:system      page-blueprints  sw=1440 cw=1440 
+auto  1440 set:appearance  page-blueprints  sw=1440 cw=1440 
+auto  1440 set:plugins     page-blueprints  sw=1440 cw=1440 
+auto  1440 set:ext         page-blueprints  sw=1440 cw=1440 
+auto  1440 analysis     page-analysis    sw=1440 cw=1440 
+auto  1440 nr           page-nr          sw=1440 cw=1440 
+auto  1440 components   page-components  sw=1440 cw=1440 
+auto  1440 wsprobe      page-wsprobe     sw=1440 cw=1440 
+auto 1440 console_errors=0 []
+dark  834  overview     page-overview    sw=834 cw=834 
+dark  834  models       page-models      sw=834 cw=834 
+dark  834  media        page-media       sw=834 cw=834 
+dark  834  sessions     page-sessions    sw=834 cw=834 
+dark  834  metrics      page-metrics     sw=834 cw=834 
+dark  834  providers    page-providers   sw=834 cw=834 
+dark  834  keys         page-keys        sw=834 cw=834 
+dark  834  net          page-net         sw=834 cw=834 
+dark  834  teams        page-teams       sw=834 cw=834 
+dark  834  investigate  page-investigate sw=834 cw=834 
+dark  834  blueprints   page-blueprints  sw=834 cw=834 
+dark  834  set:rules       page-blueprints  sw=834 cw=834 
+dark  834  set:apply       page-blueprints  sw=834 cw=834 
+dark  834  set:global      page-blueprints  sw=834 cw=834 
+dark  834  set:system      page-blueprints  sw=834 cw=834 
+dark  834  set:appearance  page-blueprints  sw=834 cw=834 
+dark  834  set:plugins     page-blueprints  sw=834 cw=834 
+dark  834  set:ext         page-blueprints  sw=834 cw=834 
+dark  834  analysis     page-analysis    sw=834 cw=834 
+dark  834  nr           page-nr          sw=834 cw=834 
+dark  834  components   page-components  sw=834 cw=834 
+dark  834  wsprobe      page-wsprobe     sw=834 cw=834 
+dark 834 console_errors=0 []
+light 834  overview     page-overview    sw=834 cw=834 
+light 834  models       page-models      sw=834 cw=834 
+light 834  media        page-media       sw=834 cw=834 
+light 834  sessions     page-sessions    sw=834 cw=834 
+light 834  metrics      page-metrics     sw=834 cw=834 
+light 834  providers    page-providers   sw=834 cw=834 
+light 834  keys         page-keys        sw=834 cw=834 
+light 834  net          page-net         sw=834 cw=834 
+light 834  teams        page-teams       sw=834 cw=834 
+light 834  investigate  page-investigate sw=834 cw=834 
+light 834  blueprints   page-blueprints  sw=834 cw=834 
+light 834  set:rules       page-blueprints  sw=834 cw=834 
+light 834  set:apply       page-blueprints  sw=834 cw=834 
+light 834  set:global      page-blueprints  sw=834 cw=834 
+light 834  set:system      page-blueprints  sw=834 cw=834 
+light 834  set:appearance  page-blueprints  sw=834 cw=834 
+light 834  set:plugins     page-blueprints  sw=834 cw=834 
+light 834  set:ext         page-blueprints  sw=834 cw=834 
+light 834  analysis     page-analysis    sw=834 cw=834 
+light 834  nr           page-nr          sw=834 cw=834 
+light 834  components   page-components  sw=834 cw=834 
+light 834  wsprobe      page-wsprobe     sw=834 cw=834 
+light 834 console_errors=0 []
+auto  834  overview     page-overview    sw=834 cw=834 
+auto  834  models       page-models      sw=834 cw=834 
+auto  834  media        page-media       sw=834 cw=834 
+auto  834  sessions     page-sessions    sw=834 cw=834 
+auto  834  metrics      page-metrics     sw=834 cw=834 
+auto  834  providers    page-providers   sw=834 cw=834 
+auto  834  keys         page-keys        sw=834 cw=834 
+auto  834  net          page-net         sw=834 cw=834 
+auto  834  teams        page-teams       sw=834 cw=834 
+auto  834  investigate  page-investigate sw=834 cw=834 
+auto  834  blueprints   page-blueprints  sw=834 cw=834 
+auto  834  set:rules       page-blueprints  sw=834 cw=834 
+auto  834  set:apply       page-blueprints  sw=834 cw=834 
+auto  834  set:global      page-blueprints  sw=834 cw=834 
+auto  834  set:system      page-blueprints  sw=834 cw=834 
+auto  834  set:appearance  page-blueprints  sw=834 cw=834 
+auto  834  set:plugins     page-blueprints  sw=834 cw=834 
+auto  834  set:ext         page-blueprints  sw=834 cw=834 
+auto  834  analysis     page-analysis    sw=834 cw=834 
+auto  834  nr           page-nr          sw=834 cw=834 
+auto  834  components   page-components  sw=834 cw=834 
+auto  834  wsprobe      page-wsprobe     sw=834 cw=834 
+auto 834 console_errors=0 []
+dark  390  overview     page-overview    sw=390 cw=390 
+dark  390  models       page-models      sw=390 cw=390 
+dark  390  media        page-media       sw=390 cw=390 
+dark  390  sessions     page-sessions    sw=390 cw=390 
+dark  390  metrics      page-metrics     sw=390 cw=390 
+dark  390  providers    page-providers   sw=390 cw=390 
+dark  390  keys         page-keys        sw=390 cw=390 
+dark  390  net          page-net         sw=390 cw=390 
+dark  390  teams        page-teams       sw=390 cw=390 
+dark  390  investigate  page-investigate sw=390 cw=390 
+dark  390  blueprints   page-blueprints  sw=390 cw=390 
+dark  390  set:rules       page-blueprints  sw=390 cw=390 
+dark  390  set:apply       page-blueprints  sw=390 cw=390 
+dark  390  set:global      page-blueprints  sw=390 cw=390 
+dark  390  set:system      page-blueprints  sw=390 cw=390 
+dark  390  set:appearance  page-blueprints  sw=390 cw=390 
+dark  390  set:plugins     page-blueprints  sw=390 cw=390 
+dark  390  set:ext         page-blueprints  sw=390 cw=390 
+dark  390  analysis     page-analysis    sw=390 cw=390 
+dark  390  nr           page-nr          sw=390 cw=390 
+dark  390  components   page-components  sw=390 cw=390 
+dark  390  wsprobe      page-wsprobe     sw=390 cw=390 
+dark 390 console_errors=0 []
+light 390  overview     page-overview    sw=390 cw=390 
+light 390  models       page-models      sw=390 cw=390 
+light 390  media        page-media       sw=390 cw=390 
+light 390  sessions     page-sessions    sw=390 cw=390 
+light 390  metrics      page-metrics     sw=390 cw=390 
+light 390  providers    page-providers   sw=390 cw=390 
+light 390  keys         page-keys        sw=390 cw=390 
+light 390  net          page-net         sw=390 cw=390 
+light 390  teams        page-teams       sw=390 cw=390 
+light 390  investigate  page-investigate sw=390 cw=390 
+light 390  blueprints   page-blueprints  sw=390 cw=390 
+light 390  set:rules       page-blueprints  sw=390 cw=390 
+light 390  set:apply       page-blueprints  sw=390 cw=390 
+light 390  set:global      page-blueprints  sw=390 cw=390 
+light 390  set:system      page-blueprints  sw=390 cw=390 
+light 390  set:appearance  page-blueprints  sw=390 cw=390 
+light 390  set:plugins     page-blueprints  sw=390 cw=390 
+light 390  set:ext         page-blueprints  sw=390 cw=390 
+light 390  analysis     page-analysis    sw=390 cw=390 
+light 390  nr           page-nr          sw=390 cw=390 
+light 390  components   page-components  sw=390 cw=390 
+light 390  wsprobe      page-wsprobe     sw=390 cw=390 
+light 390 console_errors=0 []
+auto  390  overview     page-overview    sw=390 cw=390 
+auto  390  models       page-models      sw=390 cw=390 
+auto  390  media        page-media       sw=390 cw=390 
+auto  390  sessions     page-sessions    sw=390 cw=390 
+auto  390  metrics      page-metrics     sw=390 cw=390 
+auto  390  providers    page-providers   sw=390 cw=390 
+auto  390  keys         page-keys        sw=390 cw=390 
+auto  390  net          page-net         sw=390 cw=390 
+auto  390  teams        page-teams       sw=390 cw=390 
+auto  390  investigate  page-investigate sw=390 cw=390 
+auto  390  blueprints   page-blueprints  sw=390 cw=390 
+auto  390  set:rules       page-blueprints  sw=390 cw=390 
+auto  390  set:apply       page-blueprints  sw=390 cw=390 
+auto  390  set:global      page-blueprints  sw=390 cw=390 
+auto  390  set:system      page-blueprints  sw=390 cw=390 
+auto  390  set:appearance  page-blueprints  sw=390 cw=390 
+auto  390  set:plugins     page-blueprints  sw=390 cw=390 
+auto  390  set:ext         page-blueprints  sw=390 cw=390 
+auto  390  analysis     page-analysis    sw=390 cw=390 
+auto  390  nr           page-nr          sw=390 cw=390 
+auto  390  components   page-components  sw=390 cw=390 
+auto  390  wsprobe      page-wsprobe     sw=390 cw=390 
+auto 390 console_errors=0 []
+
+结构卫生（15 项，每页 1 次）: img缺alt=0 无名称=0 图标无label=0 重复id=0 表单无标签=0 标题跳级=0 无h1页=0 | 告警: 无
+
+AUDIT OK（213 检查）
+
+======== 汇总 ========
+PASS  py_compile (gateway/ ocr/ net/ pvl/ oxr-serving/ tools/)
+PASS  pytest tests/
+PASS  bun test tests/ui/
+PASS  webui JS 语法门 (bun Transpiler)
+PASS  ui-audit (http://127.0.0.1:8100)
+CHECK OK

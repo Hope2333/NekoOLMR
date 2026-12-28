@@ -193,6 +193,19 @@ PY
 ~/.venvs/neko-test/bin/python tools/export_contract.py --check  # 既有契约不被破坏
 ```
 
+### 5.1 T5 实测记录（2026-12-29，HEAD `80173b2`，证据 `.omo/evidence/platform-capabilities/`）
+
+以下命令全部真实执行；索引与逐条退出码见 `.omo/evidence/platform-capabilities/README.md`。
+
+1. **能力快照**（`capabilities.snapshot.json`）：
+   `~/.venvs/neko-test/bin/python -c "import json; from gateway import capabilities as c; print(json.dumps(c.probe_all(), ensure_ascii=False, indent=2))"` → exit 0。
+   结果：11 能力键集合完整；`gpu available=false reason=nonzero_exit`（本机 nvidia-smi rc=6「No devices were found」）、`compsize available=false reason=missing_binary`，其余 9 项 available（`fs_mounts`/`zfs`/`ffmpeg`/`ffprobe`/`git`/`chromium`/`xz`/`paddle_worker`/`service_manager`）。
+   **与契约 snapshot 差异说明**：`contracts/capabilities/capabilities.snapshot.json` 原为 T1 结构占位（全 `probe_failed` + `detail:{placeholder:true}`，其 `_note` 自述「由 T2 probe_all() 产出后回填」），与本次实测不一致；T5 已将 `capabilities`/`platform`/`schema_version` 段回填为与实测一致（`_note` 更新为回填说明），回填后 schema 校验输出 `[]`（exit 0）。
+2. **pytest**（`pytest-capabilities.txt`）：`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/test_capabilities.py tests/test_capabilities_integration.py tests/test_platform_capabilities.py tests/test_platform_templates.py tests/test_metrics_range_storage_about.py tests/test_correctness_hardening.py tests/test_net_process.py tests/test_mihomo_restart_lock.py -q` → exit 0，`76 passed, 1 warning in 2.63s`（warning 为 StarletteDeprecationWarning，非本计划引入）。
+3. **check.sh**（`check-sh.txt`）：`bash tools/check.sh` → exit 0，末尾 `CHECK OK`（py_compile / 全量 pytest / bun test / webui JS / ui-audit 全 PASS）。
+4. **平台矩阵**（`platform-matrix.txt`）：monkeypatch `sys.platform` + `platform.machine` 后对 3 平台(linux/darwin/win32) × 2 架构(x86_64/aarch64 或 arm64) 逐组合 `capabilities.clear_cache()` + `probe_all()`（临时脚本，不入仓库）→ exit 0。6 组合键集合一致（11 键）、全程不抛；`fs_mounts`/`compsize`/`zfs` 在 darwin/win32 按 `not_supported_platform` 降级。
+5. **契约检查**（`contract-check.txt`）：`~/.venvs/neko-test/bin/python tools/export_contract.py --check` → exit 0（`[check] OK`，fixtures 逐字节一致）；`~/.venvs/neko-test/bin/python tools/route_inventory.py --check` → exit 0（`routes.json 一致（count=89）`，89 路由不变）。
+
 ## 6. Rust / Go 对齐（Todo 2+）
 
 - 快照顶层：`{"schema_version": "1", "platform": {"os": "linux|darwin|win32", "arch": "<platform.machine() 原值>"}, "capabilities": {<11 id>: probe}}`。

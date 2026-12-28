@@ -1,5 +1,5 @@
 {
-  "_note": "T1 结构占位，不是实测结果。由 T2 gateway/capabilities.py probe_all() 产出后回填（替换本文件为真实快照）。来源命令：~/.venvs/neko-test/bin/python -c \"import json; from gateway import capabilities as c; print(json.dumps(c.probe_all(), ensure_ascii=False, indent=2))\"。本文件用于自检 capabilities.schema.json 可被 tools/export_contract.py validate() 接受。",
+  "_note": "P0.3 T5 回填：本机实测快照（替代 T1 结构占位）。来源命令：~/.venvs/neko-test/bin/python -c \"import json; from gateway import capabilities as c; print(json.dumps(c.probe_all(), ensure_ascii=False, indent=2))\"（2026-12-29，T2 gateway/capabilities.py）。capabilities 段与 .omo/evidence/platform-capabilities/capabilities.snapshot.json 逐字节一致；detail 含运行时波动值（字节数/返回码），跨机对比以 available/reason 为准。",
   "schema_version": "1",
   "platform": {
     "os": "linux",
@@ -8,80 +8,114 @@
   "capabilities": {
     "gpu": {
       "available": false,
-      "reason": "probe_failed",
-      "tool_path": null,
+      "reason": "nonzero_exit",
+      "tool_path": "/usr/bin/nvidia-smi",
       "version": null,
-      "detail": {"placeholder": true}
+      "detail": {
+        "returncode": 6,
+        "stdout": "No devices were found\n"
+      }
     },
     "fs_mounts": {
-      "available": false,
-      "reason": "probe_failed",
-      "tool_path": null,
+      "available": true,
+      "reason": null,
+      "tool_path": "/proc/mounts",
       "version": null,
-      "detail": {"placeholder": true}
+      "detail": {
+        "path": "/home/miao/Projects/NekoOLMR",
+        "fstype": "zfs",
+        "mount": "/home",
+        "total_bytes": 1233394991104,
+        "free_bytes": 456300429312,
+        "used_bytes": 777094561792
+      }
     },
     "compsize": {
       "available": false,
-      "reason": "probe_failed",
+      "reason": "missing_binary",
       "tool_path": null,
       "version": null,
-      "detail": {"placeholder": true}
+      "detail": {}
     },
     "zfs": {
-      "available": false,
-      "reason": "probe_failed",
-      "tool_path": null,
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/zfs",
       "version": null,
-      "detail": {"placeholder": true}
+      "detail": {
+        "stdout": "1.36\tcompressratio\n783187402752\tused\n1056127542784\tlogicalused\n",
+        "returncode": 0,
+        "applicable": true
+      }
     },
     "ffmpeg": {
-      "available": false,
-      "reason": "probe_failed",
-      "tool_path": null,
-      "version": null,
-      "detail": {"placeholder": true}
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/ffmpeg",
+      "version": "ffmpeg version n9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+      "detail": {
+        "path": "/usr/bin/ffmpeg"
+      }
     },
     "ffprobe": {
-      "available": false,
-      "reason": "probe_failed",
-      "tool_path": null,
-      "version": null,
-      "detail": {"placeholder": true}
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/ffprobe",
+      "version": "ffprobe version n9.0.2 Copyright (c) 2007-2026 the FFmpeg developers",
+      "detail": {
+        "duration_s": null
+      }
     },
     "git": {
-      "available": false,
-      "reason": "probe_failed",
-      "tool_path": null,
-      "version": null,
-      "detail": {"placeholder": true}
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/git",
+      "version": "git version 2.56.0",
+      "detail": {
+        "commit": "80173b267718693d9319feab00991176e9edb68b",
+        "short": "80173b2",
+        "branch": "master",
+        "describe": "80173b2",
+        "date": "2026-12-29T02:41:41+08:00",
+        "subject": "feat(platform): 进程/信号/service 模板抽象 + 平台矩阵测试（P0.3 T4）+ conformance F1–F3 终验",
+        "dirty": true,
+        "remote": "https://github.com/Hope2333/NekoOLMR.git"
+      }
     },
     "chromium": {
-      "available": false,
-      "reason": "probe_failed",
-      "tool_path": null,
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/chromium",
       "version": null,
-      "detail": {"placeholder": true}
+      "detail": {
+        "source": "default_path"
+      }
     },
     "xz": {
-      "available": false,
-      "reason": "probe_failed",
-      "tool_path": null,
-      "version": null,
-      "detail": {"placeholder": true}
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/xz",
+      "version": "xz (XZ Utils) 5.8.4",
+      "detail": {}
     },
     "paddle_worker": {
-      "available": false,
-      "reason": "probe_failed",
-      "tool_path": null,
+      "available": true,
+      "reason": null,
+      "tool_path": "/home/miao/.venvs/ocr/bin/python",
       "version": null,
-      "detail": {"placeholder": true}
+      "detail": {
+        "paddle_python": "/home/miao/.venvs/ocr/bin/python",
+        "paddle_worker": "/home/miao/Projects/NekoOLMR/ocr/paddle_worker.py"
+      }
     },
     "service_manager": {
-      "available": false,
-      "reason": "probe_failed",
-      "tool_path": null,
-      "version": null,
-      "detail": {"placeholder": true}
+      "available": true,
+      "reason": null,
+      "tool_path": "/usr/bin/systemctl",
+      "version": "systemd 262 (262.1-1-arch)",
+      "detail": {
+        "manager": "systemd"
+      }
     }
   }
 }

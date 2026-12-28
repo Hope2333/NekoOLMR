@@ -1,0 +1,39 @@
+# P0.3 platform-capabilities · Final verification wave (F1–F3)
+# 记录时间：2026-12-29（HEAD 80173b2 + T5 工作树）
+# 执行：主代理（编排方）逐条实跑；命令与输出见下。
+
+## F1 Plan compliance
+- 5 todos 全 [x]（T5 于本次勾选；T1–T4 见 commit 20fbf1c / 1390a48 / a29ae44 / 80173b2）。
+- 每 todo 有实现 commit + 独立证据文件：
+  T1-list.txt / T2-capabilities.txt / T3-integration.txt / T4: 80173b2（test_platform_*.py + deploy/launchd+windows + ci.yml；证据见 check-sh.txt 与 pytest-capabilities.txt） / T5 证据索引：README.md + 本目录 11 个文件。
+- 文件范围（P0.3 提交 20fbf1c/1390a48/a29ae44/80173b2）：
+  $ git show --stat --format='%s' 20fbf1c 1390a48 a29ae44 80173b2
+  → docs/ARCHITECTURE.md(1行引用)、docs/CAPABILITIES.md、contracts/capabilities/*、gateway/capabilities.py、gateway/gateway.py、net/process.py、deploy/launchd/*、deploy/windows/*、tests/test_capabilities*.py、tests/test_platform_*.py、.github/workflows/ci.yml、.omo/evidence/platform-capabilities/*、.omo/plans/platform-capabilities.md（+nekomo plan 随 T1 提交）。
+  说明：`git log 20fbf1c^..HEAD` 另见 docs/CONTRACT.md、docs/DEVELOPING.md、contracts/routes.json 改动，均由兄弟计划 P0.2 的提交 36c8372/c339131 产生（非 P0.3 提交）。
+- 不含 gateway/registry.json：
+  $ git show --name-only --format='' 20fbf1c 1390a48 a29ae44 80173b2 | grep -c '^gateway/registry.json$'  → 0
+- 不含 contracts/schemas、contracts/fixtures、contracts/routes.json（P0.3 提交）：
+  $ git diff --stat 20fbf1c^..HEAD -- contracts/schemas contracts/fixtures  → 空
+  $ git show --name-only --format='' 20fbf1c 1390a48 a29ae44 80173b2 | grep -c '^contracts/routes.json$' → 0
+
+## F2 可复现全绿（本次实跑）
+$ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/test_capabilities.py tests/test_capabilities_integration.py tests/test_platform_capabilities.py tests/test_platform_templates.py tests/test_metrics_range_storage_about.py tests/test_correctness_hardening.py tests/test_net_process.py tests/test_mihomo_restart_lock.py -q
+→ 76 passed, 1 warning in 2.57s  exit=0
+$ ~/.venvs/neko-test/bin/python -c "from gateway import capabilities as c; s=c.probe_all(); assert set(s['capabilities'])>=set(c.CAPABILITIES); print('probe ok')" → probe ok exit=0
+$ probe_all 两次 JSON equal → twice equal: True
+$ curl -s -o /dev/null -w 'health=%{http_code}' http://127.0.0.1:8100/health → health=200
+$ bash tools/check.sh → CHECK OK（check-sh.txt 保存 T5 期间实跑，280 行；本次未重复长跑，因自 80173b2 起仅文档/证据/计划改动）
+$ ~/.venvs/neko-test/bin/python tools/route_inventory.py --check → OK: routes.json 一致（count=89, decorator_lines=91） exit=0
+$ ~/.venvs/neko-test/bin/python tools/export_contract.py --check → [check] OK：contracts/fixtures 与重新生成结果逐字节一致 exit=0
+（详情见同目录 contract-check.txt / pytest-capabilities.txt / check-sh.txt / platform-matrix.txt / capabilities.snapshot.json）
+
+## F3 安全/边界
+- 无新增第三方依赖：$ git diff --stat 20fbf1c^..HEAD -- requirements* pyproject* uv.lock Pipfile* → 空
+- 证据无密钥：$ grep -riE 'api[_-]?key|secret|password' .omo/evidence/platform-capabilities/ → 无真实值（仅有字段名/说明文字）
+- 未安装/启用任何 service：无 systemctl enable / launchctl load / schtasks /create 执行痕迹（仅有模板文件）
+- gateway/registry.json 未入 P0.3 提交（见 F1）；工作树中 `M gateway/registry.json` 为他人未提交改动，不 add
+- 能力全缺失降级：tests/test_correctness_hardening.py、tests/test_metrics_range_storage_about.py（/api/ui/overview、/api/ui/storage、/api/ui/about 仍 200 且字段降级）通过（见 F2）
+- contracts/schemas、contracts/fixtures、contracts/routes.json 未被 P0.3 提交修改（见 F1）
+
+## 结论
+F1 PASS · F2 PASS · F3 PASS

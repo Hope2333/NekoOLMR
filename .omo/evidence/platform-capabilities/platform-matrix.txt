@@ -1,0 +1,420 @@
+# platform-matrix — 3 平台 × 2 架构 probe_all() 键集合/available 摘要（P0.3 T5）
+# 方法：monkeypatch sys.platform + platform.machine 后调 gateway.capabilities.probe_all()（每组合前 clear_cache()）；
+# 脚本 /tmp/opencode/platform_matrix.py（临时，不在仓库内）；未改仓库任何文件。
+# 实测日期 2026-12-29，HEAD 80173b2。
+
+## 键集合一致性
+全部 6 组合键集合一致（11 键）: chromium, compsize, ffmpeg, ffprobe, fs_mounts, git, gpu, paddle_worker, service_manager, xz, zfs
+
+## available 摘要表（True=T, F=False）
+| combo | gpu | fs_mounts | compsize | zfs | ffmpeg | ffprobe | git | chromium | xz | paddle_worker | service_manager |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| linux/x86_64 (linux/x86_64) | F(nonzero_exit) | T | F(missing_binary) | T | T | T | T | T | T | T | T |
+| linux/aarch64 (linux/aarch64) | F(nonzero_exit) | T | F(missing_binary) | T | T | T | T | T | T | T | T |
+| darwin/x86_64 (darwin/x86_64) | F(nonzero_exit) | F(not_supported_platform) | F(not_supported_platform) | T | T | T | T | F(missing_binary) | T | T | F(missing_binary) |
+| darwin/arm64 (darwin/arm64) | F(nonzero_exit) | F(not_supported_platform) | F(not_supported_platform) | T | T | T | T | F(missing_binary) | T | T | F(missing_binary) |
+| win32/x86_64 (win32/x86_64) | F(missing_binary) | F(not_supported_platform) | F(not_supported_platform) | F(not_supported_platform) | F(missing_binary) | F(missing_binary) | F(missing_binary) | F(missing_binary) | F(missing_binary) | F(not_supported_platform) | F(missing_binary) |
+| win32/arm64 (win32/arm64) | F(missing_binary) | F(not_supported_platform) | F(not_supported_platform) | F(not_supported_platform) | F(missing_binary) | F(missing_binary) | F(missing_binary) | F(missing_binary) | F(missing_binary) | F(not_supported_platform) | F(missing_binary) |
+
+## 原始 JSON
+```json
+[
+  {
+    "combo": "linux/x86_64",
+    "keys": [
+      "chromium",
+      "compsize",
+      "ffmpeg",
+      "ffprobe",
+      "fs_mounts",
+      "git",
+      "gpu",
+      "paddle_worker",
+      "service_manager",
+      "xz",
+      "zfs"
+    ],
+    "platform_echo": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "available": {
+      "gpu": [
+        false,
+        "nonzero_exit"
+      ],
+      "fs_mounts": [
+        true,
+        null
+      ],
+      "compsize": [
+        false,
+        "missing_binary"
+      ],
+      "zfs": [
+        true,
+        null
+      ],
+      "ffmpeg": [
+        true,
+        null
+      ],
+      "ffprobe": [
+        true,
+        null
+      ],
+      "git": [
+        true,
+        null
+      ],
+      "chromium": [
+        true,
+        null
+      ],
+      "xz": [
+        true,
+        null
+      ],
+      "paddle_worker": [
+        true,
+        null
+      ],
+      "service_manager": [
+        true,
+        null
+      ]
+    }
+  },
+  {
+    "combo": "linux/aarch64",
+    "keys": [
+      "chromium",
+      "compsize",
+      "ffmpeg",
+      "ffprobe",
+      "fs_mounts",
+      "git",
+      "gpu",
+      "paddle_worker",
+      "service_manager",
+      "xz",
+      "zfs"
+    ],
+    "platform_echo": {
+      "os": "linux",
+      "arch": "aarch64"
+    },
+    "available": {
+      "gpu": [
+        false,
+        "nonzero_exit"
+      ],
+      "fs_mounts": [
+        true,
+        null
+      ],
+      "compsize": [
+        false,
+        "missing_binary"
+      ],
+      "zfs": [
+        true,
+        null
+      ],
+      "ffmpeg": [
+        true,
+        null
+      ],
+      "ffprobe": [
+        true,
+        null
+      ],
+      "git": [
+        true,
+        null
+      ],
+      "chromium": [
+        true,
+        null
+      ],
+      "xz": [
+        true,
+        null
+      ],
+      "paddle_worker": [
+        true,
+        null
+      ],
+      "service_manager": [
+        true,
+        null
+      ]
+    }
+  },
+  {
+    "combo": "darwin/x86_64",
+    "keys": [
+      "chromium",
+      "compsize",
+      "ffmpeg",
+      "ffprobe",
+      "fs_mounts",
+      "git",
+      "gpu",
+      "paddle_worker",
+      "service_manager",
+      "xz",
+      "zfs"
+    ],
+    "platform_echo": {
+      "os": "darwin",
+      "arch": "x86_64"
+    },
+    "available": {
+      "gpu": [
+        false,
+        "nonzero_exit"
+      ],
+      "fs_mounts": [
+        false,
+        "not_supported_platform"
+      ],
+      "compsize": [
+        false,
+        "not_supported_platform"
+      ],
+      "zfs": [
+        true,
+        null
+      ],
+      "ffmpeg": [
+        true,
+        null
+      ],
+      "ffprobe": [
+        true,
+        null
+      ],
+      "git": [
+        true,
+        null
+      ],
+      "chromium": [
+        false,
+        "missing_binary"
+      ],
+      "xz": [
+        true,
+        null
+      ],
+      "paddle_worker": [
+        true,
+        null
+      ],
+      "service_manager": [
+        false,
+        "missing_binary"
+      ]
+    }
+  },
+  {
+    "combo": "darwin/arm64",
+    "keys": [
+      "chromium",
+      "compsize",
+      "ffmpeg",
+      "ffprobe",
+      "fs_mounts",
+      "git",
+      "gpu",
+      "paddle_worker",
+      "service_manager",
+      "xz",
+      "zfs"
+    ],
+    "platform_echo": {
+      "os": "darwin",
+      "arch": "arm64"
+    },
+    "available": {
+      "gpu": [
+        false,
+        "nonzero_exit"
+      ],
+      "fs_mounts": [
+        false,
+        "not_supported_platform"
+      ],
+      "compsize": [
+        false,
+        "not_supported_platform"
+      ],
+      "zfs": [
+        true,
+        null
+      ],
+      "ffmpeg": [
+        true,
+        null
+      ],
+      "ffprobe": [
+        true,
+        null
+      ],
+      "git": [
+        true,
+        null
+      ],
+      "chromium": [
+        false,
+        "missing_binary"
+      ],
+      "xz": [
+        true,
+        null
+      ],
+      "paddle_worker": [
+        true,
+        null
+      ],
+      "service_manager": [
+        false,
+        "missing_binary"
+      ]
+    }
+  },
+  {
+    "combo": "win32/x86_64",
+    "keys": [
+      "chromium",
+      "compsize",
+      "ffmpeg",
+      "ffprobe",
+      "fs_mounts",
+      "git",
+      "gpu",
+      "paddle_worker",
+      "service_manager",
+      "xz",
+      "zfs"
+    ],
+    "platform_echo": {
+      "os": "win32",
+      "arch": "x86_64"
+    },
+    "available": {
+      "gpu": [
+        false,
+        "missing_binary"
+      ],
+      "fs_mounts": [
+        false,
+        "not_supported_platform"
+      ],
+      "compsize": [
+        false,
+        "not_supported_platform"
+      ],
+      "zfs": [
+        false,
+        "not_supported_platform"
+      ],
+      "ffmpeg": [
+        false,
+        "missing_binary"
+      ],
+      "ffprobe": [
+        false,
+        "missing_binary"
+      ],
+      "git": [
+        false,
+        "missing_binary"
+      ],
+      "chromium": [
+        false,
+        "missing_binary"
+      ],
+      "xz": [
+        false,
+        "missing_binary"
+      ],
+      "paddle_worker": [
+        false,
+        "not_supported_platform"
+      ],
+      "service_manager": [
+        false,
+        "missing_binary"
+      ]
+    }
+  },
+  {
+    "combo": "win32/arm64",
+    "keys": [
+      "chromium",
+      "compsize",
+      "ffmpeg",
+      "ffprobe",
+      "fs_mounts",
+      "git",
+      "gpu",
+      "paddle_worker",
+      "service_manager",
+      "xz",
+      "zfs"
+    ],
+    "platform_echo": {
+      "os": "win32",
+      "arch": "arm64"
+    },
+    "available": {
+      "gpu": [
+        false,
+        "missing_binary"
+      ],
+      "fs_mounts": [
+        false,
+        "not_supported_platform"
+      ],
+      "compsize": [
+        false,
+        "not_supported_platform"
+      ],
+      "zfs": [
+        false,
+        "not_supported_platform"
+      ],
+      "ffmpeg": [
+        false,
+        "missing_binary"
+      ],
+      "ffprobe": [
+        false,
+        "missing_binary"
+      ],
+      "git": [
+        false,
+        "missing_binary"
+      ],
+      "chromium": [
+        false,
+        "missing_binary"
+      ],
+      "xz": [
+        false,
+        "missing_binary"
+      ],
+      "paddle_worker": [
+        false,
+        "not_supported_platform"
+      ],
+      "service_manager": [
+        false,
+        "missing_binary"
+      ]
+    }
+  }
+]
+
+```
