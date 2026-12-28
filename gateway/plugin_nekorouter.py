@@ -251,6 +251,7 @@ def stats_view(cfg: dict[str, Any]) -> dict[str, Any]:
             "proxy": cfg.get("proxy") or "",
             "api_key": "public" if (cfg.get("api_key") or "") == "public" else "set",
             "opencode_version": cfg.get("opencode_version"),
+            "timeout_s": cfg.get("timeout_s"),
         },
     }
 

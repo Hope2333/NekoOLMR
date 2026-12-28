@@ -140,3 +140,28 @@ def test_upstream_url_dedupes_v1() -> None:
     assert nr.upstream_url(cfg, "v1/models") == "https://opencode.ai/zen/v1/models"
     assert nr.upstream_url(cfg, "v1/chat/completions") == "https://opencode.ai/zen/v1/chat/completions"
     assert nr.upstream_url(cfg, "models") == "https://opencode.ai/zen/v1/models"
+
+
+def test_status_upstream_exposes_timeout_s(client, monkeypatch):
+    """P2-9：status/stats_view 的 upstream 必须带真实 timeout_s，打开再保存不重置为 300。"""
+    c, reg = client
+    _enable(client)
+
+    async def fake_models(cfg):
+        return {"ok": True, "status": 200, "ms": 1, "count": 0, "models": []}
+
+    monkeypatch.setattr(nr, "fetch_models", fake_models)
+    r = c.post("/api/plugins/nekorouter/config", json={"timeout_s": 42})
+    assert r.status_code == 200, r.text
+    assert reg["plugins"]["nekorouter"]["config"]["timeout_s"] == 42
+    st = c.get("/api/plugins/nekorouter/status").json()["config"]
+    assert st["upstream"]["timeout_s"] == 42
+    cfg = c.get("/api/plugins/nekorouter/config").json()["config"]
+    assert cfg["timeout_s"] == 42
+
+
+def test_stats_view_timeout_s_default_and_custom():
+    default_cfg = nr.cfg_of({})
+    assert nr.stats_view(default_cfg)["upstream"]["timeout_s"] == 300
+    custom = nr.cfg_of({"plugins": {"nekorouter": {"config": {"timeout_s": 77}}}})
+    assert nr.stats_view(custom)["upstream"]["timeout_s"] == 77

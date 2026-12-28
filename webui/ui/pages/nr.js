@@ -69,7 +69,7 @@ function renderNrForm(conf) {
     <label class="frow"><span>代理</span><input data-nrk="proxy" value="${esc(c.proxy || "")}" placeholder="http://127.0.0.1:7890（留空=直连）"></label>
     <label class="frow"><span>API Key</span><input data-nrk="api_key" value="" placeholder="${c.api_key === "set" ? "已设置（留空不改）" : "public"}"></label>
     <label class="frow"><span>OpenCode 版本</span><input data-nrk="opencode_version" value="${esc(c.opencode_version || "")}" placeholder="1.18.30"></label>
-    <label class="frow"><span>读超时（秒）</span><input data-nrk="timeout_s" type="number" min="1" max="3600" value="${Number(c.timeout_s) || 300}"></label>`;
+    <label class="frow"><span>读超时（秒）</span><input data-nrk="timeout_s" type="number" min="1" max="3600" value="${esc(c.timeout_s ?? "")}"></label>`;
 }
 
 function renderNrModels(list) {
@@ -116,7 +116,7 @@ async function refreshNr() {
       proxy: pluginCfg.upstream.proxy,
       api_key: pluginCfg.upstream.api_key,
       opencode_version: pluginCfg.upstream.opencode_version,
-      timeout_s: 300,
+      timeout_s: pluginCfg.upstream.timeout_s,
     } : null);
     renderNrModels(pluginCfg.models);
     const hint = $("#nr-models-hint");
@@ -147,8 +147,16 @@ async function saveNrConfig() {
   for (const inp of document.querySelectorAll("[data-nrk]")) {
     const key = inp.dataset.nrk;
     const val = inp.value.trim();
-    if (key === "api_key" && !val) continue;
+    if (key === "api_key") {
+      if (val) patch[key] = val;
+      continue;
+    }
+    if (val === String(inp.defaultValue ?? "").trim()) continue;
     patch[key] = key === "timeout_s" ? Number(val) : val;
+  }
+  if (!Object.keys(patch).length) {
+    toast("配置未变更", "ok");
+    return;
   }
   try {
     await jsonFetch("/api/plugins/nekorouter/config", {
