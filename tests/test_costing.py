@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from gateway import costing
 
 MODELS = {
@@ -179,3 +181,63 @@ def test_aggregate_missing_keys_are_zero():
     assert empty["priced"] is False
     assert empty["priced_calls"] == 0
     assert empty["by_model"] == {}
+
+
+def test_aggregate_weighted_rollup_rows_snapshot():
+    # rollup 伪行：_weight 为原始调用数；金额是整桶汇总值（不再乘权重），计数要加权
+    rows = [
+        {"model": "parent", "ts": 1, "_weight": 10,
+         "cost_usd": 10.0, "cost_theo_usd": 20.0, "cost_priced": 1,
+         "cost_time_tier": "夜间优惠"},
+        {"model": "parent", "ts": 2,
+         "cost_usd": 1.0, "cost_theo_usd": 2.0, "cost_priced": 1,
+         "cost_time_tier": "标准"},
+    ]
+    agg = costing.aggregate(MODELS, rows)
+    assert agg["priced_calls"] == 11
+    assert agg["by_model"]["parent"]["priced_calls"] == 11
+    assert agg["by_time_tier"]["夜间优惠"]["calls"] == 10
+    assert agg["by_time_tier"]["夜间优惠"]["theoretical_usd"] == pytest.approx(20.0)
+    assert agg["by_time_tier"]["标准"]["calls"] == 1
+    # 金额保持汇总值，不因权重翻倍
+    assert agg["theoretical_usd"] == pytest.approx(22.0)
+    assert agg["actual_usd"] == pytest.approx(11.0)
+    assert agg["saved_usd"] == pytest.approx(11.0)
+    cur = agg["by_currency"]["USD"]
+    assert cur["calls"] == 11 and cur["priced_calls"] == 11
+    assert cur["theoretical_usd"] == pytest.approx(22.0)
+
+
+def test_aggregate_weighted_rollup_estimate_fallback():
+    # 无快照的伪行走 estimate 现算：token 字段已是整桶汇总，金额不乘权重
+    rows = [{"model": "parent", "ts": 1, "_weight": 10,
+             "tokens_prompt": 1_000_000}]
+    agg = costing.aggregate(MODELS, rows)
+    assert agg["theoretical_usd"] == pytest.approx(1.0)
+    assert agg["priced_calls"] == 10
+    assert agg["by_model"]["parent"]["priced_calls"] == 10
+    assert sum(t["calls"] for t in agg["by_time_tier"].values()) == 10
+    assert agg["by_currency"]["USD"]["calls"] == 10
+    assert agg["by_currency"]["USD"]["priced_calls"] == 10
+
+
+def test_aggregate_weighted_unpriced_row_counts_only_calls():
+    rows = [{"model": "no-cost", "ts": 1, "_weight": 5,
+             "tokens_prompt": 1_000_000}]
+    agg = costing.aggregate(MODELS, rows)
+    assert agg["priced"] is False
+    assert agg["priced_calls"] == 0
+    assert agg["by_model"]["no-cost"]["priced_calls"] == 0
+    assert sum(t["calls"] for t in agg["by_time_tier"].values()) == 5
+    assert agg["by_currency"]["USD"]["calls"] == 5
+    assert agg["by_currency"]["USD"]["priced_calls"] == 0
+
+
+def test_aggregate_without_weight_unchanged():
+    rows = [{"model": "parent", "ts": 1,
+             "cost_usd": 1.0, "cost_theo_usd": 2.0, "cost_priced": 1,
+             "cost_time_tier": "标准"}]
+    agg = costing.aggregate(MODELS, rows)
+    assert agg["priced_calls"] == 1
+    assert agg["by_time_tier"]["标准"]["calls"] == 1
+    assert agg["by_currency"]["USD"]["calls"] == 1

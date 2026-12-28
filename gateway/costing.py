@@ -428,6 +428,9 @@ def aggregate(models: Mapping, rows, rates: "Mapping | None" = None) -> dict:
     saved_native, actual_usd, theoretical_usd, saved_usd}}``（原生金额按模型
     ``cost.currency`` 累计；``calls`` 按行 ``_weight`` 加权）。``priced`` 表示至少
     一次调用命中了价格表；``priced_calls`` 为命中的调用数。
+    计数类字段（``by_time_tier[*].calls``、``by_model[*].priced_calls``、
+    ``total.priced_calls``、``by_currency[*].calls/priced_calls``）统一按行
+    ``_weight`` 加权；金额字段是行内/桶内汇总值，不再乘权重。
     """
     total = _empty_bucket()
     by_model: dict = {}
@@ -485,14 +488,14 @@ def aggregate(models: Mapping, rows, rates: "Mapping | None" = None) -> dict:
         tier_bucket = by_time_tier.setdefault(
             tier_key, {"calls": 0, "theoretical_usd": 0.0,
                        "actual_usd": 0.0, "saved_usd": 0.0})
-        tier_bucket["calls"] += 1
+        tier_bucket["calls"] += w
         for key in _MONEY_KEYS:
             tier_bucket[key] += est[key]
         if est["priced"]:
             bucket["priced"] = True
-            bucket["priced_calls"] += 1
+            bucket["priced_calls"] += w
             total["priced"] = True
-            total["priced_calls"] += 1
+            total["priced_calls"] += w
         for key in _MONEY_KEYS:
             total_raw[key] += est[key]
 
