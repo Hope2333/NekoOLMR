@@ -14,7 +14,7 @@ draft 2020-12 子集：仅 `type` / `required` / `properties` / `additionalPrope
 | `costing.schema.json` | `costing_estimate.json`、`costing_aggregate.json` | `gateway/costing.py:273` `estimate()`；`gateway/costing.py:415` `aggregate()`（含 `_empty_bucket` L352） |
 | `metrics.schema.json` | `ui_metrics.json` | `gateway/gateway.py:7796` `ui_metrics()` → `_metrics_agg()` L7603；字段取自活体 `/api/ui/metrics?window=3600` |
 | `analysis.schema.json` | `ui_analysis.json` | `gateway/gateway.py:7870` `ui_analysis()`；字段取自活体 `/api/ui/analysis?dim=model&window=3600` |
-| `overview.schema.json` | `ui_overview.json`、`ui_models.json` | `gateway/gateway.py:6655` `ui_overview()`；字段取自活体 `/api/ui/overview` |
+| `overview.schema.json` | `ui_overview.json`、`ui_models.json` | `gateway/gateway.py:6655` `ui_overview()`；字段取自活体 `/api/ui/overview`。`models.items` 是 `anyOf` 两分支：registry 模型（含 `name`+完整 `runtime`）或插件注入模型（`plugin/free/provider_label`，`runtime` 为 `{online,available,plugin}`） |
 | `billing.schema.json` | `ui_billing.json` | `gateway/gateway.py:10259` `ui_billing()`（`_billing_cfg`）；字段取自活体 `/api/ui/billing` |
 | `settlement.schema.json` | `ui_settlement.json` | `gateway/gateway.py:10434` `ui_settlement()`；字段取自活体 `/api/ui/settlement` |
 | `net-status.schema.json` | `api_net_status.json` | `gateway/gateway.py:11142` `net_status()`；字段取自活体 `/api/net/status` |

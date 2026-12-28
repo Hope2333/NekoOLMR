@@ -61,7 +61,7 @@ P0.1 `contract-export` 已产出契约资产（`docs/CONTRACT.md` 89 路由、`c
 
 ### Wave 1 — 运行器骨架 + 只读探针（`--base` 模式）
 
-- [ ] 1. `tools/conformance.py` 骨架 + `contracts/conformance/probes.json`（只读探针组）+ `contracts/conformance/README.md` 初版
+- [x] 1. `tools/conformance.py` 骨架 + `contracts/conformance/probes.json`（只读探针组）+ `contracts/conformance/README.md` 初版
   - What to do:
     - `tools/conformance.py`（stdlib only）：CLI `--base URL | --impl python | --cmd TEMPLATE`、`--only id1,id2`、`--json-out PATH`、`--timeout N`；HTTP 用 `http.client`（保留原始字节以测 SSE/gzip，不自动解码）；`load_schema`/`validate` 复用 `tools/export_contract.py`（importlib 按路径加载，不复制校验器）。
     - `contracts/conformance/probes.json` 只读组（格式：`{version, probes:[{id, method, path, body?, headers?, expect:{status, schema?, schema_items?{path,schema}, keys?, fields?{dotted:value}, object?, etag?, sse?{...}, gzip?}}]}`）：

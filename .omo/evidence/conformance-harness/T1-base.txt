@@ -55,3 +55,15 @@ probes.json OK: total=14 ids=['health', 'root', 'v1_models', 'v1beta_models', 'u
 ### 5) 报告 JSON 抽样（/tmp/conf-base.json 摘要）
 {"impl": "base", "base": "http://127.0.0.1:8100", "started_at": "2026-12-28T15:35:09Z", "summary": {"total": 14, "passed": 13, "failed": 1}, "failed_probes": ["ui_overview"]}
   FAIL ui_overview [{"name": "schema:overview", "ok": false, "detail": "$.models[50]: 缺少必需键 'name'; $.models[50].runtime: 缺少必需键 'static'; $.models[50].runtime: 缺少必需键 'running'; $.models[50].runtime: 缺少必需键 'port'; $.models[50].runtime: 缺少必需键 'active'"}]
+
+### 6) 补修 overview.schema.json（models.items anyOf: registry + plugin 两分支）后复跑
+$ python3 tools/conformance.py --base http://127.0.0.1:8100 --json-out /tmp/conf-base.json
+PASS error_bad_json
+SUMMARY total=14 passed=14 failed=0
+EXIT=0
+$ python3 -c validate(overview schema, live)
+live_errors=0 fixture_errors=0
+$ pytest tests/test_contract_schemas.py tests/test_contract_export.py -q
+12 passed in 1.16s
+$ export_contract.py --check
+[check] OK：/home/miao/Projects/NekoOLMR/contracts/fixtures 与重新生成结果逐字节一致

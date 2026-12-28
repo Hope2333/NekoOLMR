@@ -1,295 +1,165 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://nekolmr.local/contracts/schemas/overview.schema.json",
-  "title": "NekoOLMR UI overview response",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
   "description": "/api/ui/overview 响应（gateway/gateway.py:6655 ui_overview）。字段名取自活体响应。models 条目同 model-card 并附 cfg/runtime。",
-  "type": "object",
-  "required": [
-    "service",
-    "uptime_seconds",
-    "default",
-    "gpu",
-    "t1",
-    "models",
-    "sessions",
-    "blacklist",
-    "probes",
-    "online",
-    "metrics",
-    "metrics24h"
-  ],
   "properties": {
-    "service": {"type": "string"},
-    "uptime_seconds": {"type": "number"},
-    "default": {"type": "string"},
-    "gpu": {
-      "type": "object",
-      "required": ["available", "error"],
-      "properties": {
-        "available": {"type": "boolean"},
-        "error": {"anyOf": [{"type": "string"}, {"type": "null"}]}
-      },
-      "additionalProperties": true
-    },
-    "t1": {
-      "type": "object",
-      "required": ["decision", "ladder", "history"],
-      "properties": {
-        "decision": {
-          "type": "object",
-          "required": [
-            "tier",
-            "ctx",
-            "need_mib",
-            "free_mib",
-            "budget_mib",
-            "want_ctx",
-            "running",
-            "vision",
-            "reasons",
-            "reserve_mib"
-          ],
-          "properties": {
-            "tier": {"type": "string"},
-            "ctx": {"type": "integer"},
-            "need_mib": {"type": "integer"},
-            "free_mib": {"type": "integer"},
-            "budget_mib": {"type": "integer"},
-            "want_ctx": {"type": "integer"},
-            "running": {"type": "integer"},
-            "vision": {"type": "boolean"},
-            "reasons": {"type": "array", "items": {"type": "string"}},
-            "reserve_mib": {"type": "integer"}
+    "blacklist": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "age_seconds": {
+            "type": "number"
           },
-          "additionalProperties": true
-        },
-        "ladder": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": [
-              "name",
-              "ctx",
-              "max_ctx",
-              "need_mib",
-              "fit",
-              "mmproj_mib",
-              "note",
-              "active"
-            ],
-            "properties": {
-              "name": {"type": "string"},
-              "ctx": {"type": "integer"},
-              "max_ctx": {"type": "integer"},
-              "need_mib": {"type": "integer"},
-              "fit": {"type": "boolean"},
-              "mmproj_mib": {"type": "integer"},
-              "note": {"type": "string"},
-              "active": {"type": "boolean"}
-            },
-            "additionalProperties": true
+          "backend": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
           }
         },
-        "history": {
-          "type": "array",
-          "items": {"type": "object"}
+        "required": [
+          "model",
+          "backend",
+          "age_seconds"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "default": {
+      "type": "string"
+    },
+    "gpu": {
+      "additionalProperties": true,
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
-      "additionalProperties": true
-    },
-    "models": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["id", "name", "object", "cfg", "runtime"],
-        "properties": {
-          "id": {"type": "string"},
-          "name": {"type": "string"},
-          "object": {"type": "string", "enum": ["model"]},
-          "created": {"type": "integer"},
-          "owned_by": {"type": "string"},
-          "context_length": {"type": "integer"},
-          "capabilities": {"type": "array", "items": {"type": "string"}},
-          "meta": {
-            "type": "object",
-            "properties": {
-              "parameters": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-              "quantization": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-              "backend": {"type": "string"},
-              "provider": {"anyOf": [{"type": "string"}, {"type": "null"}]}
-            },
-            "additionalProperties": true
-          },
-          "cfg": {
-            "type": "object",
-            "required": [
-              "backend",
-              "provider",
-              "ctx",
-              "quant",
-              "params",
-              "kind",
-              "estimate",
-              "host",
-              "file",
-              "vision"
-            ],
-            "properties": {
-              "backend": {"type": "string"},
-              "provider": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-              "ctx": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
-              "quant": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-              "params": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-              "kind": {"type": "string"},
-              "estimate": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-              "host": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-              "file": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-              "vision": {"type": "boolean"}
-            },
-            "additionalProperties": true
-          },
-          "runtime": {
-            "type": "object",
-            "required": [
-              "static",
-              "online",
-              "running",
-              "port",
-              "active",
-              "idle_seconds",
-              "cooldown_seconds",
-              "pid"
-            ],
-            "properties": {
-              "static": {"type": "boolean"},
-              "online": {"type": "boolean"},
-              "running": {"type": "boolean"},
-              "port": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
-              "active": {"type": "integer"},
-              "idle_seconds": {"type": "number"},
-              "cooldown_seconds": {"type": "number"},
-              "pid": {"anyOf": [{"type": "integer"}, {"type": "null"}]}
-            },
-            "additionalProperties": true
-          }
-        },
-        "additionalProperties": true
-      }
-    },
-    "sessions": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["sid", "backend", "age_seconds", "model"],
-        "properties": {
-          "sid": {"type": "string"},
-          "backend": {"type": "string"},
-          "age_seconds": {"type": "number"},
-          "model": {"type": "string"}
-        },
-        "additionalProperties": true
-      }
-    },
-    "blacklist": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["model", "backend", "age_seconds"],
-        "properties": {
-          "model": {"type": "string"},
-          "backend": {"type": "string"},
-          "age_seconds": {"type": "number"}
-        },
-        "additionalProperties": true
-      }
-    },
-    "probes": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "object",
-        "required": ["ok", "status", "ms"],
-        "properties": {
-          "ok": {"type": "boolean"},
-          "status": {"type": "integer"},
-          "ms": {"type": "number"}
-        },
-        "additionalProperties": true
-      }
-    },
-    "online": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "name",
-          "display_name",
-          "provider",
-          "provider_label",
-          "host",
-          "has_key",
-          "cooldown_seconds",
-          "state",
-          "calls",
-          "errors",
-          "rate_limits",
-          "p50_ms",
-          "p95_ms",
-          "last_status",
-          "last_call_age",
-          "probe"
-        ],
-        "properties": {
-          "name": {"type": "string"},
-          "display_name": {"type": "string"},
-          "provider": {"type": "string"},
-          "provider_label": {"type": "string"},
-          "host": {"type": "string"},
-          "has_key": {"type": "boolean"},
-          "cooldown_seconds": {"type": "number"},
-          "state": {"type": "string"},
-          "calls": {"type": "integer"},
-          "errors": {"type": "integer"},
-          "rate_limits": {"type": "integer"},
-          "p50_ms": {"type": "number"},
-          "p95_ms": {"type": "number"},
-          "last_status": {
-            "anyOf": [
-              {"type": "integer"},
-              {"type": "string"},
-              {"type": "null"}
-            ]
-          },
-          "last_call_age": {"anyOf": [{"type": "number"}, {"type": "null"}]},
-          "probe": {"anyOf": [{"type": "object"}, {"type": "null"}]}
-        },
-        "additionalProperties": true
-      }
+      "required": [
+        "available",
+        "error"
+      ],
+      "type": "object"
     },
     "metrics": {
-      "type": "object",
-      "required": ["entries", "max"],
+      "additionalProperties": true,
       "properties": {
-        "entries": {"type": "integer"},
-        "max": {"type": "integer"}
+        "entries": {
+          "type": "integer"
+        },
+        "max": {
+          "type": "integer"
+        }
       },
-      "additionalProperties": true
+      "required": [
+        "entries",
+        "max"
+      ],
+      "type": "object"
     },
     "metrics24h": {
-      "type": "object",
-      "required": ["window_seconds", "range", "summary", "cache", "cost"],
+      "additionalProperties": true,
       "properties": {
-        "window_seconds": {"type": "integer"},
+        "cache": {
+          "type": "object"
+        },
+        "cost": {
+          "type": "object"
+        },
         "range": {
-          "type": "object",
-          "required": ["since", "until"],
+          "additionalProperties": true,
           "properties": {
-            "since": {"anyOf": [{"type": "number"}, {"type": "null"}]},
-            "until": {"anyOf": [{"type": "number"}, {"type": "null"}]}
+            "since": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "until": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
           },
-          "additionalProperties": true
+          "required": [
+            "since",
+            "until"
+          ],
+          "type": "object"
         },
         "summary": {
-          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "avg_ms": {
+              "type": "number"
+            },
+            "by_backend": {
+              "type": "object"
+            },
+            "errors": {
+              "type": "integer"
+            },
+            "max_ms": {
+              "type": "number"
+            },
+            "p50_ms": {
+              "type": "number"
+            },
+            "p95_ms": {
+              "type": "number"
+            },
+            "status_buckets": {
+              "type": "object"
+            },
+            "tokens_cache_write": {
+              "type": "integer"
+            },
+            "tokens_cached": {
+              "type": "integer"
+            },
+            "tokens_in": {
+              "type": "integer"
+            },
+            "tokens_out": {
+              "type": "integer"
+            },
+            "tokens_per_sec": {
+              "type": "number"
+            },
+            "tokens_prompt": {
+              "type": "integer"
+            },
+            "tokens_reasoning": {
+              "type": "integer"
+            },
+            "tokens_total": {
+              "type": "integer"
+            },
+            "total": {
+              "type": "integer"
+            }
+          },
           "required": [
             "total",
             "errors",
@@ -308,31 +178,710 @@
             "tokens_cache_write",
             "tokens_reasoning"
           ],
-          "properties": {
-            "total": {"type": "integer"},
-            "errors": {"type": "integer"},
-            "avg_ms": {"type": "number"},
-            "p50_ms": {"type": "number"},
-            "p95_ms": {"type": "number"},
-            "max_ms": {"type": "number"},
-            "by_backend": {"type": "object"},
-            "status_buckets": {"type": "object"},
-            "tokens_per_sec": {"type": "number"},
-            "tokens_in": {"type": "integer"},
-            "tokens_out": {"type": "integer"},
-            "tokens_total": {"type": "integer"},
-            "tokens_prompt": {"type": "integer"},
-            "tokens_cached": {"type": "integer"},
-            "tokens_cache_write": {"type": "integer"},
-            "tokens_reasoning": {"type": "integer"}
-          },
-          "additionalProperties": true
+          "type": "object"
         },
-        "cache": {"type": "object"},
-        "cost": {"type": "object"}
+        "window_seconds": {
+          "type": "integer"
+        }
       },
-      "additionalProperties": true
+      "required": [
+        "window_seconds",
+        "range",
+        "summary",
+        "cache",
+        "cost"
+      ],
+      "type": "object"
+    },
+    "models": {
+      "items": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "properties": {
+              "capabilities": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "cfg": {
+                "additionalProperties": true,
+                "properties": {
+                  "backend": {
+                    "type": "string"
+                  },
+                  "ctx": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "estimate": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "file": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "host": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "params": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "provider": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "quant": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "vision": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "backend",
+                  "provider",
+                  "ctx",
+                  "quant",
+                  "params",
+                  "kind",
+                  "estimate",
+                  "host",
+                  "file",
+                  "vision"
+                ],
+                "type": "object"
+              },
+              "context_length": {
+                "type": "integer"
+              },
+              "created": {
+                "type": "integer"
+              },
+              "id": {
+                "type": "string"
+              },
+              "meta": {
+                "additionalProperties": true,
+                "properties": {
+                  "backend": {
+                    "type": "string"
+                  },
+                  "parameters": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "provider": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "quantization": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              "name": {
+                "type": "string"
+              },
+              "object": {
+                "enum": [
+                  "model"
+                ],
+                "type": "string"
+              },
+              "owned_by": {
+                "type": "string"
+              },
+              "runtime": {
+                "additionalProperties": true,
+                "properties": {
+                  "active": {
+                    "type": "integer"
+                  },
+                  "cooldown_seconds": {
+                    "type": "number"
+                  },
+                  "idle_seconds": {
+                    "type": "number"
+                  },
+                  "online": {
+                    "type": "boolean"
+                  },
+                  "pid": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "port": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "running": {
+                    "type": "boolean"
+                  },
+                  "static": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "static",
+                  "online",
+                  "running",
+                  "port",
+                  "active",
+                  "idle_seconds",
+                  "cooldown_seconds",
+                  "pid"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "object",
+              "cfg",
+              "runtime"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": true,
+            "properties": {
+              "capabilities": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "cfg": {
+                "additionalProperties": true,
+                "properties": {
+                  "backend": {
+                    "type": "string"
+                  },
+                  "ctx": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "estimate": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "file": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "host": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "params": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "provider": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "quant": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "vision": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "backend",
+                  "provider",
+                  "ctx",
+                  "quant",
+                  "params",
+                  "kind",
+                  "estimate",
+                  "host",
+                  "file",
+                  "vision"
+                ],
+                "type": "object"
+              },
+              "context_length": {
+                "type": "integer"
+              },
+              "created": {
+                "type": "integer"
+              },
+              "free": {
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "meta": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "object": {
+                "enum": [
+                  "model"
+                ],
+                "type": "string"
+              },
+              "owned_by": {
+                "type": "string"
+              },
+              "plugin": {
+                "type": "string"
+              },
+              "plugin_name": {
+                "type": "string"
+              },
+              "provider_label": {
+                "type": "string"
+              },
+              "runtime": {
+                "additionalProperties": true,
+                "properties": {
+                  "available": {
+                    "type": "boolean"
+                  },
+                  "online": {
+                    "type": "boolean"
+                  },
+                  "plugin": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "online",
+                  "available",
+                  "plugin"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "object",
+              "cfg",
+              "runtime",
+              "plugin"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "两类条目：registry 模型（含 name 与完整 runtime）或插件注入模型（plugin/free/provider_label，runtime 为插件健康态）"
+      },
+      "type": "array"
+    },
+    "online": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "calls": {
+            "type": "integer"
+          },
+          "cooldown_seconds": {
+            "type": "number"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "integer"
+          },
+          "has_key": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string"
+          },
+          "last_call_age": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "p50_ms": {
+            "type": "number"
+          },
+          "p95_ms": {
+            "type": "number"
+          },
+          "probe": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "provider_label": {
+            "type": "string"
+          },
+          "rate_limits": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "display_name",
+          "provider",
+          "provider_label",
+          "host",
+          "has_key",
+          "cooldown_seconds",
+          "state",
+          "calls",
+          "errors",
+          "rate_limits",
+          "p50_ms",
+          "p95_ms",
+          "last_status",
+          "last_call_age",
+          "probe"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "probes": {
+      "additionalProperties": {
+        "additionalProperties": true,
+        "properties": {
+          "ms": {
+            "type": "number"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "status",
+          "ms"
+        ],
+        "type": "object"
+      },
+      "type": "object"
+    },
+    "service": {
+      "type": "string"
+    },
+    "sessions": {
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "age_seconds": {
+            "type": "number"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "sid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sid",
+          "backend",
+          "age_seconds",
+          "model"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "t1": {
+      "additionalProperties": true,
+      "properties": {
+        "decision": {
+          "additionalProperties": true,
+          "properties": {
+            "budget_mib": {
+              "type": "integer"
+            },
+            "ctx": {
+              "type": "integer"
+            },
+            "free_mib": {
+              "type": "integer"
+            },
+            "need_mib": {
+              "type": "integer"
+            },
+            "reasons": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "reserve_mib": {
+              "type": "integer"
+            },
+            "running": {
+              "type": "integer"
+            },
+            "tier": {
+              "type": "string"
+            },
+            "vision": {
+              "type": "boolean"
+            },
+            "want_ctx": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "tier",
+            "ctx",
+            "need_mib",
+            "free_mib",
+            "budget_mib",
+            "want_ctx",
+            "running",
+            "vision",
+            "reasons",
+            "reserve_mib"
+          ],
+          "type": "object"
+        },
+        "history": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "ladder": {
+          "items": {
+            "additionalProperties": true,
+            "properties": {
+              "active": {
+                "type": "boolean"
+              },
+              "ctx": {
+                "type": "integer"
+              },
+              "fit": {
+                "type": "boolean"
+              },
+              "max_ctx": {
+                "type": "integer"
+              },
+              "mmproj_mib": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "need_mib": {
+                "type": "integer"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "ctx",
+              "max_ctx",
+              "need_mib",
+              "fit",
+              "mmproj_mib",
+              "note",
+              "active"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "decision",
+        "ladder",
+        "history"
+      ],
+      "type": "object"
+    },
+    "uptime_seconds": {
+      "type": "number"
     }
   },
-  "additionalProperties": true
+  "required": [
+    "service",
+    "uptime_seconds",
+    "default",
+    "gpu",
+    "t1",
+    "models",
+    "sessions",
+    "blacklist",
+    "probes",
+    "online",
+    "metrics",
+    "metrics24h"
+  ],
+  "title": "NekoOLMR UI overview response",
+  "type": "object"
 }
