@@ -59,7 +59,7 @@
 
 ### Wave 2 — Schema 契约
 
-- [ ] 2. JSON Schema 文件族 `contracts/schemas/*.json`
+- [x] 2. JSON Schema 文件族 `contracts/schemas/*.json`
   - What to do: 新建 10 个 schema（draft 2020-12 子集：`type/required/properties/additionalProperties/items/enum/anyOf`）：`error.schema.json`（三种错误体）、`model-card.schema.json`（/v1/models 条目）、`registry.schema.json`（顶层键 + provider/model 必要字段，宽松允许扩展）、`costing.schema.json`（estimate/aggregate 输出）、`metrics.schema.json`（/api/ui/metrics 响应含 summary/series/sessions）、`analysis.schema.json`、`overview.schema.json`、`billing.schema.json`、`settlement.schema.json`、`net-status.schema.json`。字段名必须来自源码/实测（不得凭空）；`contracts/schemas/README.md` 列每个 schema 对应哪个 fixture 与出处函数/行号。
   - Acceptance: 10 个文件均 `json.load` 成功且含 `$schema`/`type`/`properties`；每个 schema 至少被 Todo 3 的一个 fixture 校验（见 `schemas/README.md` 映射表）；`docs/CONTRACT.md` 索引列出 10 个文件名。
   - QA: `python -c` 遍历 `contracts/schemas/*.json` 断言 JSON 合法与必备键；`pytest tests/test_contract_schemas.py -q`。

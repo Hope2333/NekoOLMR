@@ -1,0 +1,12 @@
+# T1 路由清点
+$ python tools/route_inventory.py --check
+OK: routes.json 一致（count=89, decorator_lines=91）
+exit=0
+
+$ wc -l docs/CONTRACT.md contracts/routes.json
+  193 docs/CONTRACT.md
+  554 contracts/routes.json
+  747 总计
+
+$ route count vs CONTRACT.md
+routes 89 missing 0
