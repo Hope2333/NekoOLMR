@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from net import linkparser, store  # noqa: E402
+from net import genconfig, linkparser, store  # noqa: E402
 
 
 def _dumps(value: Any) -> str:
@@ -593,6 +593,167 @@ def _linkparser_parse_lines_cases() -> str:
     return _dumps(cases)
 
 
+# --- genconfig goldens (P2.1 T3) -------------------------------------------
+
+def _node_ss() -> dict[str, Any]:
+    return {
+        "name": "node-a",
+        "type": "ss",
+        "server": "example.com",
+        "port": 443,
+        "cipher": "aes-128-gcm",
+        "password": "test-secret",
+    }
+
+
+def _node_vmess() -> dict[str, Any]:
+    return {
+        "name": "node-b",
+        "type": "vmess",
+        "server": "vm.example.com",
+        "port": 8443,
+        "uuid": "test-uuid",
+        "alterId": 0,
+        "cipher": "auto",
+        "tls": True,
+        "servername": "sni.example.com",
+        "alpn": ["h2", "http/1.1"],
+        "network": "ws",
+        "ws-opts": {"path": "/ws-path", "headers": {"Host": "cdn.example.com"}},
+    }
+
+
+def _genconfig_cases() -> list[dict[str, Any]]:
+    """Golden scenarios for GenerateConfig/RenderYAML (dict order is meaningful)."""
+    cases: list[dict[str, Any]] = []
+
+    def add(
+        name: str,
+        bindings: dict[str, Any],
+        nodes: list[Any],
+        subscriptions: list[Any],
+        secret: str,
+        enhanced_mode: str = "fake-ip",
+        ports: dict[str, int] | None = None,
+    ) -> None:
+        cases.append(
+            {
+                "name": name,
+                "config": {
+                    "bindings": bindings,
+                    "nodes": nodes,
+                    "subscriptions": subscriptions,
+                },
+                "state": {"secret": secret},
+                "ports": ports,
+                "enhanced_mode": enhanced_mode,
+            }
+        )
+
+    add("minimal", {"muse": {"node": ""}}, [], [], "00" * 32)
+    add("zero_bindings", {}, [_node_ss()], [], "ab" * 32)
+    add(
+        "single_node_single_binding",
+        {"muse": {"node": "node-a"}},
+        [_node_ss()],
+        ["https://example.com/sub1"],
+        "ab" * 32,
+        enhanced_mode="redir-host",
+    )
+    add(
+        "multi_nodes_multi_bindings",
+        {
+            "muse": {"node": "node-a"},
+            "work": {"node": "pool:auto"},
+            "中文-组": {"node": "node-b"},
+        },
+        [_node_ss(), _node_vmess()],
+        ["https://example.com/sub1", "https://example.com/sub2"],
+        "ab" * 32,
+    )
+    add(
+        "special_char_binding",
+        {
+            "work: edge": {"node": ""},
+            "quote'name": {"node": ""},
+        },
+        [],
+        [],
+        "00" * 32,
+    )
+    add(
+        "ports_override",
+        {"muse": {"node": "node-a"}, "work": {"node": "pool:auto"}},
+        [_node_ss()],
+        [],
+        "ab" * 32,
+        ports={"muse": 7999, "work": 8000},
+    )
+    add(
+        "mihomo_override",
+        {"muse": {"node": "real-node"}},
+        [
+            {
+                "name": "wrapper-name",
+                "_mihomo": {
+                    "name": "real-node",
+                    "type": "trojan",
+                    "server": "t.example.com",
+                    "port": 443,
+                    "password": "pw",
+                    "sni": "sni.example.com",
+                },
+            }
+        ],
+        [],
+        "ab" * 32,
+    )
+    add(
+        "quoted_scalars",
+        {"muse": {"node": "node-q"}},
+        [
+            {
+                "name": "中文 节点",
+                "type": "ss",
+                "server": "example.com",
+                "port": 443,
+                "cipher": "00",
+                "password": "a: b",
+                "plugin": "obfs",
+                "plugin-opts": {"mode": "http", "host": "cdn.example.com"},
+            }
+        ],
+        ["https://example.com/sub?token=a&x=1"],
+        "ab" * 32,
+    )
+    add(
+        "zero_nodes_multi_bindings",
+        {"alpha": {"node": ""}, "beta": {"node": ""}},
+        [],
+        [],
+        "ab" * 32,
+        enhanced_mode="redir-host",
+    )
+    return cases
+
+
+_GENCONFIG_CASES = _genconfig_cases()
+
+
+def _genconfig_cases_json() -> str:
+    return json.dumps(_GENCONFIG_CASES, ensure_ascii=False, indent=2, sort_keys=False) + "\n"
+
+
+def _genconfig_yaml(case: dict[str, Any]) -> str:
+    cfg = genconfig.generate_config(
+        copy.deepcopy(case["config"]),
+        copy.deepcopy(case["state"]),
+        ports=case["ports"],
+        enhanced_mode=case["enhanced_mode"],
+    )
+    return genconfig.render_yaml(cfg)
+
+
 # Fixture generators: path (relative to repo root) -> text producer.
 # Later phases (P2.1 T3) append configgen fixtures here.
 GENERATORS: list[tuple[str, Any]] = [
@@ -603,7 +764,15 @@ GENERATORS: list[tuple[str, Any]] = [
     ("go/internal/store/testdata/default_model_entries.json", _default_model_entries),
     ("go/internal/linkparser/testdata/parse_line_cases.json", _linkparser_parse_line_cases),
     ("go/internal/linkparser/testdata/parse_lines_cases.json", _linkparser_parse_lines_cases),
+    ("go/internal/genconfig/testdata/cases.json", _genconfig_cases_json),
 ]
+GENERATORS.extend(
+    (
+        f"go/internal/genconfig/testdata/{case['name']}.yaml",
+        (lambda case=case: _genconfig_yaml(case)),
+    )
+    for case in _GENCONFIG_CASES
+)
 
 
 def main(argv: list[str] | None = None) -> int:

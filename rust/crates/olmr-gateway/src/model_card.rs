@@ -72,6 +72,12 @@ fn context_length(name: &str, cfg: &Value, models: &Map<String, Value>) -> i64 {
     }
 }
 
+/// vision 判定：`mmproj` 为真值或 `kind == "vision"`（对齐 `gateway/gateway.py`）。
+pub fn cfg_vision(cfg: &Value) -> bool {
+    truthy(cfg.get("mmproj"))
+        || cfg.get("kind").and_then(|k| k.as_str()) == Some("vision")
+}
+
 /// `model_card(name)`：逐字段对齐 `gateway/gateway.py` `model_card`。
 pub fn model_card(
     name: &str,
@@ -103,8 +109,7 @@ pub fn model_card(
     };
 
     let mut caps = vec![json!("completion"), json!("chat")];
-    let vision = truthy(cfg.get("mmproj"))
-        || cfg.get("kind").and_then(|k| k.as_str()) == Some("vision");
+    let vision = cfg_vision(cfg);
     if vision {
         caps.push(json!("vision"));
     }

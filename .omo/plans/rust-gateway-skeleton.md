@@ -145,7 +145,7 @@ P0.1 `contract-export` 已冻结对外契约资产（89 路由、10 schema、16 
 
 ### Wave 3 — 静态 `/ui` + `/outputs` + `/api/ui/overview` 最小骨架（含 gzip）
 
-- [ ] 3. 静态资源 `/ui` `/ui/assets/*` `/outputs` 与 `/api/ui/overview` 最小骨架（gzip + ETag）
+- [x] 3. 静态资源 `/ui` `/ui/assets/*` `/outputs` 与 `/api/ui/overview` 最小骨架（gzip + ETag）
   - What to do:
     - `src/static_ui.rs`：`WEBUI_DIR` = env `OLMR_WEBUI_DIR` 或 `CARGO_MANIFEST_DIR/../../webui`（运行时用可执行文件相对定位：`<repo>/webui`，与 `gateway/gateway.py:6177` 同源；D11 嵌入留 P5）。`GET /ui` 与 `GET /ui/`：读 `index.html`，把 `/ui/assets/<asset>` 改写为 `?v=<mtime>`（对齐 `gateway/gateway.py:6396-6411`）；文件缺失 → 503 `{"error":"webui not built","expected":"<path>"}`。`GET /ui/assets/{*path}`：`canonicalize` 后必须位于 webui 根内（越界/不存在 → 404 `{"error":"not found"}`）；`.js` 相对 import 改写 `?v=<mtime>`（对齐 `gateway/gateway.py:6564-6581`）；`Cache-Control: no-cache, must-revalidate`；媒体类型 `.css/.html/.js/其他 octet-stream`。`GET /outputs/{*path}`：目录 = env `GATEWAY_OUTPUT_DIR` 或 `<repo>/outputs`（`gateway/gateway.py:5277-5278`），同样做根目录包含校验，目录不存在时 404（`check_dir=False` 语义）。
     - `src/overview.rs`：`GET /api/ui/overview` 最小骨架，12 个 required 键齐备且过 `contracts/schemas/overview.schema.json`：

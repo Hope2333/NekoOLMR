@@ -1,0 +1,12 @@
+P1.1 T3 (rust static /ui /outputs + overview skeleton + gzip + etag)
+$ cargo test -p olmr-gateway -p olmr-registry --manifest-path rust/Cargo.toml
+  lib 10 passed; tests/readonly_api.rs 7 passed; tests/static_and_overview.rs 14 passed; olmr-registry 8 passed
+$ cargo build -p olmr-gateway --manifest-path rust/Cargo.toml  # Finished dev profile
+$ python tools/conformance.py --cmd "rust/target/debug/olmr-gateway --config {registry} --port {port}" --only health,root,v1_models,etag_304,ui_overview,gzip
+  PASS health / root / v1_models / ui_overview / etag_304 / gzip -> SUMMARY total=6 passed=6 failed=0
+$ curl http://127.0.0.1:8299/ui -> 200 ; /ui/ -> 200
+$ /api/ui/overview validate(overview.schema.json) -> [] ; models=50
+$ git diff --stat contracts/ -> empty
+$ cargo tree -p olmr-gateway --depth 1 -> axum, flate2, olmr-registry, serde, serde_json, sha1, tokio
+$ grep -n flate2 rust/DEPS.md -> 9,20,25 (sha1 19)
+Note: flate2 default-features=false features=["rust_backend"] (pure Rust, no zlib C).

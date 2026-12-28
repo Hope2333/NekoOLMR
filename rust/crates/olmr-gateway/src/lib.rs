@@ -7,6 +7,8 @@
 pub mod cli;
 pub mod etag;
 pub mod model_card;
+pub mod overview;
+pub mod static_ui;
 
 use axum::extract::State;
 use axum::http::{header, HeaderMap};
@@ -15,30 +17,55 @@ use axum::routing::get;
 use axum::{Json, Router};
 use olmr_registry::RegistryStore;
 use serde_json::{json, Value};
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Instant;
 
 /// 共享应用状态：registry 热读 + 网关名（`GATEWAY_NAME`）。
 #[derive(Clone)]
 pub struct AppState {
     pub store: Arc<RegistryStore>,
     pub gateway_name: String,
+    pub webui_dir: PathBuf,
+    pub outputs_dir: PathBuf,
+    pub started_at: Instant,
 }
 
 impl AppState {
     pub fn new(store: RegistryStore, gateway_name: impl Into<String>) -> Self {
+        let (webui_dir, outputs_dir) = static_ui::resolve_dirs();
+        Self::with_dirs(store, gateway_name, webui_dir, outputs_dir)
+    }
+
+    /// 显式指定静态目录（单测夹具用；不影响 env 解析路径）。
+    pub fn with_dirs(
+        store: RegistryStore,
+        gateway_name: impl Into<String>,
+        webui_dir: PathBuf,
+        outputs_dir: PathBuf,
+    ) -> Self {
         Self {
             store: Arc::new(store),
             gateway_name: gateway_name.into(),
+            webui_dir,
+            outputs_dir,
+            started_at: Instant::now(),
         }
     }
 }
 
-/// 构造路由器（`/`、`/health`、`/v1/models`）。
+/// 构造路由器（`/`、`/health`、`/v1/models`、静态 `/ui` `/outputs`、
+/// `/api/ui/overview`）。
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/", get(index))
         .route("/health", get(health))
         .route("/v1/models", get(v1_models))
+        .route("/ui", get(static_ui::ui_index))
+        .route("/ui/", get(static_ui::ui_index))
+        .route("/ui/assets/{*path}", get(static_ui::ui_asset))
+        .route("/outputs/{*path}", get(static_ui::outputs_asset))
+        .route("/api/ui/overview", get(overview::ui_overview))
         .with_state(state)
 }
 

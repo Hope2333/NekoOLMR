@@ -1,0 +1,260 @@
+[
+  {
+    "name": "minimal",
+    "config": {
+      "bindings": {
+        "muse": {
+          "node": ""
+        }
+      },
+      "nodes": [],
+      "subscriptions": []
+    },
+    "state": {
+      "secret": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "ports": null,
+    "enhanced_mode": "fake-ip"
+  },
+  {
+    "name": "zero_bindings",
+    "config": {
+      "bindings": {},
+      "nodes": [
+        {
+          "name": "node-a",
+          "type": "ss",
+          "server": "example.com",
+          "port": 443,
+          "cipher": "aes-128-gcm",
+          "password": "test-secret"
+        }
+      ],
+      "subscriptions": []
+    },
+    "state": {
+      "secret": "abababababababababababababababababababababababababababababababab"
+    },
+    "ports": null,
+    "enhanced_mode": "fake-ip"
+  },
+  {
+    "name": "single_node_single_binding",
+    "config": {
+      "bindings": {
+        "muse": {
+          "node": "node-a"
+        }
+      },
+      "nodes": [
+        {
+          "name": "node-a",
+          "type": "ss",
+          "server": "example.com",
+          "port": 443,
+          "cipher": "aes-128-gcm",
+          "password": "test-secret"
+        }
+      ],
+      "subscriptions": [
+        "https://example.com/sub1"
+      ]
+    },
+    "state": {
+      "secret": "abababababababababababababababababababababababababababababababab"
+    },
+    "ports": null,
+    "enhanced_mode": "redir-host"
+  },
+  {
+    "name": "multi_nodes_multi_bindings",
+    "config": {
+      "bindings": {
+        "muse": {
+          "node": "node-a"
+        },
+        "work": {
+          "node": "pool:auto"
+        },
+        "中文-组": {
+          "node": "node-b"
+        }
+      },
+      "nodes": [
+        {
+          "name": "node-a",
+          "type": "ss",
+          "server": "example.com",
+          "port": 443,
+          "cipher": "aes-128-gcm",
+          "password": "test-secret"
+        },
+        {
+          "name": "node-b",
+          "type": "vmess",
+          "server": "vm.example.com",
+          "port": 8443,
+          "uuid": "test-uuid",
+          "alterId": 0,
+          "cipher": "auto",
+          "tls": true,
+          "servername": "sni.example.com",
+          "alpn": [
+            "h2",
+            "http/1.1"
+          ],
+          "network": "ws",
+          "ws-opts": {
+            "path": "/ws-path",
+            "headers": {
+              "Host": "cdn.example.com"
+            }
+          }
+        }
+      ],
+      "subscriptions": [
+        "https://example.com/sub1",
+        "https://example.com/sub2"
+      ]
+    },
+    "state": {
+      "secret": "abababababababababababababababababababababababababababababababab"
+    },
+    "ports": null,
+    "enhanced_mode": "fake-ip"
+  },
+  {
+    "name": "special_char_binding",
+    "config": {
+      "bindings": {
+        "work: edge": {
+          "node": ""
+        },
+        "quote'name": {
+          "node": ""
+        }
+      },
+      "nodes": [],
+      "subscriptions": []
+    },
+    "state": {
+      "secret": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "ports": null,
+    "enhanced_mode": "fake-ip"
+  },
+  {
+    "name": "ports_override",
+    "config": {
+      "bindings": {
+        "muse": {
+          "node": "node-a"
+        },
+        "work": {
+          "node": "pool:auto"
+        }
+      },
+      "nodes": [
+        {
+          "name": "node-a",
+          "type": "ss",
+          "server": "example.com",
+          "port": 443,
+          "cipher": "aes-128-gcm",
+          "password": "test-secret"
+        }
+      ],
+      "subscriptions": []
+    },
+    "state": {
+      "secret": "abababababababababababababababababababababababababababababababab"
+    },
+    "ports": {
+      "muse": 7999,
+      "work": 8000
+    },
+    "enhanced_mode": "fake-ip"
+  },
+  {
+    "name": "mihomo_override",
+    "config": {
+      "bindings": {
+        "muse": {
+          "node": "real-node"
+        }
+      },
+      "nodes": [
+        {
+          "name": "wrapper-name",
+          "_mihomo": {
+            "name": "real-node",
+            "type": "trojan",
+            "server": "t.example.com",
+            "port": 443,
+            "password": "pw",
+            "sni": "sni.example.com"
+          }
+        }
+      ],
+      "subscriptions": []
+    },
+    "state": {
+      "secret": "abababababababababababababababababababababababababababababababab"
+    },
+    "ports": null,
+    "enhanced_mode": "fake-ip"
+  },
+  {
+    "name": "quoted_scalars",
+    "config": {
+      "bindings": {
+        "muse": {
+          "node": "node-q"
+        }
+      },
+      "nodes": [
+        {
+          "name": "中文 节点",
+          "type": "ss",
+          "server": "example.com",
+          "port": 443,
+          "cipher": "00",
+          "password": "a: b",
+          "plugin": "obfs",
+          "plugin-opts": {
+            "mode": "http",
+            "host": "cdn.example.com"
+          }
+        }
+      ],
+      "subscriptions": [
+        "https://example.com/sub?token=a&x=1"
+      ]
+    },
+    "state": {
+      "secret": "abababababababababababababababababababababababababababababababab"
+    },
+    "ports": null,
+    "enhanced_mode": "fake-ip"
+  },
+  {
+    "name": "zero_nodes_multi_bindings",
+    "config": {
+      "bindings": {
+        "alpha": {
+          "node": ""
+        },
+        "beta": {
+          "node": ""
+        }
+      },
+      "nodes": [],
+      "subscriptions": []
+    },
+    "state": {
+      "secret": "abababababababababababababababababababababababababababababababab"
+    },
+    "ports": null,
+    "enhanced_mode": "redir-host"
+  }
+]

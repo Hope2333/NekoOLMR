@@ -1,0 +1,38 @@
+# NekoRouter 生成的 mihomo 配置 — 由 net/genconfig.py 生成，勿手改。
+# 安全红线：所有监听端口显式绑定 127.0.0.1（顶层 bind-address 兜底 + 每 listener 显式写死）；
+# mihomo 的 listener listen 缺省绑 0.0.0.0（= LAN 暴露），故每个 listener 必须显式写 127.0.0.1。
+# DNS enhanced-mode: fake-ip — 代理绑定的域查询由节点侧解析，CN DNS 不再看到；
+# direct 绑定域名仍经 nameserver 解析（直连固有）。若 mihomo 不支持 fake-ip，
+# 验证门自动回退 enhanced-mode: redir-host 并记录回退。
+bind-address: 127.0.0.1
+mixed-port: 7890
+external-controller: 127.0.0.1:9090
+secret: '0000000000000000000000000000000000000000000000000000000000000000'
+geo-auto-update: false
+mode: rule
+log-level: info
+ipv6: false
+dns:
+  enable: true
+  nameserver:
+  - 223.5.5.5
+  - 119.29.29.29
+  ipv6: false
+  enhanced-mode: fake-ip
+proxies: []
+proxy-groups:
+- name: muse
+  type: select
+  proxies:
+  - DIRECT
+proxy-providers: {}
+rules:
+- MATCH,GLOBAL
+listeners:
+- name: muse
+  type: mixed
+  port: 7891
+  listen: 127.0.0.1
+  bind-address: 127.0.0.1
+  udp: true
+  proxy: muse

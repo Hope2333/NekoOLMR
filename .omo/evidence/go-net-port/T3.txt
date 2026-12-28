@@ -1,0 +1,12 @@
+P2.1 T3 (go genconfig + byte-equal emitters)
+$ cd go && go vet ./... && go test ./internal/genconfig/... -count=1 -> ok neko-olmr/go/internal/genconfig 0.024s
+$ go test ./internal/genconfig -run TestGoldenByteEqual -v -> 9 golden subtests PASS (minimal/zero_bindings/single_node_single_binding/multi_nodes_multi_bindings/special_char_binding/ports_override/mihomo_override/quoted_scalars/zero_nodes_multi_bindings)
+$ python tools/export_net_goldens.py --check -> exit 0
+$ CGO_ENABLED=0 go build ./... -> exit 0
+$ go test ./... -count=1 -> constants/genconfig/linkparser/store all ok
+$ cmp python render_yaml(generate_config(minimal)) / go run ./cmd/olmr-netctl genconfig -> 1147 vs 1147 bytes, identical
+$ CLI stdin cmp (中文 binding/multi node/ws-opts) -> OK
+$ _HEADER diff -> empty (6 lines identical)
+$ git diff --stat -- net/ -> empty
+Deviation: yaml.v3 cannot reproduce PyYAML indentless sequences / single-quote rules -> minimal PyYAML-compatible emitter in internal/genconfig/emit.go (no new deps).
+New: go/cmd/olmr-netctl/main.go (minimal genconfig subcommand, needed by plan acceptance cmp).
