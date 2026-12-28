@@ -1,0 +1,18 @@
+{
+  "available": false,
+  "ec_url": "http://127.0.0.1:9090",
+  "egress": {
+    "country": "",
+    "ip": "",
+    "ms": 0
+  },
+  "mixed_port": 7890,
+  "nodes": {
+    "alive": 0,
+    "selected": "",
+    "total": 0
+  },
+  "pid": null,
+  "running": false,
+  "updated_at": "T"
+}

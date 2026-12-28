@@ -1,0 +1,19 @@
+{
+  "available": false,
+  "note": "tokenizers 库不可用（neko-test venv）：仅记录可用性标记，count 为 null；在装了 tokenizers 的 venv（如 oxr）可真实计数。",
+  "samples": [
+    {
+      "count": null,
+      "text": "hello world"
+    },
+    {
+      "count": null,
+      "text": "模型上下文协议契约测试"
+    },
+    {
+      "count": null,
+      "text": "你好"
+    }
+  ],
+  "tokenizer": "deepseek_v4"
+}

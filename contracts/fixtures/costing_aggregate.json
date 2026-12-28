@@ -1,0 +1,65 @@
+{
+  "actual_usd": 0.544444,
+  "by_currency": {
+    "CNY": {
+      "actual_native": 2.804,
+      "actual_usd": 0.389444,
+      "calls": 1,
+      "priced_calls": 1,
+      "saved_native": 0.196,
+      "saved_usd": 0.027222,
+      "theoretical_native": 3.0,
+      "theoretical_usd": 0.416667
+    },
+    "USD": {
+      "actual_native": 0.155,
+      "actual_usd": 0.155,
+      "calls": 1,
+      "priced_calls": 1,
+      "saved_native": 0.0,
+      "saved_usd": 0.0,
+      "theoretical_native": 0.155,
+      "theoretical_usd": 0.155
+    }
+  },
+  "by_model": {
+    "deepseek-flash": {
+      "actual_usd": 0.389444,
+      "currency": "CNY",
+      "currency_rate": 7.2,
+      "priced": true,
+      "priced_calls": 1,
+      "saved_usd": 0.027222,
+      "theoretical_usd": 0.416667
+    },
+    "gemini-2.5-flash": {
+      "actual_usd": 0.155,
+      "currency": "USD",
+      "currency_rate": 1.0,
+      "priced": true,
+      "priced_calls": 1,
+      "saved_usd": 0.0,
+      "theoretical_usd": 0.155
+    }
+  },
+  "by_time_tier": {
+    "标准": {
+      "actual_usd": 0.155,
+      "calls": 1,
+      "saved_usd": 0.0,
+      "theoretical_usd": 0.155
+    },
+    "空闲": {
+      "actual_usd": 0.389444,
+      "calls": 1,
+      "saved_usd": 0.027222,
+      "theoretical_usd": 0.416667
+    }
+  },
+  "currency": "USD",
+  "currency_rate": 1.0,
+  "priced": true,
+  "priced_calls": 2,
+  "saved_usd": 0.027222,
+  "theoretical_usd": 0.571667
+}

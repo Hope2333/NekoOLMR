@@ -1,0 +1,2421 @@
+{
+  "count": 4,
+  "groups": [],
+  "providers": {
+    "api-agnes-ai-cn": {
+      "accounts": [
+        {
+          "key_path": "~/.secrets/agnes-cn-api-key",
+          "name": "主"
+        }
+      ],
+      "backend": "online",
+      "base_url": "https://api.agnes-ai.cn/v1",
+      "blueprint": "accelerate",
+      "builtin": true,
+      "display_name": "Agnes CN",
+      "enabled": true,
+      "health": null,
+      "id": "api-agnes-ai-cn",
+      "key_path": "~/.secrets/agnes-cn-api-key",
+      "models": {
+        "agnes-cn-2.5-pro": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/agnes-cn-api-key",
+              "name": "主"
+            }
+          ],
+          "backend": "online",
+          "base_url": "https://api.agnes-ai.cn/v1",
+          "blueprint": "accelerate",
+          "ctx": 1048576,
+          "ctx_source": "doc",
+          "display_name": "Agnes CN 2.5 Pro",
+          "key_path": "~/.secrets/agnes-cn-api-key",
+          "kind": "text",
+          "note": "Agnes CN（api.agnes-ai.cn）；ctx 待 key 后上游校准",
+          "overrides": [
+            "ctx",
+            "ctx_source",
+            "display_name",
+            "kind",
+            "note",
+            "provider",
+            "upstream_model"
+          ],
+          "provider": "agnes-cn",
+          "provider_display_name": "Agnes CN",
+          "proxy_mode": "direct",
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "upstream_model": "agnes-2.5-pro"
+        },
+        "agnes-cn-2.5-pro-beta": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/agnes-cn-api-key",
+              "name": "主"
+            }
+          ],
+          "backend": "online",
+          "base_url": "https://api.agnes-ai.cn/v1",
+          "blueprint": "accelerate",
+          "ctx": 1048576,
+          "ctx_source": "doc",
+          "display_name": "Agnes CN 2.5 Pro Beta",
+          "key_path": "~/.secrets/agnes-cn-api-key",
+          "kind": "text",
+          "note": "Agnes CN（api.agnes-ai.cn）；ctx 待 key 后上游校准",
+          "overrides": [
+            "ctx",
+            "ctx_source",
+            "display_name",
+            "kind",
+            "note",
+            "provider",
+            "upstream_model"
+          ],
+          "provider": "agnes-cn",
+          "provider_display_name": "Agnes CN",
+          "proxy_mode": "direct",
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "upstream_model": "agnes-2.5-pro-beta"
+        },
+        "agnes-cn-2.5-pro-theta": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/agnes-cn-api-key",
+              "name": "主"
+            }
+          ],
+          "backend": "online",
+          "base_url": "https://api.agnes-ai.cn/v1",
+          "blueprint": "accelerate",
+          "ctx": 1048576,
+          "ctx_source": "doc",
+          "display_name": "Agnes CN 2.5 Pro Theta",
+          "key_path": "~/.secrets/agnes-cn-api-key",
+          "kind": "text",
+          "note": "Agnes CN（api.agnes-ai.cn）；ctx 待 key 后上游校准",
+          "overrides": [
+            "ctx",
+            "ctx_source",
+            "display_name",
+            "kind",
+            "note",
+            "provider",
+            "upstream_model"
+          ],
+          "provider": "agnes-cn",
+          "provider_display_name": "Agnes CN",
+          "proxy_mode": "direct",
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "upstream_model": "agnes-2.5-pro-theta"
+        },
+        "agnes-cn-3.0-flash": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/agnes-cn-api-key",
+              "name": "主"
+            }
+          ],
+          "backend": "online",
+          "base_url": "https://api.agnes-ai.cn/v1",
+          "blueprint": "accelerate",
+          "ctx": 512000,
+          "ctx_source": "doc",
+          "display_name": "Agnes CN 3.0 Flash",
+          "key_path": "~/.secrets/agnes-cn-api-key",
+          "kind": "text",
+          "note": "Agnes CN（api.agnes-ai.cn）；ctx 待 key 后上游校准",
+          "overrides": [
+            "ctx",
+            "ctx_source",
+            "display_name",
+            "kind",
+            "note",
+            "provider",
+            "upstream_model"
+          ],
+          "provider": "agnes-cn",
+          "provider_display_name": "Agnes CN",
+          "proxy_mode": "direct",
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "upstream_model": "agnes-3.0-flash"
+        },
+        "agnes-cn-3.0-pro": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/agnes-cn-api-key",
+              "name": "主"
+            }
+          ],
+          "backend": "online",
+          "base_url": "https://api.agnes-ai.cn/v1",
+          "blueprint": "accelerate",
+          "ctx": 1048576,
+          "ctx_source": "doc",
+          "display_name": "Agnes CN 3.0 Pro",
+          "key_path": "~/.secrets/agnes-cn-api-key",
+          "kind": "text",
+          "note": "Agnes CN（api.agnes-ai.cn）；ctx 待 key 后上游校准",
+          "overrides": [
+            "ctx",
+            "ctx_source",
+            "display_name",
+            "kind",
+            "note",
+            "provider",
+            "upstream_model"
+          ],
+          "provider": "agnes-cn",
+          "provider_display_name": "Agnes CN",
+          "proxy_mode": "direct",
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "upstream_model": "agnes-3.0-pro"
+        },
+        "agnes-cn-sys1-1.0": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/agnes-cn-api-key",
+              "name": "主"
+            }
+          ],
+          "backend": "online",
+          "base_url": "https://api.agnes-ai.cn/v1",
+          "blueprint": "accelerate",
+          "ctx": 131072,
+          "ctx_source": "doc",
+          "display_name": "Agnes CN Sys1 1.0",
+          "key_path": "~/.secrets/agnes-cn-api-key",
+          "kind": "text",
+          "note": "Agnes CN（api.agnes-ai.cn）；ctx 待 key 后上游校准",
+          "overrides": [
+            "ctx",
+            "ctx_source",
+            "display_name",
+            "kind",
+            "note",
+            "provider",
+            "upstream_model"
+          ],
+          "provider": "agnes-cn",
+          "provider_display_name": "Agnes CN",
+          "proxy_mode": "direct",
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "upstream_model": "agnes-sys1-1.0"
+        }
+      },
+      "provider_display_name": "Agnes CN",
+      "provider_group": "",
+      "proxy_mode": "direct",
+      "retry": {
+        "budget": {
+          "max_parallel": 4,
+          "max_wall_s": 120,
+          "max_waves": 120
+        },
+        "hedge": {
+          "adaptive": false,
+          "delay_ms": 320,
+          "max_parallel": 4,
+          "n": 4
+        },
+        "ignore_retry_after": true,
+        "max": -1,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        }
+      }
+    },
+    "apihub-agnes-ai-com": {
+      "accounts": [
+        {
+          "key_path": "~/.secrets/agnes-api-key",
+          "name": "主"
+        },
+        {
+          "key_path": "~/.secrets/agnes-2-api-key",
+          "name": "GH:DLL2333"
+        }
+      ],
+      "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "blueprint": "accelerate",
+      "builtin": true,
+      "display_name": "Agnes AI",
+      "enabled": true,
+      "health": null,
+      "id": "apihub-agnes-ai-com",
+      "key_path": "~/.secrets/agnes-api-key;~/.secrets/agnes-2-api-key",
+      "models": {
+        "agnes-2.5-flash": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/agnes-api-key",
+              "name": "主"
+            },
+            {
+              "key_path": "~/.secrets/agnes-2-api-key",
+              "name": "GH:DLL2333"
+            }
+          ],
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://apihub.agnes-ai.com/v1",
+          "blueprint": "accelerate",
+          "cost": {
+            "input": 0,
+            "output": 0
+          },
+          "ctx": 512000,
+          "ctx_source": "models.dev",
+          "display_name": "Agnes AI",
+          "key_path": "~/.secrets/agnes-api-key;~/.secrets/agnes-2-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+          "overrides": [
+            "attachment",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "agnes",
+          "provider_display_name": "Agnes",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "on_error",
+          "reasoning": true,
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "tool_call": true,
+          "upstream_model": "agnes-2.5-flash"
+        },
+        "agnes-2.5-pro-alpha": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/agnes-api-key",
+              "name": "主"
+            },
+            {
+              "key_path": "~/.secrets/agnes-2-api-key",
+              "name": "GH:DLL2333"
+            }
+          ],
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://apihub.agnes-ai.com/v1",
+          "blueprint": "accelerate",
+          "cost": {
+            "cache_read": 0.0038,
+            "input": 0.45,
+            "output": 0.9
+          },
+          "ctx": 1000000,
+          "ctx_source": "models.dev",
+          "display_name": "Agnes AI",
+          "key_path": "~/.secrets/agnes-api-key;~/.secrets/agnes-2-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+          "overrides": [
+            "attachment",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "agnes",
+          "provider_display_name": "Agnes",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "on_error",
+          "reasoning": true,
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "tool_call": true,
+          "upstream_model": "agnes-2.5-pro-alpha"
+        },
+        "agnes-2.5-pro-beta": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/agnes-api-key",
+              "name": "主"
+            },
+            {
+              "key_path": "~/.secrets/agnes-2-api-key",
+              "name": "GH:DLL2333"
+            }
+          ],
+          "backend": "online",
+          "base_url": "https://apihub.agnes-ai.com/v1",
+          "blueprint": "accelerate",
+          "ctx": 1048576,
+          "ctx_source": "local",
+          "display_name": "Agnes AI",
+          "key_path": "~/.secrets/agnes-api-key;~/.secrets/agnes-2-api-key",
+          "kind": "text",
+          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+          "overrides": [
+            "ctx",
+            "ctx_source",
+            "kind",
+            "note",
+            "provider",
+            "upstream_model"
+          ],
+          "provider": "agnes",
+          "provider_display_name": "Agnes",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "on_error",
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "upstream_model": "agnes-2.5-pro-beta"
+        },
+        "agnes-3.0-flash": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/agnes-api-key",
+              "name": "主"
+            },
+            {
+              "key_path": "~/.secrets/agnes-2-api-key",
+              "name": "GH:DLL2333"
+            }
+          ],
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://apihub.agnes-ai.com/v1",
+          "blueprint": "accelerate",
+          "cost": {
+            "input": 0,
+            "output": 0
+          },
+          "ctx": 512000,
+          "ctx_source": "models.dev",
+          "display_name": "Agnes AI",
+          "group": "主力",
+          "key_path": "~/.secrets/agnes-api-key;~/.secrets/agnes-2-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+          "overrides": [
+            "attachment",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "group",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "agnes",
+          "provider_display_name": "Agnes",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "on_error",
+          "reasoning": true,
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "tool_call": true,
+          "upstream_model": "agnes-3.0-flash"
+        },
+        "agnes-3.0-pro": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/agnes-api-key",
+              "name": "主"
+            },
+            {
+              "key_path": "~/.secrets/agnes-2-api-key",
+              "name": "GH:DLL2333"
+            }
+          ],
+          "attachment": false,
+          "backend": "online",
+          "base_url": "https://apihub.agnes-ai.com/v1",
+          "blueprint": "accelerate",
+          "cost": {
+            "currency": "USD"
+          },
+          "ctx": 1048576,
+          "ctx_source": "local",
+          "display_name": "Agnes AI",
+          "key_path": "~/.secrets/agnes-api-key;~/.secrets/agnes-2-api-key",
+          "kind": "text",
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+          "overrides": [
+            "attachment",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "agnes",
+          "provider_display_name": "Agnes",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "on_error",
+          "reasoning": false,
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "tool_call": false,
+          "upstream_model": "agnes-3.0-pro"
+        }
+      },
+      "provider_display_name": "Agnes",
+      "provider_group": "",
+      "proxy": "http://127.0.0.1:7890",
+      "proxy_mode": "on_error",
+      "retry": {
+        "budget": {
+          "max_parallel": 4,
+          "max_wall_s": 120,
+          "max_waves": 120
+        },
+        "hedge": {
+          "adaptive": false,
+          "delay_ms": 320,
+          "max_parallel": 4,
+          "n": 4
+        },
+        "ignore_retry_after": true,
+        "max": -1,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        }
+      }
+    },
+    "generativelanguage-googleapis-com": {
+      "backend": "online",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "builtin": true,
+      "enabled": true,
+      "health": null,
+      "id": "generativelanguage-googleapis-com",
+      "key_path": "~/.secrets/gemini-api-key",
+      "models": {
+        "gemini-2.5-flash": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "canonical_model_id": "google/gemini-2.5-flash",
+          "cost": {
+            "cache_read": 0.03,
+            "input": 0.3,
+            "input_audio": 0.3,
+            "output": 2.5
+          },
+          "ctx": 1048576,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "audio",
+              "video",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "canonical_model_id",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemini-2.5-flash"
+        },
+        "gemini-2.5-flash-lite": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "cost": {
+            "cache_read": 0.01,
+            "input": 0.1,
+            "input_audio": 0.3,
+            "output": 0.4
+          },
+          "ctx": 1048576,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "audio",
+              "video",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemini-2.5-flash-lite"
+        },
+        "gemini-2.5-pro": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "canonical_model_id": "google/gemini-2.5-pro",
+          "cost": {
+            "cache_read": 0.15,
+            "context_over_200k": {
+              "cache_read": 0.25,
+              "input": 2.5,
+              "output": 15
+            },
+            "input": 1.5,
+            "input_audio": 1.5,
+            "output": 7.5,
+            "tiers": [
+              {
+                "cache_read": 0.25,
+                "input": 2.5,
+                "output": 15,
+                "tier": {
+                  "size": 200000,
+                  "type": "context"
+                }
+              }
+            ]
+          },
+          "ctx": 1048576,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "audio",
+              "video",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "canonical_model_id",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemini-2.5-pro"
+        },
+        "gemini-3.1-flash-lite": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "cost": {
+            "cache_read": 0.025,
+            "input": 0.25,
+            "input_audio": 0.5,
+            "output": 1.5
+          },
+          "ctx": 1048576,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemini-3.1-flash-lite"
+        },
+        "gemini-3.5-flash": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "cost": {
+            "cache_read": 0.15,
+            "input": 1.5,
+            "input_audio": 1.5,
+            "output": 7.5
+          },
+          "ctx": 1048576,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemini-3.5-flash"
+        },
+        "gemini-3.5-flash-lite": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "canonical_model_id": "google/gemini-3.5-flash-lite",
+          "cost": {
+            "cache_read": 0.03,
+            "input": 0.3,
+            "input_audio": 0.3,
+            "output": 2.5
+          },
+          "ctx": 1048576,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "canonical_model_id",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemini-3.5-flash-lite"
+        },
+        "gemini-3.6-flash": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "canonical_model_id": "google/gemini-3.6-flash",
+          "cost": {
+            "cache_read": 0.15,
+            "input": 1.5,
+            "input_audio": 1.5,
+            "output": 7.5
+          },
+          "ctx": 1048576,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "canonical_model_id",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemini-3.6-flash"
+        },
+        "gemini-3.7-flash": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "canonical_model_id": "google/gemini-3.7-flash",
+          "cost": {
+            "cache_read": 0.15,
+            "input": 1.5,
+            "input_audio": 1.5,
+            "output": 7.5
+          },
+          "ctx": 1048576,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "canonical_model_id",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemini-3.7-flash"
+        },
+        "gemini-3.8-flash": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "canonical_model_id": "google/gemini-3.8-flash",
+          "cost": {
+            "cache_read": 0.15,
+            "input": 1.5,
+            "input_audio": 1.5,
+            "output": 7.5
+          },
+          "ctx": 1048576,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "canonical_model_id",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemini-3.8-flash"
+        },
+        "gemini-flash-latest": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "cost": {
+            "cache_read": 0.15,
+            "input": 1.5,
+            "input_audio": 1.5,
+            "output": 7.5
+          },
+          "ctx": 1048576,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemini-flash-latest"
+        },
+        "gemini-flash-lite-latest": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "cost": {
+            "cache_read": 0.03,
+            "input": 0.3,
+            "input_audio": 0.3,
+            "output": 2.5
+          },
+          "ctx": 1048576,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemini-flash-lite-latest"
+        },
+        "gemini-omni-1.1-flash": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "canonical_model_id": "google/gemini-omni-1.1-flash",
+          "cost": {
+            "input": 1.5,
+            "output": 9
+          },
+          "ctx": 131072,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "pdf"
+            ],
+            "output": [
+              "text",
+              "video"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "canonical_model_id",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": false,
+          "upstream_model": "gemini-omni-1.1-flash"
+        },
+        "gemini-omni-1.2-flash": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "canonical_model_id": "google/gemini-omni-1.2-flash",
+          "cost": {
+            "input": 1.5,
+            "output": 9
+          },
+          "ctx": 131072,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "pdf"
+            ],
+            "output": [
+              "text",
+              "video"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "canonical_model_id",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": false,
+          "upstream_model": "gemini-omni-1.2-flash"
+        },
+        "gemini-omni-flash-preview": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "canonical_model_id": "google/gemini-omni-flash-preview",
+          "cost": {
+            "input": 1.5,
+            "input_audio": 1.5,
+            "output": 9
+          },
+          "ctx": 1000000,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 57920,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "pdf",
+              "video"
+            ],
+            "output": [
+              "text",
+              "video"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "canonical_model_id",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": false,
+          "upstream_model": "gemini-omni-flash-preview"
+        },
+        "gemini-pro-latest": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "canonical_model_id": "google/gemini-3.1-pro-preview",
+          "cost": {
+            "cache_read": 0.2,
+            "context_over_200k": {
+              "cache_read": 0.4,
+              "input": 4,
+              "output": 18
+            },
+            "input": 2,
+            "output": 12,
+            "tiers": [
+              {
+                "cache_read": 0.4,
+                "input": 4,
+                "output": 18,
+                "tier": {
+                  "size": 200000,
+                  "type": "context"
+                }
+              }
+            ]
+          },
+          "ctx": 1048576,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image",
+              "video",
+              "audio",
+              "pdf"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "canonical_model_id",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemini-pro-latest"
+        },
+        "gemma-4-26b-a4b-it": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "cost": {
+            "input": 0,
+            "output": 0
+          },
+          "ctx": 262144,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 32768,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemma-4-26b-a4b-it"
+        },
+        "gemma-4-31b-it": {
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "cost": {
+            "input": 0,
+            "output": 0
+          },
+          "ctx": 262144,
+          "ctx_source": "models.dev",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "max_output": 32768,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "Google AI Studio（OpenAI 兼容）。经 google-aistudio 后端透传",
+          "overrides": [
+            "attachment",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always",
+          "reasoning": true,
+          "tool_call": true,
+          "upstream_model": "gemma-4-31b-it"
+        },
+        "google-aistudio": {
+          "backend": "online",
+          "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+          "ctx": 1048576,
+          "ctx_source": "local",
+          "key_path": "~/.secrets/gemini-api-key",
+          "kind": "text",
+          "model_prefix": [
+            "gemini-",
+            "gemma-"
+          ],
+          "note": "在线后端（Google AI Studio，OpenAI 兼容端点；模型名透传）。proxy 指向本机 FlClash mixed-port；FlClash 未启动时快速失败",
+          "overrides": [
+            "ctx",
+            "ctx_source",
+            "kind",
+            "model_prefix",
+            "note",
+            "provider"
+          ],
+          "provider": "google-aistudio",
+          "provider_display_name": "Google AI Studio",
+          "proxy": "http://127.0.0.1:7890",
+          "proxy_mode": "always"
+        }
+      },
+      "provider_display_name": "Google AI Studio",
+      "provider_group": "",
+      "proxy": "http://127.0.0.1:7890",
+      "proxy_mode": "always"
+    },
+    "token-sensenova-cn": {
+      "accounts": [
+        {
+          "key_path": "~/.secrets/sensenova-api-key",
+          "name": "主"
+        },
+        {
+          "key_path": "~/.secrets/sensenova-cat2333-api-key",
+          "name": "Cat2333"
+        }
+      ],
+      "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "blueprint": "accelerate",
+      "builtin": true,
+      "enabled": true,
+      "health": null,
+      "id": "token-sensenova-cn",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "models": {
+        "deepseek-flash": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/sensenova-api-key",
+              "name": "主"
+            },
+            {
+              "key_path": "~/.secrets/sensenova-cat2333-api-key",
+              "name": "Cat2333"
+            }
+          ],
+          "aliases": [
+            {
+              "id": "deepseek-v4-flash",
+              "name": "DeepSeek V4.1 Flash"
+            },
+            {
+              "id": "deepseek-v4.1-flash",
+              "name": "DeepSeek V4.1 Flash"
+            },
+            {
+              "id": "deepseek-v4.1-flash-1017",
+              "name": "DeepSeek V4.1 Flash (1017)"
+            }
+          ],
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://token.sensenova.cn/v1",
+          "blueprint": "accelerate",
+          "canonical_model_id": "deepseek/deepseek-v4.1-flash-1017",
+          "cost": {
+            "cache_read": 0.04,
+            "currency": "CNY",
+            "holidays": [
+              "2026-01-01",
+              "2026-01-02",
+              "2026-01-03",
+              "2026-02-15",
+              "2026-02-16",
+              "2026-02-17",
+              "2026-02-18",
+              "2026-02-19",
+              "2026-02-20",
+              "2026-02-21",
+              "2026-02-22",
+              "2026-02-23",
+              "2026-04-04",
+              "2026-04-05",
+              "2026-04-06",
+              "2026-05-01",
+              "2026-05-02",
+              "2026-05-03",
+              "2026-05-04",
+              "2026-05-05",
+              "2026-06-19",
+              "2026-06-20",
+              "2026-06-21",
+              "2026-09-25",
+              "2026-09-26",
+              "2026-09-27",
+              "2026-10-01",
+              "2026-10-02",
+              "2026-10-03",
+              "2026-10-04",
+              "2026-10-05",
+              "2026-10-06",
+              "2026-10-07"
+            ],
+            "input": 2.0,
+            "note": "DeepSeek 官方价（CNY/百万 tokens）：高峰 输入2/输出8/缓存命中0.04；空闲=高峰一半；北京时间周一至周五 9-12/14-18 为高峰（法定节假日除外）",
+            "output": 8.0,
+            "reasoning": 8.0,
+            "time_tiers": [
+              {
+                "days": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "end": "T",
+                "name": "高峰",
+                "start": "T"
+              },
+              {
+                "days": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "end": "T",
+                "name": "高峰",
+                "start": "T"
+              },
+              {
+                "default": true,
+                "multiplier": 0.5,
+                "name": "空闲"
+              }
+            ],
+            "time_tz": "Asia/Shanghai"
+          },
+          "ctx": 1048576,
+          "ctx_source": "models.dev",
+          "display_name": "DeepSeek V4.1 Flash (1214)",
+          "key_path": "~/.secrets/sensenova-api-key",
+          "kind": "text",
+          "max_output": 393216,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "SenseNova TokenHub（OpenAI 兼容）。2026-12-18 公告：deepseek-flash 升级为 DeepSeek V4.1 Flash（1214 版），Model ID 不变。",
+          "overrides": [
+            "aliases",
+            "attachment",
+            "canonical_model_id",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "display_name",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "sensenova",
+          "provider_display_name": "SenseNova · Token Plan",
+          "proxy_mode": "direct",
+          "reasoning": true,
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "tool_call": true,
+          "upstream_model": "deepseek-flash"
+        },
+        "glm-5.3": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/sensenova-api-key",
+              "name": "主"
+            },
+            {
+              "key_path": "~/.secrets/sensenova-cat2333-api-key",
+              "name": "Cat2333"
+            }
+          ],
+          "attachment": false,
+          "backend": "online",
+          "base_url": "https://token.sensenova.cn/v1",
+          "blueprint": "accelerate",
+          "canonical_model_id": "zhipuai/glm-5.3",
+          "cost": {
+            "cache_read": 0.29879,
+            "cache_write": 0,
+            "input": 1.19516,
+            "output": 4.18306
+          },
+          "ctx": 1000000,
+          "ctx_source": "models.dev",
+          "display_name": "GLM 5.3",
+          "key_path": "~/.secrets/sensenova-api-key",
+          "kind": "text",
+          "max_output": 131072,
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
+          "overrides": [
+            "attachment",
+            "canonical_model_id",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "display_name",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "sensenova",
+          "provider_display_name": "SenseNova · Token Plan",
+          "proxy_mode": "direct",
+          "reasoning": true,
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "tool_call": true,
+          "upstream_model": "glm-5.3"
+        },
+        "sensenova-6.8-flash-lite": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/sensenova-api-key",
+              "name": "主"
+            },
+            {
+              "key_path": "~/.secrets/sensenova-cat2333-api-key",
+              "name": "Cat2333"
+            }
+          ],
+          "attachment": true,
+          "backend": "online",
+          "base_url": "https://token.sensenova.cn/v1",
+          "blueprint": "accelerate",
+          "cost": {
+            "cache_read": 0,
+            "input": 0,
+            "output": 0
+          },
+          "ctx": 262144,
+          "ctx_source": "models.dev",
+          "display_name": "SenseNova 6.8 Flash Lite",
+          "key_path": "~/.secrets/sensenova-api-key",
+          "kind": "text",
+          "max_output": 65536,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
+          "overrides": [
+            "attachment",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "display_name",
+            "kind",
+            "max_output",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "sensenova",
+          "provider_display_name": "SenseNova · Token Plan",
+          "proxy_mode": "direct",
+          "reasoning": true,
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "tool_call": true,
+          "upstream_model": "sensenova-6.8-flash-lite"
+        },
+        "sensenova-6.9-flash": {
+          "accounts": [
+            {
+              "key_path": "~/.secrets/sensenova-api-key",
+              "name": "主"
+            },
+            {
+              "key_path": "~/.secrets/sensenova-cat2333-api-key",
+              "name": "Cat2333"
+            }
+          ],
+          "aliases": [
+            {
+              "id": "sensenova-6.8-flash",
+              "name": "SenseNova 6.8 flash（兼容）"
+            }
+          ],
+          "attachment": false,
+          "backend": "online",
+          "base_url": "https://token.sensenova.cn/v1",
+          "blueprint": "accelerate",
+          "cost": {
+            "cache_read": 0.1,
+            "currency": "CNY",
+            "input": 1,
+            "output": 4
+          },
+          "ctx": 1048576,
+          "ctx_source": "local",
+          "display_name": "SenseNova 6.9 Flash",
+          "key_path": "~/.secrets/sensenova-api-key",
+          "kind": "text",
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "note": "SenseNova TokenHub（OpenAI 兼容）· 新一代多模态智能体模型",
+          "overrides": [
+            "aliases",
+            "attachment",
+            "cost",
+            "ctx",
+            "ctx_source",
+            "display_name",
+            "kind",
+            "modalities",
+            "note",
+            "provider",
+            "reasoning",
+            "tool_call",
+            "upstream_model"
+          ],
+          "provider": "sensenova",
+          "provider_display_name": "SenseNova · Token Plan",
+          "proxy_mode": "direct",
+          "reasoning": false,
+          "retry": {
+            "budget": {
+              "max_parallel": 4,
+              "max_wall_s": 120,
+              "max_waves": 120
+            },
+            "hedge": {
+              "adaptive": false,
+              "delay_ms": 320,
+              "max_parallel": 4,
+              "n": 4
+            },
+            "ignore_retry_after": true,
+            "max": -1,
+            "no_cooldown": true,
+            "on": {
+              "rate_limit": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "server": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ],
+              "timeout": [
+                {
+                  "kind": "retry",
+                  "wait_ms": 0
+                }
+              ]
+            }
+          },
+          "tool_call": false,
+          "upstream_model": "sensenova-6.9-flash"
+        }
+      },
+      "provider_display_name": "SenseNova · Token Plan",
+      "provider_group": "",
+      "proxy_mode": "direct",
+      "retry": {
+        "budget": {
+          "max_parallel": 4,
+          "max_wall_s": 120,
+          "max_waves": 120
+        },
+        "hedge": {
+          "adaptive": false,
+          "delay_ms": 320,
+          "max_parallel": 4,
+          "n": 4
+        },
+        "ignore_retry_after": true,
+        "max": -1,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        }
+      }
+    }
+  }
+}

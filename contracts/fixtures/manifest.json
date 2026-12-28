@@ -1,0 +1,22 @@
+{
+  "files": {
+    "api_net_status.json": "6fb0379c419541bc1a531d39d380a81ae5e15ca266fad74f0d4c466da7135bb7",
+    "bluegraph_compile_graph.json": "161defeffc67b98a4da271a6a484a751751860862613ee402cb11ad6765a72e8",
+    "costing_aggregate.json": "2dcc14581bae3979557865080e2f11b866840b4c170985264d19fa4940dc44cb",
+    "costing_estimate.json": "549b26ce17c5a94156a10f36a590f1aef3c9697daf256a6f2a1a41bdd7fb9806",
+    "error_not_found.json": "0ad6b5f7ae0bcb6ab81a37f2ede0bd169ec07f96f089dfdb9d2c6b8f0897e48f",
+    "model-card.deepseek-flash.json": "8122ecab3b2ef0068cbb6cef0f9ae7473ced54a07ff2c877d5125392c9cffb61",
+    "replay_golden.json": "f98acc8a29c1d22ada3b372c8fd416bbef5ab359a338ac4d60f29311b7f9b2ac",
+    "token_count.json": "98f20b47e5f0a0bd25490c6f5b3ea20bcb1bdf516ad0a4c4f8a8ed32601d1dd9",
+    "ui_analysis.json": "abf44187cd98fc386604263992cc654e7a1a9ac9d0bc361273f7ee4e9d18a301",
+    "ui_billing.json": "a8d15e8d15a1eb7efbf3f18fab4be9b7b8c71be1bb1c0a5ad59fb7af065c1721",
+    "ui_metrics.json": "651674a80ac1fe6050855ad54b317bc45de9b0407db8c5f93c91b0038c66416b",
+    "ui_models.json": "20ef2764d792254354eaa2ce83b8e0b55235bbf1ff4aafff383e80296fac62ad",
+    "ui_overview.json": "d6d1186616d84c914b7aa7ae73a4627cb4da415e2b60b77a34ab1a24d2542cd4",
+    "ui_providers.json": "e91157a67ba39885b34dbd96e901617285d8b181064055bcb3dd672c9b69e485",
+    "ui_settlement.json": "dd8d51ecb6d6f98b2720ab223636057c295964cb4717a11fd5dbd37872dabd70",
+    "v1_models.json": "095d3fb62b5713d812e7e72ea61964854bd903f9059ef5f3bdcfa2496e200dce"
+  },
+  "route_count": 89,
+  "schema_count": 10
+}

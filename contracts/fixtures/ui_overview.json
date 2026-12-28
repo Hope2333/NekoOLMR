@@ -1,0 +1,4101 @@
+{
+  "blacklist": [],
+  "default": "gemini-2.5-pro",
+  "gpu": {
+    "available": false,
+    "error": null
+  },
+  "metrics": {
+    "entries": 0,
+    "max": 4000
+  },
+  "metrics24h": {
+    "billing": {
+      "base": "USD",
+      "currency": "CNY",
+      "defaults": {
+        "CNY": 7.2,
+        "EUR": 0.92,
+        "GBP": 0.79,
+        "HKD": 7.8,
+        "JPY": 150.0
+      },
+      "fx": {
+        "error": null,
+        "fetched_at": 0,
+        "provider": "custom",
+        "source": "upstream",
+        "source_url": "https://open.er-api.com/v6/latest/USD",
+        "sources": {
+          "CNY": "upstream",
+          "EUR": "upstream",
+          "GBP": "upstream",
+          "HKD": "upstream",
+          "JPY": "upstream"
+        },
+        "stale": false,
+        "ttl_s": 21600.0,
+        "upstream_updated_at": 0
+      },
+      "fx_source": "upstream",
+      "rate": 7.2,
+      "rates": {
+        "CNY": 7.2,
+        "EUR": 0.92,
+        "GBP": 0.79,
+        "HKD": 7.8,
+        "JPY": 150.0,
+        "USD": 1.0
+      },
+      "symbol": "¥"
+    },
+    "cache": {
+      "cached_tokens": 0,
+      "hit_ratio": 0.0,
+      "priced_models": 0,
+      "prompt_tokens": 0,
+      "saved_tokens": 0,
+      "saved_usd_est": 0.0
+    },
+    "calls": [],
+    "calls_meta": {
+      "fields": [
+        "ts",
+        "status",
+        "ms",
+        "model",
+        "backend"
+      ],
+      "limit": 100,
+      "returned": 0,
+      "schema": "trimmed-v1",
+      "truncated": false
+    },
+    "cost": {
+      "actual_usd": 0.0,
+      "by_currency": {},
+      "by_model": {},
+      "by_time_tier": {},
+      "currency": "USD",
+      "currency_rate": 1.0,
+      "priced": false,
+      "priced_calls": 0,
+      "saved_usd": 0.0,
+      "theoretical_usd": 0.0
+    },
+    "range": {
+      "since": null,
+      "until": null
+    },
+    "retry": {
+      "budget_exhausted": 0,
+      "by_class": {},
+      "cooldown_disabled": 0,
+      "degenerate": 0,
+      "exhausted": 0,
+      "hedge_waves": 0,
+      "hedge_wins": 0,
+      "key_rotated": 0,
+      "local_limited": 0,
+      "net_bypass_retries": {
+        "by_provider": {},
+        "total": 0
+      },
+      "retries": 0,
+      "transport": 0
+    },
+    "rollup": [],
+    "series": [
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      },
+      {
+        "avg_ms": 0,
+        "errors": 0,
+        "n": 0,
+        "p95_ms": 0,
+        "tokens_cache_write": 0,
+        "tokens_cached": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "tokens_reasoning": 0,
+        "tokens_total": 0,
+        "ts": 0
+      }
+    ],
+    "series_meta": {
+      "bucket": 900,
+      "points": 98
+    },
+    "sessions": {
+      "active": 0,
+      "max_ctx": 0,
+      "top": [],
+      "tracked": 0,
+      "ttl_seconds": 1800.0
+    },
+    "summary": {
+      "avg_ms": 0,
+      "by_backend": {},
+      "errors": 0,
+      "max_ms": 0,
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "status_buckets": {
+        "client_error": 0,
+        "ok": 0,
+        "rate_limited": 0,
+        "server_error": 0
+      },
+      "tokens_cache_write": 0,
+      "tokens_cached": 0,
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "tokens_per_sec": 0.0,
+      "tokens_prompt": 0,
+      "tokens_reasoning": 0,
+      "tokens_total": 0,
+      "total": 0
+    },
+    "usage": [],
+    "window_seconds": 86400
+  },
+  "models": [
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "router",
+        "ctx": null,
+        "estimate": null,
+        "file": null,
+        "host": null,
+        "kind": "auto",
+        "params": null,
+        "provider": null,
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 262144,
+      "created": 0,
+      "id": "bonsai2-t1",
+      "meta": {
+        "backend": "router",
+        "parameters": null,
+        "provider": null,
+        "quantization": null
+      },
+      "name": "Bonsai2 T1（资源路由）",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat",
+        "vision"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 262144,
+        "estimate": "约 2780 MiB",
+        "file": "Ternary-Bonsai-2-2B-Q2_0.gguf",
+        "host": null,
+        "kind": "vision",
+        "params": "1.88B",
+        "provider": null,
+        "quant": "PQ2_0",
+        "vision": true
+      },
+      "context_length": 262144,
+      "created": 0,
+      "id": "bonsai-2b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "1.88B",
+        "provider": null,
+        "quantization": "PQ2_0"
+      },
+      "name": "bonsai-2b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat",
+        "vision"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 262144,
+        "estimate": "约 4975 MiB",
+        "file": "Ternary-Bonsai-2-4B-Q2_0.gguf",
+        "host": null,
+        "kind": "vision",
+        "params": "4.2B",
+        "provider": null,
+        "quant": "PQ2_0",
+        "vision": true
+      },
+      "context_length": 262144,
+      "created": 0,
+      "id": "bonsai-4b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "4.2B",
+        "provider": null,
+        "quantization": "PQ2_0"
+      },
+      "name": "bonsai-4b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat",
+        "vision"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 262144,
+        "estimate": "约 6020 MiB",
+        "file": "Ternary-Bonsai-2-9B-Q2_0.gguf",
+        "host": null,
+        "kind": "vision",
+        "params": "9B",
+        "provider": null,
+        "quant": "PQ2_0",
+        "vision": true
+      },
+      "context_length": 262144,
+      "created": 0,
+      "id": "bonsai-9b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "9B",
+        "provider": null,
+        "quantization": "PQ2_0"
+      },
+      "name": "bonsai-9b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 65536,
+        "estimate": "约 7487 MiB",
+        "file": "Ternary-Bonsai-2-27B-PTQ1_0.gguf",
+        "host": null,
+        "kind": "text",
+        "params": "27B",
+        "provider": null,
+        "quant": "PTQ1_0",
+        "vision": false
+      },
+      "context_length": 65536,
+      "created": 0,
+      "id": "bonsai-27b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "27B",
+        "provider": null,
+        "quantization": "PTQ1_0"
+      },
+      "name": "bonsai-27b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat",
+        "vision"
+      ],
+      "cfg": {
+        "backend": "static",
+        "ctx": 16384,
+        "estimate": "常驻约 3.1 GiB；与 27B 冲突时网关会自动驱逐",
+        "file": null,
+        "host": null,
+        "kind": "vision",
+        "params": null,
+        "provider": null,
+        "quant": null,
+        "vision": true
+      },
+      "context_length": 16384,
+      "created": 0,
+      "id": "oxr",
+      "meta": {
+        "backend": "static",
+        "parameters": null,
+        "provider": null,
+        "quantization": null
+      },
+      "name": "oxr",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": true,
+        "static": true
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 131072,
+        "estimate": null,
+        "file": "Ternary-Bonsai-2-27B-PTQ1_0.gguf",
+        "host": null,
+        "kind": "text",
+        "params": "26.9B",
+        "provider": null,
+        "quant": "PTQ1_0",
+        "vision": false
+      },
+      "context_length": 131072,
+      "created": 0,
+      "id": "bonsai-27b-long",
+      "meta": {
+        "backend": "llama",
+        "parameters": "26.9B",
+        "provider": null,
+        "quantization": "PTQ1_0"
+      },
+      "name": "bonsai-27b-long",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 131072,
+        "estimate": null,
+        "file": "Qwen3.5-4B-Q4_K_M.gguf",
+        "host": null,
+        "kind": "text",
+        "params": "4B",
+        "provider": null,
+        "quant": "Q4_K_M",
+        "vision": false
+      },
+      "context_length": 131072,
+      "created": 0,
+      "id": "qwen35-4b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "4B",
+        "provider": null,
+        "quantization": "Q4_K_M"
+      },
+      "name": "qwen35-4b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 32768,
+        "estimate": "约 1700 MiB",
+        "file": "edited-0.8b-bf16.gguf",
+        "host": null,
+        "kind": "text",
+        "params": "0.8B",
+        "provider": null,
+        "quant": "bf16",
+        "vision": false
+      },
+      "context_length": 32768,
+      "created": 0,
+      "id": "qwen35-08b-wsp",
+      "meta": {
+        "backend": "llama",
+        "parameters": "0.8B",
+        "provider": null,
+        "quantization": "bf16"
+      },
+      "name": "qwen35-08b-wsp",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 32768,
+        "estimate": "约 4800 MiB",
+        "file": "Ternary-Bonsai-2-9B-Q2_0.gguf",
+        "host": null,
+        "kind": "text",
+        "params": "9B",
+        "provider": null,
+        "quant": "Q2_0",
+        "vision": false
+      },
+      "context_length": 32768,
+      "created": 0,
+      "id": "bonsai-9b-fast",
+      "meta": {
+        "backend": "llama",
+        "parameters": "9B",
+        "provider": null,
+        "quantization": "Q2_0"
+      },
+      "name": "bonsai-9b-fast",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 131072,
+        "estimate": "约 6.1G 权重 + 0.65G KV",
+        "file": "LFM2.5-24B-A2B-H128-IQ2_XXS.gguf",
+        "host": null,
+        "kind": "text",
+        "params": "24B-A2B",
+        "provider": null,
+        "quant": "IQ2_XXS",
+        "vision": false
+      },
+      "context_length": 131072,
+      "created": 0,
+      "id": "lfm25-24b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "24B-A2B",
+        "provider": null,
+        "quantization": "IQ2_XXS"
+      },
+      "name": "lfm25-24b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 262144,
+        "estimate": "约 6.1G 权重 + 1.3G KV（YaRN x2）",
+        "file": "LFM2.5-24B-A2B-H128-IQ2_XXS.gguf",
+        "host": null,
+        "kind": "text",
+        "params": "24B-A2B",
+        "provider": null,
+        "quant": "IQ2_XXS",
+        "vision": false
+      },
+      "context_length": 262144,
+      "created": 0,
+      "id": "lfm25-24b-256k",
+      "meta": {
+        "backend": "llama",
+        "parameters": "24B-A2B",
+        "provider": null,
+        "quantization": "IQ2_XXS"
+      },
+      "name": "lfm25-24b-256k",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 131072,
+        "estimate": "约 6.8G 权重 + 0.65G KV",
+        "file": "LFM2.5-24B-A2B-H128-IQ2_S.gguf",
+        "host": null,
+        "kind": "text",
+        "params": "24B-A2B",
+        "provider": null,
+        "quant": "IQ2_S",
+        "vision": false
+      },
+      "context_length": 131072,
+      "created": 0,
+      "id": "lfm25-24b-hq",
+      "meta": {
+        "backend": "llama",
+        "parameters": "24B-A2B",
+        "provider": null,
+        "quantization": "IQ2_S"
+      },
+      "name": "lfm25-24b-hq",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 131072,
+        "estimate": "6.0G 权重 + 0.65G KV；注意力/embedding 6-bit，116K 检索 HIT",
+        "file": "LFM2.5-24B-A2B-H128-IQ2_XXS-attn6.gguf",
+        "host": null,
+        "kind": "text",
+        "params": "24B-A2B",
+        "provider": null,
+        "quant": "IQ2_XXS-attn6",
+        "vision": false
+      },
+      "context_length": 131072,
+      "created": 0,
+      "id": "lfm25-24b-lc",
+      "meta": {
+        "backend": "llama",
+        "parameters": "24B-A2B",
+        "provider": null,
+        "quantization": "IQ2_XXS-attn6"
+      },
+      "name": "lfm25-24b-lc",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 131072,
+        "estimate": "2.49G 权重；实测 84.3 t/s（+22% vs base 69.0）",
+        "file": "Ternary-Bonsai-2-9B-PQ2_0-MTP-Q8_0.gguf",
+        "host": null,
+        "kind": "text",
+        "params": "9B+nextn",
+        "provider": null,
+        "quant": "PQ2_0 trunk + Q8_0 MTP head",
+        "vision": false
+      },
+      "context_length": 131072,
+      "created": 0,
+      "id": "bonsai-9b-mtp",
+      "meta": {
+        "backend": "llama",
+        "parameters": "9B+nextn",
+        "provider": null,
+        "quantization": "PQ2_0 trunk + Q8_0 MTP head"
+      },
+      "name": "bonsai-9b-mtp",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 131072,
+        "estimate": "1.19G 权重；未实测加速比",
+        "file": "Ternary-Bonsai-2-4B-PQ2_0-MTP-Q8_0.gguf",
+        "host": null,
+        "kind": "text",
+        "params": "4B+nextn",
+        "provider": null,
+        "quant": "PQ2_0 trunk + Q8_0 MTP head",
+        "vision": false
+      },
+      "context_length": 131072,
+      "created": 0,
+      "id": "bonsai-4b-mtp",
+      "meta": {
+        "backend": "llama",
+        "parameters": "4B+nextn",
+        "provider": null,
+        "quantization": "PQ2_0 trunk + Q8_0 MTP head"
+      },
+      "name": "bonsai-4b-mtp",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "llama",
+        "ctx": 32768,
+        "estimate": "0.5G 权重；局部三值实验产品, 40x512 PPL≈未测",
+        "file": "q08-tern-b64-t4.gguf",
+        "host": null,
+        "kind": "text",
+        "params": "0.8B",
+        "provider": null,
+        "quant": "PTQ1_0 b64（仅 ffn_down 三值, ~5.07bpw）",
+        "vision": false
+      },
+      "context_length": 32768,
+      "created": 0,
+      "id": "q08-tern-08b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "0.8B",
+        "provider": null,
+        "quantization": "PTQ1_0 b64（仅 ffn_down 三值, ~5.07bpw）"
+      },
+      "name": "q08-tern-08b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": false,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "token.sensenova.cn",
+        "kind": "text",
+        "params": null,
+        "provider": "sensenova",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "deepseek-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "sensenova",
+        "quantization": null
+      },
+      "name": "DeepSeek V4.1 Flash (1214)",
+      "object": "model",
+      "owned_by": "NekoOLMR/sensenova",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1000000,
+        "estimate": null,
+        "file": null,
+        "host": "token.sensenova.cn",
+        "kind": "text",
+        "params": null,
+        "provider": "sensenova",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1000000,
+      "created": 0,
+      "id": "glm-5.3",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "sensenova",
+        "quantization": null
+      },
+      "name": "GLM 5.3",
+      "object": "model",
+      "owned_by": "NekoOLMR/sensenova",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "token.sensenova.cn",
+        "kind": "text",
+        "params": null,
+        "provider": "sensenova",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "sensenova-6.9-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "sensenova",
+        "quantization": null
+      },
+      "name": "SenseNova 6.9 Flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/sensenova",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 262144,
+        "estimate": null,
+        "file": null,
+        "host": "token.sensenova.cn",
+        "kind": "text",
+        "params": null,
+        "provider": "sensenova",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 262144,
+      "created": 0,
+      "id": "sensenova-6.8-flash-lite",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "sensenova",
+        "quantization": null
+      },
+      "name": "SenseNova 6.8 Flash Lite",
+      "object": "model",
+      "owned_by": "NekoOLMR/sensenova",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 512000,
+        "estimate": null,
+        "file": null,
+        "host": "apihub.agnes-ai.com",
+        "kind": "text",
+        "params": null,
+        "provider": "agnes",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 512000,
+      "created": 0,
+      "id": "agnes-2.5-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes",
+        "quantization": null
+      },
+      "name": "Agnes AI",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1000000,
+        "estimate": null,
+        "file": null,
+        "host": "apihub.agnes-ai.com",
+        "kind": "text",
+        "params": null,
+        "provider": "agnes",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1000000,
+      "created": 0,
+      "id": "agnes-2.5-pro-alpha",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes",
+        "quantization": null
+      },
+      "name": "Agnes AI",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "apihub.agnes-ai.com",
+        "kind": "text",
+        "params": null,
+        "provider": "agnes",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "agnes-2.5-pro-beta",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes",
+        "quantization": null
+      },
+      "name": "Agnes AI",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "apihub.agnes-ai.com",
+        "kind": "text",
+        "params": null,
+        "provider": "agnes",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "agnes-3.0-pro",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes",
+        "quantization": null
+      },
+      "name": "Agnes AI",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 512000,
+        "estimate": null,
+        "file": null,
+        "host": "apihub.agnes-ai.com",
+        "kind": "text",
+        "params": null,
+        "provider": "agnes",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 512000,
+      "created": 0,
+      "id": "agnes-3.0-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes",
+        "quantization": null
+      },
+      "name": "Agnes AI",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "google-aistudio",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "google-aistudio",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-2.5-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-2.5-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-2.5-flash-lite",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-2.5-flash-lite",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-2.5-pro",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-2.5-pro",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-3.1-flash-lite",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-3.1-flash-lite",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-3.5-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-3.5-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-3.5-flash-lite",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-3.5-flash-lite",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-3.6-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-3.6-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-3.7-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-3.7-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-3.8-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-3.8-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-flash-latest",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-flash-latest",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-flash-lite-latest",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-flash-lite-latest",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-pro-latest",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-pro-latest",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 131072,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 131072,
+      "created": 0,
+      "id": "gemini-omni-1.1-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-omni-1.1-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 131072,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 131072,
+      "created": 0,
+      "id": "gemini-omni-1.2-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-omni-1.2-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1000000,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1000000,
+      "created": 0,
+      "id": "gemini-omni-flash-preview",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-omni-flash-preview",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 262144,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 262144,
+      "created": 0,
+      "id": "gemma-4-26b-a4b-it",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemma-4-26b-a4b-it",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 262144,
+        "estimate": null,
+        "file": null,
+        "host": "generativelanguage.googleapis.com",
+        "kind": "text",
+        "params": null,
+        "provider": "google-aistudio",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 262144,
+      "created": 0,
+      "id": "gemma-4-31b-it",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemma-4-31b-it",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 512000,
+        "estimate": null,
+        "file": null,
+        "host": "api.agnes-ai.cn",
+        "kind": "text",
+        "params": null,
+        "provider": "agnes-cn",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 512000,
+      "created": 0,
+      "id": "agnes-cn-3.0-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes-cn",
+        "quantization": null
+      },
+      "name": "Agnes CN 3.0 Flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes-cn",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "api.agnes-ai.cn",
+        "kind": "text",
+        "params": null,
+        "provider": "agnes-cn",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "agnes-cn-3.0-pro",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes-cn",
+        "quantization": null
+      },
+      "name": "Agnes CN 3.0 Pro",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes-cn",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "api.agnes-ai.cn",
+        "kind": "text",
+        "params": null,
+        "provider": "agnes-cn",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "agnes-cn-2.5-pro",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes-cn",
+        "quantization": null
+      },
+      "name": "Agnes CN 2.5 Pro",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes-cn",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "api.agnes-ai.cn",
+        "kind": "text",
+        "params": null,
+        "provider": "agnes-cn",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "agnes-cn-2.5-pro-beta",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes-cn",
+        "quantization": null
+      },
+      "name": "Agnes CN 2.5 Pro Beta",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes-cn",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 1048576,
+        "estimate": null,
+        "file": null,
+        "host": "api.agnes-ai.cn",
+        "kind": "text",
+        "params": null,
+        "provider": "agnes-cn",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 1048576,
+      "created": 0,
+      "id": "agnes-cn-2.5-pro-theta",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes-cn",
+        "quantization": null
+      },
+      "name": "Agnes CN 2.5 Pro Theta",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes-cn",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "cfg": {
+        "backend": "online",
+        "ctx": 131072,
+        "estimate": null,
+        "file": null,
+        "host": "api.agnes-ai.cn",
+        "kind": "text",
+        "params": null,
+        "provider": "agnes-cn",
+        "quant": null,
+        "vision": false
+      },
+      "context_length": 131072,
+      "created": 0,
+      "id": "agnes-cn-sys1-1.0",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes-cn",
+        "quantization": null
+      },
+      "name": "Agnes CN Sys1 1.0",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes-cn",
+      "runtime": {
+        "active": 0,
+        "cooldown_seconds": 0,
+        "idle_seconds": 0,
+        "online": true,
+        "pid": null,
+        "port": null,
+        "running": false,
+        "static": false
+      }
+    }
+  ],
+  "online": [
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "DeepSeek V4.1 Flash (1214)",
+      "errors": 0,
+      "has_key": false,
+      "host": "token.sensenova.cn",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "deepseek-flash",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "sensenova",
+      "provider_label": "SenseNova · Token Plan",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "GLM 5.3",
+      "errors": 0,
+      "has_key": false,
+      "host": "token.sensenova.cn",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "glm-5.3",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "sensenova",
+      "provider_label": "SenseNova · Token Plan",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "SenseNova 6.9 Flash",
+      "errors": 0,
+      "has_key": false,
+      "host": "token.sensenova.cn",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "sensenova-6.9-flash",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "sensenova",
+      "provider_label": "SenseNova · Token Plan",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "SenseNova 6.8 Flash Lite",
+      "errors": 0,
+      "has_key": false,
+      "host": "token.sensenova.cn",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "sensenova-6.8-flash-lite",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "sensenova",
+      "provider_label": "SenseNova · Token Plan",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "Agnes AI",
+      "errors": 0,
+      "has_key": false,
+      "host": "apihub.agnes-ai.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "agnes-2.5-flash",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "agnes",
+      "provider_label": "Agnes",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "Agnes AI",
+      "errors": 0,
+      "has_key": false,
+      "host": "apihub.agnes-ai.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "agnes-2.5-pro-alpha",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "agnes",
+      "provider_label": "Agnes",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "Agnes AI",
+      "errors": 0,
+      "has_key": false,
+      "host": "apihub.agnes-ai.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "agnes-2.5-pro-beta",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "agnes",
+      "provider_label": "Agnes",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "Agnes AI",
+      "errors": 0,
+      "has_key": false,
+      "host": "apihub.agnes-ai.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "agnes-3.0-pro",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "agnes",
+      "provider_label": "Agnes",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "Agnes AI",
+      "errors": 0,
+      "has_key": false,
+      "host": "apihub.agnes-ai.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "agnes-3.0-flash",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "agnes",
+      "provider_label": "Agnes",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "google-aistudio",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "google-aistudio",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-2.5-flash",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-2.5-flash",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-2.5-flash-lite",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-2.5-flash-lite",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-2.5-pro",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-2.5-pro",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-3.1-flash-lite",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-3.1-flash-lite",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-3.5-flash",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-3.5-flash",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-3.5-flash-lite",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-3.5-flash-lite",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-3.6-flash",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-3.6-flash",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-3.7-flash",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-3.7-flash",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-3.8-flash",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-3.8-flash",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-flash-latest",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-flash-latest",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-flash-lite-latest",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-flash-lite-latest",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-pro-latest",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-pro-latest",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-omni-1.1-flash",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-omni-1.1-flash",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-omni-1.2-flash",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-omni-1.2-flash",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemini-omni-flash-preview",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemini-omni-flash-preview",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemma-4-26b-a4b-it",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemma-4-26b-a4b-it",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "gemma-4-31b-it",
+      "errors": 0,
+      "has_key": false,
+      "host": "generativelanguage.googleapis.com",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "gemma-4-31b-it",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "google-aistudio",
+      "provider_label": "Google AI Studio",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "Agnes CN 3.0 Flash",
+      "errors": 0,
+      "has_key": false,
+      "host": "api.agnes-ai.cn",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "agnes-cn-3.0-flash",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "agnes-cn",
+      "provider_label": "Agnes CN",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "Agnes CN 3.0 Pro",
+      "errors": 0,
+      "has_key": false,
+      "host": "api.agnes-ai.cn",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "agnes-cn-3.0-pro",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "agnes-cn",
+      "provider_label": "Agnes CN",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "Agnes CN 2.5 Pro",
+      "errors": 0,
+      "has_key": false,
+      "host": "api.agnes-ai.cn",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "agnes-cn-2.5-pro",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "agnes-cn",
+      "provider_label": "Agnes CN",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "Agnes CN 2.5 Pro Beta",
+      "errors": 0,
+      "has_key": false,
+      "host": "api.agnes-ai.cn",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "agnes-cn-2.5-pro-beta",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "agnes-cn",
+      "provider_label": "Agnes CN",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "Agnes CN 2.5 Pro Theta",
+      "errors": 0,
+      "has_key": false,
+      "host": "api.agnes-ai.cn",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "agnes-cn-2.5-pro-theta",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "agnes-cn",
+      "provider_label": "Agnes CN",
+      "rate_limits": 0,
+      "state": "idle"
+    },
+    {
+      "calls": 0,
+      "cooldown_seconds": 0,
+      "display_name": "Agnes CN Sys1 1.0",
+      "errors": 0,
+      "has_key": false,
+      "host": "api.agnes-ai.cn",
+      "last_call_age": null,
+      "last_status": null,
+      "name": "agnes-cn-sys1-1.0",
+      "p50_ms": 0,
+      "p95_ms": 0,
+      "probe": null,
+      "provider": "agnes-cn",
+      "provider_label": "Agnes CN",
+      "rate_limits": 0,
+      "state": "idle"
+    }
+  ],
+  "probes": {},
+  "service": "NekoOLMR",
+  "sessions": [],
+  "t1": {
+    "decision": {
+      "budget_mib": -384,
+      "ctx": 8192,
+      "free_mib": 0,
+      "need_mib": 1498,
+      "reasons": [
+        "free=0MiB want_ctx=8192 running=0 vision=False budget=-384MiB",
+        "bonsai-27b min_ctx=8192 need>-384MiB",
+        "bonsai-9b min_ctx=8192 need>-384MiB",
+        "bonsai-4b min_ctx=8192 need>-384MiB",
+        "bonsai-2b min_ctx=8192 need>-384MiB",
+        "fallback bonsai-2b@8192 need=1498MiB（超预算，尽力而为）"
+      ],
+      "reserve_mib": 384,
+      "running": 0,
+      "tier": "bonsai-2b",
+      "vision": false,
+      "want_ctx": 8192
+    },
+    "history": [],
+    "ladder": [
+      {
+        "active": false,
+        "ctx": 0,
+        "fit": false,
+        "max_ctx": 65536,
+        "mmproj_mib": 0,
+        "name": "bonsai-27b",
+        "need_mib": 6385,
+        "note": ""
+      },
+      {
+        "active": false,
+        "ctx": 0,
+        "fit": false,
+        "max_ctx": 131072,
+        "mmproj_mib": 0,
+        "name": "bonsai-27b-long",
+        "need_mib": 5068,
+        "note": ""
+      },
+      {
+        "active": false,
+        "ctx": 0,
+        "fit": false,
+        "max_ctx": 262144,
+        "mmproj_mib": 595,
+        "name": "bonsai-9b",
+        "need_mib": 2656,
+        "note": ""
+      },
+      {
+        "active": false,
+        "ctx": 0,
+        "fit": false,
+        "max_ctx": 262144,
+        "mmproj_mib": 349,
+        "name": "bonsai-4b",
+        "need_mib": 2184,
+        "note": ""
+      },
+      {
+        "active": true,
+        "ctx": 0,
+        "fit": false,
+        "max_ctx": 262144,
+        "mmproj_mib": 347,
+        "name": "bonsai-2b",
+        "need_mib": 1498,
+        "note": ""
+      }
+    ]
+  },
+  "uptime_seconds": 0
+}

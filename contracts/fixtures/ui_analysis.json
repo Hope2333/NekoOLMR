@@ -1,0 +1,101 @@
+{
+  "avg_ms": 0,
+  "billing": {
+    "base": "USD",
+    "currency": "CNY",
+    "defaults": {
+      "CNY": 7.2,
+      "EUR": 0.92,
+      "GBP": 0.79,
+      "HKD": 7.8,
+      "JPY": 150.0
+    },
+    "fx": {
+      "error": null,
+      "fetched_at": 0,
+      "provider": "custom",
+      "source": "upstream",
+      "source_url": "https://open.er-api.com/v6/latest/USD",
+      "sources": {
+        "CNY": "upstream",
+        "EUR": "upstream",
+        "GBP": "upstream",
+        "HKD": "upstream",
+        "JPY": "upstream"
+      },
+      "stale": false,
+      "ttl_s": 21600.0,
+      "upstream_updated_at": 0
+    },
+    "fx_source": "upstream",
+    "rate": 7.2,
+    "rates": {
+      "CNY": 7.2,
+      "EUR": 0.92,
+      "GBP": 0.79,
+      "HKD": 7.8,
+      "JPY": 150.0,
+      "USD": 1.0
+    },
+    "symbol": "¥"
+  },
+  "bucket": 3600,
+  "cost": {
+    "actual_usd": 0.000392,
+    "by_currency": {
+      "CNY": {
+        "actual_native": 0.00282,
+        "actual_usd": 0.000392,
+        "calls": 2,
+        "theoretical_native": 0.003
+      }
+    },
+    "priced_calls": 2,
+    "saved_usd": 2.5e-05,
+    "theoretical_usd": 0.000417
+  },
+  "dim": "model",
+  "errors": 1,
+  "p95_ms": 0,
+  "rows": [
+    {
+      "avg_ms": 0,
+      "cost_actual": 0.000392,
+      "cost_actual_native": 0.00282,
+      "cost_currency": "CNY",
+      "cost_saved": 2.5e-05,
+      "cost_theoretical": 0.000417,
+      "cost_theoretical_native": 0.003,
+      "errors": 1,
+      "key": "sensenova-6.9-flash",
+      "n": 2,
+      "p95_ms": 0,
+      "priced_calls": 2,
+      "tokens_cache_write": 0,
+      "tokens_cached": 200,
+      "tokens_in": 1000,
+      "tokens_out": 500,
+      "tokens_reasoning": 0,
+      "tokens_total": 1500
+    }
+  ],
+  "settlement": {
+    "by_currency": {
+      "CNY": {
+        "actual_native": 0.00282,
+        "actual_usd": 0.000392,
+        "calls": 2,
+        "theoretical_native": 0.003
+      }
+    }
+  },
+  "since": 0,
+  "tokens_cache_write": 0,
+  "tokens_cached": 200,
+  "tokens_prompt": 1000,
+  "tokens_reasoning": 0,
+  "tokens_total": 1500,
+  "total": 2,
+  "until": 0,
+  "window": 172800
+}

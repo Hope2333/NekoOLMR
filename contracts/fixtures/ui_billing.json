@@ -1,0 +1,39 @@
+{
+  "base": "USD",
+  "currency": "CNY",
+  "defaults": {
+    "CNY": 7.2,
+    "EUR": 0.92,
+    "GBP": 0.79,
+    "HKD": 7.8,
+    "JPY": 150.0
+  },
+  "fx": {
+    "error": null,
+    "fetched_at": 0,
+    "provider": "custom",
+    "source": "upstream",
+    "source_url": "https://open.er-api.com/v6/latest/USD",
+    "sources": {
+      "CNY": "upstream",
+      "EUR": "upstream",
+      "GBP": "upstream",
+      "HKD": "upstream",
+      "JPY": "upstream"
+    },
+    "stale": false,
+    "ttl_s": 21600.0,
+    "upstream_updated_at": 0
+  },
+  "fx_source": "upstream",
+  "rate": 7.2,
+  "rates": {
+    "CNY": 7.2,
+    "EUR": 0.92,
+    "GBP": 0.79,
+    "HKD": 7.8,
+    "JPY": 150.0,
+    "USD": 1.0
+  },
+  "symbol": "¥"
+}

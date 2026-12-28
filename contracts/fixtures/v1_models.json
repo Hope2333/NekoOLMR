@@ -1,0 +1,985 @@
+{
+  "data": [
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 262144,
+      "created": 0,
+      "id": "bonsai2-t1",
+      "meta": {
+        "backend": "router",
+        "parameters": null,
+        "provider": null,
+        "quantization": null
+      },
+      "name": "Bonsai2 T1（资源路由）",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat",
+        "vision"
+      ],
+      "context_length": 262144,
+      "created": 0,
+      "id": "bonsai-2b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "1.88B",
+        "provider": null,
+        "quantization": "PQ2_0"
+      },
+      "name": "bonsai-2b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat",
+        "vision"
+      ],
+      "context_length": 262144,
+      "created": 0,
+      "id": "bonsai-4b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "4.2B",
+        "provider": null,
+        "quantization": "PQ2_0"
+      },
+      "name": "bonsai-4b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat",
+        "vision"
+      ],
+      "context_length": 262144,
+      "created": 0,
+      "id": "bonsai-9b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "9B",
+        "provider": null,
+        "quantization": "PQ2_0"
+      },
+      "name": "bonsai-9b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 65536,
+      "created": 0,
+      "id": "bonsai-27b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "27B",
+        "provider": null,
+        "quantization": "PTQ1_0"
+      },
+      "name": "bonsai-27b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat",
+        "vision"
+      ],
+      "context_length": 16384,
+      "created": 0,
+      "id": "oxr",
+      "meta": {
+        "backend": "static",
+        "parameters": null,
+        "provider": null,
+        "quantization": null
+      },
+      "name": "oxr",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 131072,
+      "created": 0,
+      "id": "bonsai-27b-long",
+      "meta": {
+        "backend": "llama",
+        "parameters": "26.9B",
+        "provider": null,
+        "quantization": "PTQ1_0"
+      },
+      "name": "bonsai-27b-long",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 131072,
+      "created": 0,
+      "id": "qwen35-4b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "4B",
+        "provider": null,
+        "quantization": "Q4_K_M"
+      },
+      "name": "qwen35-4b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 32768,
+      "created": 0,
+      "id": "qwen35-08b-wsp",
+      "meta": {
+        "backend": "llama",
+        "parameters": "0.8B",
+        "provider": null,
+        "quantization": "bf16"
+      },
+      "name": "qwen35-08b-wsp",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 32768,
+      "created": 0,
+      "id": "bonsai-9b-fast",
+      "meta": {
+        "backend": "llama",
+        "parameters": "9B",
+        "provider": null,
+        "quantization": "Q2_0"
+      },
+      "name": "bonsai-9b-fast",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 131072,
+      "created": 0,
+      "id": "lfm25-24b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "24B-A2B",
+        "provider": null,
+        "quantization": "IQ2_XXS"
+      },
+      "name": "lfm25-24b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 262144,
+      "created": 0,
+      "id": "lfm25-24b-256k",
+      "meta": {
+        "backend": "llama",
+        "parameters": "24B-A2B",
+        "provider": null,
+        "quantization": "IQ2_XXS"
+      },
+      "name": "lfm25-24b-256k",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 131072,
+      "created": 0,
+      "id": "lfm25-24b-hq",
+      "meta": {
+        "backend": "llama",
+        "parameters": "24B-A2B",
+        "provider": null,
+        "quantization": "IQ2_S"
+      },
+      "name": "lfm25-24b-hq",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 131072,
+      "created": 0,
+      "id": "lfm25-24b-lc",
+      "meta": {
+        "backend": "llama",
+        "parameters": "24B-A2B",
+        "provider": null,
+        "quantization": "IQ2_XXS-attn6"
+      },
+      "name": "lfm25-24b-lc",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 131072,
+      "created": 0,
+      "id": "bonsai-9b-mtp",
+      "meta": {
+        "backend": "llama",
+        "parameters": "9B+nextn",
+        "provider": null,
+        "quantization": "PQ2_0 trunk + Q8_0 MTP head"
+      },
+      "name": "bonsai-9b-mtp",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 131072,
+      "created": 0,
+      "id": "bonsai-4b-mtp",
+      "meta": {
+        "backend": "llama",
+        "parameters": "4B+nextn",
+        "provider": null,
+        "quantization": "PQ2_0 trunk + Q8_0 MTP head"
+      },
+      "name": "bonsai-4b-mtp",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 32768,
+      "created": 0,
+      "id": "q08-tern-08b",
+      "meta": {
+        "backend": "llama",
+        "parameters": "0.8B",
+        "provider": null,
+        "quantization": "PTQ1_0 b64（仅 ffn_down 三值, ~5.07bpw）"
+      },
+      "name": "q08-tern-08b",
+      "object": "model",
+      "owned_by": "NekoOLMR/local"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "deepseek-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "sensenova",
+        "quantization": null
+      },
+      "name": "DeepSeek V4.1 Flash (1214)",
+      "object": "model",
+      "owned_by": "NekoOLMR/sensenova"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1000000,
+      "created": 0,
+      "id": "glm-5.3",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "sensenova",
+        "quantization": null
+      },
+      "name": "GLM 5.3",
+      "object": "model",
+      "owned_by": "NekoOLMR/sensenova"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "sensenova-6.9-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "sensenova",
+        "quantization": null
+      },
+      "name": "SenseNova 6.9 Flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/sensenova"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 262144,
+      "created": 0,
+      "id": "sensenova-6.8-flash-lite",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "sensenova",
+        "quantization": null
+      },
+      "name": "SenseNova 6.8 Flash Lite",
+      "object": "model",
+      "owned_by": "NekoOLMR/sensenova"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 512000,
+      "created": 0,
+      "id": "agnes-2.5-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes",
+        "quantization": null
+      },
+      "name": "Agnes AI",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1000000,
+      "created": 0,
+      "id": "agnes-2.5-pro-alpha",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes",
+        "quantization": null
+      },
+      "name": "Agnes AI",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "agnes-2.5-pro-beta",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes",
+        "quantization": null
+      },
+      "name": "Agnes AI",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "agnes-3.0-pro",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes",
+        "quantization": null
+      },
+      "name": "Agnes AI",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 512000,
+      "created": 0,
+      "id": "agnes-3.0-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes",
+        "quantization": null
+      },
+      "name": "Agnes AI",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "google-aistudio",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "google-aistudio",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-2.5-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-2.5-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-2.5-flash-lite",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-2.5-flash-lite",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-2.5-pro",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-2.5-pro",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-3.1-flash-lite",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-3.1-flash-lite",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-3.5-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-3.5-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-3.5-flash-lite",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-3.5-flash-lite",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-3.6-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-3.6-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-3.7-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-3.7-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-3.8-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-3.8-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-flash-latest",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-flash-latest",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-flash-lite-latest",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-flash-lite-latest",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "gemini-pro-latest",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-pro-latest",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 131072,
+      "created": 0,
+      "id": "gemini-omni-1.1-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-omni-1.1-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 131072,
+      "created": 0,
+      "id": "gemini-omni-1.2-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-omni-1.2-flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1000000,
+      "created": 0,
+      "id": "gemini-omni-flash-preview",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemini-omni-flash-preview",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 262144,
+      "created": 0,
+      "id": "gemma-4-26b-a4b-it",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemma-4-26b-a4b-it",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 262144,
+      "created": 0,
+      "id": "gemma-4-31b-it",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "google-aistudio",
+        "quantization": null
+      },
+      "name": "gemma-4-31b-it",
+      "object": "model",
+      "owned_by": "NekoOLMR/google-aistudio"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 512000,
+      "created": 0,
+      "id": "agnes-cn-3.0-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes-cn",
+        "quantization": null
+      },
+      "name": "Agnes CN 3.0 Flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes-cn"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "agnes-cn-3.0-pro",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes-cn",
+        "quantization": null
+      },
+      "name": "Agnes CN 3.0 Pro",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes-cn"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "agnes-cn-2.5-pro",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes-cn",
+        "quantization": null
+      },
+      "name": "Agnes CN 2.5 Pro",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes-cn"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "agnes-cn-2.5-pro-beta",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes-cn",
+        "quantization": null
+      },
+      "name": "Agnes CN 2.5 Pro Beta",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes-cn"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "agnes-cn-2.5-pro-theta",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes-cn",
+        "quantization": null
+      },
+      "name": "Agnes CN 2.5 Pro Theta",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes-cn"
+    },
+    {
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 131072,
+      "created": 0,
+      "id": "agnes-cn-sys1-1.0",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "agnes-cn",
+        "quantization": null
+      },
+      "name": "Agnes CN Sys1 1.0",
+      "object": "model",
+      "owned_by": "NekoOLMR/agnes-cn"
+    },
+    {
+      "alias_of": "deepseek-flash",
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "deepseek-v4-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "sensenova",
+        "quantization": null
+      },
+      "name": "DeepSeek V4.1 Flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/sensenova"
+    },
+    {
+      "alias_of": "deepseek-flash",
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "deepseek-v4.1-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "sensenova",
+        "quantization": null
+      },
+      "name": "DeepSeek V4.1 Flash",
+      "object": "model",
+      "owned_by": "NekoOLMR/sensenova"
+    },
+    {
+      "alias_of": "deepseek-flash",
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "deepseek-v4.1-flash-1017",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "sensenova",
+        "quantization": null
+      },
+      "name": "DeepSeek V4.1 Flash (1017)",
+      "object": "model",
+      "owned_by": "NekoOLMR/sensenova"
+    },
+    {
+      "alias_of": "sensenova-6.9-flash",
+      "capabilities": [
+        "completion",
+        "chat"
+      ],
+      "context_length": 1048576,
+      "created": 0,
+      "id": "sensenova-6.8-flash",
+      "meta": {
+        "backend": "online",
+        "parameters": null,
+        "provider": "sensenova",
+        "quantization": null
+      },
+      "name": "SenseNova 6.8 flash（兼容）",
+      "object": "model",
+      "owned_by": "NekoOLMR/sensenova"
+    }
+  ],
+  "object": "list"
+}

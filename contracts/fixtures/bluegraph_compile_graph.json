@@ -1,0 +1,65 @@
+{
+  "compiled": {
+    "limits": {},
+    "notify": {},
+    "retry": {
+      "budget": {
+        "max_parallel": 4,
+        "max_wall_s": 120,
+        "max_waves": 120
+      },
+      "hedge": {
+        "adaptive": false,
+        "delay_ms": 320,
+        "max_parallel": 4,
+        "n": 4
+      },
+      "ignore_retry_after": true,
+      "max": -1,
+      "no_cooldown": true,
+      "on": {
+        "rate_limit": [
+          {
+            "ignore_retry_after": true,
+            "kind": "retry",
+            "max": -1,
+            "no_cooldown": true,
+            "wait_ms": 0
+          }
+        ],
+        "server": [
+          {
+            "ignore_retry_after": true,
+            "kind": "retry",
+            "max": -1,
+            "no_cooldown": true,
+            "wait_ms": 0
+          }
+        ],
+        "timeout": [
+          {
+            "ignore_retry_after": true,
+            "kind": "retry",
+            "max": -1,
+            "no_cooldown": true,
+            "wait_ms": 0
+          }
+        ]
+      }
+    }
+  },
+  "current_schema_version": 1,
+  "errors": [],
+  "frozen_at": "2026-11-17",
+  "ok": true,
+  "preset": "accelerate",
+  "presets_checked": [
+    "accelerate",
+    "backoff",
+    "cost-saver",
+    "hedged",
+    "instant",
+    "off",
+    "strict"
+  ]
+}
