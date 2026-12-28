@@ -104,7 +104,9 @@ export function createPalette(opts = {}) {
   }
   function run() {
     const c = _items[cursor];
-    if (c) { opts.onRun && opts.onRun(c); c.action && c.action(); }
+    if (!c) return;
+    if (opts.onRun) opts.onRun(c);
+    else if (c.action) c.action();
   }
 
   input.addEventListener("keydown", (e) => {
@@ -184,8 +186,8 @@ export function mountCommandPalette(opts = {}) {
     const c = _items[cursor];
     if (!c) return;
     close();
-    opts.onRun && opts.onRun(c);
-    c.action && c.action();
+    if (opts.onRun) opts.onRun(c);
+    else if (c.action) c.action();
   }
   function open() {
     if (!root) build();
