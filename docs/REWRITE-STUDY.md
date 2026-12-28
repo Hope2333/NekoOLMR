@@ -75,6 +75,17 @@
 4. **路由键**：`(model, sid)` 亲和、`/GP` 镜像语义、`passthrough` 团队追加规则。
 5. **配置版本**：registry 写盘时递增 `version`；数据面只接受 `version >= 本地` 的快照并原子替换。
 
+### 4.6 契约资产（机读索引）
+
+上列冻结面已落为机读资产，位于 `contracts/`，权威说明见 `docs/CONTRACT.md`：
+
+- `contracts/routes.json`：全部 HTTP 路由的机读清单（`count`/`meta`/`routes[]`），由 `tools/route_inventory.py` 从 `gateway/gateway.py` 装饰器清点。
+- `contracts/schemas/*.json`：10 份 JSON Schema 载荷契约（字段按真实响应取值），映射见 `contracts/schemas/README.md`。
+- `contracts/fixtures/`：离线 golden 响应（16 个 fixture）+ `contracts/fixtures/manifest.json`（sha256 / `schema_count` / `route_count`），由 `tools/export_contract.py` 导出。
+- 再生成与校验命令见 `docs/DEVELOPING.md`「契约资产再生成」；`docs/CONTRACT.md` §5/§6 为资产索引与再生成口径。
+
+迁移（§3 方案 A/B）实现侧的数据结构应与上述契约资产一一对应；一致性验证（§5）以 `contracts/fixtures/` 为 golden 基准。
+
 ## 5. 一致性验证（迁移的验收方式）
 
 - **回放语料**：从 `METRICS` 与网关访问日志抽取 (请求, 上游响应序列)；回放给两套实现，逐字节比对

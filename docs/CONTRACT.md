@@ -182,12 +182,30 @@
 
 - `contracts/routes.json`：§1 路由总表的机读版（`count` / `meta` / `routes[]`）。
 - `contracts/schemas/*.json`（10 份，JSON Schema draft 2020-12 子集；字段按真实响应取值）：`error`、`model-card`、`registry`、`costing`、`metrics`、`analysis`、`overview`、`billing`、`settlement`、`net-status`；映射见 `contracts/schemas/README.md`。
-- `contracts/fixtures/`：P0.2 子计划 `conformance-harness` 的离线 golden 响应与 `manifest.json`（sha256），由 `tools/export_contract.py` 生成（见 `docs/DEVELOPING.md`）。
+- `contracts/fixtures/`：P0.2 子计划 `conformance-harness` 的离线 golden 响应，共 **16 个 fixture + `manifest.json`**，由 `tools/export_contract.py` 生成（再生成命令见 §6 / `docs/DEVELOPING.md`）：
+  - HTTP 面：`v1_models.json`、`model-card.deepseek-flash.json`、`error_not_found.json`、`api_net_status.json`
+  - 控制台 `/api/ui` 面：`ui_overview.json`、`ui_models.json`、`ui_providers.json`、`ui_billing.json`、`ui_settlement.json`、`ui_analysis.json`、`ui_metrics.json`
+  - 离线纯函数面：`costing_estimate.json`、`costing_aggregate.json`、`bluegraph_compile_graph.json`
+  - 工具/回放面：`token_count.json`、`replay_golden.json`
+  - `manifest.json`：`{files: {<fixture 名>: sha256}, schema_count, route_count}`（当前 16 项 sha256、`schema_count=10`、`route_count=89`）；导出器每次重写。
+  - 消费方：P0.2 子计划 `conformance-harness` 以 `contracts/fixtures/` 为 golden 基准逐字节比对 Rust/Go 实现。
 - `tools/check_contract.py`：蓝图 `compile_graph` 字段冻结自省。
 - `tools/replay_diff.py`：5 类故障 golden（离线重放）。
 
 ## 6. 维护与再生成
 
-- `python3 tools/route_inventory.py` → 重写 `contracts/routes.json`；`python3 tools/route_inventory.py --check` 与源码装饰器重新清点比对（漂移 exit 1）。
-- 新增/删除路由：同 commit 重生成 `contracts/routes.json` 并更新 §1 表格与 `count` 口径说明。
+### 6.1 路由清点（`contracts/routes.json`）
+
+- `python3 tools/route_inventory.py` → 从 `gateway/gateway.py` 装饰器重新清点并重写 `contracts/routes.json`（`count` / `meta` / `routes[]`）。
+- `python3 tools/route_inventory.py --check` → 重新清点结果与仓内文件比对；一致 exit 0，漂移 exit 1（打印 `+added / -removed` 明细）。
+- 新增/删除路由：**同 commit 重生成 `contracts/routes.json` 并更新 §1 表格与本文件 `count` 口径说明**。
 - **禁止手改路由数量**；口径：`@app.<method>` 各 1 条 + `@app.api_route` 按 methods 展开；`@app.middleware` / `@app.exception_handler` 不计。
+
+### 6.2 契约资产导出（`contracts/fixtures/`）
+
+- `python3 tools/export_contract.py --out contracts/fixtures` → 离线重生成 §5 列出的全部 16 个 fixture 与 `manifest.json`。不联网、不写生产 `gateway/registry.json`（运行前后 sha256 校验）；时间戳/耗时字段默认 `--normalize-ts` 置换为固定占位（`--no-normalize-ts` 关闭）。
+- `python3 tools/export_contract.py --check` → 重新生成到**临时目录**，与仓内目录**逐字节比较**；一致 exit 0，漂移 exit 1。
+- 导出器内置轻量 schema 校验器（`type`/`required`/`enum`/`items`/`anyOf`，不依赖 `jsonschema` 包）：按 `contracts/schemas/README.md` 映射对每个 fixture 校验，失败 exit 1。
+- **何时必须重生成**：增删路由、改响应形状/字段、改 schema 契约 —— 同 commit 重生成 `contracts/routes.json`（路由变化时）与全部 fixture + `manifest.json`，并同步本文件 §1 / §5。
+- 消费方：P0.2 子计划 `conformance-harness`。
+- 门禁：`bash tools/check.sh`（见 `docs/DEVELOPING.md`）的 pytest 步骤覆盖契约测试（`tests/test_route_inventory.py`、`tests/test_contract_schemas.py`、`tests/test_contract_export.py`）。
