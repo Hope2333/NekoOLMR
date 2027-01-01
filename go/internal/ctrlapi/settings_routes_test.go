@@ -20,7 +20,7 @@ func TestSettingsGetShape(t *testing.T) {
 			Items []map[string]any
 		} `json:"groups"`
 		Values map[string]any `json:"values"`
-		Hot    bool            `json:"hot"`
+		Hot    bool           `json:"hot"`
 	}
 	if err := json.Unmarshal(body, &m); err != nil {
 		t.Fatalf("json: %v", err)

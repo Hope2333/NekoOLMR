@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -56,6 +57,18 @@ type Server struct {
 	Client *http.Client
 	// Router mux built by Handler; kept for tests.
 	mux *http.ServeMux
+
+	// HomeDir overrides os.UserHomeDir for key-path checks (tests only).
+	HomeDir string
+	// PublicURLAllowed overrides the SSRF public-URL gate for offline tests.
+	PublicURLAllowed func(string) bool
+	// ProbeClient overrides the HTTP client factory used for upstream probes.
+	ProbeClient func(proxy string, timeout time.Duration) (*http.Client, error)
+
+	// In-memory runtime state (mirrors Python TEAM_HEALTH / ONLINE_PROBE).
+	stateMu    sync.Mutex
+	teamHealth map[string]float64
+	probeCache map[string]any
 }
 
 const defaultMaxBodyBytes int64 = 32 * 1024 * 1024
@@ -72,6 +85,8 @@ func New(reg *registry.Registry, cfg Config) *Server {
 		Reg:          reg,
 		Cfg:          cfg,
 		MaxBodyBytes: defaultMaxBodyBytes,
+		teamHealth:   map[string]float64{},
+		probeCache:   map[string]any{},
 	}
 	if reg != nil {
 		vals := settings.Values(reg)

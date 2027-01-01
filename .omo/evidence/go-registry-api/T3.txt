@@ -1,0 +1,87 @@
+=== T3 acceptance evidence: 2027-01-02T06:28:56+08:00 ===
+
+$ cd go && gofmt -l ./internal/teams ./internal/gp ./internal/policy ./internal/degenerate ./internal/plugins ./internal/proxymode ./internal/ctrlapi
+exit=0
+
+$ cd go && go vet ./...
+exit=0
+
+$ cd go && go test ./internal/teams/... ./internal/gp/... ./internal/policy/... ./internal/degenerate/... ./internal/plugins/... ./internal/proxymode/... ./internal/ctrlapi/... -count=1
+ok  	neko-olmr/go/internal/teams	0.003s
+ok  	neko-olmr/go/internal/gp	0.004s
+ok  	neko-olmr/go/internal/policy	0.003s
+ok  	neko-olmr/go/internal/degenerate	0.004s
+ok  	neko-olmr/go/internal/plugins	0.002s
+ok  	neko-olmr/go/internal/proxymode	0.003s
+ok  	neko-olmr/go/internal/ctrlapi	0.073s
+exit=0
+
+$ grep -c '"/api/ui/\(providers\|keys\|check-key\|teams\|rules\|policy\|plugins\|gp/\)' go/internal/ctrlapi/router.go
+15
+exit=0
+
+$ cd go && go test ./internal/ctrlapi/ -run 'TestRouteTableMatchesContracts|TestT3RoutesHaveHandlers' -v -count=1
+=== RUN   TestRouteTableMatchesContracts
+--- PASS: TestRouteTableMatchesContracts (0.00s)
+=== RUN   TestT3RoutesHaveHandlers
+--- PASS: TestT3RoutesHaveHandlers (0.00s)
+PASS
+ok  	neko-olmr/go/internal/ctrlapi	0.007s
+exit=0
+
+$ ~/.venvs/neko-test/bin/python -m pytest tests/test_registry_v2.py tests/test_settings_api.py -q
+..................                                                       [100%]
+=============================== warnings summary ===============================
+../../.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1
+  /home/miao/.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+18 passed, 1 warning in 0.31s
+exit=0
+
+$ git diff --stat -- gateway/ webui/ contracts/
+ gateway/registry.json | 307 +++++++++++++++++++++++++-------------------------
+ 1 file changed, 153 insertions(+), 154 deletions(-)
+exit=0
+
+# note: gateway/registry.json M is pre-existing (mtime 2026-12-28 18:54:31 +0800, before T3 work started 2027-01-02); webui/ and contracts/ are empty diff. Not touched by T3.
+
+$ stat -c '%y %n' gateway/registry.json
+2026-12-28 18:54:31.307133611 +0800 gateway/registry.json
+exit=0
+
+$ cd go && CGO_ENABLED=0 go build ./...
+exit=0
+
+$ git status --short -- go/internal/teams go/internal/gp go/internal/policy go/internal/degenerate go/internal/plugins go/internal/proxymode go/internal/ctrlapi .omo/evidence/go-registry-api
+ M go/internal/ctrlapi/bridge_test.go
+ M go/internal/ctrlapi/registry_routes.go
+ M go/internal/ctrlapi/router.go
+ M go/internal/ctrlapi/server.go
+ M go/internal/ctrlapi/settings_routes_test.go
+?? .omo/evidence/go-registry-api/T3.txt
+?? go/internal/ctrlapi/checkkey.go
+?? go/internal/ctrlapi/checkkey_test.go
+?? go/internal/ctrlapi/gp.go
+?? go/internal/ctrlapi/gp_test.go
+?? go/internal/ctrlapi/keys.go
+?? go/internal/ctrlapi/keys_test.go
+?? go/internal/ctrlapi/plugins.go
+?? go/internal/ctrlapi/plugins_test.go
+?? go/internal/ctrlapi/policy.go
+?? go/internal/ctrlapi/policy_test.go
+?? go/internal/ctrlapi/providers.go
+?? go/internal/ctrlapi/providers_test.go
+?? go/internal/ctrlapi/router_test.go
+?? go/internal/ctrlapi/rules.go
+?? go/internal/ctrlapi/rules_test.go
+?? go/internal/ctrlapi/teams.go
+?? go/internal/ctrlapi/teams_test.go
+?? go/internal/degenerate/
+?? go/internal/gp/
+?? go/internal/plugins/
+?? go/internal/policy/
+?? go/internal/proxymode/
+?? go/internal/teams/
+exit=0

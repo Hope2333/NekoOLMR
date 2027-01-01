@@ -118,6 +118,36 @@ func (s *Server) nativeHandler(method, path string) http.HandlerFunc {
 		return s.handleSettingsPost
 	case "POST /api/ui/action":
 		return s.handleAction
+	case "GET /api/ui/providers":
+		return s.handleProvidersGet
+	case "POST /api/ui/providers":
+		return s.handleProvidersPost
+	case "GET /api/ui/keys":
+		return s.handleKeysGet
+	case "POST /api/ui/keys":
+		return s.handleKeysPost
+	case "GET /api/ui/check-key":
+		return s.handleCheckKey
+	case "GET /api/ui/teams":
+		return s.handleTeamsGet
+	case "POST /api/ui/teams":
+		return s.handleTeamsPost
+	case "GET /api/ui/rules":
+		return s.handleRulesGet
+	case "POST /api/ui/rules":
+		return s.handleRulesPost
+	case "POST /api/ui/policy":
+		return s.handlePolicyPost
+	case "GET /api/ui/plugins":
+		return s.handlePluginsGet
+	case "POST /api/ui/plugins":
+		return s.handlePluginsPost
+	case "GET /api/ui/gp/propose":
+		return s.handleGPPropose
+	case "POST /api/ui/gp/apply":
+		return s.handleGPApply
+	case "POST /api/ui/gp/refresh":
+		return s.handleGPRefresh
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotImplemented, "not implemented")

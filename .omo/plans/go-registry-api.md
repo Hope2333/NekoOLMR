@@ -190,7 +190,7 @@ draft 已定前提（本计划直接消费，不再重问）：D8 语言分工�
 
 ### Wave 3 — 控制面 CRUD 路由（providers/teams/rules/policy/keys/check-key/plugins/gp）
 
-- [ ] 3. 移植 `teams`/`gp`/`policy`/`degenerate`/`plugins`/`proxymode` 并挂 15 条路由
+- [x] 3. 移植 `teams`/`gp`/`policy`/`degenerate`/`plugins`/`proxymode` 并挂 15 条路由
   - What to do:
     - 新建 `go/internal/{teams,gp,policy,degenerate,plugins,proxymode}`：逐函数对照 `gateway/teams.py`（386 行：`list_teams`/`get_team`/`_TEAM_EDIT_FIELDS`/探活冷却 `TEAM_HEALTH` 语义）、`gateway/gp.py`（204 行：`propose`/`apply_teams`/`refresh`/`is_protected`）、`gateway/gp_scope.py`（195 行）、`gateway/policy.py`（265 行：`DEFAULT_POLICY`/全局<provider<model 优先级）、`gateway/degenerate.py`（235 行：`DEFAULTS`）、`gateway/plugins.py`（74 行：`PLUGIN_IDS`/`view`）、`gateway/proxy_mode.py`（118 行：`validate_proxy_url`）。
     - 新建 `go/internal/ctrlapi/{providers.go,teams.go,rules.go,policy.go,keys.go,checkkey.go,plugins.go,gp.go}`：
