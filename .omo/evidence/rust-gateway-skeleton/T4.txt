@@ -1,0 +1,25 @@
+P0.3 T4 验收证据（P1.1 Rust T4: tools/conformance.py --impl rust）
+时间: 2027-01-02
+基线: HEAD b80b807（之后主代理补修 gpu_snapshot error 键，见 T4.txt 备注）
+
+命令与结果:
+1) cargo build --release --manifest-path rust/Cargo.toml -p olmr-gateway
+   -> Finished `release` profile ... exit 0
+2) python3 tools/conformance.py --impl rust --only health,root,v1_models,etag_304,ui_overview,gzip
+   -> SUMMARY total=6 passed=6 failed=0 exit 0 (报告 .omo/evidence/rust-gateway-skeleton/T4-conformance-rust.json)
+3) ~/.venvs/neko-test/bin/python tools/conformance.py --impl python --only health,root,v1_models,etag_304,ui_overview,gzip
+   -> SUMMARY total=6 passed=6 failed=0 exit 0 (报告 T4-conformance-python.json；注：系统 python3 无 uvicorn，需用 neko-test venv)
+4) python3 tools/conformance.py --impl rust --json-out T4-conformance-rust-full.json
+   -> SUMMARY total=22 passed=6 failed=16 (预期失败集 == P1.1 非范围 16 探针:
+      v1beta_models,ui_metrics,ui_analysis,ui_billing,ui_settlement,net_status,ui_metrics_history,ui_storage,
+      error_unknown_model,error_bad_json,sse_ok,fault_429,fault_500,fault_hang,fault_slow,fault_cut)
+5) PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/test_conformance.py -q
+   -> 16 passed（新增 test_impl_rust_parsed_without_starting_process）
+6) ~/.venvs/neko-test/bin/python tools/route_inventory.py --check -> OK (count=89 decorator_lines=91) exit 0
+   ~/.venvs/neko-test/bin/python tools/export_contract.py --check -> 逐字节一致 exit 0
+
+备注（主代理 2027-01-02 额外修复）:
+- GPU 恢复可用后暴露 latent 契约缺陷：_gpu_snapshot available=True 分支缺 "error": None，
+  违反 overview.schema required [available,error]；已修 gateway/gateway.py 并加测试
+  tests/test_capabilities_integration.py::test_gpu_snapshot_always_has_error_key；
+  修后 python 子集重跑 6/6（ui_overview、gzip 恢复 PASS）。

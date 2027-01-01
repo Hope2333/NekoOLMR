@@ -168,7 +168,7 @@ P0.1 `contract-export` 已冻结对外契约资产（89 路由、10 schema、16 
 
 ### Wave 4 — conformance 接入（`--impl rust`）与 P1.1 探针子集全绿
 
-- [ ] 4. `tools/conformance.py --impl rust` + `contracts/conformance/README.md` 用法 + P1.1 探针子集全绿证据
+- [x] 4. `tools/conformance.py --impl rust` + `contracts/conformance/README.md` 用法 + P1.1 探针子集全绿证据
   - What to do:
     - `tools/conformance.py`：`:784` `choices=["python", "rust"]`；`Sandbox.start()` 增加 `elif self.impl == "rust":` 分支，argv = `[str(ROOT / "rust" / "target" / "release" / "olmr-gateway"), "--config", str(registry_path), "--port", str(self.port)]`；二进制不存在时 `raise RuntimeError("rust 实现未构建：先运行 cargo build --release --manifest-path rust/Cargo.toml -p olmr-gateway")`（`main()` 的 `except` 已打印并 exit 2，`:836-839`）；`:827` `impl_name = args.impl if args.impl else "cmd"`。不改变 `--cmd` 与 `--impl python` 行为。
     - `contracts/conformance/README.md`「`--impl python` / `--cmd TEMPLATE`」段与「实现入口约定」段补 `--impl rust` 一行（需先 `cargo build --release --manifest-path rust/Cargo.toml -p olmr-gateway`，默认跑全量 22 条，P1.1 只支持 `--only health,root,v1_models,etag_304,ui_overview,gzip`；其余 16 条预期 FAIL 归 P1.2–P2）。

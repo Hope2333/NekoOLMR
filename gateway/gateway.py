@@ -6208,7 +6208,7 @@ def _gpu_snapshot() -> dict[str, Any]:
         )
         name, total, used, free, util = [p.strip() for p in raw.stdout.strip().splitlines()[0].split(",")]
         snap = {
-            "available": True, "name": name, "total_mib": int(total),
+            "available": True, "error": None, "name": name, "total_mib": int(total),
             "used_mib": int(used), "free_mib": int(free), "util_pct": int(util),
         }
     except Exception as exc:

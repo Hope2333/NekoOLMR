@@ -1,0 +1,178 @@
+{
+  "impl": "rust",
+  "base": "http://127.0.0.1:8199",
+  "started_at": "2026-12-28T21:26:20Z",
+  "elapsed_seconds": 0.01,
+  "probes": [
+    {
+      "id": "health",
+      "method": "GET",
+      "path": "/health",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "root",
+      "method": "GET",
+      "path": "/",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "keys",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "v1_models",
+      "method": "GET",
+      "path": "/v1/models",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema_items:data:model-card",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "object",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "ui_overview",
+      "method": "GET",
+      "path": "/api/ui/overview",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:overview",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "etag_304",
+      "method": "GET",
+      "path": "/v1/models",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "etag.header",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "etag.304_status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "etag.304_empty_body",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "gzip",
+      "method": "GET",
+      "path": "/api/ui/overview",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "gzip.content_encoding",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "gzip.decompress",
+          "ok": true,
+          "detail": "解压成功"
+        },
+        {
+          "name": "gzip.json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:overview",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "total": 6,
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0
+  }
+}

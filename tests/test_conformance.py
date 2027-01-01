@@ -284,6 +284,18 @@ def test_stub_detection_bad_models_and_report(bad_models_stub, tmp_path: Path):
     assert set(bad_models_stub.requests) == {"/health", "/v1/models"}
 
 
+def test_impl_rust_parsed_without_starting_process():
+    # 离线：仅解析 CLI，不启动任何进程/沙盒
+    args = CONF.build_parser().parse_args(["--impl", "rust"])
+    assert args.impl == "rust"
+    assert args.cmd is None and args.base is None
+    # 既有 choices 保持
+    assert CONF.build_parser().parse_args(["--impl", "python"]).impl == "python"
+    assert CONF.build_parser().parse_args(["--cmd", "x"]).cmd == "x"
+    with pytest.raises(SystemExit):
+        CONF.build_parser().parse_args(["--impl", "go"])
+
+
 def test_only_unknown_probe_id_rejected(bad_models_stub, tmp_path: Path):
     cmd = [
         sys.executable,

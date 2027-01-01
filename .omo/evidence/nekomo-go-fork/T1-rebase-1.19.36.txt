@@ -1,0 +1,133 @@
+# T1 — nekomo baseline rebase mihomo v1.19.33 -> v1.19.36 (2026-12-29)
+
+Task: tsk t1062 — rebase ~/Projects/nekomo (Hope2333/nekomo) baseline from mihomo v1.19.33 to v1.19.36.
+All network commands ran with `export https_proxy=http://127.0.0.1:7890 http_proxy=http://127.0.0.1:7890`.
+
+## 1) fetch upstream --tags + verify
+
+```
+$ git remote -v
+origin  https://github.com/Hope2333/nekomo.git (fetch)
+origin  https://github.com/Hope2333/nekomo.git (push)
+upstream https://github.com/MetaCubeX/mihomo.git (fetch)
+upstream https://github.com/MetaCubeX/mihomo.git (push)
+
+$ git fetch upstream --tags
+来自 https://github.com/MetaCubeX/mihomo
+ * [新分支] Alpha -> upstream/Alpha ... (new upstream branches fetched)
+
+$ git rev-parse v1.19.36^{commit}
+d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0
+$ git rev-parse v1.19.33^{commit}
+3f27ef39f8c96bbfbc8b0b9bb10f5c9ef60149d8
+```
+v1.19.36 commit matches expected d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0.
+
+## 2) rebase
+
+```
+$ git rebase --onto v1.19.36 v1.19.33 main
+正在变基（1/1）成功变基并更新 refs/heads/main。
+```
+No conflicts. Fork commit (NOTICE, README.md, docs/REPRODUCIBLE.md, docs/UPSTREAM-SYNC.md, scripts/build.sh)
+replayed on d3dadabf; docs 1.19.33 -> 1.19.36 edits + REPRODUCIBLE updates amended into it.
+
+```
+$ git grep -n -E '1\.19\.33|3f27ef39'
+NONE
+```
+
+## 3) rewritten commit
+
+```
+$ git log --oneline -2
+db545afe chore: fork mihomo v1.19.36 as nekomo baseline (origin/upstream remotes, NOTICE, reproducible build)
+d3dadabf fix: keep the host parameter of trojan ws share links in converter (#3674)
+
+$ git rev-parse HEAD
+db545afe00ceb68c150ca1837ab10a1b8a8a699c
+
+$ git show --stat --format='%H%n%s' HEAD
+db545afe00ceb68c150ca1837ab10a1b8a8a699c
+chore: fork mihomo v1.19.36 as nekomo baseline (origin/upstream remotes, NOTICE, reproducible build)
+ NOTICE                | 23 +++++++++++++++++++++++
+ README.md             |  8 ++++++++
+ docs/REPRODUCIBLE.md  | 53 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ docs/UPSTREAM-SYNC.md | 36 ++++++++++++++++++++++++++++++++++++
+ scripts/build.sh      | 51 +++++++++++++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 171 insertions(+)
+```
+Docs changes amended into the single fork commit (no separate docs commit).
+
+## 4) tags
+
+```
+$ git tag -a baseline-1.19.36 -m 'mihomo v1.19.36 upstream baseline commit' d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0
+$ git tag -d baseline-1.19.33
+已删除标签 'baseline-1.19.33'（原为 59c2dae1）
+$ git rev-parse baseline-1.19.36^{commit}
+d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0
+$ git cat-file -t baseline-1.19.36
+tag
+$ git show-ref --tags | grep baseline
+47045a3ca90aa62a22df4af7eeccb84425218f3f refs/tags/baseline-1.19.36
+```
+Annotated tag object 47045a3ca90aa62a22df4af7eeccb84425218f3f -> peeled commit d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0.
+
+## 5) reproducible build x2
+
+```
+$ bash scripts/build.sh linux amd64 /tmp/nekomo-baseline   # build 1
+built /tmp/nekomo-baseline goos=linux goarch=amd64 goversion=go1.27.5-X:nodwarf5 tags=none
+4a248558b0452dc7543def843e1a906265526ca8d9e52c02f2f49601f3b6ff6f  /tmp/nekomo-baseline
+57069692 bytes
+
+$ bash scripts/build.sh linux amd64 /tmp/nekomo-baseline   # build 2
+built /tmp/nekomo-baseline goos=linux goarch=amd64 goversion=go1.27.5-X:nodwarf5 tags=none
+4a248558b0452dc7543def843e1a906265526ca8d9e52c02f2f49601f3b6ff6f  /tmp/nekomo-baseline
+57069692 bytes
+
+$ /tmp/nekomo-baseline -v | head -1
+Mihomo Meta 1.19.36 linux amd64 with go1.27.5-X:nodwarf5 unknown time
+```
+
+## 6) push + ls-remote
+
+```
+$ git push --force-with-lease origin main
+ + bc890796...db545afe main -> main (forced update)
+
+$ git push origin baseline-1.19.36
+ * [new tag]           baseline-1.19.36 -> baseline-1.19.36
+
+$ git push origin :refs/tags/baseline-1.19.33
+ - [deleted]           baseline-1.19.33
+
+$ git ls-remote origin | head -4
+db545afe00ceb68c150ca1837ab10a1b8a8a699c	HEAD
+db545afe00ceb68c150ca1837ab10a1b8a8a699c	refs/heads/main
+47045a3ca90aa62a22df4af7eeccb84425218f3f	refs/tags/baseline-1.19.36
+d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0	refs/tags/baseline-1.19.36^{}
+```
+
+## 7) /usr/bin/mihomo untouched
+
+```
+$ sha256sum /usr/bin/mihomo
+31079118bf793d0f6e31cbff33a5cdb645909e1818bc5db47a3d583a132aa001  /usr/bin/mihomo
+$ stat -c '%s bytes' /usr/bin/mihomo
+67282168 bytes
+$ /usr/bin/mihomo -v | head -2
+Mihomo Meta 1.19.36 linux amd64 with go1.27.5-X:nodwarf5 2026-12-24 21:02:33+00:00
+Use tags: with_gvisor
+```
+Recorded in docs/REPRODUCIBLE.md as comparison reference (upstream v1.19.36 release binary sha 31079118..., 67,282,168 bytes).
+
+## Summary
+
+- rewritten main commit: db545afe00ceb68c150ca1837ab10a1b8a8a699c
+- tag baseline-1.19.36 (annotated 47045a3c...) -> commit d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0
+- build sha256 (x2 identical): 4a248558b0452dc7543def843e1a906265526ca8d9e52c02f2f49601f3b6ff6f (57,069,692 bytes)
+- `-v`: Mihomo Meta 1.19.36 linux amd64 with go1.27.5-X:nodwarf5 unknown time
+- remote main = db545afe00ceb68c150ca1837ab10a1b8a8a699c; remote baseline-1.19.33 deleted; remote baseline-1.19.36 present
+- /usr/bin/mihomo sha256 unchanged: 31079118bf793d0f6e31cbff33a5cdb645909e1818bc5db47a3d583a132aa001

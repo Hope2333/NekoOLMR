@@ -17,7 +17,7 @@ schema 校验器复用 `tools/export_contract.py` 的 `validate()` / `load_schem
   - 每个探针一行 `PASS id` / `FAIL id (原因...)`，末尾 `SUMMARY total=N passed=N failed=N`。
   - 退出码：0 = 全部通过；1 = 有探针失败；2 = 用法/清单错误（probes.json 非法等）。
   - `--base` 模式跳过 `sandbox_only: true` 的故障探针（只读组），跳过数计入 summary.skipped。
-  - `--impl python` / `--cmd` 启动隔离沙盒（临时 HOME/state + mock 上游），退出时清理进程与目录。
+  - `--impl python|rust` / `--cmd` 启动隔离沙盒（临时 HOME/state + mock 上游），退出时清理进程与目录。
 """
 from __future__ import annotations
 
@@ -596,7 +596,7 @@ def _http_ok(port: int, path: str = "/health", timeout: float = 1.0) -> bool:
 
 
 class Sandbox:
-    """隔离沙盒：临时 HOME/state、mock 上游、子进程实现（--impl python 或 --cmd 模板）。
+    """隔离沙盒：临时 HOME/state、mock 上游、子进程实现（--impl python/rust 或 --cmd 模板）。
 
     用法：
         with Sandbox(impl="python", port=8199) as sb:
@@ -607,7 +607,7 @@ class Sandbox:
     def __init__(self, impl: str | None = None, cmd: str | None = None,
                  port: int = DEFAULT_PORT, keep: bool = False) -> None:
         if not impl and not cmd:
-            raise ValueError("Sandbox 需要 impl='python' 或 cmd 模板")
+            raise ValueError("Sandbox 需要 impl='python'/'rust' 或 cmd 模板")
         self.impl = impl
         self.cmd = cmd
         self.port = int(port)
@@ -697,6 +697,13 @@ class Sandbox:
 
         if self.impl == "python":
             argv = [sys.executable, "gateway/gateway.py"]
+        elif self.impl == "rust":
+            rust_bin = ROOT / "rust" / "target" / "release" / "olmr-gateway"
+            if not rust_bin.is_file():
+                raise RuntimeError(
+                    "rust 实现未构建：先运行 cargo build --release --manifest-path rust/Cargo.toml -p olmr-gateway"
+                )
+            argv = [str(rust_bin), "--config", str(registry_path), "--port", str(self.port)]
         else:
             assert self.cmd is not None
             repl = {
@@ -777,11 +784,11 @@ class Sandbox:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="conformance.py",
-        description="NekoOLMR 黑盒契约一致性运行器（--base / --impl python / --cmd 模板）",
+        description="NekoOLMR 黑盒契约一致性运行器（--base / --impl python|rust / --cmd 模板）",
     )
     target = p.add_mutually_exclusive_group(required=True)
     target.add_argument("--base", metavar="URL", help="已跑实例的基地址，如 http://127.0.0.1:8100")
-    target.add_argument("--impl", choices=["python"], help="启动隔离沙盒中的内置实现")
+    target.add_argument("--impl", choices=["python", "rust"], help="启动隔离沙盒中的内置实现")
     target.add_argument("--cmd", metavar="TEMPLATE", help="启动实现的命令模板（{registry}/{port}/{home}/{python}）")
     p.add_argument("--only", metavar="ID1,ID2", help="只跑指定探针（逗号分隔）")
     p.add_argument("--json-out", metavar="PATH", help="把 JSON 报告写到该路径")
@@ -824,7 +831,7 @@ def main(argv: list[str] | None = None) -> int:
         probes = kept
         impl_name = "base"
     else:
-        impl_name = "python" if args.impl else "cmd"
+        impl_name = args.impl if args.impl else "cmd"
 
     sandbox: Sandbox | None = None
     try:

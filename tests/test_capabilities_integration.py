@@ -129,3 +129,24 @@ def test_script_mode_import_does_not_shadow_gateway():
     )
     assert p.returncode == 0, p.stderr
     assert p.stdout.strip() == "ok"
+
+
+# ----------------------------- gpu 快照契约（available/error 双分支） ----------------------------- #
+def test_gpu_snapshot_always_has_error_key(monkeypatch):
+    """overview.schema 要求 gpu.required=[available,error]：无论 GPU 可用与否都必须带 error 键
+    （可用时 error=null）。此前 nvidia-smi 故障走异常分支才带 error，GPU 恢复后暴露缺键。"""
+    import subprocess as _sp
+
+    class _Done:
+        stdout = "RTX 4060, 8188, 47, 7811, 0\n"
+
+    gw.GPU_CACHE.clear()
+    monkeypatch.setattr(gw._capabilities, "run_cmd", lambda *a, **k: _Done())
+    snap = gw._gpu_snapshot()
+    assert snap["available"] is True and snap["error"] is None and snap["free_mib"] == 7811
+
+    gw.GPU_CACHE.clear()
+    monkeypatch.setattr(gw._capabilities, "run_cmd", lambda *a, **k: None)
+    snap = gw._gpu_snapshot()
+    assert snap["available"] is False and isinstance(snap["error"], str)
+    gw.GPU_CACHE.clear()

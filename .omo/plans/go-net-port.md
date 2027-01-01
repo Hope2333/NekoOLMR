@@ -130,7 +130,7 @@ P0 契约与一致性资产已冻结（`contracts/routes.json` 89 路由、`cont
 
 ### Wave 4 — 控制/运维模块移植（ctlclient/ipcheck/nodeguard/subscriptions/supervisor/process/preflight/log/constants）
 
-- [ ] 4. `internal/{ctlclient,ipcheck,nodeguard,subscriptions,supervisor,process,preflight,log}` 移植 + 单元测试
+- [x] 4. `internal/{ctlclient,ipcheck,nodeguard,subscriptions,supervisor,process,preflight,log}` 移植 + 单元测试
   - What to do:
     - `internal/ctlclient`：`Client{BaseURL,Secret,HTTPClient}`、`ErrMihomo`（结构化错误：方法/路径/状态/截断 200 字节 body；连接拒绝文案含「mihomo 可能未运行」）、`Get/Put`、`GetProxies`（GET `/proxies`）、`GetProxy`（GET `/proxies/{url.PathEscape(name)}`）、`PutProxy`（PUT `/proxies/{name}` body `{"name":...}`）、`GetConnections`（GET `/connections`）；Bearer 认证、5s 超时、非 2xx/非 JSON 报错、204 空 body → `{}`。
     - `internal/ipcheck`：常量 `IPSBURL/IPAPIURL/DefaultIPTTL=600/FAILTTL=60/RequestTimeout=10/ListenerPortBase=7891`；`NormalizeGeoIP`（字段归一，与 `net/ipcheck.py:81` 逐键对齐）、`RedactIP`、`CheckIP`（主端点失败→回退端点、TTL 缓存、`ip` 结果结构）、`Checker`（`CheckBinding`/`CheckAll`/`Snapshot`/`Close`，按 binding listener 端口探测）；HTTP 用 stdlib `net/http`（无第三方）。

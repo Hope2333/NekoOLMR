@@ -1,0 +1,26 @@
+P2.1 Go T4 验收证据（internal/{ctlclient,ipcheck,nodeguard,subscriptions,supervisor,process,preflight,log} 移植 + 单测）
+时间: 2027-01-02  工具链: go1.27.5-X:nodwarf5 linux/amd64
+
+命令与结果:
+1) cd go && go vet ./... -> exit 0
+2) cd go && go test ./... -count=1 -> all ok
+   ok neko-olmr/go/internal/constants / ctlclient / genconfig / ipcheck / linkparser / log /
+     nodeguard / preflight / process / store / subscriptions / supervisor
+3) cd go && CGO_ENABLED=0 go build ./... -> exit 0
+4) cd go && go list -m all -> 仅 neko-olmr/go + gopkg.in/yaml.v3 (+ gopkg.in/check.v1 测试传递依赖)
+   go.mod 无 golang.org/x / github.com/ 第三方
+5) 六目标交叉编译（CGO_ENABLED=0 GOOS=linux/darwin/windows × GOARCH=amd64/arm64 go build ./...）-> 6 targets ok
+6) git diff --stat -- net/ -> 空（Python net/ 未改）
+7) cd go && gofmt -l . -> 空
+8) Python 基线回归：pytest tests/test_net_{store,linkparser,genconfig,ctlclient,ipcheck,nodeguard,
+   subscriptions,supervisor,process,preflight,log}.py -> 371 passed, 4 skipped
+
+新增文件（go/internal）:
+- ctlclient/ctlclient.go + ctlclient_test.go (httptest: 200/204/404/非JSON/超时)
+- ipcheck/ipcheck.go + ipcheck_test.go (主端点失败回退/TTL/NormalizeGeoIP)
+- nodeguard/nodeguard.go + nodeguard_test.go
+- subscriptions/subscriptions.go + subscriptions_test.go
+- supervisor/supervisor.go + supervisor_test.go
+- process/process.go + platform_unix.go + platform_windows.go + process_test.go
+- preflight/preflight.go + preflight_test.go
+- log/log.go + log_test.go (脱敏规则/RedactionFilter)
