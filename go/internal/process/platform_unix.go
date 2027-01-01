@@ -3,6 +3,7 @@
 package process
 
 import (
+	"errors"
 	"os/exec"
 	"syscall"
 )
@@ -24,4 +25,16 @@ func signalGroup(handle *Handle, sig syscall.Signal) error {
 		return nil
 	}
 	return syscall.Kill(-handle.PID, sig)
+}
+
+// isAlive reports whether pid exists (kill(pid, 0); EPERM still means alive).
+func isAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	err := syscall.Kill(pid, 0)
+	if err == nil {
+		return true
+	}
+	return errors.Is(err, syscall.EPERM)
 }

@@ -5,6 +5,7 @@ package process
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -168,8 +169,116 @@ func (w *LogWriter) Close() {
 	}
 }
 
-// Handle is the mihomo subprocess handle.
+// Spec describes a supervised child process (service-agnostic).
+type Spec struct {
+	// Name identifies the process (used for pid file run/<Name>.pid and logs).
+	Name string
+	// Binary is the executable path (resolved by the caller).
+	Binary string
+	// Args are the command-line arguments.
+	Args []string
+	// Dir is the working directory (empty = inherit).
+	Dir string
+	// Env holds additional KEY=VALUE entries appended to the parent env.
+	Env []string
+	// LogPath is the combined stdout/stderr log file (empty = logs/<Name>.log).
+	LogPath string
+	// LogMaxBytes is the rotation threshold (0 = LogMaxBytes).
+	LogMaxBytes int64
+	// LogBackups is the number of rotated backups kept (0 = LogBackups).
+	LogBackups int
+	// StopGrace is the SIGTERM → SIGKILL grace in seconds (0 = StopGrace).
+	StopGrace float64
+	// Ready is an optional readiness probe invoked after spawn; a non-nil
+	// error stops the child and fails Start.
+	Ready func(ctx context.Context, h *Handle) error
+	// StartTimeout bounds Ready (0 = StartTimeout).
+	StartTimeout float64
+}
+
+// Start launches a child process in its own process group, pipes its combined
+// output through a sanitized rotating LogWriter, tracks it in run/<Name>.pid and
+// (when spec.Ready is set) waits for readiness.
+func Start(spec Spec) (*Handle, error) {
+	if spec.Name == "" {
+		return nil, &ErrProcess{Message: "无效的进程规格：缺少 Name"}
+	}
+	if spec.Binary == "" {
+		return nil, &ErrProcess{Message: fmt.Sprintf("无法启动 %s：缺少可执行文件路径", spec.Name)}
+	}
+	if _, err := store.EnsureRuntimeDirs(constants.StateDir()); err != nil {
+		return nil, &ErrProcess{Message: fmt.Sprintf("无法创建运行时目录：%v", err), Err: err}
+	}
+	logPath := spec.LogPath
+	if logPath == "" {
+		logPath = filepath.Join(logsDir(), spec.Name+".log")
+	}
+	cmd := exec.Command(spec.Binary, spec.Args...)
+	cmd.Dir = spec.Dir
+	if len(spec.Env) > 0 {
+		cmd.Env = append(os.Environ(), spec.Env...)
+	}
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		return nil, &ErrProcess{Message: fmt.Sprintf("无法创建 %s 管道：%v", spec.Name, err), Err: err}
+	}
+	cmd.Stdout = writer
+	cmd.Stderr = writer
+	applyPopenSessionAttrs(cmd)
+	setParentDeathSignal(cmd)
+	if err := cmd.Start(); err != nil {
+		_ = reader.Close()
+		_ = writer.Close()
+		return nil, &ErrProcess{Message: fmt.Sprintf("无法启动 %s（%s）：%v", spec.Name, spec.Binary, err), Err: err}
+	}
+	_ = writer.Close()
+
+	logWriter, err := NewLogWriter(reader, logPath, spec.LogMaxBytes, spec.LogBackups)
+	if err != nil {
+		_ = reader.Close()
+		_ = cmd.Process.Kill()
+		return nil, &ErrProcess{Message: fmt.Sprintf("无法打开 %s 日志 %s：%v", spec.Name, logPath, err), Err: err}
+	}
+	handle := &Handle{
+		Name:      spec.Name,
+		PID:       cmd.Process.Pid,
+		cmd:       cmd,
+		logWriter: logWriter,
+		done:      make(chan struct{}),
+		stopGrace: spec.StopGrace,
+	}
+	go func() {
+		handle.waitErr = cmd.Wait()
+		close(handle.done)
+	}()
+	_ = WritePidFile(spec.Name, PidInfo{
+		Name:      spec.Name,
+		PID:       handle.PID,
+		StartedAt: time.Now().UTC().Format(time.RFC3339),
+		Exe:       spec.Binary,
+	})
+	netdLog.Info(fmt.Sprintf("%s started pid=%d binary=%s", spec.Name, handle.PID, spec.Binary), "event", "start")
+	handle.emit("start")
+
+	if spec.Ready != nil {
+		timeout := spec.StartTimeout
+		if timeout <= 0 {
+			timeout = StartTimeout
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeout*float64(time.Second)))
+		err := spec.Ready(ctx, handle)
+		cancel()
+		if err != nil {
+			stopHandle(handle)
+			return nil, &ErrProcess{Message: fmt.Sprintf("%s 就绪探测失败：%v", spec.Name, err), Err: err}
+		}
+	}
+	return handle, nil
+}
+
+// Handle is the subprocess handle (mihomo and generic services).
 type Handle struct {
+	Name       string
 	PID        int
 	ConfigPath string
 
@@ -177,6 +286,7 @@ type Handle struct {
 	logWriter *LogWriter
 	done      chan struct{}
 	waitErr   error
+	stopGrace float64
 
 	mu              sync.Mutex
 	stopped         bool
@@ -215,10 +325,15 @@ func (h *Handle) Wait(timeout float64) (int, error) {
 }
 
 // Stop gracefully stops the process (SIGTERM → grace → SIGKILL).
-func (h *Handle) Stop() { StopMihomo(h) }
+func (h *Handle) Stop() { stopHandle(h) }
 
 // WaitReady polls GET /version until the external controller is ready.
 func (h *Handle) WaitReady(timeout float64, baseURL, secret string) error {
+	return h.waitReadyVersion(timeout, baseURL, secret)
+}
+
+// waitReadyVersion is the mihomo /version readiness probe shared with Spec.Ready.
+func (h *Handle) waitReadyVersion(timeout float64, baseURL, secret string) error {
 	if timeout <= 0 {
 		timeout = StartTimeout
 	}
@@ -255,7 +370,7 @@ func (h *Handle) Restart(path, mihomo string, extraArgs ...string) (*Handle, err
 	MihomoRestartLock.Lock()
 	defer MihomoRestartLock.Unlock()
 	if h != nil {
-		stopMihomoUnlocked(h)
+		stopHandle(h)
 	}
 	if path == "" && h != nil {
 		path = h.ConfigPath
@@ -315,42 +430,21 @@ func startMihomoUnlocked(path, mihomo string, extraArgs ...string) (*Handle, err
 		path = generated
 	}
 	args := append([]string{"-d", runDirectory, "-f", path}, extraArgs...)
-	cmd := exec.Command(binary, args...)
-	cmd.Dir = runDirectory
-	reader, writer, err := os.Pipe()
+	handle, err := Start(Spec{
+		Name:        "mihomo",
+		Binary:      binary,
+		Args:        args,
+		Dir:         runDirectory,
+		LogPath:     filepath.Join(logsDir(), MihomoLogFilename),
+		LogMaxBytes: LogMaxBytes,
+		LogBackups:  LogBackups,
+		StopGrace:   stopGraceSeconds,
+	})
 	if err != nil {
-		return nil, &ErrProcess{Message: fmt.Sprintf("无法创建 mihomo 管道：%v", err), Err: err}
+		return nil, err
 	}
-	cmd.Stdout = writer
-	cmd.Stderr = writer
-	applyPopenSessionAttrs(cmd)
-	if err := cmd.Start(); err != nil {
-		_ = reader.Close()
-		_ = writer.Close()
-		return nil, &ErrProcess{Message: fmt.Sprintf("无法启动 mihomo（%s）：%v", binary, err), Err: err}
-	}
-	_ = writer.Close()
-
-	logPath := filepath.Join(logsDir(), MihomoLogFilename)
-	logWriter, err := NewLogWriter(reader, logPath, LogMaxBytes, LogBackups)
-	if err != nil {
-		_ = reader.Close()
-		_ = cmd.Process.Kill()
-		return nil, &ErrProcess{Message: fmt.Sprintf("无法打开 mihomo 日志 %s：%v", logPath, err), Err: err}
-	}
-	handle := &Handle{
-		PID:        cmd.Process.Pid,
-		ConfigPath: path,
-		cmd:        cmd,
-		logWriter:  logWriter,
-		done:       make(chan struct{}),
-	}
-	go func() {
-		handle.waitErr = cmd.Wait()
-		close(handle.done)
-	}()
+	handle.ConfigPath = path
 	netdLog.Info(fmt.Sprintf("mihomo started pid=%d config=%s extra_args=%v", handle.PID, path, extraArgs), "event", "start")
-	handle.emit("start")
 	return handle, nil
 }
 
@@ -368,7 +462,7 @@ func RestartMihomo(handle *Handle, path, mihomo string, extraArgs ...string) (*H
 	MihomoRestartLock.Lock()
 	defer MihomoRestartLock.Unlock()
 	if handle != nil {
-		stopMihomoUnlocked(handle)
+		stopHandle(handle)
 	}
 	return startMihomoUnlocked(path, mihomo, extraArgs...)
 }
@@ -378,10 +472,17 @@ func StopMihomo(handle *Handle) {
 	if handle == nil {
 		return
 	}
-	stopMihomoUnlocked(handle)
+	stopHandle(handle)
 }
 
-func stopMihomoUnlocked(handle *Handle) {
+func (h *Handle) effectiveStopGrace() float64 {
+	if h != nil && h.stopGrace > 0 {
+		return h.stopGrace
+	}
+	return stopGraceSeconds
+}
+
+func stopHandle(handle *Handle) {
 	if handle == nil {
 		return
 	}
@@ -393,15 +494,16 @@ func stopMihomoUnlocked(handle *Handle) {
 	handle.stopped = true
 	handle.mu.Unlock()
 
+	grace := handle.effectiveStopGrace()
 	if handle.Alive() {
 		_ = signalGroup(handle, syscallSIGTERM)
 		select {
 		case <-handle.done:
-		case <-time.After(time.Duration(stopGraceSeconds * float64(time.Second))):
+		case <-time.After(time.Duration(grace * float64(time.Second))):
 			_ = signalGroup(handle, syscallSIGKILL)
 			select {
 			case <-handle.done:
-			case <-time.After(time.Duration(stopGraceSeconds * float64(time.Second))):
+			case <-time.After(time.Duration(grace * float64(time.Second))):
 			}
 		}
 	}
@@ -412,7 +514,14 @@ func stopMihomoUnlocked(handle *Handle) {
 	if logWriter != nil {
 		logWriter.Close()
 	}
-	netdLog.Info(fmt.Sprintf("mihomo stopped pid=%d", handle.PID), "event", "stop")
+	label := handle.Name
+	if label == "" {
+		label = "mihomo"
+	}
+	if handle.Name != "" {
+		removePidFileIfOwned(handle.Name, handle.PID)
+	}
+	netdLog.Info(fmt.Sprintf("%s stopped pid=%d", label, handle.PID), "event", "stop")
 	handle.emit("stop")
 }
 

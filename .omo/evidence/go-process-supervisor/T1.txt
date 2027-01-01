@@ -1,0 +1,72 @@
+# P2.2 T1 evidence — internal/process 通用 Start(Spec) + 平台原语/PDEATHSIG/pid 文件
+# repo: ~/Projects/NekoOLMR  HEAD: cc04d11  date: 2027-01-02
+# note: gateway/registry.json 在本轮开始前即为已修改状态（计划 §baseline_commit 注明不得触碰）；本任务未触碰。
+
+$ cd go && go vet ./internal/process/...
+exit=0 (no output)
+
+$ cd go && go test ./internal/process/... -count=1
+ok  	neko-olmr/go/internal/process	0.559s
+exit=0
+
+$ cd go && go test ./internal/process/ -run TestGenericStartStop -v -count=1
+=== RUN   TestGenericStartStop
+=== RUN   TestGenericStartStop/normal-start-pidfile-and-exit
+--- PASS: TestGenericStartStop/normal-start-pidfile-and-exit (0.00s)
+=== RUN   TestGenericStartStop/sigterm-ignored-then-sigkill
+--- PASS: TestGenericStartStop/sigterm-ignored-then-sigkill (0.32s)
+=== RUN   TestGenericStartStop/log-write-and-rotate
+--- PASS: TestGenericStartStop/log-write-and-rotate (0.01s)
+=== RUN   TestGenericStartStop/stale-pid-cleanup
+--- PASS: TestGenericStartStop/stale-pid-cleanup (0.00s)
+=== RUN   TestGenericStartStop/ready-callback-failure-kills-child
+--- PASS: TestGenericStartStop/ready-callback-failure-kills-child (0.00s)
+--- PASS: TestGenericStartStop (0.34s)
+PASS
+ok  	neko-olmr/go/internal/process	0.566s
+exit=0
+
+# 既有 mihomo 测试同样全绿（同一次 -v 运行）：
+#   TestStartMihomoMissingBinaryHint, TestStartMihomoBadBinaryReportsPath,
+#   TestStartMihomoDefaultConfigPath, TestStopMihomoDeadHandleIdempotent,
+#   TestLogWriterDrainsPipe, TestLogWriterSanitizesAndRotates,
+#   TestWaitReadySuccessReadsStateSecret, TestWaitReadyTimeoutIsFast,
+#   TestWaitReadyProcessExited, TestHandleRestartAndLifecycle,
+#   TestStopMihomoKillsUnresponsiveChild, TestRestartMihomoGlobal -> PASS
+
+$ cd go && CGO_ENABLED=0 go build ./... && echo "build ok" ; GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build ./internal/process/ && echo "linux/arm64 ok"; GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build ./internal/process/ && echo "darwin/arm64 ok"; GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./internal/process/ && echo "windows/amd64 ok"; GOOS=windows GOARCH=amd64 go vet ./internal/process/ && echo "windows vet ok"; go list -m all
+build ok
+linux/arm64 ok
+darwin/arm64 ok
+windows/amd64 ok
+windows vet ok
+neko-olmr/go
+gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405
+gopkg.in/yaml.v3 v3.0.1
+exit=0
+
+# 第三方依赖仍仅 gopkg.in/yaml.v3（gopkg.in/check.v1 为其 go.mod 间接项，基线同）
+
+$ ~/.venvs/neko-test/bin/python -m pytest tests/test_net_process.py -q
+.......                                                                  [100%]
+7 passed in 0.06s
+exit=0
+
+$ git diff --stat -- net/ gateway/ deploy/ contracts/
+ gateway/registry.json | 307 +++... (本轮开始前已存在的修改，未被本任务触碰)
+exit=0 (本任务文件均不在该路径下；git status --short -- go/internal/process/ .omo/evidence/go-process-supervisor/)
+ M go/internal/process/platform_unix.go
+ M go/internal/process/platform_windows.go
+ M go/internal/process/process.go
+?? go/internal/process/generic_test.go
+?? go/internal/process/pidfile.go
+?? go/internal/process/platform_darwin.go
+?? go/internal/process/platform_linux.go
+
+$ grep -n "pdeathsig\|Pdeathsig" go/internal/process/*.go
+go/internal/process/platform_linux.go:16:	cmd.SysProcAttr.Pdeathsig = syscall.SIGTERM
+exit=0
+
+# 公开符号（StartMihomo/RestartMihomo/StopMihomo/WaitReady/Restart/SubscribeLifecycle/Alive/Wait/Stop）签名未变；
+# Handle 仅在公开字段区新增 Name string（保留 PID/ConfigPath）；新增 Spec、Start、PidInfo、WritePidFile、
+# ReadPidFile、RemovePidFile、IsAlive、CleanupStalePid。

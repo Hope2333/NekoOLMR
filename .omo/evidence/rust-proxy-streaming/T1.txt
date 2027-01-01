@@ -1,0 +1,185 @@
+== T1 evidence (P1.2 T1: errors.rs + proxy.rs) ==
+date: 2027-01-02T05:05:15+08:00
+HEAD: cc04d11
+
+## 1) cargo test -p olmr-gateway --manifest-path rust/Cargo.toml
+   Compiling olmr-gateway v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-gateway)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.60s
+     Running unittests src/lib.rs (rust/target/debug/build/olmr-gateway/4e06f42e1ebf0242/out/olmr_gateway-4e06f42e1ebf0242)
+
+running 10 tests
+test cli::tests::bad_port_or_unknown_flag_is_error ... ok
+test cli::tests::defaults_when_no_args_or_env ... ok
+test cli::tests::cli_overrides_env ... ok
+test cli::tests::env_used_when_cli_absent ... ok
+test etag::tests::compact_json_keeps_utf8 ... ok
+test etag::tests::weak_etag_matches_sha1_hex ... ok
+test model_card::tests::gp_passthrough_cards ... ok
+test model_card::tests::alias_entries_and_payload ... ok
+test model_card::tests::model_card_fields_match_python ... ok
+test model_card::tests::plugin_card_fields ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (rust/target/debug/build/olmr-gateway/97a0f3183d4831d0/out/olmr_gateway-97a0f3183d4831d0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/errors_shape.rs (rust/target/debug/build/olmr-gateway/9add6edf6fd90944/out/errors_shape-9add6edf6fd90944)
+
+running 9 tests
+test classify_full_table ... ok
+test error_payload_openai_shape ... ok
+test authored_upstream_error_fields_and_truncation ... ok
+test retry_after_s_values ... ok
+test transport_error_text ... ok
+test upstream_error_message_variants ... ok
+test gateway_error_into_response ... ok
+test response_helpers_status_and_type ... ok
+test json_error_response_passthrough_vs_non_json ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/proxy_plan.rs (rust/target/debug/build/olmr-gateway/5f7fb3274e76805d/out/proxy_plan-5f7fb3274e76805d)
+
+running 9 tests
+test always_without_proxy_is_exact_config_error ... ok
+test always_routes_through_proxy ... ok
+test bypass_counter_counts ... ok
+test direct_ignores_cfg_proxy ... ok
+test global_default_and_provider_override ... ok
+test enum_and_url_validation_messages ... ok
+test inherit_with_and_without_proxy ... ok
+test is_connect_error_phases ... ok
+test on_error_plan_and_local_backend ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/readonly_api.rs (rust/target/debug/build/olmr-gateway/8a7180fc6ea1b7f6/out/readonly_api-8a7180fc6ea1b7f6)
+
+running 7 tests
+test health_ok ... ok
+test root_metadata ... ok
+test gp_passthrough_card_present ... ok
+test v1_models_cards_and_alias ... ok
+test weak_etag_and_304 ... ok
+test hot_reload_registry ... ok
+test v1_models_order_preserves_registry_insertion ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/static_and_overview.rs (rust/target/debug/build/olmr-gateway/cf2ea2a93dd577df/out/static_and_overview-cf2ea2a93dd577df)
+
+running 14 tests
+test ui_index_missing_webui_returns_503 ... ok
+test ui_index_ok_with_asset_version_stamp ... ok
+test outputs_dir_missing_404 ... ok
+test ui_asset_css_ok ... ok
+test outputs_serves_file_and_blocks_traversal ... ok
+test ui_asset_js_rewrites_relative_imports ... ok
+test ui_asset_traversal_encoded_404 ... ok
+test ui_asset_traversal_unencoded_404 ... ok
+test ui_asset_missing_404 ... ok
+test overview_skeleton_keys_and_models ... ok
+test ui_index_slash_ok ... ok
+test overview_models_match_conformance_registry ... ok
+test overview_weak_etag_and_304 ... ok
+test overview_gzip_roundtrip ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+   Doc-tests olmr_gateway
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+EXIT=0
+
+## 2) cargo check --workspace --manifest-path rust/Cargo.toml
+    Checking olmr-gateway v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-gateway)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+EXIT=0
+
+## 3) grep checks
+-- pub mod errors/proxy in src/lib.rs
+8:pub mod errors;
+12:pub mod proxy;
+-- enum join string in proxy.rs
+41:pub const MODES_JOINED: &str = "inherit / direct / always / on_error";
+-- message parity with python
+48:        return Some("proxy 须为 http(s):// 或 socks5:// 开头".to_string());
+63:        return Some(format!("proxy_mode 须为 {} 之一", MODES_JOINED));
+86:            "proxy_mode 取值非法：{mode}（可选 {}）",
+99:            "全局 net_proxy_mode 取值非法：{g}（可选 {}）",
+139:                    "proxy_mode=always 但未配置 proxy（请填写代理地址或改为 direct/inherit）"
+144:                return Err(ProxyConfigError(format!("proxy_mode=always：{err}")));
+56:        return "proxy 须为 http(s):// 或 socks5:// 开头"
+66:        return f"proxy_mode 须为 {' / '.join(MODES)} 之一"
+78:        raise ProxyConfigError(f"proxy_mode 取值非法：{mode}（可选 {' / '.join(MODES)}）")
+85:        raise ProxyConfigError(f"全局 net_proxy_mode 取值非法：{g}（可选 {' / '.join(MODES)}）")
+107:            raise ProxyConfigError("proxy_mode=always 但未配置 proxy（请填写代理地址或改为 direct/inherit）")
+110:            raise ProxyConfigError(f"proxy_mode=always：{err}")
+192:/// - `neko.upstream_error` 按字符截断到 2000（对齐 Python 按码点切片）。
+210:            "message": format!("upstream unavailable ({cls}) after {attempts} attempts (provider: {name})"),
+211:            "type": "neko.upstream_error",
+231:/// `{name} 不可达（{where}）：…` 形状；`detail` 由调用方给出
+235:    format!("{name} 不可达（{where_}）：{detail}")
+249:/// 503 `backend_unavailable`（对齐 `gateway/gateway.py:6176-6182`）。
+250:pub fn backend_unavailable(message: String) -> Response {
+254:            "error": {"message": message, "type": "backend_unavailable", "code": 503}
+259:/// 400 `proxy_config_error`（对齐 `gateway/gateway.py:6184-6189`）。
+260:pub fn proxy_config_error(message: String) -> Response {
+264:            "error": {"message": message, "type": "proxy_config_error", "code": 400}
+281:    json_response_with_status(502, &json!({"error": {"message": "upstream returned non-JSON"}}))
+294:            GatewayError::ProxyConfig(msg) => proxy_config_error(msg),
+295:            GatewayError::Transport(msg) => backend_unavailable(msg),
+
+## 4) cargo tree -p olmr-gateway --depth 1
+olmr-gateway v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-gateway)
+├── axum v0.8.9
+├── flate2 v1.2.0
+├── olmr-registry v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-registry)
+├── serde v1.0.230
+├── serde_json v1.0.157
+├── sha1 v0.10.7
+└── tokio v1.55.1
+
+## 5) git status --short
+ M gateway/registry.json
+ M go/internal/process/platform_unix.go
+ M go/internal/process/platform_windows.go
+ M go/internal/process/process.go
+ M rust/crates/olmr-gateway/src/lib.rs
+?? .omo/evidence/cost-fx-ui/
+?? .omo/evidence/go-process-supervisor/
+?? .omo/evidence/list-view/
+?? .omo/evidence/metrics-billing/
+?? .omo/evidence/mt-settings/
+?? .omo/evidence/nekorouter-merge/refresh-history.jsonl
+?? .omo/evidence/overview-style/
+?? .omo/evidence/overview-v3/
+?? .omo/evidence/pills-fix/
+?? .omo/evidence/rust-proxy-streaming/
+?? .omo/evidence/settlement-ui/
+?? .omo/evidence/time-tier-ui/
+?? .omo/evidence/ui-framework/
+?? .omo/evidence/usage-card/
+?? .omo/evidence/usage-range/
+?? .omo/notepads/
+?? .omo/research/audit-round10.md
+?? .omo/research/audit-round11.md
+?? .omo/research/audit-round12.md
+?? .omo/research/audit-round6.md
+?? .omo/research/audit-round7.md
+?? .omo/research/audit-round8.md
+?? go/internal/process/generic_test.go
+?? go/internal/process/pidfile.go
+?? go/internal/process/platform_darwin.go
+?? go/internal/process/platform_linux.go
+?? rust/crates/olmr-gateway/src/errors.rs
+?? rust/crates/olmr-gateway/src/proxy.rs
+?? rust/crates/olmr-gateway/tests/errors_shape.rs
+?? rust/crates/olmr-gateway/tests/proxy_plan.rs

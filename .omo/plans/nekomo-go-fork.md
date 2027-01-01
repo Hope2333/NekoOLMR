@@ -88,7 +88,7 @@
 
 ### Wave 3 — 兼容与验收（`-t` 入口 + controller 端点 + NekoOLMR 开关）
 
-- [ ] 3. `nekomo -t`/启动/就绪/controller 兼容实测 + `NEKO_MIHOMO_BIN` 替换开关与回滚演练（隔离沙盒）
+- [x] 3. `nekomo -t`/启动/就绪/controller 兼容实测 + `NEKO_MIHOMO_BIN` 替换开关与回滚演练（隔离沙盒）
   - What to do:
     - 校验入口：`net/genconfig.py:269-305` 的调用形态 `nekomo -t -d <run> -f <cfg>`；fake-ip 回退分支依赖输出含子串 `"fake-ip"`（`net/genconfig.py:297`）——用合成配置构造 fake-ip 被拒场景验证 `validate_config(mihomo=<nekomo>)` 行为与 `mihomo` 一致（若 nekomo 始终支持 fake-ip，验证 `ok=True` 且无回退）；30s 超时内完成（记录耗时）。
     - 启动入口：`nekomo -d <run_dir> -f <config>`（`net/process.py:224`）；就绪 `GET /version` 2xx（`net/process.py:158`）；在 `HOME=<mktemp -d>` 隔离下用合成配置启动，端口全部临时（避免撞 7890/7891/9090）。

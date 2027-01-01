@@ -1,0 +1,19 @@
+[T3-ctl] launched nekomo pid=1989528 isolated_home=tmp isolated_run=tmp ports=tmp random_secret=yes
+[T3-ctl] ready=True elapsed_s=0.21 version_keys=['meta', 'version'] version_has_1_19_36=True
+[T3-ctl] curl GET /version code=200
+[T3-ctl] proxies_init_wait_s=0.00
+[T3-ctl] GET /proxies proxies_count=10 group_type=Selector group_all_has_nodes=True group_now_present=True node_type=Http assert=True
+[T3-ctl] PUT /proxies/binding-test name=node-b -> ok now=node-b now_single=node-b assert=True
+[T3-ctl] curl PUT /proxies/binding-test name=node-a code=204
+[T3-ctl] reverse PUT nonexistent node -> error=yes non_2xx=True msg_prefix=PUT /proxies/binding-test 失败（HTTP 400）
+[T3-ctl] selector after rejected PUT now=node-b unchanged=True
+[T3-ctl] GET /proxies/node-b/delay -> keys=['delay'] delay_is_number=True mock_hits=1
+[T3-ctl] curl GET delay code=200
+[T3-ctl] mixed-port curl via node-b body='mock-ok' rc=0 assert=True
+[T3-ctl] PUT /configs?force=true -> ok version_still_2xx=True curl_code=204
+[T3-ctl] GET /proxies/node-a keys=['alive', 'dialer-proxy', 'extra', 'history', 'id', 'interface', 'mptcp', 'name', 'provider-name', 'routing-mark', 'smux', 'tfo', 'type', 'udp', 'uot', 'xudp'] type=Http curl=200
+[T3-ctl] GET /connections keys=['connections', 'downloadTotal', 'memory', 'uploadTotal'] curl=200
+[T3-ctl] nodeguard.L1Probe(node-a) ok=True latency_ms_is_int=True
+[T3-ctl] nodeguard probe_l1 ok=(True,True) probe_l2(node-b) ok=True now_after_l2=node-b refresh now=node-a pool=['node-a', 'node-b'] refresh_matches_pool_head=True
+[T3-ctl] endpoint assertions done result=PASS
+[T3-ctl] teardown ports_residue=[] nekomo_exit=0

@@ -1,0 +1,76 @@
+== tools/check.sh summary ==
+======== 汇总 ========
+PASS  py_compile (gateway/ ocr/ net/ pvl/ oxr-serving/ tools/)
+FAIL  pytest tests/
+PASS  bun test tests/ui/
+PASS  webui JS 语法门 (bun Transpiler)
+PASS  ui-audit (http://127.0.0.1:8100)
+CHECK FAIL
+
+== pytest failures (pre-existing, unrelated to T3) ==
+FAILED tests/test_sync_opencode.py::test_dry_run_does_not_write_and_diff_is_zero
+FAILED tests/test_sync_opencode.py::test_apply_is_idempotent_and_backs_up_once
+FAILED tests/test_sync_opencode.py::test_generated_entries_all_have_required_limits
+FAILED tests/test_sync_opencode.py::test_missing_limit_fields_are_filled_not_overwritten
+FAILED tests/test_sync_opencode.py::test_non_registry_entries_are_retained_verbatim
+FAILED tests/test_sync_opencode.py::test_provider_options_npm_name_untouched_no_key
+FAILED tests/test_sync_opencode.py::test_other_providers_untouched - KeyError...
+FAILED tests/test_sync_opencode.py::test_gp_canonical_hidden_without_passthrough
+FAILED tests/test_sync_opencode.py::test_retention_keeps_gp_canonical_already_in_file
+FAILED tests/test_sync_opencode.py::test_registry_change_is_not_applied_to_existing_values
+10 failed, 1533 passed, 4 skipped, 1 warning in 48.50s
+
+== cause ==
+tests/test_sync_opencode.py: KeyError 'provider' / registry.json version=2 > CURRENT_SCHEMA_VERSION=1; gateway/registry.json mtime 2026-12-28 18:54 (modified before T3 session 2027-01-02, not touched by T3)
+
+== net layer tests ==
+pytest tests/test_net_*.py tests/test_api_net.py: 399 passed, 4 skipped
+
+== git status porcelain (full) ==
+ M docs/NET-LAYER.md
+ M gateway/registry.json
+ M go/internal/process/platform_unix.go
+ M go/internal/process/platform_windows.go
+ M go/internal/process/process.go
+ M rust/crates/olmr-gateway/src/lib.rs
+?? .omo/evidence/cost-fx-ui/
+?? .omo/evidence/go-process-supervisor/
+?? .omo/evidence/list-view/
+?? .omo/evidence/metrics-billing/
+?? .omo/evidence/mt-settings/
+?? .omo/evidence/nekomo-go-fork/T3-check-and-git.txt
+?? .omo/evidence/nekomo-go-fork/T3-cleanup-boundary.txt
+?? .omo/evidence/nekomo-go-fork/T3-controller-endpoints.txt
+?? .omo/evidence/nekomo-go-fork/T3-switch-neko_mihomo_bin.txt
+?? .omo/evidence/nekomo-go-fork/T3-t-parity.txt
+?? .omo/evidence/nekorouter-merge/refresh-history.jsonl
+?? .omo/evidence/overview-style/
+?? .omo/evidence/overview-v3/
+?? .omo/evidence/pills-fix/
+?? .omo/evidence/rust-proxy-streaming/
+?? .omo/evidence/settlement-ui/
+?? .omo/evidence/time-tier-ui/
+?? .omo/evidence/ui-framework/
+?? .omo/evidence/usage-card/
+?? .omo/evidence/usage-range/
+?? .omo/notepads/
+?? .omo/plans/rust-dialects.md
+?? .omo/research/audit-round10.md
+?? .omo/research/audit-round11.md
+?? .omo/research/audit-round12.md
+?? .omo/research/audit-round6.md
+?? .omo/research/audit-round7.md
+?? .omo/research/audit-round8.md
+?? go/internal/process/generic_test.go
+?? go/internal/process/pidfile.go
+?? go/internal/process/platform_darwin.go
+?? go/internal/process/platform_linux.go
+?? rust/crates/olmr-gateway/src/errors.rs
+?? rust/crates/olmr-gateway/src/proxy.rs
+?? rust/crates/olmr-gateway/tests/errors_shape.rs
+?? rust/crates/olmr-gateway/tests/proxy_plan.rs
+
+== redaction self-check (should be 0) ==
+0
+== docs/NET-LAYER.md redaction ==
+0

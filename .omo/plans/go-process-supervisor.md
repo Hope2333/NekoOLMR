@@ -87,7 +87,7 @@ P2.1 `go-net-port` 已交付 `go/` 模块（`internal/process`/`supervisor`/`pre
 
 ### Wave 1 — 通用子进程抽象 + 跨平台进程原语 + pid 追踪（`internal/process` 泛化）
 
-- [ ] 1. `internal/process` 通用 `Start(Spec)` + 平台存活/信号/PDEATHSIG + pid 文件 + 既有 mihomo API 零回归
+- [x] 1. `internal/process` 通用 `Start(Spec)` + 平台存活/信号/PDEATHSIG + pid 文件 + 既有 mihomo API 零回归
   - What to do:
     - 修改 `go/internal/process/process.go`：新增 `type Spec struct { Name string; Binary string; Args []string; Dir string; Env []string; LogPath string; LogMaxBytes int64; LogBackups int; StopGrace float64; Ready func(ctx context.Context, h *Handle) error; StartTimeout float64 }` 与 `func Start(spec Spec) (*Handle, error)`：建 `logsDir`（`Spec.LogPath` 为空则 `logsDir/<Name>.log`）、`os.Pipe` 接 `NewLogWriter`、`applyPopenSessionAttrs(cmd)`、`setParentDeathSignal(cmd)`、goroutine `cmd.Wait`、emit `start`、写 pid 文件 `run/<Name>.pid`；`Handle` 增 `Name string`（保留 `PID/ConfigPath` 字段与既有方法签名）；`Stop()` 走通用 `stopUnlocked`（`StopGrace` 默认 `StopGrace`）；`startMihomoUnlocked`/`StartMihomo`/`RestartMihomo`/`StopMihomo`/`WaitReady` 改为调用通用实现（mihomo 的 `Ready` = 现有 `/version` 轮询逻辑，抽出 `waitReadyVersion` 保持 `newMihomoClient`/`stopGraceSeconds` 测试 seam 不变）。
     - 新增 `go/internal/process/pidfile.go`：`PidInfo{Name,PID,StartedAt,Exe}` JSON；`WritePidFile(name string, info PidInfo) error`（0600 原子写 `run/<name>.pid`）、`ReadPidFile(name string) (*PidInfo, error)`、`RemovePidFile(name string)`、`IsAlive(pid int) bool`（平台实现）、`CleanupStalePid(name string) (*PidInfo, bool)`（文件存在但 `!IsAlive` → 删除并返回旧信息）。

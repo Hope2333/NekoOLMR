@@ -1,0 +1,8 @@
+[T3-boundary] /usr/bin/mihomo sha256=31079118bf793d0f6e31cbff33a5cdb645909e1818bc5db47a3d583a132aa001 match=True
+[T3-boundary] production mihomo procs=1 lines=['1886008 /usr/bin/mihomo -d /home/miao/.local/share/neko-olmr/net/run -f /home/miao/.local/share/neko-olmr/net/run/mihomo.yaml']
+[T3-boundary] leftover nekomo harness procs=0 lines=[]
+[T3-boundary] nekomo listeners in ss -ltnp=0
+[T3-boundary] ~/.local/share/neko-olmr/net files newer than harness start=0
+[T3-boundary] git status net/gateway/contracts/tests modifications=[' M gateway/registry.json'] (gateway/registry.json pre-existing before T3; net/contracts/tests clean)
+[T3-boundary] git status T3-owned paths=[' M docs/NET-LAYER.md', '?? .omo/evidence/nekomo-go-fork/T3-cleanup-boundary.txt', '?? .omo/evidence/nekomo-go-fork/T3-controller-endpoints.txt', '?? .omo/evidence/nekomo-go-fork/T3-switch-neko_mihomo_bin.txt', '?? .omo/evidence/nekomo-go-fork/T3-t-parity.txt']
+[T3-boundary] RESULT=PASS

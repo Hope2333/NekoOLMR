@@ -109,7 +109,7 @@ P1.1 `rust-gateway-skeleton` 已把 Rust 只读面落地（`/health`、`/`、`/v
 
 ### Wave 1 — 错误形状 + 代理四模式纯逻辑（无网络、无新依赖）
 
-- [ ] 1. `src/errors.rs` + `src/proxy.rs`：错误体/分类器/错误响应 + `plan_for`/`resolve_mode`/校验 + 单测
+- [x] 1. `src/errors.rs` + `src/proxy.rs`：错误体/分类器/错误响应 + `plan_for`/`resolve_mode`/校验 + 单测
   - What to do:
     - 新建 `rust/crates/olmr-gateway/src/errors.rs`（纯函数，无 I/O；对齐 `gateway/gateway.py:2153/2550/3531/3545/3569`、`gateway/policy.py:46-63,112-141`、`gateway/gateway.py:6176-6189`）：
       - `pub const RATE_LIMIT_MARKERS: [&str; 8] = ["rps","rate","throttl","too many","quota","cooldown","retry-after","tpm"];`、`pub const MODERATION_MARKERS: [&str; 5] = ["content policy","content_filter","safety","moderation","inappropriate"];`

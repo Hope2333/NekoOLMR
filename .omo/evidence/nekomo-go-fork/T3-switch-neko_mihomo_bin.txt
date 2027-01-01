@@ -1,0 +1,8 @@
+[T3-switch] A env=nekomo: {"found": "/tmp/nekomo-t3", "const_MIHOMO_BIN": "/tmp/nekomo-t3", "env_NEKO": "/tmp/nekomo-t3", "env_LEGACY": null, "ok": true, "fallback": false, "enhanced_mode": "fake-ip", "elapsed_s": 0.005, "out_has_success": true}
+[T3-switch] B env=shim: {"found": "/tmp/t3-switch-icknff2o/shim-nekomo", "const_MIHOMO_BIN": "/tmp/t3-switch-icknff2o/shim-nekomo", "env_NEKO": "/tmp/t3-switch-icknff2o/shim-nekomo", "env_LEGACY": null, "ok": true, "fallback": false, "enhanced_mode": "fake-ip", "elapsed_s": 0.007, "out_has_success": true}
+[T3-switch] B shim invocations=1 args_form=True
+[T3-switch] C env=unset: {"found": "/usr/bin/mihomo", "const_MIHOMO_BIN": "/usr/bin/mihomo", "env_NEKO": null, "env_LEGACY": null, "ok": true, "fallback": false, "enhanced_mode": "fake-ip", "elapsed_s": 0.012, "out_has_success": true}
+[T3-switch] D priority: {"found": "/tmp/nekomo-t3", "const_MIHOMO_BIN": "/tmp/nekomo-t3", "env_NEKO": "/tmp/nekomo-t3", "env_LEGACY": "/usr/bin/mihomo", "ok": true, "fallback": false, "enhanced_mode": "fake-ip", "elapsed_s": 0.005, "out_has_success": true}
+[T3-switch] E env=/usr/bin/mihomo: {"found": "/usr/bin/mihomo", "const_MIHOMO_BIN": "/usr/bin/mihomo", "env_NEKO": "/usr/bin/mihomo", "env_LEGACY": null, "ok": true, "fallback": false, "enhanced_mode": "fake-ip", "elapsed_s": 0.011, "out_has_success": true}
+[T3-switch] code_changes_needed=no (existing NEKO_MIHOMO_BIN env only; constants.py:24, preflight.py:62, gateway/netctl.py:133)
+[T3-switch] RESULT=PASS

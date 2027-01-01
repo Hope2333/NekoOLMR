@@ -1,0 +1,10 @@
+[T3-parity] nekomo_bin=/tmp/nekomo-t3 size=20148348 sha256=cbe79c719bd503991d2ac778caf9d2beb969c0af161d4e0d0b8aa25743f98266
+[T3-parity] nekomo -v line1: Mihomo Meta 1.19.36 linux amd64 with go1.27.5-X:nodwarf5 unknown time
+[T3-parity] nekomo -v contains with_gvisor: False
+[T3-parity] validate_config(mihomo=mihomo) ok=True fallback=False enhanced_mode=fake-ip elapsed_s=0.013 out_has_fake_ip=False out_has_success=True
+[T3-parity] validate_config(mihomo=nekomo) ok=True fallback=False enhanced_mode=fake-ip elapsed_s=0.005 out_has_fake_ip=False out_has_success=True
+[T3-parity] direct -t fake-ip-rejected(mihomo) rc=1 out_has_fake_ip=True out_has_failed=True
+[T3-parity] direct -t fake-ip-rejected(nekomo) rc=1 out_has_fake_ip=True out_has_failed=True
+[T3-parity] fallback-shim(mihomo) ok=True fallback=True enhanced_mode=redir-host yaml_mode_after=redir-host final_out_has_success=True invocations=2 elapsed_s=0.028 args_form=True (first invocation rejected with fake-ip substring -> fallback triggered; output field is 2nd run)
+[T3-parity] fallback-shim(nekomo) ok=True fallback=True enhanced_mode=redir-host yaml_mode_after=redir-host final_out_has_success=True invocations=2 elapsed_s=0.015 args_form=True (first invocation rejected with fake-ip substring -> fallback triggered; output field is 2nd run)
+[T3-parity] RESULT=PASS

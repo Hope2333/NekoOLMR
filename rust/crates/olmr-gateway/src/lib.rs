@@ -5,9 +5,11 @@
 //!   / `model_card` / `_etag_json`）与 `gateway/gp_scope.py`。
 
 pub mod cli;
+pub mod errors;
 pub mod etag;
 pub mod model_card;
 pub mod overview;
+pub mod proxy;
 pub mod static_ui;
 
 use axum::extract::State;
