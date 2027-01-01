@@ -18,69 +18,69 @@
 
 | METHOD | 路径 | handler | 行号 | 说明 |
 |---|---|---|---|---|
-| GET | `/` | `index` | 3592 | 服务自检/端点目录（service, ui, models, dialects） |
-| GET | `/health` | `health` | 3609 | 健康检查 |
-| GET | `/ui` | `ui_index` | 6544 | WebUI 入口 HTML（不存在时 503） |
+| GET | `/` | `index` | 3607 | 服务自检/端点目录（service, ui, models, dialects） |
+| GET | `/health` | `health` | 3624 | 健康检查 |
+| GET | `/ui` | `ui_index` | 6559 | WebUI 入口 HTML（不存在时 503） |
 
 ### 1.2 OpenAI / Anthropic 对话方言（/v1）（10 条）
 
 | METHOD | 路径 | handler | 行号 | 说明 |
 |---|---|---|---|---|
-| POST | `/v1/chat/completions` | `openai_chat` | 3722 | OpenAI 对话补全（流式 SSE/非流式；工具注入） |
-| POST | `/v1/completions` | `openai_completions` | 4461 | OpenAI 文本补全 |
-| POST | `/v1/images/edits` | `images_edits` | 5197 | 图像编辑（参考图 data-URL） |
-| POST | `/v1/images/generations` | `images_generations` | 5176 | 图像生成（图像目录路由） |
-| POST | `/v1/messages` | `anthropic_messages` | 4747 | Anthropic Messages 方言（含 tools/tool_use） |
-| POST | `/v1/messages/count_tokens` | `anthropic_count_tokens` | 4908 | Anthropic 输入 token 计数（优先 tokenizer） |
-| GET | `/v1/models` | `openai_models` | 3626 | 模型列表（OpenAI 格式；弱 ETag/304；/GP 镜像） |
-| POST | `/v1/responses` | `openai_responses` | 4518 | OpenAI Responses API |
-| POST | `/v1/videos` | `videos_create` | 5217 | 视频生成任务创建 |
-| GET | `/v1/videos/{video_id}` | `videos_status` | 5237 | 视频生成任务状态 |
+| POST | `/v1/chat/completions` | `openai_chat` | 3737 | OpenAI 对话补全（流式 SSE/非流式；工具注入） |
+| POST | `/v1/completions` | `openai_completions` | 4476 | OpenAI 文本补全 |
+| POST | `/v1/images/edits` | `images_edits` | 5212 | 图像编辑（参考图 data-URL） |
+| POST | `/v1/images/generations` | `images_generations` | 5191 | 图像生成（图像目录路由） |
+| POST | `/v1/messages` | `anthropic_messages` | 4762 | Anthropic Messages 方言（含 tools/tool_use） |
+| POST | `/v1/messages/count_tokens` | `anthropic_count_tokens` | 4923 | Anthropic 输入 token 计数（优先 tokenizer） |
+| GET | `/v1/models` | `openai_models` | 3641 | 模型列表（OpenAI 格式；弱 ETag/304；/GP 镜像） |
+| POST | `/v1/responses` | `openai_responses` | 4533 | OpenAI Responses API |
+| POST | `/v1/videos` | `videos_create` | 5232 | 视频生成任务创建 |
+| GET | `/v1/videos/{video_id}` | `videos_status` | 5252 | 视频生成任务状态 |
 
 ### 1.3 Gemini 方言（/v1beta）（2 条）
 
 | METHOD | 路径 | handler | 行号 | 说明 |
 |---|---|---|---|---|
-| GET | `/v1beta/models` | `gemini_models` | 6061 | Gemini 模型列表 |
-| POST | `/v1beta/models/{model_path:path}` | `gemini_generate` | 6083 | Gemini generateContent/streamGenerateContent 方言 |
+| GET | `/v1beta/models` | `gemini_models` | 6076 | Gemini 模型列表 |
+| POST | `/v1beta/models/{model_path:path}` | `gemini_generate` | 6098 | Gemini generateContent/streamGenerateContent 方言 |
 
 ### 1.4 Ollama 兼容（/api 无前缀子域）（5 条）
 
 | METHOD | 路径 | handler | 行号 | 说明 |
 |---|---|---|---|---|
-| POST | `/api/chat` | `ollama_chat` | 5832 | Ollama 对话 |
-| POST | `/api/generate` | `ollama_generate` | 5893 | Ollama 生成 |
-| GET | `/api/ps` | `ollama_ps` | 5760 | Ollama 运行中模型 |
-| POST | `/api/show` | `ollama_show` | 5773 | Ollama 模型信息 |
-| GET | `/api/tags` | `ollama_tags` | 5738 | Ollama 模型列表 |
+| POST | `/api/chat` | `ollama_chat` | 5847 | Ollama 对话 |
+| POST | `/api/generate` | `ollama_generate` | 5908 | Ollama 生成 |
+| GET | `/api/ps` | `ollama_ps` | 5775 | Ollama 运行中模型 |
+| POST | `/api/show` | `ollama_show` | 5788 | Ollama 模型信息 |
+| GET | `/api/tags` | `ollama_tags` | 5753 | Ollama 模型列表 |
 
 ### 1.5 网络层（/api/net）（14 条）
 
 | METHOD | 路径 | handler | 行号 | 说明 |
 |---|---|---|---|---|
-| POST | `/api/net/action` | `net_action` | 11163 | 生命周期动作（start/stop/restart） |
-| GET | `/api/net/bindings` | `net_bindings` | 11129 | 后端→节点绑定查询（GET）/ 设置绑定（POST） |
-| POST | `/api/net/bindings` | `net_set_binding` | 11138 | 后端→节点绑定查询（GET）/ 设置绑定（POST） |
-| GET | `/api/net/contract-drift` | `net_contract_drift` | 11380 | 契约漂移检查 |
-| GET | `/api/net/groups` | `net_groups` | 11086 | 代理组 |
-| POST | `/api/net/ip` | `net_ip` | 11310 | 出口 IP 查询 |
-| GET | `/api/net/logs` | `net_logs` | 11154 | 网络层日志 |
-| GET | `/api/net/nodes` | `net_nodes` | 11233 | 节点列表与延迟 |
-| POST | `/api/net/probe` | `net_probe` | 11095 | 节点探活 |
-| POST | `/api/net/refresh` | `net_refresh` | 11286 | 刷新配置 |
-| GET | `/api/net/status` | `net_status` | 11173 | 网络层状态（降级时 available:false） |
-| GET | `/api/net/subscriptions` | `net_subscriptions` | 11108 | 订阅列表 |
-| POST | `/api/net/subscriptions/refresh` | `net_refresh_subscriptions` | 11117 | 刷新订阅 |
-| POST | `/api/net/switch` | `net_switch` | 11265 | 切换节点/组 |
+| POST | `/api/net/action` | `net_action` | 11178 | 生命周期动作（start/stop/restart） |
+| GET | `/api/net/bindings` | `net_bindings` | 11144 | 后端→节点绑定查询（GET）/ 设置绑定（POST） |
+| POST | `/api/net/bindings` | `net_set_binding` | 11153 | 后端→节点绑定查询（GET）/ 设置绑定（POST） |
+| GET | `/api/net/contract-drift` | `net_contract_drift` | 11395 | 契约漂移检查 |
+| GET | `/api/net/groups` | `net_groups` | 11101 | 代理组 |
+| POST | `/api/net/ip` | `net_ip` | 11325 | 出口 IP 查询 |
+| GET | `/api/net/logs` | `net_logs` | 11169 | 网络层日志 |
+| GET | `/api/net/nodes` | `net_nodes` | 11248 | 节点列表与延迟 |
+| POST | `/api/net/probe` | `net_probe` | 11110 | 节点探活 |
+| POST | `/api/net/refresh` | `net_refresh` | 11301 | 刷新配置 |
+| GET | `/api/net/status` | `net_status` | 11188 | 网络层状态（降级时 available:false） |
+| GET | `/api/net/subscriptions` | `net_subscriptions` | 11123 | 订阅列表 |
+| POST | `/api/net/subscriptions/refresh` | `net_refresh_subscriptions` | 11132 | 刷新订阅 |
+| POST | `/api/net/switch` | `net_switch` | 11280 | 切换节点/组 |
 
 ### 1.6 NekoRouter 插件（/api/plugins/nekorouter）（4 条）
 
 | METHOD | 路径 | handler | 行号 | 说明 |
 |---|---|---|---|---|
-| GET | `/api/plugins/nekorouter/config` | `nr_config_get` | 11487 | NekoRouter 插件配置 GET/POST |
-| POST | `/api/plugins/nekorouter/config` | `nr_config_set` | 11503 | NekoRouter 插件配置 GET/POST |
-| GET | `/api/plugins/nekorouter/status` | `nr_status` | 11475 | NekoRouter 插件状态 |
-| POST | `/api/plugins/nekorouter/test` | `nr_test` | 11528 | NekoRouter 插件连通性测试 |
+| GET | `/api/plugins/nekorouter/config` | `nr_config_get` | 11502 | NekoRouter 插件配置 GET/POST |
+| POST | `/api/plugins/nekorouter/config` | `nr_config_set` | 11518 | NekoRouter 插件配置 GET/POST |
+| GET | `/api/plugins/nekorouter/status` | `nr_status` | 11490 | NekoRouter 插件状态 |
+| POST | `/api/plugins/nekorouter/test` | `nr_test` | 11543 | NekoRouter 插件连通性测试 |
 
 ### 1.7 四方言透传（/zen）（6 条）
 
@@ -97,58 +97,58 @@
 
 | METHOD | 路径 | handler | 行号 | 说明 |
 |---|---|---|---|---|
-| GET | `/api/ui/about` | `ui_about` | 7352 | 关于（版本/git/运行分级） |
-| POST | `/api/ui/action` | `ui_action` | 8171 | 通用 UI 动作 |
-| GET | `/api/ui/analysis` | `ui_analysis` | 7901 | 维度分析（model/source/backend/account/status/time/tool） |
-| GET | `/api/ui/billing` | `ui_billing` | 10290 | 币种与汇率（含 fx 快照） |
-| POST | `/api/ui/billing/fx/refresh` | `ui_billing_fx_refresh` | 10306 | 刷新上游汇率 |
-| GET | `/api/ui/blueprints` | `ui_blueprints_view` | 9603 | 蓝图读取（GET）/ 编辑（POST） |
-| POST | `/api/ui/blueprints` | `ui_blueprints_edit` | 9665 | 蓝图读取（GET）/ 编辑（POST） |
-| GET | `/api/ui/check-key` | `ui_check_key` | 8434 | 校验 API key |
-| POST | `/api/ui/config/complete` | `ui_config_complete` | 9638 | 配置补全 |
-| GET | `/api/ui/config/handbook` | `ui_config_handbook` | 9632 | 配置手册 |
-| POST | `/api/ui/config/lint` | `ui_config_lint` | 9650 | 配置 lint |
-| GET | `/api/ui/config/schema` | `ui_config_schema` | 9626 | 配置 schema |
-| POST | `/api/ui/gp/apply` | `ui_gp_apply` | 9123 | 应用编组 |
-| GET | `/api/ui/gp/propose` | `ui_gp_propose` | 9112 | 编组建议 |
-| POST | `/api/ui/gp/refresh` | `ui_gp_refresh` | 9141 | 刷新编组 |
-| GET | `/api/ui/keys` | `ui_keys` | 8901 | 账号密钥查看（GET）/ 操作（POST） |
-| POST | `/api/ui/keys` | `ui_keys_op` | 8982 | 账号密钥查看（GET）/ 操作（POST） |
-| GET | `/api/ui/logs` | `ui_logs` | 7366 | 日志查询（GET）/ 操作（POST） |
-| POST | `/api/ui/logs` | `ui_logs_op` | 7385 | 日志查询（GET）/ 操作（POST） |
-| GET | `/api/ui/metrics` | `ui_metrics` | 7827 | 指标汇总/序列（window | since/until） |
-| GET | `/api/ui/metrics/history` | `ui_metrics_history` | 7840 | 历史指标（rollup） |
-| GET | `/api/ui/model-cost-db` | `ui_model_cost_db` | 10429 | 模型成本库查询 |
-| GET | `/api/ui/model-health` | `ui_model_health` | 9766 | 模型健康 GET/POST |
-| POST | `/api/ui/model-health` | `ui_model_health_edit` | 9782 | 模型健康 GET/POST |
-| GET | `/api/ui/notifications` | `ui_notifications` | 11019 | 通知列表 |
-| POST | `/api/ui/notifications/read-all` | `ui_notifications_read_all` | 11035 | 全部标记已读 |
-| POST | `/api/ui/notifications/{ntf_id}/read` | `ui_notification_read` | 11029 | 单条标记已读 |
-| GET | `/api/ui/opencode-catalog` | `ui_opencode_catalog` | 8464 | opencode 模型目录搜索 |
-| GET | `/api/ui/overview` | `ui_overview` | 6686 | 总览快照 |
-| GET | `/api/ui/plugins` | `ui_plugins_list` | 11444 | 插件列表（GET）/ 编辑（POST） |
-| POST | `/api/ui/plugins` | `ui_plugins_edit` | 11450 | 插件列表（GET）/ 编辑（POST） |
-| POST | `/api/ui/policy` | `ui_policy_edit` | 10574 | 策略编辑 |
-| GET | `/api/ui/providers` | `ui_providers` | 9090 | 提供者列表（GET）/ 编辑（POST） |
-| POST | `/api/ui/providers` | `ui_providers_edit` | 10783 | 提供者列表（GET）/ 编辑（POST） |
-| GET | `/api/ui/registry` | `ui_registry` | 8229 | registry 读取（GET）/ 编辑（POST） |
-| POST | `/api/ui/registry` | `ui_registry_edit` | 8771 | registry 读取（GET）/ 编辑（POST） |
-| GET | `/api/ui/rules` | `ui_rules_view` | 9797 | 路由规则读取（GET）/ 编辑（POST） |
-| POST | `/api/ui/rules` | `ui_rules_edit` | 9841 | 路由规则读取（GET）/ 编辑（POST） |
-| GET | `/api/ui/settings` | `ui_settings_view` | 10540 | 设置读取（GET）/ 编辑（POST） |
-| POST | `/api/ui/settings` | `ui_settings_edit` | 10559 | 设置读取（GET）/ 编辑（POST） |
-| GET | `/api/ui/settlement` | `ui_settlement` | 10465 | 结算/预算 |
-| GET | `/api/ui/storage` | `ui_storage` | 7194 | 存储占用（GET）/ 操作（POST） |
-| POST | `/api/ui/storage` | `ui_storage_op` | 7226 | 存储占用（GET）/ 操作（POST） |
-| GET | `/api/ui/teams` | `ui_teams_view` | 9213 | 团队读取（GET）/ 编辑（POST） |
-| POST | `/api/ui/teams` | `ui_teams_edit` | 10711 | 团队读取（GET）/ 编辑（POST） |
+| GET | `/api/ui/about` | `ui_about` | 7367 | 关于（版本/git/运行分级） |
+| POST | `/api/ui/action` | `ui_action` | 8186 | 通用 UI 动作 |
+| GET | `/api/ui/analysis` | `ui_analysis` | 7916 | 维度分析（model/source/backend/account/status/time/tool） |
+| GET | `/api/ui/billing` | `ui_billing` | 10305 | 币种与汇率（含 fx 快照） |
+| POST | `/api/ui/billing/fx/refresh` | `ui_billing_fx_refresh` | 10321 | 刷新上游汇率 |
+| GET | `/api/ui/blueprints` | `ui_blueprints_view` | 9618 | 蓝图读取（GET）/ 编辑（POST） |
+| POST | `/api/ui/blueprints` | `ui_blueprints_edit` | 9680 | 蓝图读取（GET）/ 编辑（POST） |
+| GET | `/api/ui/check-key` | `ui_check_key` | 8449 | 校验 API key |
+| POST | `/api/ui/config/complete` | `ui_config_complete` | 9653 | 配置补全 |
+| GET | `/api/ui/config/handbook` | `ui_config_handbook` | 9647 | 配置手册 |
+| POST | `/api/ui/config/lint` | `ui_config_lint` | 9665 | 配置 lint |
+| GET | `/api/ui/config/schema` | `ui_config_schema` | 9641 | 配置 schema |
+| POST | `/api/ui/gp/apply` | `ui_gp_apply` | 9138 | 应用编组 |
+| GET | `/api/ui/gp/propose` | `ui_gp_propose` | 9127 | 编组建议 |
+| POST | `/api/ui/gp/refresh` | `ui_gp_refresh` | 9156 | 刷新编组 |
+| GET | `/api/ui/keys` | `ui_keys` | 8916 | 账号密钥查看（GET）/ 操作（POST） |
+| POST | `/api/ui/keys` | `ui_keys_op` | 8997 | 账号密钥查看（GET）/ 操作（POST） |
+| GET | `/api/ui/logs` | `ui_logs` | 7381 | 日志查询（GET）/ 操作（POST） |
+| POST | `/api/ui/logs` | `ui_logs_op` | 7400 | 日志查询（GET）/ 操作（POST） |
+| GET | `/api/ui/metrics` | `ui_metrics` | 7842 | 指标汇总/序列（window | since/until） |
+| GET | `/api/ui/metrics/history` | `ui_metrics_history` | 7855 | 历史指标（rollup） |
+| GET | `/api/ui/model-cost-db` | `ui_model_cost_db` | 10444 | 模型成本库查询 |
+| GET | `/api/ui/model-health` | `ui_model_health` | 9781 | 模型健康 GET/POST |
+| POST | `/api/ui/model-health` | `ui_model_health_edit` | 9797 | 模型健康 GET/POST |
+| GET | `/api/ui/notifications` | `ui_notifications` | 11034 | 通知列表 |
+| POST | `/api/ui/notifications/read-all` | `ui_notifications_read_all` | 11050 | 全部标记已读 |
+| POST | `/api/ui/notifications/{ntf_id}/read` | `ui_notification_read` | 11044 | 单条标记已读 |
+| GET | `/api/ui/opencode-catalog` | `ui_opencode_catalog` | 8479 | opencode 模型目录搜索 |
+| GET | `/api/ui/overview` | `ui_overview` | 6701 | 总览快照 |
+| GET | `/api/ui/plugins` | `ui_plugins_list` | 11459 | 插件列表（GET）/ 编辑（POST） |
+| POST | `/api/ui/plugins` | `ui_plugins_edit` | 11465 | 插件列表（GET）/ 编辑（POST） |
+| POST | `/api/ui/policy` | `ui_policy_edit` | 10589 | 策略编辑 |
+| GET | `/api/ui/providers` | `ui_providers` | 9105 | 提供者列表（GET）/ 编辑（POST） |
+| POST | `/api/ui/providers` | `ui_providers_edit` | 10798 | 提供者列表（GET）/ 编辑（POST） |
+| GET | `/api/ui/registry` | `ui_registry` | 8244 | registry 读取（GET）/ 编辑（POST） |
+| POST | `/api/ui/registry` | `ui_registry_edit` | 8786 | registry 读取（GET）/ 编辑（POST） |
+| GET | `/api/ui/rules` | `ui_rules_view` | 9812 | 路由规则读取（GET）/ 编辑（POST） |
+| POST | `/api/ui/rules` | `ui_rules_edit` | 9856 | 路由规则读取（GET）/ 编辑（POST） |
+| GET | `/api/ui/settings` | `ui_settings_view` | 10555 | 设置读取（GET）/ 编辑（POST） |
+| POST | `/api/ui/settings` | `ui_settings_edit` | 10574 | 设置读取（GET）/ 编辑（POST） |
+| GET | `/api/ui/settlement` | `ui_settlement` | 10480 | 结算/预算 |
+| GET | `/api/ui/storage` | `ui_storage` | 7209 | 存储占用（GET）/ 操作（POST） |
+| POST | `/api/ui/storage` | `ui_storage_op` | 7241 | 存储占用（GET）/ 操作（POST） |
+| GET | `/api/ui/teams` | `ui_teams_view` | 9228 | 团队读取（GET）/ 编辑（POST） |
+| POST | `/api/ui/teams` | `ui_teams_edit` | 10726 | 团队读取（GET）/ 编辑（POST） |
 
 ## 2. SSE 流式语法
 
-- 流式端点：`POST /v1/chat/completions`、`POST /v1/completions`、`POST /v1/messages`、`POST /v1beta/models/{model_path:path}`（`gateway/gateway.py:3767, 4480, 4776, 6154` 返回 `StreamingResponse(..., media_type="text/event-stream")`）。
+- 流式端点：`POST /v1/chat/completions`、`POST /v1/completions`、`POST /v1/messages`、`POST /v1beta/models/{model_path:path}`（`gateway/gateway.py:3782, 4495, 4791, 6169` 返回 `StreamingResponse(..., media_type="text/event-stream")`）。
 - 帧格式：每个事件一帧 `data: <JSON>\n\n`（JSON 后跟一个空行）。示例：`data: {"id":"…","choices":[…]}\n\n`。
-- 终止帧：`data: [DONE]\n\n`（`_relay_sse` L3945/3952/3956/3962/3967；`_relay_sse_with_tools` L4098/4122/4129/4137/4168/4175/4209/4228）。
-- 错误帧：`data: {"error": {"message": "...", "type": "upstream_error"}}\n\n`（`_relay_sse` L3950/3960/3965；`_relay_sse_with_tools` L4096/4120/4127/4207/4226），随后仍发 `data: [DONE]` 让客户端正常收尾。
+- 终止帧：`data: [DONE]\n\n`（`_relay_sse` L3960/3967/3971/3977/3982；`_relay_sse_with_tools` L4113/4137/4144/4152/4183/4190/4224/4243）。
+- 错误帧：`data: {"error": {"message": "...", "type": "upstream_error"}}\n\n`（`_relay_sse` L3965/3975/3980；`_relay_sse_with_tools` L4111/4135/4142/4222/4241），随后仍发 `data: [DONE]` 让客户端正常收尾。
 - 流终止语义（`tests/test_stream_premature_eof.py` 固化）：
   - 上游在转发开始后**干净 EOF**（无 `finish_reason` 且无 `[DONE]`，或读流异常）→ 补 `error` 帧（`error.type="upstream_error"`）+ `[DONE]`；**不得**用 `finish_reason:"stop"` 伪装正常完成（conformance `fault_cut` 探针）。
   - 上游给了 `finish_reason` 但没发 `[DONE]` → `_relay_sse` 只补 `[DONE]`（不发错误帧）。
@@ -156,38 +156,38 @@
   - 正常 `[DONE]` 流原样透传，行为不变。
 - 非流式：同路径直接返回 JSON，错误体按 §3。
 - 压缩：SSE 不压缩（注释 L2341；`GZipMiddleware` `minimum_size=1024` L2342 的 `DEFAULT_EXCLUDED_CONTENT_TYPES` 排除 `text/event-stream`）。
-- 工具注入：流式由 `_relay_sse_with_tools`（L4017）接管/回放客户端工具帧（调用点 L3761）。
+- 工具注入：流式由 `_relay_sse_with_tools`（L4032）接管/回放客户端工具帧（调用点 L3776）。
 
 ## 3. 错误体形状
 
 | 方言/来源 | 形状 | 出处 |
 |---|---|---|
-| OpenAI（默认） | `{"error": {"message": "…", "type": "invalid_request_error", "code": 400}}` | `error_payload("openai")` L3527 |
-| Anthropic | `{"type": "error", "error": {"type": "invalid_request_error", "message": "…"}}` | `error_payload("anthropic")` L3517–3518 |
-| Ollama | `{"error": "…"}` | `error_payload("ollama")` L3519–3520 |
-| Gemini | `{"error": {"code": 400, "message": "…", "status": "INVALID_ARGUMENT"}}`（status 映射：400 INVALID_ARGUMENT / 401 UNAUTHENTICATED / 403 PERMISSION_DENIED / 404 NOT_FOUND / 408 DEADLINE_EXCEEDED / 429 RESOURCE_EXHAUSTED / ≥500 UNAVAILABLE，其余 INTERNAL） | `error_payload("gemini")` L3521–3526 |
+| OpenAI（默认） | `{"error": {"message": "…", "type": "invalid_request_error", "code": 400}}` | `error_payload("openai")` L3542 |
+| Anthropic | `{"type": "error", "error": {"type": "invalid_request_error", "message": "…"}}` | `error_payload("anthropic")` L3532–3533 |
+| Ollama | `{"error": "…"}` | `error_payload("ollama")` L3534–3535 |
+| Gemini | `{"error": {"code": 400, "message": "…", "status": "INVALID_ARGUMENT"}}`（status 映射：400 INVALID_ARGUMENT / 401 UNAUTHENTICATED / 403 PERMISSION_DENIED / 404 NOT_FOUND / 408 DEADLINE_EXCEEDED / 429 RESOURCE_EXHAUSTED / ≥500 UNAVAILABLE，其余 INTERNAL） | `error_payload("gemini")` L3536–3541 |
 | FastAPI 校验 | `{"detail": [ … ]}`（pydantic 422 默认） | FastAPI 默认异常处理器 |
 | 全局 JSON 畸形 | 结构化 400（`_bad_json_handler`） | L2346 |
-| 后端不可用（RuntimeError） | `{"error": {"message": "…", "type": "backend_unavailable", "code": 503}}` | L6162–6166 `runtime_error_handler` |
-| 代理配置错误 | `{"error": {"message": "…", "type": "proxy_config_error", "code": 400}}` | L6170–6174 |
-| 网络层降级 | `GET /api/net/*` 返回 200 且 `"available": false`；`POST`（switch/refresh/ip 等动作）返回 503 + 中文可操作提示 `{"error": "网络层不可用：无法完成该操作。请确认 mihomo 正在运行（systemctl --user status …）"}` | L11053–11062 |
-| WebUI 未构建 | `{"error": "webui not built", "expected": "…"}` 503 | L6549 |
-| 请求体超限 | `{"error": "请求体超过上限 <N> 字节"}` 413 | L6537–6538 |
-| Host/LAN 拒绝 | 403；`{"error": "缺少 Host 头" / "Host 不允许：…" / "局域网访问未开启（设置 → 系统 → 开放到局域网）" / "来源地址不允许：…"}` | L6499–6513 |
+| 后端不可用（RuntimeError） | `{"error": {"message": "…", "type": "backend_unavailable", "code": 503}}` | L6177–6181 `runtime_error_handler` |
+| 代理配置错误 | `{"error": {"message": "…", "type": "proxy_config_error", "code": 400}}` | L6185–6189 |
+| 网络层降级 | `GET /api/net/*` 返回 200 且 `"available": false`；`POST`（switch/refresh/ip 等动作）返回 503 + 中文可操作提示 `{"error": "网络层不可用：无法完成该操作。请确认 mihomo 正在运行（systemctl --user status …）"}` | L11068–11077 |
+| WebUI 未构建 | `{"error": "webui not built", "expected": "…"}` 503 | L6564 |
+| 请求体超限 | `{"error": "请求体超过上限 <N> 字节"}` 413 | L6552–6553 |
+| Host/LAN 拒绝 | 403；`{"error": "缺少 Host 头" / "Host 不允许：…" / "局域网访问未开启（设置 → 系统 → 开放到局域网）" / "来源地址不允许：…"}` | L6514–6528 |
 
 ## 4. 请求/响应头与中间件
 
 | 项 | 语义 | 出处 |
 |---|---|---|
-| `X-Session-ID` | 请求头；缺省取 `body.session_id`。用于会话级统计（`_note_session` / `max_ctx`）。9 个方言入口各自读取 | L3731、4470、4527、4756、4911、5776、5835、5896、6094 |
-| `Host` 白名单 | 默认 `127.0.0.1` / `localhost` / `[::1]` / `::1`；环境变量 `NEKO_ALLOWED_HOSTS`（逗号分隔）可追加；pytest 下自动加 `testserver` | L6430–6436 |
-| Host/LAN 来源校验 | `_host_check` 中间件：缺 Host → 403；非回环来源必须 `LAN_ACCESS` 开启且为私网地址；Host 不在白名单 → 403 | L6499–6513 |
-| 写请求 CSRF 校验 | `POST/PUT/PATCH/DELETE` 且路径前缀 `/api/ui/`、`/api/plugins/`、`/api/net/` 必须 `Content-Type: application/json` | L6518–6528 |
-| 请求体上限 | `_MAX_BODY_BYTES`（Content-Length 超出 → 413） | L6531–6541 |
+| `X-Session-ID` | 请求头；缺省取 `body.session_id`。用于会话级统计（`_note_session` / `max_ctx`）。9 个方言入口各自读取 | L3746、4485、4542、4771、4926、5791、5850、5911、6109 |
+| `Host` 白名单 | 默认 `127.0.0.1` / `localhost` / `[::1]` / `::1`；环境变量 `NEKO_ALLOWED_HOSTS`（逗号分隔）可追加；pytest 下自动加 `testserver` | L6445–6451 |
+| Host/LAN 来源校验 | `_host_check` 中间件：缺 Host → 403；非回环来源必须 `LAN_ACCESS` 开启且为私网地址；Host 不在白名单 → 403 | L6514–6528 |
+| 写请求 CSRF 校验 | `POST/PUT/PATCH/DELETE` 且路径前缀 `/api/ui/`、`/api/plugins/`、`/api/net/` 必须 `Content-Type: application/json` | L6533–6543 |
+| 请求体上限 | `_MAX_BODY_BYTES`（Content-Length 超出 → 413） | L6546–6556 |
 | `Content-Encoding: gzip` | `GZipMiddleware(minimum_size=1024)`；`text/event-stream` 除外 | L2341–2342 |
-| `ETag` / `If-None-Match` → 304 | 弱 ETag `W/"<sha1>"`，命中返回 304 空体：`/v1/models`、`/api/ui/overview`、`/api/ui/about`、`/api/ui/registry` | `_etag_json` L6667–6683；使用点 L3639、6700、6752、8245 |
-| `/ui` 模块缓存 | `_ui_no_cache`：no-cache + ETag 协商，避免升级后浏览器跑旧 ES 模块 | L6419–6425 |
-| `/GP` 镜像作用域 | `_gp_scope.install(app)` 挂载 `/GP/` 作用域：路由解析、`/v1/models` 与 `/v1beta/models` 卡片走 GP 编组 | L2397、3628–3638、6063、11615 |
+| `ETag` / `If-None-Match` → 304 | 弱 ETag `W/"<sha1>"`，命中返回 304 空体：`/v1/models`、`/api/ui/overview`、`/api/ui/about`、`/api/ui/registry` | `_etag_json` L6682–6698；使用点 L3654、6715、6767、8260 |
+| `/ui` 模块缓存 | `_ui_no_cache`：no-cache + ETag 协商，避免升级后浏览器跑旧 ES 模块 | L6434–6440 |
+| `/GP` 镜像作用域 | `_gp_scope.install(app)` 挂载 `/GP/` 作用域：路由解析、`/v1/models` 与 `/v1beta/models` 卡片走 GP 编组 | L2397、3643–3653、6078、11630 |
 
 ## 5. 契约资产索引
 

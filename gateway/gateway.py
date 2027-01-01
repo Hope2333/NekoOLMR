@@ -2704,6 +2704,16 @@ def _rule_sources(provider: dict[str, Any] | None, team: dict[str, Any] | None =
 
 _HTTP_POOL: dict[tuple[Any, ...], httpx.AsyncClient] = _state.http_pool
 
+# 上游线路对「瞬时新建连接 burst」有硬阈值：2027-01-01 实测 token.sensenova.cn
+# 25 路并发新建连接全部 ConnectTimeout(10s)、20 路以内正常；连接池原 max_connections=64
+# 让并发请求一起开连被丢包挂起 → 日志刷「deepseek-flash 不可达（直连）：ConnectTimeout」。
+# 收到 16（并发 >16 的时间占比 <1%）让建连在 httpx 池内排队摊平；keepalive 8 留出槽位。
+# 环境变量可覆盖：NEKO_UPSTREAM_MAX_CONNECTIONS / NEKO_UPSTREAM_MAX_KEEPALIVE。
+_POOL_MAX_CONNECTIONS = max(2, int(os.environ.get("NEKO_UPSTREAM_MAX_CONNECTIONS", "16") or 16))
+_POOL_MAX_KEEPALIVE = max(
+    1, min(_POOL_MAX_CONNECTIONS, int(os.environ.get("NEKO_UPSTREAM_MAX_KEEPALIVE", "8") or 8))
+)
+
 
 def _pool_client(proxy: str | None, timeout: float, *, stream: bool = False) -> httpx.AsyncClient:
     """按 (proxy, timeout, stream) 复用 AsyncClient：保留 keep-alive，省掉每次请求的
@@ -2711,7 +2721,8 @@ def _pool_client(proxy: str | None, timeout: float, *, stream: bool = False) -> 
     流式用独立池条目（超时带 connect=10s；response.aclose 后连接自动归还本 client）。
     F2 修正：非流式也用 httpx.Timeout(timeout, connect=10.0)——纯 float 会把 connect
     阶段也拉到 timeout（默认 1800s），on_error 直连挂起时永远等不到 ConnectTimeout，
-    代理兜底实际不可达。read 超时保持原 timeout 不变。"""
+    代理兜底实际不可达。read 超时保持原 timeout 不变。
+    P1 池上限：max_connections=_POOL_MAX_CONNECTIONS（默认 16）防上游瞬时建连 burst。"""
     key = (str(proxy or ""), float(timeout), bool(stream))
     client = _HTTP_POOL.get(key)
     if client is None or client.is_closed:
@@ -2719,7 +2730,11 @@ def _pool_client(proxy: str | None, timeout: float, *, stream: bool = False) -> 
         client = httpx.AsyncClient(
             timeout=tmo,
             proxy=proxy,
-            limits=httpx.Limits(max_connections=64, max_keepalive_connections=16, keepalive_expiry=90.0),
+            limits=httpx.Limits(
+                max_connections=_POOL_MAX_CONNECTIONS,
+                max_keepalive_connections=_POOL_MAX_KEEPALIVE,
+                keepalive_expiry=90.0,
+            ),
         )
         client._neko_pooled = True
         _HTTP_POOL[key] = client

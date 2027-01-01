@@ -14,540 +14,540 @@
       "method": "GET",
       "path": "/",
       "handler": "index",
-      "line": 3592
+      "line": 3607
     },
     {
       "method": "POST",
       "path": "/api/chat",
       "handler": "ollama_chat",
-      "line": 5832
+      "line": 5847
     },
     {
       "method": "POST",
       "path": "/api/generate",
       "handler": "ollama_generate",
-      "line": 5893
+      "line": 5908
     },
     {
       "method": "POST",
       "path": "/api/net/action",
       "handler": "net_action",
-      "line": 11163
+      "line": 11178
     },
     {
       "method": "GET",
       "path": "/api/net/bindings",
       "handler": "net_bindings",
-      "line": 11129
+      "line": 11144
     },
     {
       "method": "POST",
       "path": "/api/net/bindings",
       "handler": "net_set_binding",
-      "line": 11138
+      "line": 11153
     },
     {
       "method": "GET",
       "path": "/api/net/contract-drift",
       "handler": "net_contract_drift",
-      "line": 11380
+      "line": 11395
     },
     {
       "method": "GET",
       "path": "/api/net/groups",
       "handler": "net_groups",
-      "line": 11086
+      "line": 11101
     },
     {
       "method": "POST",
       "path": "/api/net/ip",
       "handler": "net_ip",
-      "line": 11310
+      "line": 11325
     },
     {
       "method": "GET",
       "path": "/api/net/logs",
       "handler": "net_logs",
-      "line": 11154
+      "line": 11169
     },
     {
       "method": "GET",
       "path": "/api/net/nodes",
       "handler": "net_nodes",
-      "line": 11233
+      "line": 11248
     },
     {
       "method": "POST",
       "path": "/api/net/probe",
       "handler": "net_probe",
-      "line": 11095
+      "line": 11110
     },
     {
       "method": "POST",
       "path": "/api/net/refresh",
       "handler": "net_refresh",
-      "line": 11286
+      "line": 11301
     },
     {
       "method": "GET",
       "path": "/api/net/status",
       "handler": "net_status",
-      "line": 11173
+      "line": 11188
     },
     {
       "method": "GET",
       "path": "/api/net/subscriptions",
       "handler": "net_subscriptions",
-      "line": 11108
+      "line": 11123
     },
     {
       "method": "POST",
       "path": "/api/net/subscriptions/refresh",
       "handler": "net_refresh_subscriptions",
-      "line": 11117
+      "line": 11132
     },
     {
       "method": "POST",
       "path": "/api/net/switch",
       "handler": "net_switch",
-      "line": 11265
+      "line": 11280
     },
     {
       "method": "GET",
       "path": "/api/plugins/nekorouter/config",
       "handler": "nr_config_get",
-      "line": 11487
+      "line": 11502
     },
     {
       "method": "POST",
       "path": "/api/plugins/nekorouter/config",
       "handler": "nr_config_set",
-      "line": 11503
+      "line": 11518
     },
     {
       "method": "GET",
       "path": "/api/plugins/nekorouter/status",
       "handler": "nr_status",
-      "line": 11475
+      "line": 11490
     },
     {
       "method": "POST",
       "path": "/api/plugins/nekorouter/test",
       "handler": "nr_test",
-      "line": 11528
+      "line": 11543
     },
     {
       "method": "GET",
       "path": "/api/ps",
       "handler": "ollama_ps",
-      "line": 5760
+      "line": 5775
     },
     {
       "method": "POST",
       "path": "/api/show",
       "handler": "ollama_show",
-      "line": 5773
+      "line": 5788
     },
     {
       "method": "GET",
       "path": "/api/tags",
       "handler": "ollama_tags",
-      "line": 5738
+      "line": 5753
     },
     {
       "method": "GET",
       "path": "/api/ui/about",
       "handler": "ui_about",
-      "line": 7352
+      "line": 7367
     },
     {
       "method": "POST",
       "path": "/api/ui/action",
       "handler": "ui_action",
-      "line": 8171
+      "line": 8186
     },
     {
       "method": "GET",
       "path": "/api/ui/analysis",
       "handler": "ui_analysis",
-      "line": 7901
+      "line": 7916
     },
     {
       "method": "GET",
       "path": "/api/ui/billing",
       "handler": "ui_billing",
-      "line": 10290
+      "line": 10305
     },
     {
       "method": "POST",
       "path": "/api/ui/billing/fx/refresh",
       "handler": "ui_billing_fx_refresh",
-      "line": 10306
+      "line": 10321
     },
     {
       "method": "GET",
       "path": "/api/ui/blueprints",
       "handler": "ui_blueprints_view",
-      "line": 9603
+      "line": 9618
     },
     {
       "method": "POST",
       "path": "/api/ui/blueprints",
       "handler": "ui_blueprints_edit",
-      "line": 9665
+      "line": 9680
     },
     {
       "method": "GET",
       "path": "/api/ui/check-key",
       "handler": "ui_check_key",
-      "line": 8434
+      "line": 8449
     },
     {
       "method": "POST",
       "path": "/api/ui/config/complete",
       "handler": "ui_config_complete",
-      "line": 9638
+      "line": 9653
     },
     {
       "method": "GET",
       "path": "/api/ui/config/handbook",
       "handler": "ui_config_handbook",
-      "line": 9632
+      "line": 9647
     },
     {
       "method": "POST",
       "path": "/api/ui/config/lint",
       "handler": "ui_config_lint",
-      "line": 9650
+      "line": 9665
     },
     {
       "method": "GET",
       "path": "/api/ui/config/schema",
       "handler": "ui_config_schema",
-      "line": 9626
+      "line": 9641
     },
     {
       "method": "POST",
       "path": "/api/ui/gp/apply",
       "handler": "ui_gp_apply",
-      "line": 9123
+      "line": 9138
     },
     {
       "method": "GET",
       "path": "/api/ui/gp/propose",
       "handler": "ui_gp_propose",
-      "line": 9112
+      "line": 9127
     },
     {
       "method": "POST",
       "path": "/api/ui/gp/refresh",
       "handler": "ui_gp_refresh",
-      "line": 9141
+      "line": 9156
     },
     {
       "method": "GET",
       "path": "/api/ui/keys",
       "handler": "ui_keys",
-      "line": 8901
+      "line": 8916
     },
     {
       "method": "POST",
       "path": "/api/ui/keys",
       "handler": "ui_keys_op",
-      "line": 8982
+      "line": 8997
     },
     {
       "method": "GET",
       "path": "/api/ui/logs",
       "handler": "ui_logs",
-      "line": 7366
+      "line": 7381
     },
     {
       "method": "POST",
       "path": "/api/ui/logs",
       "handler": "ui_logs_op",
-      "line": 7385
+      "line": 7400
     },
     {
       "method": "GET",
       "path": "/api/ui/metrics",
       "handler": "ui_metrics",
-      "line": 7827
+      "line": 7842
     },
     {
       "method": "GET",
       "path": "/api/ui/metrics/history",
       "handler": "ui_metrics_history",
-      "line": 7840
+      "line": 7855
     },
     {
       "method": "GET",
       "path": "/api/ui/model-cost-db",
       "handler": "ui_model_cost_db",
-      "line": 10429
+      "line": 10444
     },
     {
       "method": "GET",
       "path": "/api/ui/model-health",
       "handler": "ui_model_health",
-      "line": 9766
+      "line": 9781
     },
     {
       "method": "POST",
       "path": "/api/ui/model-health",
       "handler": "ui_model_health_edit",
-      "line": 9782
+      "line": 9797
     },
     {
       "method": "GET",
       "path": "/api/ui/notifications",
       "handler": "ui_notifications",
-      "line": 11019
+      "line": 11034
     },
     {
       "method": "POST",
       "path": "/api/ui/notifications/read-all",
       "handler": "ui_notifications_read_all",
-      "line": 11035
+      "line": 11050
     },
     {
       "method": "POST",
       "path": "/api/ui/notifications/{ntf_id}/read",
       "handler": "ui_notification_read",
-      "line": 11029
+      "line": 11044
     },
     {
       "method": "GET",
       "path": "/api/ui/opencode-catalog",
       "handler": "ui_opencode_catalog",
-      "line": 8464
+      "line": 8479
     },
     {
       "method": "GET",
       "path": "/api/ui/overview",
       "handler": "ui_overview",
-      "line": 6686
+      "line": 6701
     },
     {
       "method": "GET",
       "path": "/api/ui/plugins",
       "handler": "ui_plugins_list",
-      "line": 11444
+      "line": 11459
     },
     {
       "method": "POST",
       "path": "/api/ui/plugins",
       "handler": "ui_plugins_edit",
-      "line": 11450
+      "line": 11465
     },
     {
       "method": "POST",
       "path": "/api/ui/policy",
       "handler": "ui_policy_edit",
-      "line": 10574
+      "line": 10589
     },
     {
       "method": "GET",
       "path": "/api/ui/providers",
       "handler": "ui_providers",
-      "line": 9090
+      "line": 9105
     },
     {
       "method": "POST",
       "path": "/api/ui/providers",
       "handler": "ui_providers_edit",
-      "line": 10783
+      "line": 10798
     },
     {
       "method": "GET",
       "path": "/api/ui/registry",
       "handler": "ui_registry",
-      "line": 8229
+      "line": 8244
     },
     {
       "method": "POST",
       "path": "/api/ui/registry",
       "handler": "ui_registry_edit",
-      "line": 8771
+      "line": 8786
     },
     {
       "method": "GET",
       "path": "/api/ui/rules",
       "handler": "ui_rules_view",
-      "line": 9797
+      "line": 9812
     },
     {
       "method": "POST",
       "path": "/api/ui/rules",
       "handler": "ui_rules_edit",
-      "line": 9841
+      "line": 9856
     },
     {
       "method": "GET",
       "path": "/api/ui/settings",
       "handler": "ui_settings_view",
-      "line": 10540
+      "line": 10555
     },
     {
       "method": "POST",
       "path": "/api/ui/settings",
       "handler": "ui_settings_edit",
-      "line": 10559
+      "line": 10574
     },
     {
       "method": "GET",
       "path": "/api/ui/settlement",
       "handler": "ui_settlement",
-      "line": 10465
+      "line": 10480
     },
     {
       "method": "GET",
       "path": "/api/ui/storage",
       "handler": "ui_storage",
-      "line": 7194
+      "line": 7209
     },
     {
       "method": "POST",
       "path": "/api/ui/storage",
       "handler": "ui_storage_op",
-      "line": 7226
+      "line": 7241
     },
     {
       "method": "GET",
       "path": "/api/ui/teams",
       "handler": "ui_teams_view",
-      "line": 9213
+      "line": 9228
     },
     {
       "method": "POST",
       "path": "/api/ui/teams",
       "handler": "ui_teams_edit",
-      "line": 10711
+      "line": 10726
     },
     {
       "method": "GET",
       "path": "/health",
       "handler": "health",
-      "line": 3609
+      "line": 3624
     },
     {
       "method": "GET",
       "path": "/ui",
       "handler": "ui_index",
-      "line": 6544
+      "line": 6559
     },
     {
       "method": "POST",
       "path": "/v1/chat/completions",
       "handler": "openai_chat",
-      "line": 3722
+      "line": 3737
     },
     {
       "method": "POST",
       "path": "/v1/completions",
       "handler": "openai_completions",
-      "line": 4461
+      "line": 4476
     },
     {
       "method": "POST",
       "path": "/v1/images/edits",
       "handler": "images_edits",
-      "line": 5197
+      "line": 5212
     },
     {
       "method": "POST",
       "path": "/v1/images/generations",
       "handler": "images_generations",
-      "line": 5176
+      "line": 5191
     },
     {
       "method": "POST",
       "path": "/v1/messages",
       "handler": "anthropic_messages",
-      "line": 4747
+      "line": 4762
     },
     {
       "method": "POST",
       "path": "/v1/messages/count_tokens",
       "handler": "anthropic_count_tokens",
-      "line": 4908
+      "line": 4923
     },
     {
       "method": "GET",
       "path": "/v1/models",
       "handler": "openai_models",
-      "line": 3626
+      "line": 3641
     },
     {
       "method": "POST",
       "path": "/v1/responses",
       "handler": "openai_responses",
-      "line": 4518
+      "line": 4533
     },
     {
       "method": "POST",
       "path": "/v1/videos",
       "handler": "videos_create",
-      "line": 5217
+      "line": 5232
     },
     {
       "method": "GET",
       "path": "/v1/videos/{video_id}",
       "handler": "videos_status",
-      "line": 5237
+      "line": 5252
     },
     {
       "method": "GET",
       "path": "/v1beta/models",
       "handler": "gemini_models",
-      "line": 6061
+      "line": 6076
     },
     {
       "method": "POST",
       "path": "/v1beta/models/{model_path:path}",
       "handler": "gemini_generate",
-      "line": 6083
+      "line": 6098
     },
     {
       "method": "DELETE",
       "path": "/zen/{tail:path}",
       "handler": "zen_proxy",
-      "line": 11539,
+      "line": 11554,
       "api_route": true
     },
     {
       "method": "GET",
       "path": "/zen/{tail:path}",
       "handler": "zen_proxy",
-      "line": 11539,
+      "line": 11554,
       "api_route": true
     },
     {
       "method": "OPTIONS",
       "path": "/zen/{tail:path}",
       "handler": "zen_proxy",
-      "line": 11539,
+      "line": 11554,
       "api_route": true
     },
     {
       "method": "PATCH",
       "path": "/zen/{tail:path}",
       "handler": "zen_proxy",
-      "line": 11539,
+      "line": 11554,
       "api_route": true
     },
     {
       "method": "POST",
       "path": "/zen/{tail:path}",
       "handler": "zen_proxy",
-      "line": 11539,
+      "line": 11554,
       "api_route": true
     },
     {
       "method": "PUT",
       "path": "/zen/{tail:path}",
       "handler": "zen_proxy",
-      "line": 11539,
+      "line": 11554,
       "api_route": true
     }
   ]
