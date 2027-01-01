@@ -1,0 +1,8 @@
+built dist/linux_amd64/olmr-netctl
+built dist/linux_arm64/olmr-netctl
+built dist/darwin_amd64/olmr-netctl
+built dist/darwin_arm64/olmr-netctl
+built dist/windows_amd64/olmr-netctl.exe
+built dist/windows_arm64/olmr-netctl.exe
+checksums: /home/miao/Projects/NekoOLMR/go/dist/SHA256SUMS
+6 targets ok

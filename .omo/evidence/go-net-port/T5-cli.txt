@@ -1,0 +1,74 @@
+11) omlr-netctl CLI 子命令实测（临时目录，不触碰生产目录）
+build: exit 0
+--- validate-config 合法模板
+ok
+exit=0
+--- validate-config 残缺配置
+omlr-netctl: 配置校验失败：
+  - 缺少配置段 'router'（删除 config.yaml 可重建内置模板）
+  - 缺少配置段 'models'（删除 config.yaml 可重建内置模板）
+  - 缺少配置段 'nodes'（删除 config.yaml 可重建内置模板）
+exit=1
+--- validate-config 缺失文件
+omlr-netctl: 无法读取配置文件 /tmp/tmp.W9wcGogFCC/nope.yaml：open /tmp/tmp.W9wcGogFCC/nope.yaml: no such file or directory
+exit=1
+--- parse-links 默认（proxies YAML 段）+ 错误打到 stderr
+line vless://x: vless 缺 uuid / server / port
+proxies:
+  - name: node-a
+    type: ss
+    server: example.com
+    port: 443
+    cipher: aes-128-gcm
+    password: test-secret
+exit=0
+--- parse-links --json
+{
+  "duplicates": [],
+  "errors": [
+    {
+      "kind": "invalid_link",
+      "line": "vless://x",
+      "message": "vless 缺 uuid / server / port",
+      "scheme": "vless"
+    }
+  ],
+  "proxies": [
+    {
+      "cipher": "aes-128-gcm",
+      "name": "node-a",
+      "password": "test-secret",
+      "port": 443,
+      "server": "example.com",
+      "type": "ss"
+    }
+  ],
+  "subscriptions": []
+}
+exit=0
+--- parse-links stdin (-)
+{
+  "duplicates": [],
+  "errors": [],
+  "proxies": [
+    {
+exit=0
+--- state show（只读，不创建缺失文件）
+{
+  "a": {
+    "z": "中文&<>"
+  },
+  "b": 1
+}
+exit=0
+omlr-netctl: 无法读取状态文件 /tmp/tmp.W9wcGogFCC/missing-state.json：open /tmp/tmp.W9wcGogFCC/missing-state.json: no such file or directory
+exit=1
+missing state not created: ok
+--- genconfig stdin 空输入（内置最小输入）
+# NekoRouter 生成的 mihomo 配置 — 由 net/genconfig.py 生成，勿手改。
+# 安全红线：所有监听端口显式绑定 127.0.0.1（顶层 bind-address 兜底 + 每 listener 显式写死）；
+# mihomo 的 listener listen 缺省绑 0.0.0.0（= LAN 暴露），故每个 listener 必须显式写 127.0.0.1。
+exit=0
+--- 用法错误
+bogus exit=2
+only --config exit=1

@@ -1,0 +1,17 @@
+# cargo check --workspace --manifest-path rust/Cargo.toml
+# 2027-01-02T04:39:54+08:00
+    Checking hashbrown v0.17.1
+    Checking equivalent v1.0.2
+    Checking foldhash v0.2.0
+    Checking adler2 v2.0.1
+    Checking simd-adler32 v0.3.10
+    Checking crc32fast v1.5.6
+    Checking miniz_oxide v0.9.1
+    Checking indexmap v2.14.0
+    Checking flate2 v1.2.0
+    Checking serde_json v1.0.157
+    Checking axum v0.8.9
+    Checking olmr-registry v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-registry)
+    Checking olmr-gateway v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-gateway)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.97s
+EXIT=0

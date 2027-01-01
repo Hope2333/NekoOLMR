@@ -1,0 +1,53 @@
+P2.1 Go T5 验收证据（olmr-netctl 扩展 + build.sh + ADR + README + compare_net_goldens.sh）
+时间: 2027-01-01 20:44 UTC  工具链: go version go1.27.5-X:nodwarf5 linux/amd64  python: Python 3.14.10 PyYAML 6.0.5
+
+命令与结果:
+1) cd go && go vet ./... -> exit 0
+2) cd go && go test ./... -count=1 -> exit 0
+3) cd go && CGO_ENABLED=0 go build ./... -> exit 0
+4) cd go && go list -m all -> exit 0
+2) cd go && go test ./... -count=1 -> exit 0（12 个包 ok，cmd/root 无测试文件）  证据: T5-go-test.txt
+3) cd go && CGO_ENABLED=0 go build ./... -> exit 0  证据: T5-build.txt
+4) cd go && go list -m all -> 第三方仅 gopkg.in/yaml.v3 v3.0.1（+ check.v1 测试传递依赖），共 2 个 <= 3  证据: T5-deps.txt
+5) 六目标交叉编译（CGO_ENABLED=0 GOOS=linux/darwin/windows × GOARCH=amd64/arm64 go build ./cmd/olmr-netctl）-> 6 targets ok  证据: T5-build-matrix.txt
+6) bash go/scripts/build.sh -> exit 0，6 个产物 + SHA256SUMS + 刷新 go/BUILD.md（go version 记录）  证据: T5-build-sh.txt
+7) bash tools/compare_net_goldens.sh -> exit 0
+   - export_net_goldens.py --check: 17 个 golden 文件全部 ok（golden 未漂移）
+   - go test ./... -count=1: ok
+   - 实时输入逐字节对比：template-default / sample-multi / ports-redir-host 均 byte-identical
+   - CLI flag 模式（--config/--state、--ports/--enhanced-mode）与 stdin 模式一致  证据: T5-compare.txt
+8) Python 基线回归：PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest tests/test_net_{store,linkparser,genconfig,ctlclient,ipcheck,nodeguard,subscriptions,supervisor,process,preflight,log,deep}.py tests/test_netctl.py tests/test_netctl_tail.py tests/test_linkparser_values.py -q
+   -> 403 passed, 4 skipped, exit 0  证据: T5-pytest-net.txt
+   （说明：宿主 pytest 的 xdist 插件因缺 execnet 在自动加载阶段报错，故用 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 运行；
+     tests/test_api_net.py 未跑：宿主缺 fastapi 模块，属环境缺依赖，非本任务改动范围。）
+9) cd go && gofmt -l . -> 空（exit 0）  证据: T5-gofmt.txt
+10) git diff --stat -- net/ -> 空（Python net/ 未改）  证据: T5-net-diff.txt
+11) omlr-netctl CLI 子命令实测（validate-config / parse-links / state show / genconfig stdin / 用法错误）-> 见 T5-cli.txt
+    - validate-config 合法模板: ok exit=0；残缺配置/缺失文件: exit=1 且错误可读
+    - parse-links: 默认输出 proxies YAML 段；--json 输出 {proxies,subscriptions,duplicates,errors}；"-" 读 stdin
+    - state show: 规范化输出（键排序、2 空格缩进、中文与 &<> 不转义），只读不创建缺失文件
+    - 用法错误 exit=2
+12) CI go-net job 草稿 go/ci/go-net-job.yml：PyYAML 解析通过，顶层仅 go-net，matrix os×goarch，步骤含 vet/test/build/六目标/依赖<=3  证据: T5-ci-job.txt
+    **未修改 .github/workflows/ci.yml**（按用户指令，Rust T5 是 ci.yml 唯一写者；工作树中 ci.yml 的改动来自 Rust 线）
+13) 边界检查：git diff -- net/ 空；仅改/增 go/**、docs/ADR-0001-yaml-dependency.md、tools/compare_net_goldens.sh、.omo/evidence/go-net-port/T5-*；未 git add/commit
+
+验收对照（计划 T5 Acceptance）:
+- [x] omlr-netctl 子命令齐全（genconfig flag/stdin、validate-config、parse-links、state show），不写生产目录
+- [x] scripts/build.sh 三平台两架构交叉构建，CGO_ENABLED=0，产物 6 个 + SHA256SUMS，记录 go version 到 go/BUILD.md
+- [x] docs/ADR-0001-yaml-dependency.md（唯一第三方依赖 yaml.v3 的理由/许可证/备选/退出条件；注明 genconfig 用手写发射器保证 PyYAML 字节一致）
+- [x] go/README.md（结构、Python→Go 模块映射、构建、CLI、双跑对比、依赖）
+- [x] tools/compare_net_goldens.sh（--check + go test + 3 组实时输入 + flag 模式，全过）
+- [x] go/ci/go-net-job.yml 草稿（含「合并到 ci.yml jobs: 下」注释）；CI 验收以草稿为准
+- [x] 证据文件 .omo/evidence/go-net-port/T5-*
+
+新增/修改文件:
+- M go/cmd/olmr-netctl/main.go（子命令扩展）
+- A go/scripts/build.sh（+x）
+- A go/ci/go-net-job.yml
+- （无 go/docs；ADR 在仓库根 docs/）
+- A go/README.md
+- A go/BUILD.md（build.sh 生成）
+- A go/.gitignore（忽略 dist/）
+- A docs/ADR-0001-yaml-dependency.md
+- A tools/compare_net_goldens.sh（+x）
+- A .omo/evidence/go-net-port/T5-*.txt

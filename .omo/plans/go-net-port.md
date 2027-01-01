@@ -153,7 +153,7 @@ P0 契约与一致性资产已冻结（`contracts/routes.json` 89 路由、`cont
 
 ### Wave 5 — 跨平台构建矩阵 + CLI 并存过渡 + 证据
 
-- [ ] 5. 六目标交叉编译、CI 矩阵、`cmd/olmr-netctl` 双跑工具与证据落盘（`.omo/evidence/go-net-port/`）
+- [x] 5. 六目标交叉编译、CI 矩阵、`cmd/olmr-netctl` 双跑工具与证据落盘（`.omo/evidence/go-net-port/`）
   - What to do:
     - 新建 `go/cmd/olmr-netctl/main.go`：最小 CLI（`genconfig --config <path> --state <path> [--ports k=v] [--enhanced-mode fake-ip|redir-host]`、`validate-config <path>`、`parse-links <file>`、`state show <path>`），输出与 Python 等价（供双跑对比）；**不**接入生产、不写 `~/.config/nekorouter`（除非显式传参）。
     - 新建 `go/scripts/build.sh`（或 `go/Makefile`）：`CGO_ENABLED=0 -trimpath -ldflags "-s -w"` 循环 `GOOS ∈ {linux,darwin,windows} × GOARCH ∈ {amd64,arm64}` 构建 `olmr-netctl`，产物落 `go/dist/<os>_<arch>/`，生成 `SHA256SUMS`；记录 `go version` 与命令到 `go/BUILD.md`。

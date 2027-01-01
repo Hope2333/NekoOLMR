@@ -1,0 +1,17 @@
+12) CI go-net job 草稿（go/ci/go-net-job.yml）
+说明: 按用户指令不改 .github/workflows/ci.yml（Rust T5 是 ci.yml 唯一写者）；本 job 以草稿形式提交，待主代理合并到 ci.yml jobs: 下。
+top-level keys: ['go-net']
+go-net keys: ['strategy', 'runs-on', 'continue-on-error', 'defaults', 'steps']
+matrix: {'os': ['ubuntu-latest', 'macos-latest', 'windows-latest'], 'goarch': ['amd64', 'arm64']}
+runs-on: ${{ matrix.os }} | continue-on-error: ${{ matrix.os == 'windows-latest' }}
+steps: ['actions/checkout@v4', 'actions/setup-go@v5', 'go vet', 'go test（原生架构）', 'CGO_ENABLED=0 go build ./...', '六目标交叉编译产物存在性', '第三方依赖 <= 3']
+exit=0
+
+--- 草稿中的断言命令本地等价实测
+go list -m all 第三方模块数（排除主模块）:
+2
+go list -m all:
+neko-olmr/go
+gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405
+gopkg.in/yaml.v3 v3.0.1
+六目标产物存在性: 见 T5-build-matrix.txt / T5-build-sh.txt（6 targets ok，dist 下 6 个产物）

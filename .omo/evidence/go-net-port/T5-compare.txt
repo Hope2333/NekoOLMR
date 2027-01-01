@@ -1,0 +1,43 @@
+== [1/4] export_net_goldens.py --check
+ok: go/internal/store/testdata/default_config.json
+ok: go/internal/store/testdata/validate_cases.json
+ok: go/internal/store/testdata/save_state_cases.json
+ok: go/internal/store/testdata/load_state_cases.json
+ok: go/internal/store/testdata/default_model_entries.json
+ok: go/internal/linkparser/testdata/parse_line_cases.json
+ok: go/internal/linkparser/testdata/parse_lines_cases.json
+ok: go/internal/genconfig/testdata/cases.json
+ok: go/internal/genconfig/testdata/minimal.yaml
+ok: go/internal/genconfig/testdata/zero_bindings.yaml
+ok: go/internal/genconfig/testdata/single_node_single_binding.yaml
+ok: go/internal/genconfig/testdata/multi_nodes_multi_bindings.yaml
+ok: go/internal/genconfig/testdata/special_char_binding.yaml
+ok: go/internal/genconfig/testdata/ports_override.yaml
+ok: go/internal/genconfig/testdata/mihomo_override.yaml
+ok: go/internal/genconfig/testdata/quoted_scalars.yaml
+ok: go/internal/genconfig/testdata/zero_nodes_multi_bindings.yaml
+export check: OK
+== [2/4] go test ./... -count=1
+?   	neko-olmr/go	[no test files]
+?   	neko-olmr/go/cmd/olmr-netctl	[no test files]
+ok  	neko-olmr/go/internal/constants	0.002s
+ok  	neko-olmr/go/internal/ctlclient	0.208s
+ok  	neko-olmr/go/internal/genconfig	0.016s
+ok  	neko-olmr/go/internal/ipcheck	0.381s
+ok  	neko-olmr/go/internal/linkparser	0.008s
+ok  	neko-olmr/go/internal/log	0.017s
+ok  	neko-olmr/go/internal/nodeguard	0.097s
+ok  	neko-olmr/go/internal/preflight	0.053s
+ok  	neko-olmr/go/internal/process	0.225s
+ok  	neko-olmr/go/internal/store	0.014s
+ok  	neko-olmr/go/internal/subscriptions	0.021s
+ok  	neko-olmr/go/internal/supervisor	0.017s
+go test: OK
+== [3/4] build omlr-netctl + generate live inputs
+== [4/4] compare Python vs Go
+  ok  template-default (stdin mode, byte-identical)
+  ok  sample-multi (stdin mode, byte-identical)
+  ok  ports-redir-host (stdin mode, byte-identical)
+  ok  sample-multi (flag mode --config/--state, byte-identical)
+  ok  ports-redir-host (flag mode --ports/--enhanced-mode, byte-identical)
+compare_net_goldens: ALL OK

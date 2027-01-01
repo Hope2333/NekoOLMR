@@ -75,7 +75,7 @@
 
 ### Wave 2 — 裁剪与构建标签（每项裁剪须有兼容证明）
 
-- [ ] 2. 裁剪未用特性/构建标签（去 `with_gvisor`/TUN/未用出站协议/传输/插件/sniffer/rule-providers/geodata）+ `docs/TRIM.md` 台账
+- [x] 2. 裁剪未用特性/构建标签（去 `with_gvisor`/TUN/未用出站协议/传输/插件/sniffer/rule-providers/geodata）+ `docs/TRIM.md` 台账
   - What to do:
     - 先按研究 §6.1 列「保留清单」并作为回归基线：mixed 入站（`mixed-port` + `listeners` mixed/udp）、`http` 出站（`tls`/`sni`/`skip-cert-verify`）、`DIRECT`、`select` 组、`rules: ["MATCH,GLOBAL"]`、dns `fake-ip` 与 `redir-host`、`external-controller`+`secret`、`geo-auto-update`/`log-level`/`ipv6`/`bind-address`/`mode` 顶层键解析、`proxy-providers`（http 类型、空 `{}`）、`-t` 校验入口。
     - 裁剪项（逐项独立 commit，每项在 `docs/TRIM.md` 记：特性 → 改动文件 → 删除 commit → 验证命令）：① 默认构建不再带 `with_gvisor` 标签，移除 gvisor 网络栈（`component/netstack`/`with_gvisor` 相关）；② TUN/utun 入站与相关监听；③ 出站协议 `vmess/vless/trojan/ss/ssr/hysteria2/tuic/anytls/wireguard/socks5` 及其适配器（保留 `http` 与内置 `DIRECT`）；④ 传输/插件 `reality/ws/grpc/plugin/obfs`；⑤ `sniffer`、`rule-providers`、geodata 规则集（配置未写、`geo-auto-update: false`）。**若某项删除会破坏保留清单的解析或运行，停止该项并在 TRIM.md 记「保留原因 + 证据」，不得强行删。**

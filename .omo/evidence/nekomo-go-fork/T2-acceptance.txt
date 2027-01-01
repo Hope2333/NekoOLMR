@@ -1,0 +1,43 @@
+T2 acceptance evidence (2027-01-02T04:55:19+08:00)
+repo: ~/Projects/nekomo (no push)
+build script: ~/Projects/nekomo/scripts/build.sh linux amd64 /tmp/nekomo-final
+commit range: db545afe..HEAD (8 commits):
+60e3d869 docs(trim): add T2 feature trim ledger and acceptance evidence
+3c25ad0b chore(trim): drop rule-providers and geodata rule matchers
+dd68881a chore(trim): drop TLS/QUIC sniffer engine
+c7dbe71a chore(trim): drop REALITY transport and uTLS dependency
+7f17ba10 chore(trim): drop unused inbound protocol listeners and transports
+14dd1b1f chore(trim): drop unused outbound protocols; keep http/direct/reject/dns/rematch
+dda0116d chore(trim): drop TUN inbound, sing_tun listener and tun config schema
+78f67dd9 chore(trim): drop with_gvisor build tag and gVisor/Tailscale IP stack
+
+binary: /tmp/nekomo-final = 20148348 bytes
+upstream reference: /usr/bin/mihomo = 67282168 bytes
+local baseline rebuild (db545afe) = 57069692 bytes
+size reduction: vs upstream 1.19.36 = 70.05%; vs local baseline = 64.70%
+note: plan old threshold 61418104 belongs to 1.19.33; actual 1.19.36 baseline recorded here.
+
+version output: Mihomo Meta 1.19.36 linux amd64 with go1.27.5-X:nodwarf5 unknown time
+with_gvisor tag count in -v output: 0
+
+temporary copy of real config (0600, file content never printed):
+upstream -t exit=0, nekomo -t exit=0 (parity)
+keep-list rich config (redir-host dns; http outbound with tls/sni/skip-cert-verify; mixed listener with udp; proxy-providers http; rules MATCH,GLOBAL; geo-auto-update/log-level/ipv6/bind-address/mode):
+nekomo -t exit=0, upstream -t exit=0
+broken listener type synthetic: nekomo -t exit=1, upstream -t exit=1 (self-test valid)
+
+synthetic config run (mock local HTTP proxy 127.0.0.1 ephemeral + select group + mixed listener + controller ephemeral + random auth token; all temp dirs removed):
+synthetic nekomo -t exit=0
+controller GET /version http=200
+controller GET /proxies http=200 selector_ok=True global_type=Selector proxy_count=9
+HTTP via mixed listener to local mock http=200 body=mock-ok curl_rc=0
+mock proxy CONNECT count=1
+
+dependency checks:
+go list -deps . transports: socks4,socks5 (only)
+go list -deps . utls/reality/component-tls matches: 0
+
+process/port/temp hygiene:
+pgrep nekomo count=0
+ss -ltn left for environment baseline (27 lines total, none from nekomo)
+temp dirs /tmp/nekomo-syn-*, /tmp/nekomo-t2.*, /tmp/nekomo-finalchk.* removed; test binary removed after checks

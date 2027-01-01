@@ -1,0 +1,2 @@
+# build artifacts from scripts/build.sh (root .gitignore is out of P2.1 scope)
+dist/

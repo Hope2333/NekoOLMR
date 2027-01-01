@@ -60,3 +60,115 @@ jobs:
 
       - name: 平台能力测试
         run: python -m pytest tests/test_capabilities.py tests/test_platform_capabilities.py tests/test_platform_templates.py -q
+
+  # P1.1 Rust 网关骨架三平台矩阵（plan: .omo/plans/rust-gateway-skeleton.md T5）
+  # Linux musl 静态断言只在 CI 执行（本机无 rustup，只能原生目标）。
+  rust-skeleton:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            static: true
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-musl
+            static: true
+            linker: aarch64-linux-gnu-gcc
+          - os: macos-14
+            target: aarch64-apple-darwin
+          - os: macos-13
+            target: x86_64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            continue-on-error: true
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.continue-on-error == true }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: 安装 aarch64 musl 交叉链接器
+        if: matrix.linker != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - name: cargo test --workspace（原生目标）
+        run: cargo test --workspace --manifest-path rust/Cargo.toml
+
+      - name: cargo build --release（默认目标）
+        if: matrix.linker == ''
+        run: cargo build --release --target ${{ matrix.target }} --manifest-path rust/Cargo.toml -p olmr-gateway
+
+      - name: cargo build --release（aarch64 musl 交叉）
+        if: matrix.linker != ''
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: ${{ matrix.linker }}
+        run: cargo build --release --target ${{ matrix.target }} --manifest-path rust/Cargo.toml -p olmr-gateway
+
+      - name: musl 静态断言（file statically linked / ldd not a dynamic executable）
+        if: matrix.static == true
+        run: |
+          file "target/${{ matrix.target }}/release/olmr-gateway" | tee /tmp/olmr-file.txt
+          grep -q 'statically linked' /tmp/olmr-file.txt
+          ldd "target/${{ matrix.target }}/release/olmr-gateway" 2>&1 | tee /tmp/olmr-ldd.txt || true
+          grep -q 'not a dynamic executable' /tmp/olmr-ldd.txt
+
+      - name: conformance 6 探针子集（静态 x86_64 musl 二进制）
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: |
+          python3 tools/conformance.py \
+            --cmd "rust/target/x86_64-unknown-linux-musl/release/olmr-gateway --config {registry} --port {port}" \
+            --only health,root,v1_models,etag_304,ui_overview,gzip
+
+  # P2.1 Go net 层三平台×两架构构建矩阵（plan: .omo/plans/go-net-port.md T5）
+  go-net:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        goarch: [amd64, arm64]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache-dependency-path: go/go.sum
+      - name: go vet
+        run: go vet ./...
+      - name: go test（原生架构）
+        if: matrix.goarch == 'amd64'
+        run: go test ./... -count=1
+      - name: CGO_ENABLED=0 go build ./...
+        run: CGO_ENABLED=0 go build ./...
+      - name: 六目标交叉编译产物存在性
+        run: |
+          set -euo pipefail
+          for os in linux darwin windows; do
+            for arch in amd64 arm64; do
+              ext=""
+              [ "$os" = "windows" ] && ext=".exe"
+              out="dist/${os}_${arch}/olmr-netctl${ext}"
+              mkdir -p "dist/${os}_${arch}"
+              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$out" ./cmd/olmr-netctl
+              test -f "$out"
+            done
+          done
+          echo "6 targets ok"
+      - name: 第三方依赖 <= 3
+        run: |
+          set -euo pipefail
+          n=$(go list -m all | tail -n +2 | wc -l)
+          echo "third-party modules: $n"
+          go list -m all
+          test "$n" -le 3

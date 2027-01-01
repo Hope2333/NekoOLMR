@@ -187,7 +187,7 @@ P0.1 `contract-export` 已冻结对外契约资产（89 路由、10 schema、16 
 
 ### Wave 5 — 三平台构建矩阵 + 证据收尾
 
-- [ ] 5. CI 三平台矩阵（Linux musl 静态 / macOS arm64+x86_64 / Windows best-effort）+ 本地验证与证据索引
+- [x] 5. CI 三平台矩阵（Linux musl 静态 / macOS arm64+x86_64 / Windows best-effort）+ 本地验证与证据索引
   - What to do:
     - `.github/workflows/ci.yml` 新增 job `rust-skeleton`（不改既有 job）：
       - `matrix.include`：`{os: ubuntu-latest, target: x86_64-unknown-linux-musl, static: true}`、`{os: ubuntu-latest, target: aarch64-unknown-linux-musl, static: true, linker: aarch64-linux-gnu-gcc}`、`{os: macos-14, target: aarch64-apple-darwin}`、`{os: macos-13, target: x86_64-apple-darwin}`、`{os: windows-latest, target: x86_64-pc-windows-msvc, continue-on-error: true}`。

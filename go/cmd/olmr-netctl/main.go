@@ -1,42 +1,157 @@
-// Command omlr-netctl is a minimal CLI for the Go net port (P2.1 T3 subset).
+// Command omlr-netctl is the standalone CLI of the Go net port (P2.1).
+//
+// It is a library + CLI coexistence tool: it never touches the production
+// config/state unless explicit paths are passed and it does not take over
+// production from Python net/ (switch-over is P2.3/P4).
 //
 // Usage:
 //
-//	omlr-netctl genconfig            # minimal built-in input -> mihomo YAML on stdout
-//	omlr-netctl genconfig < input.json
+//	omlr-netctl genconfig --config <path> --state <path> [--ports k=v[,k=v]] [--enhanced-mode fake-ip|redir-host]
+//	omlr-netctl genconfig < input.json            # dual-run stdin mode (JSON/YAML)
+//	omlr-netctl validate-config <path>
+//	omlr-netctl parse-links <file|-> [--json]
+//	omlr-netctl state show <path>
 //
-// stdin JSON shape:
+// Stdin JSON shape for `genconfig`:
 //
 //	{"config": {"bindings": {...}, "nodes": [...], "subscriptions": [...]},
 //	 "state": {"secret": "..."},
 //	 "ports": {"muse": 7999},          # optional
 //	 "enhanced_mode": "fake-ip"}       # optional
-//
-// It does not touch the production config/state unless paths are supplied.
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
+	"gopkg.in/yaml.v3"
+
 	"neko-olmr/go/internal/genconfig"
+	"neko-olmr/go/internal/linkparser"
+	"neko-olmr/go/internal/store"
 )
 
-const usage = `usage: omlr-netctl genconfig [< input.json]
-  genconfig reads {"config": ..., "state": ..., "ports": ..., "enhanced_mode": ...}
-  from stdin (JSON or YAML); with no stdin it renders the built-in minimal input.`
+const usage = `usage: omlr-netctl <command> [args]
+commands:
+  genconfig [--config <path> --state <path>] [--ports k=v[,k=v]] [--enhanced-mode fake-ip|redir-host]
+      With --config/--state renders mihomo YAML from those files.
+      Without them reads {"config","state","ports","enhanced_mode"} from stdin
+      (JSON or YAML); with no stdin it renders the built-in minimal input.
+  validate-config <path>
+      Validates a config YAML file with store.ValidateConfig; prints ok or the error.
+  parse-links <file|-> [--json]
+      Parses share links: default prints the mihomo proxies: YAML section;
+      --json prints {"proxies","subscriptions","duplicates","errors"}.
+  state show <path>
+      Prints a state.json file in canonical form (sorted keys, 2-space indent, no HTML escaping).`
 
 func main() {
-	if len(os.Args) < 2 || os.Args[1] != "genconfig" {
+	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
 	}
-	if err := runGenconfig(os.Stdin, os.Stdout); err != nil {
+	var err error
+	switch os.Args[1] {
+	case "genconfig":
+		err = runGenconfigCmd(os.Args[2:], os.Stdin, os.Stdout)
+	case "validate-config":
+		err = runValidateConfig(os.Args[2:], os.Stdout)
+	case "parse-links":
+		err = runParseLinks(os.Args[2:], os.Stdin, os.Stdout)
+	case "state":
+		if len(os.Args) < 4 || os.Args[2] != "show" {
+			fmt.Fprintln(os.Stderr, usage)
+			os.Exit(2)
+		}
+		err = runStateShow(os.Args[3], os.Stdout)
+	case "-h", "--help", "help":
+		fmt.Fprintln(os.Stdout, usage)
+		return
+	default:
+		fmt.Fprintln(os.Stderr, usage)
+		os.Exit(2)
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "omlr-netctl: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+// --- genconfig --------------------------------------------------------------
+
+type portsFlag map[string]int
+
+func (p portsFlag) String() string { return "" }
+
+func (p portsFlag) Set(value string) error {
+	for _, part := range strings.Split(value, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		key, num, ok := strings.Cut(part, "=")
+		if !ok || strings.TrimSpace(key) == "" {
+			return fmt.Errorf("ports 需要 k=v 形式，实际是 %q", part)
+		}
+		port, err := strconv.Atoi(strings.TrimSpace(num))
+		if err != nil {
+			return fmt.Errorf("ports.%s 必须是整数，实际是 %q", key, num)
+		}
+		p[strings.TrimSpace(key)] = port
+	}
+	return nil
+}
+
+func runGenconfigCmd(args []string, in io.Reader, out io.Writer) error {
+	fs := flag.NewFlagSet("genconfig", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	configPath := fs.String("config", "", "config YAML path")
+	statePath := fs.String("state", "", "state JSON/YAML path")
+	enhancedMode := fs.String("enhanced-mode", "fake-ip", "fake-ip|redir-host")
+	ports := portsFlag{}
+	fs.Var(ports, "ports", "k=v[,k=v] listener port overrides (repeatable)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	if *configPath != "" || *statePath != "" {
+		if *configPath == "" || *statePath == "" {
+			return fmt.Errorf("--config 与 --state 必须同时提供")
+		}
+		config, err := parseOrderedFile(*configPath)
+		if err != nil {
+			return err
+		}
+		state, err := parseOrderedFile(*statePath)
+		if err != nil {
+			return err
+		}
+		var portOverrides map[string]int
+		if len(ports) > 0 {
+			portOverrides = map[string]int(ports)
+		}
+		cfg, err := genconfig.GenerateConfig(config, state, portOverrides, *enhancedMode)
+		if err != nil {
+			return err
+		}
+		_, err = io.WriteString(out, genconfig.RenderYAML(cfg))
+		return err
+	}
+	return runGenconfig(in, out)
+}
+
+func parseOrderedFile(path string) (*genconfig.OrderedMap, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("无法读取 %s：%v", path, err)
+	}
+	return genconfig.ParseOrderedYAML(data)
 }
 
 func runGenconfig(in io.Reader, out io.Writer) error {
@@ -142,4 +257,143 @@ func decodeInput(root *genconfig.OrderedMap) (*genconfig.OrderedMap, *genconfig.
 		enhancedMode = mode
 	}
 	return config, state, ports, enhancedMode, nil
+}
+
+// --- validate-config --------------------------------------------------------
+
+func runValidateConfig(args []string, out io.Writer) error {
+	if len(args) != 1 {
+		return fmt.Errorf("用法: validate-config <path>")
+	}
+	raw, err := os.ReadFile(args[0])
+	if err != nil {
+		return fmt.Errorf("无法读取配置文件 %s：%v", args[0], err)
+	}
+	var decoded any
+	if err := yaml.Unmarshal(raw, &decoded); err != nil {
+		return fmt.Errorf("配置解析失败（%s）：%v", args[0], err)
+	}
+	if decoded == nil {
+		return fmt.Errorf("配置文件为空：%s", args[0])
+	}
+	if _, err := store.ValidateConfig(decoded); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, "ok")
+	return err
+}
+
+// --- parse-links ------------------------------------------------------------
+
+func runParseLinks(args []string, in io.Reader, out io.Writer) error {
+	asJSON := false
+	path := ""
+	for _, arg := range args {
+		switch arg {
+		case "--json":
+			asJSON = true
+		case "-h", "--help":
+			return fmt.Errorf("用法: parse-links <file|-> [--json]")
+		default:
+			if path != "" {
+				return fmt.Errorf("用法: parse-links <file|-> [--json]")
+			}
+			path = arg
+		}
+	}
+	if path == "" {
+		return fmt.Errorf("用法: parse-links <file|-> [--json]")
+	}
+	var (
+		raw []byte
+		err error
+	)
+	if path == "-" {
+		raw, err = io.ReadAll(in)
+	} else {
+		raw, err = os.ReadFile(path)
+	}
+	if err != nil {
+		return fmt.Errorf("无法读取 %s：%v", path, err)
+	}
+	result := linkparser.ParseText(string(raw))
+
+	if !asJSON {
+		for _, lerr := range result.Errors {
+			fmt.Fprintf(os.Stderr, "line %s: %s\n", lerr.Line, lerr.Message)
+		}
+		_, err = io.WriteString(out, result.ToYAML())
+		return err
+	}
+
+	proxies := make([]map[string]any, 0, len(result.Proxies))
+	for _, proxy := range result.Proxies {
+		proxies = append(proxies, proxy.ToMap())
+	}
+	subscriptions := result.Subscriptions
+	if subscriptions == nil {
+		subscriptions = []string{}
+	}
+	duplicates := make([]map[string]any, 0, len(result.Duplicates))
+	for _, dup := range result.Duplicates {
+		duplicates = append(duplicates, map[string]any{
+			"key":        dup.Key,
+			"name":       dup.Name,
+			"first_line": dup.FirstLine,
+			"line":       dup.Line,
+		})
+	}
+	errorsList := make([]map[string]any, 0, len(result.Errors))
+	for _, lerr := range result.Errors {
+		errorsList = append(errorsList, map[string]any{
+			"kind":    string(lerr.Kind),
+			"message": lerr.Message,
+			"scheme":  lerr.Scheme,
+			"line":    lerr.Line,
+		})
+	}
+	payload := map[string]any{
+		"proxies":       proxies,
+		"subscriptions": subscriptions,
+		"duplicates":    duplicates,
+		"errors":        errorsList,
+	}
+	return writeCanonicalJSON(out, payload)
+}
+
+// --- state show -------------------------------------------------------------
+
+func runStateShow(path string, out io.Writer) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("无法读取状态文件 %s：%v", path, err)
+	}
+	if strings.TrimSpace(string(raw)) == "" {
+		return fmt.Errorf("运行时状态文件为空：%s", path)
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var decoded any
+	if err := dec.Decode(&decoded); err != nil {
+		return fmt.Errorf("状态 JSON 解析失败（%s）：%v", path, err)
+	}
+	if _, ok := decoded.(map[string]any); !ok {
+		return fmt.Errorf("运行时状态根必须是映射：%s", path)
+	}
+	return writeCanonicalJSON(out, decoded)
+}
+
+// writeCanonicalJSON mirrors Python json.dumps(..., ensure_ascii=False, indent=2,
+// sort_keys=True) + "\n": Go's encoder sorts map keys, keeps unicode readable
+// when SetEscapeHTML(false), and appends a trailing newline.
+func writeCanonicalJSON(out io.Writer, value any) error {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(value); err != nil {
+		return err
+	}
+	_, err := out.Write(buf.Bytes())
+	return err
 }

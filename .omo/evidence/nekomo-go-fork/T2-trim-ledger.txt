@@ -1,0 +1,14 @@
+T2 trim ledger summary (2027-01-02T04:55:19+08:00)
+docs/TRIM.md is committed in ~/Projects/nekomo at 60e3d869.
+trim commits (oldest first), each compiled after creation:
+78f67dd9 drop with_gvisor build tag and gVisor/Tailscale IP stack -> -v tag count 0
+dda0116d drop TUN inbound, sing_tun listener and tun config schema
+14dd1b1f drop unused outbound protocols; keep http/direct/reject/dns/rematch
+7f17ba10 drop unused inbound protocol listeners and transports
+c7dbe71a drop REALITY transport and uTLS dependency
+dd68881a drop TLS/QUIC sniffer engine
+3c25ad0b drop rule-providers and geodata rule matchers
+60e3d869 add docs/TRIM.md ledger + acceptance details
+
+retained per keep-list: geo-auto-update/geodata updater (matchers removed), proxy-providers (distinct from removed rule-providers), mixed/http/direct/select/GLOBAL/fake-ip+redir-host/controller/keys.
+evidence files: T2-acceptance.txt, T2-trim-ledger.txt (this file)

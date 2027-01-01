@@ -1,0 +1,77 @@
+# rust/ — NekoOLMR 网关 Rust 骨架（P1.1）
+
+P1.1 `rust-gateway-skeleton` 的 Rust 工作区：只实现**只读面**，与 Python 网关（`gateway/gateway.py`）并存、不切流。
+计划：`.omo/plans/rust-gateway-skeleton.md`；契约资产：`contracts/`；一致性探针：`contracts/conformance/probes.json`。
+
+## 工作区结构
+
+```
+rust/
+├── Cargo.toml                 # workspace（resolver=2, edition 2021, MIT）
+├── Cargo.lock
+├── rust-toolchain.toml        # channel = "stable"（不锁具体版本）
+├── DEPS.md                    # 每条直接依赖的用途/许可证/不可省理由/被否替代
+├── .gitignore                 # target/
+├── scripts/check.sh           # 本地检查脚本（POSIX sh）
+└── crates/
+    ├── olmr-registry/         # 库：v1/v2 registry 加载、v2 派生镜像、RegistryStore 热读版本号、alias_entries
+    └── olmr-gateway/          # 二进制 olmr-gateway：/health / /v1/models /ui /outputs /api/ui/overview
+```
+
+## 构建与运行
+
+```sh
+# 全工作区检查 / 单测
+cargo check --workspace --manifest-path rust/Cargo.toml
+cargo test --workspace --manifest-path rust/Cargo.toml
+
+# release 构建（conformance --impl rust 需要）
+cargo build --release --manifest-path rust/Cargo.toml -p olmr-gateway
+
+# 本地运行（缺省读 env GATEWAY_REGISTRY / GATEWAY_PORT=8100 / GATEWAY_HOST=127.0.0.1）
+cargo run -p olmr-gateway -- --config gateway/registry.json --port 8100
+
+# 一致性探针（P1.1 只支持 6 条只读探针）
+python3 tools/conformance.py --impl rust --only health,root,v1_models,etag_304,ui_overview,gzip
+
+# 一键本地检查（cargo check → test → release build → conformance 6 探针）
+sh rust/scripts/check.sh
+```
+
+`rust/scripts/check.sh` 在缺少 `cargo` 时打印 `cargo 未安装（工具链缺失，跳过 Rust 检查）` 并 **exit 0**——不阻断 `tools/check.sh` 的 Python 门禁；其余步骤任一失败即非零退出，全部通过末行打印 `RUST CHECK OK`。
+
+## 本机工具链现状
+
+- 本机：`/usr/bin/cargo`、`/usr/bin/rustc`（`cargo 1.101.0`，Arch 系统包），**无 `rustup`**。
+- 因此本机无法 `rustup target add`，交叉目标（`*-linux-musl`、`aarch64-apple-darwin`、`x86_64-pc-windows-msvc`）只能在 CI 的 `rust-skeleton` job 验证；本机只能原生（`x86_64-unknown-linux-gnu`，动态 glibc）验证。
+- CI：`.github/workflows/ci.yml` 的 `rust-skeleton` job，三平台 5 项矩阵：
+  `x86_64-unknown-linux-musl`、`aarch64-unknown-linux-musl`（静态 musl）、`aarch64-apple-darwin`（macos-14）、`x86_64-apple-darwin`（macos-13）、`x86_64-pc-windows-msvc`（best-effort，`continue-on-error: true`）。
+  musl 项断言 `file` 输出 `statically linked` 且 `ldd` 报 `not a dynamic executable`；`x86_64-unknown-linux-musl` 项额外跑 conformance 6 探针子集。
+
+## P1.1 范围与非目标
+
+**范围内**：registry 快照 + 热读 `config_version`、`/health`、`/`、`/v1/models`（弱 ETag/304、别名卡、GP 透传卡、插件卡形态函数）、静态 `/ui` + `/ui/assets/*`、`/outputs`、`/api/ui/overview` 最小骨架（gzip + ETag）、`tools/conformance.py --impl rust`。
+
+**非目标**（P1.2–P1.8 / P5）：代理转发与方言、流式/重试/限流、costing/metrics/结算、`/v1beta/*`、其它 `/api/ui/*` 数据面、网络层、插件运行时、`webui/` 嵌入二进制、切流开关（`OLMR_EDGE`）、Python 退出。
+
+### P1.1 探针映射（`contracts/conformance/probes.json`，22 条中本计划只做 6 条）
+
+| 探针 id | P1.1 | 归属 |
+|---|---|---|
+| `health`、`root`、`v1_models`、`etag_304` | ✅ | P1.1（T2） |
+| `ui_overview`、`gzip` | ✅ | P1.1（T3） |
+| `v1beta_models` | ❌ | P1.3 `rust-dialects` |
+| `ui_metrics`、`ui_analysis`、`ui_billing`、`ui_settlement`、`ui_metrics_history`、`ui_storage` | ❌ | P1.5 `rust-costing-metrics` |
+| `net_status` | ❌ | P2 Go 控制面 |
+| `error_unknown_model`、`error_bad_json` | ❌ | P1.2 `rust-proxy-streaming` |
+| `sse_ok`、`fault_429`、`fault_500`、`fault_hang`、`fault_slow`、`fault_cut` | ❌ | P1.2 / P1.4 |
+
+`/api/ui/overview` 的 `sessions/blacklist/online/probes/metrics/metrics24h` 只出空数组/零值，`gpu` 只出 `{available:false,error:null}`——**不伪造指标**，真实数据面归 P1.5。
+
+## 依赖纪律
+
+直接依赖白名单见 `rust/DEPS.md`（`axum`、`tokio`、`serde`、`serde_json`、`sha1`、`flate2`，≤ 20 预算）。禁止 `openssl-sys`/`native-tls`/`libz-sys`；P1.2 出站 TLS 只允许 `rustls` + `webpki-roots`。
+
+## 证据
+
+`.omo/evidence/rust-gateway-skeleton/README.md`（T1–T5 命令、退出码、结论索引）。

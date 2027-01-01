@@ -1,0 +1,14 @@
+?   	neko-olmr/go	[no test files]
+?   	neko-olmr/go/cmd/olmr-netctl	[no test files]
+ok  	neko-olmr/go/internal/constants	0.002s
+ok  	neko-olmr/go/internal/ctlclient	0.206s
+ok  	neko-olmr/go/internal/genconfig	0.016s
+ok  	neko-olmr/go/internal/ipcheck	0.382s
+ok  	neko-olmr/go/internal/linkparser	0.007s
+ok  	neko-olmr/go/internal/log	0.017s
+ok  	neko-olmr/go/internal/nodeguard	0.095s
+ok  	neko-olmr/go/internal/preflight	0.046s
+ok  	neko-olmr/go/internal/process	0.224s
+ok  	neko-olmr/go/internal/store	0.014s
+ok  	neko-olmr/go/internal/subscriptions	0.023s
+ok  	neko-olmr/go/internal/supervisor	0.019s

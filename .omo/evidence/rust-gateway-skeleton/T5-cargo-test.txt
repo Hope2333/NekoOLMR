@@ -1,0 +1,91 @@
+# cargo test --workspace --manifest-path rust/Cargo.toml
+# 2027-01-02T04:39:58+08:00
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (rust/target/debug/build/olmr-gateway/4e06f42e1ebf0242/out/olmr_gateway-4e06f42e1ebf0242)
+
+running 10 tests
+test cli::tests::defaults_when_no_args_or_env ... ok
+test cli::tests::bad_port_or_unknown_flag_is_error ... ok
+test etag::tests::weak_etag_matches_sha1_hex ... ok
+test cli::tests::env_used_when_cli_absent ... ok
+test cli::tests::cli_overrides_env ... ok
+test etag::tests::compact_json_keeps_utf8 ... ok
+test model_card::tests::plugin_card_fields ... ok
+test model_card::tests::gp_passthrough_cards ... ok
+test model_card::tests::model_card_fields_match_python ... ok
+test model_card::tests::alias_entries_and_payload ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (rust/target/debug/build/olmr-gateway/97a0f3183d4831d0/out/olmr_gateway-97a0f3183d4831d0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/readonly_api.rs (rust/target/debug/build/olmr-gateway/8a7180fc6ea1b7f6/out/readonly_api-8a7180fc6ea1b7f6)
+
+running 7 tests
+test root_metadata ... ok
+test health_ok ... ok
+test gp_passthrough_card_present ... ok
+test v1_models_cards_and_alias ... ok
+test weak_etag_and_304 ... ok
+test hot_reload_registry ... ok
+test v1_models_order_preserves_registry_insertion ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/static_and_overview.rs (rust/target/debug/build/olmr-gateway/cf2ea2a93dd577df/out/static_and_overview-cf2ea2a93dd577df)
+
+running 14 tests
+test overview_models_match_conformance_registry ... ok
+test ui_index_missing_webui_returns_503 ... ok
+test ui_asset_js_rewrites_relative_imports ... ok
+test ui_index_slash_ok ... ok
+test outputs_dir_missing_404 ... ok
+test ui_asset_css_ok ... ok
+test ui_asset_missing_404 ... ok
+test ui_asset_traversal_encoded_404 ... ok
+test ui_index_ok_with_asset_version_stamp ... ok
+test ui_asset_traversal_unencoded_404 ... ok
+test outputs_serves_file_and_blocks_traversal ... ok
+test overview_skeleton_keys_and_models ... ok
+test overview_weak_etag_and_304 ... ok
+test overview_gzip_roundtrip ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running unittests src/lib.rs (rust/target/debug/build/olmr-registry/c38b4065389f25a5/out/olmr_registry-c38b4065389f25a5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/registry_test.rs (rust/target/debug/build/olmr-registry/7dc289f7433cc57b/out/registry_test-7dc289f7433cc57b)
+
+running 8 tests
+test alias_entries_modern_and_legacy ... ok
+test v1_load_models_passthrough ... ok
+test v2_disabled_provider_children_excluded ... ok
+test v2_derive_from_providers_inherits_base ... ok
+test resolve_model_layers_policy_global_provider_override ... ok
+test load_errors_carry_path ... ok
+test store_hot_reload_updates_version ... ok
+test store_keeps_old_snapshot_on_corrupt_json ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+   Doc-tests olmr_gateway
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests olmr_registry
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+EXIT=0

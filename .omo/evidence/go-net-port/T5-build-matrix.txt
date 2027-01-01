@@ -1,0 +1,8 @@
+5) 六目标交叉编译（CGO_ENABLED=0 GOOS×GOARCH，命令与产物）
+  GOOS=linux GOARCH=amd64 -> exit 0, dist/linux_amd64/olmr-netctl (3805344 bytes)
+  GOOS=linux GOARCH=arm64 -> exit 0, dist/linux_arm64/olmr-netctl (3604640 bytes)
+  GOOS=darwin GOARCH=amd64 -> exit 0, dist/darwin_amd64/olmr-netctl (3866768 bytes)
+  GOOS=darwin GOARCH=arm64 -> exit 0, dist/darwin_arm64/olmr-netctl (3608098 bytes)
+  GOOS=windows GOARCH=amd64 -> exit 0, dist/windows_amd64/olmr-netctl.exe (3944448 bytes)
+  GOOS=windows GOARCH=arm64 -> exit 0, dist/windows_arm64/olmr-netctl.exe (3602432 bytes)
+  => 6 targets ok
