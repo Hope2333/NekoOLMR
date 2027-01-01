@@ -1,0 +1,23 @@
+== pytest ==
+..........................                                               [100%]
+26 passed in 0.10s
+
+== dry-run on real opencode.json (read-only) ==
+registry version=2 > 本地 CURRENT_SCHEMA_VERSION=1（/home/miao/Projects/NekoOLMR/gateway/registry.json，可能来自更新版本网关）
+neko-olmr.models: 50 → 58 (+9 新增, 1 保留, 0 补 limit)
++ agnes-cn-3.0-flash
++ agnes-cn-3.0-pro
++ agnes-cn-2.5-pro
++ agnes-cn-2.5-pro-beta
++ agnes-cn-2.5-pro-theta
++ agnes-cn-sys1-1.0
++ agnes-image-2.0-flash
++ agnes-image-2.1-flash
++ agnes-image-2.5-flash
+= agnes-3.0-pro (非 registry 来源，原样保留)
+dry-run: 未写盘
+dry-run: /home/miao/.config/opencode/opencode.json
+exit=0
+
+== real file hash unchanged ==
+/home/miao/.config/opencode/opencode.json: 成功

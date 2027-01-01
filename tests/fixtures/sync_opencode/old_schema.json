@@ -1,0 +1,60 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "other-provider": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Other",
+      "options": {
+        "baseURL": "http://127.0.0.1:9999/v1",
+        "apiKey": "sk-other"
+      },
+      "models": {
+        "other-model": {
+          "name": "Other Model",
+          "limit": {
+            "context": 8192,
+            "output": 4096
+          }
+        }
+      }
+    },
+    "neko-olmr": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "NekoOLMR",
+      "options": {
+        "baseURL": "http://127.0.0.1:8100/v1",
+        "apiKey": "sk-test"
+      },
+      "models": {
+        "agnes-2.5-flash": {
+          "name": "Agnes 2.5 Flash (online)",
+          "limit": {
+            "context": 524288,
+            "output": 65536
+          },
+          "tool_call": true,
+          "reasoning": true,
+          "attachment": true
+        },
+        "bonsai-9b": {
+          "name": "Bonsai2 9B",
+          "limit": {
+            "context": 262144,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": false
+        },
+        "agnes-3.0-pro": {
+          "name": "Agnes 3.0 Pro (online)",
+          "limit": {
+            "context": 262144,
+            "output": 32768
+          },
+          "tool_call": true,
+          "reasoning": true
+        }
+      }
+    }
+  }
+}

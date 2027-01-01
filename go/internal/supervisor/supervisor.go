@@ -276,9 +276,31 @@ type SelfhealOptions struct {
 	Stop    <-chan struct{}
 }
 
+// recordAction records a self-heal event, tagging fields["service"] when the
+// event originates from a named supervised service.
+func recordAction(service string, event string, fields map[string]any) map[string]any {
+	if service == "" {
+		return RecordAction(event, fields)
+	}
+	tagged := make(map[string]any, len(fields)+1)
+	for key, value := range fields {
+		tagged[key] = value
+	}
+	tagged["service"] = service
+	return RecordAction(event, tagged)
+}
+
 // SelfhealLoop runs the self-heal loop until stopped or the crash budget is
 // exhausted. Returns "stopped" or "gave_up".
 func (s *Supervisor) SelfhealLoop(handle Handle, opts SelfhealOptions) string {
+	return s.selfheal(handle, opts, "", nil)
+}
+
+// selfheal is the shared loop implementation. service != "" enables per-service
+// pid-file hygiene (CleanupStalePid before restart, WritePidFile after) and
+// tags action records with the service name; onHandle receives the new handle
+// after a successful restart.
+func (s *Supervisor) selfheal(handle Handle, opts SelfhealOptions, service string, onHandle func(Handle)) string {
 	stop := opts.Stop
 	if stop == nil {
 		stop = make(chan struct{})
@@ -300,7 +322,7 @@ func (s *Supervisor) SelfhealLoop(handle Handle, opts SelfhealOptions) string {
 		}
 		if current == nil || !current.Alive() {
 			if !s.RecordCrash(nil) {
-				RecordAction("gave_up", map[string]any{"restarts": s.RestartCount})
+				recordAction(service, "gave_up", map[string]any{"restarts": s.RestartCount})
 				return "gave_up"
 			}
 			delay := s.Backoff(attempt)
@@ -320,12 +342,27 @@ func (s *Supervisor) SelfhealLoop(handle Handle, opts SelfhealOptions) string {
 					return next, nil
 				}
 			}
+			if service != "" {
+				process.CleanupStalePid(service)
+			}
 			next, err := restart()
 			if err != nil {
-				RecordAction("restart_failed", map[string]any{"attempt": attempt, "error": fmt.Sprintf("%T: %v", err, err)})
+				recordAction(service, "restart_failed", map[string]any{"attempt": attempt, "error": fmt.Sprintf("%T: %v", err, err)})
 			} else {
 				current = next
-				RecordAction("restart", map[string]any{"attempt": attempt, "backoff": delay})
+				if service != "" {
+					if procHandle, ok := next.(*process.Handle); ok && procHandle != nil {
+						_ = process.WritePidFile(service, process.PidInfo{
+							Name:      service,
+							PID:       procHandle.PID,
+							StartedAt: time.Now().UTC().Format(time.RFC3339),
+						})
+					}
+				}
+				recordAction(service, "restart", map[string]any{"attempt": attempt, "backoff": delay})
+				if onHandle != nil {
+					onHandle(next)
+				}
 			}
 			if !s.sleepOrStop(s.LivenessInterval, stop) {
 				return "stopped"
@@ -345,9 +382,9 @@ func (s *Supervisor) SelfhealLoop(handle Handle, opts SelfhealOptions) string {
 				probeFailures = 0
 				if opts.Refresh != nil {
 					if err := opts.Refresh(); err != nil {
-						RecordAction("force_refresh_failed", map[string]any{"error": fmt.Sprintf("%T: %v", err, err)})
+						recordAction(service, "force_refresh_failed", map[string]any{"error": fmt.Sprintf("%T: %v", err, err)})
 					} else {
-						RecordAction("force_refresh", map[string]any{"failures": s.MaxProbeFailures})
+						recordAction(service, "force_refresh", map[string]any{"failures": s.MaxProbeFailures})
 					}
 				}
 			}
@@ -356,6 +393,93 @@ func (s *Supervisor) SelfhealLoop(handle Handle, opts SelfhealOptions) string {
 			return "stopped"
 		}
 	}
+}
+
+// registryEntry is one supervised service: its handle plus its own crash
+// window / backoff / policy state.
+type registryEntry struct {
+	handle Handle
+	sup    *Supervisor
+}
+
+// Registry tracks multiple supervised services, each with an independent
+// crash window and policy, while self-heal actions keep accumulating into the
+// global Counters()/Metrics() (tagged with fields["service"]).
+type Registry struct {
+	mu       sync.Mutex
+	services map[string]*registryEntry
+}
+
+// NewRegistry creates an empty service registry.
+func NewRegistry() *Registry {
+	return &Registry{services: map[string]*registryEntry{}}
+}
+
+// Register adds or replaces the handle/policy for a named service.
+func (r *Registry) Register(name string, handle Handle, opts Options) {
+	sup := NewSupervisor(nil, opts)
+	r.mu.Lock()
+	r.services[name] = &registryEntry{handle: handle, sup: sup}
+	r.mu.Unlock()
+}
+
+func (r *Registry) entry(name string) *registryEntry {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.services[name]
+}
+
+// Get returns the current handle of a named service.
+func (r *Registry) Get(name string) (Handle, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry, ok := r.services[name]
+	if !ok {
+		return nil, false
+	}
+	return entry.handle, true
+}
+
+// Unregister removes a service from the registry.
+func (r *Registry) Unregister(name string) {
+	r.mu.Lock()
+	delete(r.services, name)
+	r.mu.Unlock()
+}
+
+// RecordCrashFor counts a crash for one service using its own window/budget.
+func (r *Registry) RecordCrashFor(name string, now *float64) bool {
+	entry := r.entry(name)
+	if entry == nil {
+		return false
+	}
+	return entry.sup.RecordCrash(now)
+}
+
+// WatchFor polls a named service's handle until it dies.
+func (r *Registry) WatchFor(name string) string {
+	entry := r.entry(name)
+	if entry == nil {
+		return "unknown"
+	}
+	return entry.sup.Watch(entry.handle)
+}
+
+// SelfhealFor runs the self-heal loop for one named service. Restart hygiene
+// (stale pid cleanup / pid write) is applied for the service name and action
+// records are tagged with fields["service"].
+func (r *Registry) SelfhealFor(name string, opts SelfhealOptions) string {
+	entry := r.entry(name)
+	if entry == nil {
+		return "unknown"
+	}
+	return entry.sup.selfheal(entry.handle, opts, name, func(next Handle) {
+		r.mu.Lock()
+		if current, ok := r.services[name]; ok {
+			current.handle = next
+		}
+		r.mu.Unlock()
+	})
 }
 
 // 确保 store 包在默认重启路径不可用时仍有引用（运行时目录由 process 管理）。

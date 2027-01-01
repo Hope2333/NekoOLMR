@@ -1,0 +1,657 @@
+{
+  "group_labels": [
+    [
+      "system",
+      "遥测与存储"
+    ],
+    [
+      "telemetry",
+      "遥测历史块（保留/分割/压制）"
+    ],
+    [
+      "billing",
+      "计费与汇率"
+    ],
+    [
+      "local",
+      "本地模型"
+    ],
+    [
+      "mt_img",
+      "图像理解（multi-tool）"
+    ],
+    [
+      "mt_video",
+      "视频理解（multi-tool）"
+    ],
+    [
+      "mt_gen",
+      "生成类（multi-tool）"
+    ],
+    [
+      "mt_net",
+      "网络绕行（multi-tool）"
+    ]
+  ],
+  "items": [
+    {
+      "default": 4000,
+      "desc": "超出后最旧批次压入分钟聚合，趋势不丢",
+      "group": "system",
+      "key": "metrics_max",
+      "label": "指标原始行上限",
+      "max": 50000,
+      "min": 200,
+      "step": 100,
+      "type": "int",
+      "unit": "条"
+    },
+    {
+      "default": 30,
+      "group": "system",
+      "key": "metrics_flush_s",
+      "label": "遥测落盘间隔",
+      "max": 600,
+      "min": 5,
+      "step": 5,
+      "type": "float",
+      "unit": "秒"
+    },
+    {
+      "default": 1800,
+      "group": "system",
+      "key": "session_ttl_s",
+      "label": "会话活跃窗口",
+      "max": 86400,
+      "min": 60,
+      "step": 60,
+      "type": "float",
+      "unit": "秒"
+    },
+    {
+      "default": 300,
+      "group": "system",
+      "key": "team_probe_cooldown_s",
+      "label": "探活失败冷却",
+      "max": 3600,
+      "min": 30,
+      "step": 30,
+      "type": "float",
+      "unit": "秒"
+    },
+    {
+      "default": 3,
+      "group": "system",
+      "key": "model_hide_after",
+      "label": "死模型隐藏阈值",
+      "max": 50,
+      "min": 0,
+      "step": 1,
+      "type": "int",
+      "unit": "次失败"
+    },
+    {
+      "default": 600,
+      "group": "system",
+      "key": "model_hide_ttl_s",
+      "label": "死模型隐藏时长",
+      "max": 86400,
+      "min": 60,
+      "step": 60,
+      "type": "float",
+      "unit": "秒"
+    },
+    {
+      "default": false,
+      "desc": "开启后允许局域网设备访问本网关（需绑定 0.0.0.0，由 GATEWAY_BIND_HOST 控制）；关闭时仅本机回环可访问",
+      "group": "system",
+      "key": "lan_access",
+      "label": "开放到局域网",
+      "type": "bool"
+    },
+    {
+      "default": 300,
+      "group": "local",
+      "key": "idle_seconds",
+      "label": "本地模型空闲卸载",
+      "max": 7200,
+      "min": 30,
+      "step": 30,
+      "type": "float",
+      "unit": "秒"
+    },
+    {
+      "default": 384,
+      "group": "local",
+      "key": "t1_reserve_mib",
+      "label": "T1 显存安全余量",
+      "max": 2048,
+      "min": 128,
+      "step": 64,
+      "type": "int",
+      "unit": "MiB"
+    },
+    {
+      "default": 604800,
+      "desc": "超时或超容时按整块删除",
+      "group": "telemetry",
+      "key": "raw_keep_s",
+      "label": "原始调用保留时长",
+      "max": 7776000,
+      "min": 3600,
+      "step": 3600,
+      "type": "float",
+      "unit": "秒"
+    },
+    {
+      "default": 256,
+      "group": "telemetry",
+      "key": "raw_max_mib",
+      "label": "原始调用容量上限",
+      "max": 4096,
+      "min": 8,
+      "step": 8,
+      "type": "int",
+      "unit": "MiB"
+    },
+    {
+      "default": 2592000,
+      "desc": "保留多久；0 = 永久保存（不自动删除，含容量上限不生效）",
+      "group": "telemetry",
+      "key": "rollup_keep_s",
+      "label": "分钟聚合保留时长",
+      "max": 31536000,
+      "min": 0,
+      "step": 86400,
+      "type": "float",
+      "unit": "秒"
+    },
+    {
+      "default": 64,
+      "desc": "超容时按块整体删除；保留时长=0（永久）时忽略",
+      "group": "telemetry",
+      "key": "rollup_max_mib",
+      "label": "分钟聚合容量上限",
+      "max": 2048,
+      "min": 8,
+      "step": 8,
+      "type": "int",
+      "unit": "MiB"
+    },
+    {
+      "default": 86400,
+      "desc": "聚合历史按此时长切分文件（默认 86400=按天）；0 = 仅按块容量分块",
+      "group": "telemetry",
+      "key": "rollup_split_s",
+      "label": "聚合文件分割周期",
+      "max": 604800,
+      "min": 0,
+      "step": 3600,
+      "type": "float",
+      "unit": "秒"
+    },
+    {
+      "default": 3600,
+      "desc": "封存文件超过此时长后逐个用 xz -9 压制（.jsonl.xz，仍可查询）；0 = 关闭压制",
+      "group": "telemetry",
+      "key": "rollup_xz_after_s",
+      "label": "聚合文件压制期",
+      "max": 2592000,
+      "min": 0,
+      "step": 60,
+      "type": "float",
+      "unit": "秒"
+    },
+    {
+      "default": 1,
+      "desc": "每块写满即滚动新块",
+      "group": "telemetry",
+      "key": "telemetry_block_mib",
+      "label": "遥测块大小",
+      "max": 64,
+      "min": 1,
+      "step": 1,
+      "type": "int",
+      "unit": "MiB"
+    },
+    {
+      "default": "USD",
+      "group": "billing",
+      "key": "billing_currency",
+      "label": "结算货币",
+      "options": [
+        "USD",
+        "CNY",
+        "EUR",
+        "JPY",
+        "HKD",
+        "GBP"
+      ],
+      "type": "select"
+    },
+    {
+      "default": "custom",
+      "desc": "custom=自定义绑定（下方 fx_usd_* 手动汇率）；upstream=真实外部上游（open.er-api.com 实时，懒刷新；过期会后台刷新，取不到时回落自定义值）",
+      "group": "billing",
+      "key": "fx_source",
+      "label": "汇率来源",
+      "options": [
+        "custom",
+        "upstream"
+      ],
+      "type": "select"
+    },
+    {
+      "default": 0,
+      "desc": "0=不限；按当前结算货币计，本月消费超过 80% 提示、超过 100% 标超支",
+      "group": "billing",
+      "key": "billing_budget_monthly",
+      "label": "月度预算（结算货币）",
+      "max": 1000000,
+      "min": 0,
+      "step": 1,
+      "type": "float"
+    },
+    {
+      "default": 7.2,
+      "desc": "1 USD 折合 X",
+      "group": "billing",
+      "key": "fx_usd_cny",
+      "label": "USD→CNY 汇率",
+      "max": 100,
+      "min": 0.0001,
+      "step": 0.0001,
+      "type": "float"
+    },
+    {
+      "default": 0.92,
+      "desc": "1 USD 折合 X",
+      "group": "billing",
+      "key": "fx_usd_eur",
+      "label": "USD→EUR 汇率",
+      "max": 100,
+      "min": 0.0001,
+      "step": 0.0001,
+      "type": "float"
+    },
+    {
+      "default": 150,
+      "desc": "1 USD 折合 X",
+      "group": "billing",
+      "key": "fx_usd_jpy",
+      "label": "USD→JPY 汇率",
+      "max": 100,
+      "min": 0.0001,
+      "step": 0.0001,
+      "type": "float"
+    },
+    {
+      "default": 7.8,
+      "desc": "1 USD 折合 X",
+      "group": "billing",
+      "key": "fx_usd_hkd",
+      "label": "USD→HKD 汇率",
+      "max": 100,
+      "min": 0.0001,
+      "step": 0.0001,
+      "type": "float"
+    },
+    {
+      "default": 0.79,
+      "desc": "1 USD 折合 X",
+      "group": "billing",
+      "key": "fx_usd_gbp",
+      "label": "USD→GBP 汇率",
+      "max": 100,
+      "min": 0.0001,
+      "step": 0.0001,
+      "type": "float"
+    },
+    {
+      "default": "compressed",
+      "desc": "original=原图直传，受 img_original_max_mib 上限保护（P3）",
+      "group": "mt_img",
+      "key": "img_mode",
+      "label": "图像模式",
+      "options": [
+        "compressed",
+        "original"
+      ],
+      "type": "select"
+    },
+    {
+      "default": "WEBP",
+      "group": "mt_img",
+      "key": "img_format",
+      "label": "图像格式",
+      "options": [
+        "JPEG",
+        "PNG",
+        "WEBP"
+      ],
+      "type": "select"
+    },
+    {
+      "default": "auto",
+      "desc": "auto=跟随格式",
+      "group": "mt_img",
+      "key": "img_container",
+      "label": "图像容器",
+      "options": [
+        "auto",
+        "jpeg",
+        "png",
+        "webp"
+      ],
+      "type": "select"
+    },
+    {
+      "default": "auto",
+      "group": "mt_img",
+      "key": "img_encoder",
+      "label": "图像编码器",
+      "options": [
+        "auto",
+        "ffmpeg",
+        "pil"
+      ],
+      "type": "select"
+    },
+    {
+      "default": "ratio",
+      "desc": "bitrate=目标码率；ratio=压制比（D2 二选一）",
+      "group": "mt_img",
+      "key": "img_size_mode",
+      "label": "体积控制方式",
+      "options": [
+        "bitrate",
+        "ratio"
+      ],
+      "type": "select"
+    },
+    {
+      "default": 512,
+      "group": "mt_img",
+      "key": "img_bitrate_kbps",
+      "label": "图像目标码率",
+      "max": 8192,
+      "min": 16,
+      "step": 16,
+      "type": "int",
+      "unit": "kbps"
+    },
+    {
+      "default": 70,
+      "group": "mt_img",
+      "key": "img_ratio_pct",
+      "label": "图像压制比",
+      "max": 100,
+      "min": 10,
+      "step": 5,
+      "type": "int",
+      "unit": "%"
+    },
+    {
+      "default": 20,
+      "desc": "超过即明确报错，不静默降级（P3）",
+      "group": "mt_img",
+      "key": "img_original_max_mib",
+      "label": "原图体积上限",
+      "max": 64,
+      "min": 4,
+      "step": 1,
+      "type": "int",
+      "unit": "MiB"
+    },
+    {
+      "default": 1568,
+      "group": "mt_img",
+      "key": "img_max_side",
+      "label": "图像最长边",
+      "max": 4096,
+      "min": 256,
+      "step": 64,
+      "type": "int",
+      "unit": "px"
+    },
+    {
+      "default": "fps",
+      "group": "mt_video",
+      "key": "vid_frame_mode",
+      "label": "视频抽帧方式",
+      "options": [
+        "fps",
+        "frames"
+      ],
+      "type": "select"
+    },
+    {
+      "default": 4,
+      "group": "mt_video",
+      "key": "vid_fps",
+      "label": "抽帧帧率",
+      "max": 60,
+      "min": 1,
+      "step": 1,
+      "type": "int",
+      "unit": "fps"
+    },
+    {
+      "default": 24,
+      "group": "mt_video",
+      "key": "vid_frames",
+      "label": "抽帧总帧数",
+      "max": 256,
+      "min": 1,
+      "step": 8,
+      "type": "int",
+      "unit": "帧"
+    },
+    {
+      "default": "mp4",
+      "group": "mt_video",
+      "key": "vid_container",
+      "label": "视频容器",
+      "options": [
+        "mp4",
+        "webm",
+        "mkv"
+      ],
+      "type": "select"
+    },
+    {
+      "default": "h264",
+      "group": "mt_video",
+      "key": "vid_encoder",
+      "label": "视频编码器",
+      "options": [
+        "h264",
+        "h265",
+        "vp9",
+        "av1"
+      ],
+      "type": "select"
+    },
+    {
+      "default": "ratio",
+      "group": "mt_video",
+      "key": "vid_size_mode",
+      "label": "体积控制方式",
+      "options": [
+        "bitrate",
+        "ratio"
+      ],
+      "type": "select"
+    },
+    {
+      "default": 2048,
+      "group": "mt_video",
+      "key": "vid_bitrate_kbps",
+      "label": "视频目标码率",
+      "max": 20000,
+      "min": 128,
+      "step": 128,
+      "type": "int",
+      "unit": "kbps"
+    },
+    {
+      "default": 70,
+      "group": "mt_video",
+      "key": "vid_ratio_pct",
+      "label": "视频压制比",
+      "max": 100,
+      "min": 10,
+      "step": 5,
+      "type": "int",
+      "unit": "%"
+    },
+    {
+      "default": 256,
+      "desc": "超限直接拒绝并提示（P7）",
+      "group": "mt_video",
+      "key": "vid_source_max_mib",
+      "label": "视频源体积上限",
+      "max": 4096,
+      "min": 16,
+      "step": 16,
+      "type": "int",
+      "unit": "MiB"
+    },
+    {
+      "default": 300,
+      "desc": "防 MCP 卡死（P7）",
+      "group": "mt_video",
+      "key": "vid_process_timeout_s",
+      "label": "视频处理超时",
+      "max": 3600,
+      "min": 10,
+      "step": 10,
+      "type": "int",
+      "unit": "秒"
+    },
+    {
+      "default": "1024x1024",
+      "group": "mt_gen",
+      "key": "gen_img_size",
+      "label": "文生图尺寸",
+      "options": [
+        "512x512",
+        "768x768",
+        "1024x1024",
+        "1024x1536",
+        "1536x1024",
+        "2048x2048"
+      ],
+      "type": "select"
+    },
+    {
+      "default": 1,
+      "group": "mt_gen",
+      "key": "gen_img_n",
+      "label": "文生图数量",
+      "max": 4,
+      "min": 1,
+      "step": 1,
+      "type": "int",
+      "unit": "张"
+    },
+    {
+      "default": "inherit",
+      "desc": "inherit=沿用 registry image_models 默认",
+      "group": "mt_gen",
+      "key": "gen_img_model",
+      "label": "文生图模型",
+      "type": "model"
+    },
+    {
+      "default": "inherit",
+      "desc": "inherit=沿用 registry image_models 默认",
+      "group": "mt_gen",
+      "key": "gen_edit_model",
+      "label": "图生图模型",
+      "type": "model"
+    },
+    {
+      "default": 4,
+      "group": "mt_gen",
+      "key": "gen_vid_duration",
+      "label": "文生视频时长",
+      "max": 30,
+      "min": 1,
+      "step": 1,
+      "type": "int",
+      "unit": "秒"
+    },
+    {
+      "default": 24,
+      "group": "mt_gen",
+      "key": "gen_vid_fps",
+      "label": "文生视频帧率",
+      "max": 60,
+      "min": 8,
+      "step": 1,
+      "type": "int",
+      "unit": "fps"
+    },
+    {
+      "default": "720p",
+      "group": "mt_gen",
+      "key": "gen_vid_resolution",
+      "label": "文生视频清晰度",
+      "options": [
+        "480p",
+        "720p",
+        "1080p"
+      ],
+      "type": "select"
+    },
+    {
+      "default": "inherit",
+      "desc": "D3 四态；逐提供者覆盖见 provider cfg.proxy_mode",
+      "group": "mt_net",
+      "key": "net_proxy_mode",
+      "label": "提供者绕行全局默认",
+      "options": [
+        "inherit",
+        "direct",
+        "always",
+        "on_error"
+      ],
+      "type": "select"
+    }
+  ],
+  "targets": {
+    "lan_access": [
+      "LAN_ACCESS",
+      "bool"
+    ],
+    "metrics_flush_s": [
+      "METRICS_FLUSH_MIN_S",
+      "float"
+    ],
+    "metrics_max": [
+      "METRICS_MAX",
+      "int"
+    ],
+    "model_hide_after": [
+      "MODEL_HIDE_AFTER",
+      "int"
+    ],
+    "model_hide_ttl_s": [
+      "MODEL_HIDE_TTL_S",
+      "float"
+    ],
+    "session_ttl_s": [
+      "SESSION_SEEN_TTL",
+      "float"
+    ],
+    "t1_reserve_mib": [
+      "T1_RESERVE_MIB",
+      "int"
+    ],
+    "team_probe_cooldown_s": [
+      "TEAM_PROBE_COOLDOWN",
+      "float"
+    ]
+  }
+}

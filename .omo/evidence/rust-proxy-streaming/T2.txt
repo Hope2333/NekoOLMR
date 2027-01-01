@@ -1,0 +1,192 @@
+== T2 evidence (P1.2 T2: upstream.rs 池化客户端/路由/鉴权/代理兜底 + 依赖登记) ==
+date: 2027-01-02T05:38:36+08:00
+HEAD: 4845c05
+
+## 1) cargo test -p olmr-gateway --manifest-path rust/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (rust/target/debug/build/olmr-gateway/300b9a4aa76b7ce1/out/olmr_gateway-300b9a4aa76b7ce1)
+
+running 10 tests
+test cli::tests::bad_port_or_unknown_flag_is_error ... ok
+test cli::tests::defaults_when_no_args_or_env ... ok
+test cli::tests::cli_overrides_env ... ok
+test cli::tests::env_used_when_cli_absent ... ok
+test etag::tests::compact_json_keeps_utf8 ... ok
+test etag::tests::weak_etag_matches_sha1_hex ... ok
+test model_card::tests::alias_entries_and_payload ... ok
+test model_card::tests::model_card_fields_match_python ... ok
+test model_card::tests::gp_passthrough_cards ... ok
+test model_card::tests::plugin_card_fields ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (rust/target/debug/build/olmr-gateway/66ec152b17f4aecb/out/olmr_gateway-66ec152b17f4aecb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/errors_shape.rs (rust/target/debug/build/olmr-gateway/5cc545697f9254e0/out/errors_shape-5cc545697f9254e0)
+
+running 9 tests
+test classify_full_table ... ok
+test error_payload_openai_shape ... ok
+test authored_upstream_error_fields_and_truncation ... ok
+test retry_after_s_values ... ok
+test transport_error_text ... ok
+test upstream_error_message_variants ... ok
+test gateway_error_into_response ... ok
+test json_error_response_passthrough_vs_non_json ... ok
+test response_helpers_status_and_type ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/proxy_plan.rs (rust/target/debug/build/olmr-gateway/5b123b5f97c95427/out/proxy_plan-5b123b5f97c95427)
+
+running 9 tests
+test bypass_counter_counts ... ok
+test always_routes_through_proxy ... ok
+test always_without_proxy_is_exact_config_error ... ok
+test global_default_and_provider_override ... ok
+test inherit_with_and_without_proxy ... ok
+test is_connect_error_phases ... ok
+test on_error_plan_and_local_backend ... ok
+test direct_ignores_cfg_proxy ... ok
+test enum_and_url_validation_messages ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/readonly_api.rs (rust/target/debug/build/olmr-gateway/b5bcc3f8dda48d72/out/readonly_api-b5bcc3f8dda48d72)
+
+running 7 tests
+test health_ok ... ok
+test root_metadata ... ok
+test gp_passthrough_card_present ... ok
+test weak_etag_and_304 ... ok
+test hot_reload_registry ... ok
+test v1_models_cards_and_alias ... ok
+test v1_models_order_preserves_registry_insertion ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/static_and_overview.rs (rust/target/debug/build/olmr-gateway/7bfb66f6cc94d1aa/out/static_and_overview-7bfb66f6cc94d1aa)
+
+running 14 tests
+test ui_asset_css_ok ... ok
+test outputs_dir_missing_404 ... ok
+test ui_index_missing_webui_returns_503 ... ok
+test ui_asset_missing_404 ... ok
+test ui_asset_js_rewrites_relative_imports ... ok
+test ui_asset_traversal_unencoded_404 ... ok
+test ui_index_slash_ok ... ok
+test ui_index_ok_with_asset_version_stamp ... ok
+test ui_asset_traversal_encoded_404 ... ok
+test overview_models_match_conformance_registry ... ok
+test outputs_serves_file_and_blocks_traversal ... ok
+test overview_skeleton_keys_and_models ... ok
+test overview_weak_etag_and_304 ... ok
+test overview_gzip_roundtrip ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/upstream_pool.rs (rust/target/debug/build/olmr-gateway/83148ad6efcc1b8a/out/upstream_pool-83148ad6efcc1b8a)
+
+running 17 tests
+test env_limits_and_timeout_are_read ... ok
+test parse_pool_limits_and_timeout_values ... ok
+test pool_reuses_client_by_key_and_separates_stream_proxy_timeout ... ok
+test connect_refused_is_connect_error ... ok
+test non_on_error_mode_never_retries_proxy ... ok
+test auth_header_reads_key_path_with_accounts_fallback ... ok
+test on_error_both_fail_returns_original_direct_error ... ok
+test open_stream_returns_response_and_reads_chunks ... ok
+test resolve_route_exact_and_upstream_model_override ... ok
+test on_error_retries_via_proxy_once_and_counts ... ok
+test resolve_route_alias_is_case_insensitive ... ok
+test resolve_route_without_online_backend_is_error ... ok
+test resolve_route_empty_model_uses_default ... ok
+test resolve_route_model_prefix_and_unknown_fallback ... ok
+test read_timeout_after_accept_is_read_not_connect ... ok
+test read_timeout_is_not_retried_in_on_error ... ok
+test concurrency_limit_caps_inflight_requests ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+   Doc-tests olmr_gateway
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit=0
+
+## 2) cargo build --release --manifest-path rust/Cargo.toml -p olmr-gateway
+    Finished `release` profile [optimized] target(s) in 0.07s
+exit=0
+
+## 3) cargo tree -p olmr-gateway --depth 1 --manifest-path rust/Cargo.toml
+olmr-gateway v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-gateway)
+├── axum v0.8.9
+├── flate2 v1.2.0
+├── olmr-registry v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-registry)
+├── reqwest v0.12.28
+├── serde v1.0.230
+├── serde_json v1.0.157
+├── sha1 v0.10.7
+└── tokio v1.55.1
+direct_dep_count=8
+
+## 3b) cargo tree | grep -iE 'openssl|native-tls|libz-sys' (expect empty)
+grep_exit=1
+
+## 4) rust/DEPS.md 登记检查
+reqwest_count=4
+webpki_roots_grep_exit=0
+
+## 5) conformance 6 只读探针（rust）
+PASS health
+PASS root
+PASS v1_models
+PASS ui_overview
+PASS etag_304
+PASS gzip
+SUMMARY total=6 passed=6 failed=0
+exit=0
+
+## QA1) grep -rn "OLMR_EDGE" rust/ (source/config scan, expect empty)
+src_grep_exit=1
+-- full rust/ scan excluding target (only pre-existing doc non-goal line rust/README.md:55 in HEAD):
+rust/README.md:55:**非目标**（P1.2–P1.8 / P5）：代理转发与方言、流式/重试/限流、costing/metrics/结算、`/v1beta/*`、其它 `/api/ui/*` 数据面、网络层、插件运行时、`webui/` 嵌入二进制、切流开关（`OLMR_EDGE`）、Python 退出。
+full_grep_exit=0
+-- proof pre-existing in HEAD:
+55:**非目标**（P1.2–P1.8 / P5）：代理转发与方言、流式/重试/限流、costing/metrics/结算、`/v1beta/*`、其它 `/api/ui/*` 数据面、网络层、插件运行时、`webui/` 嵌入二进制、切流开关（`OLMR_EDGE`）、Python 退出。
+
+## QA2) credential scan: grep -rniE 'sk-[a-z0-9]{8,}' rust/ --exclude-dir=target | grep -v 'sk-conf-dummy' (expect empty)
+pipeline_exit=1
+sk_conf_dummy_lines=6 (allowed synthetic test key)
+
+## QA3) git diff --stat -- rust/ (T2 changes only)
+ rust/Cargo.lock                     | 876 +++++++++++++++++++++++++++++++++++-
+ rust/DEPS.md                        |   8 +-
+ rust/crates/olmr-gateway/Cargo.toml |   5 +-
+ rust/crates/olmr-gateway/src/lib.rs |   7 +
+ 4 files changed, 888 insertions(+), 8 deletions(-)
+
+## QA4) git diff --stat -- gateway/ contracts/ (pre-existing workspace M gateway/registry.json, NOT touched by T2; was M before T2 started)
+ gateway/registry.json | 307 +++++++++++++++++++++++++-------------------------
+ 1 file changed, 153 insertions(+), 154 deletions(-)
+gateway_registry_mtime=2026-12-28 18:54:31.307133611 +0800
+
+## QA5) git status --short rust/ .omo/evidence/rust-proxy-streaming/T2.txt
+ M rust/Cargo.lock
+ M rust/DEPS.md
+ M rust/crates/olmr-gateway/Cargo.toml
+ M rust/crates/olmr-gateway/src/lib.rs
+?? .omo/evidence/rust-proxy-streaming/T2.txt
+?? rust/crates/olmr-gateway/src/upstream.rs
+?? rust/crates/olmr-gateway/tests/upstream_pool.rs
+
+## 6) cargo check --workspace --manifest-path rust/Cargo.toml
+    Checking olmr-gateway v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-gateway)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.30s
+exit=0

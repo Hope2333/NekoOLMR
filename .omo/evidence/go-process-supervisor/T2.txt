@@ -1,0 +1,739 @@
+== T2 evidence · 2027-01-01T21:24:46Z · HEAD 4845c05 ==
+
+### 1) go vet ./...
+exit=0
+
+### 2) go test ./... -count=1
+?   	neko-olmr/go	[no test files]
+?   	neko-olmr/go/cmd/olmr-netctl	[no test files]
+ok  	neko-olmr/go/internal/backendmgr	0.346s
+ok  	neko-olmr/go/internal/constants	0.005s
+ok  	neko-olmr/go/internal/ctlclient	0.212s
+ok  	neko-olmr/go/internal/genconfig	0.021s
+ok  	neko-olmr/go/internal/ipcheck	0.386s
+ok  	neko-olmr/go/internal/linkparser	0.012s
+ok  	neko-olmr/go/internal/log	0.022s
+ok  	neko-olmr/go/internal/nodeguard	0.099s
+ok  	neko-olmr/go/internal/preflight	0.058s
+ok  	neko-olmr/go/internal/process	0.567s
+?   	neko-olmr/go/internal/registry	[no test files]
+ok  	neko-olmr/go/internal/service	0.010s
+ok  	neko-olmr/go/internal/store	0.019s
+ok  	neko-olmr/go/internal/subscriptions	0.029s
+ok  	neko-olmr/go/internal/supervisor	0.028s
+exit=0
+
+### 3) key tests -v
+=== RUN   TestRegistryIndependentCrashWindows
+2027-01-02 05:24:48.151 ERROR [netd] mihomo crashed 2 times within 100s window; giving up auto-restart
+2027-01-02 05:24:48.151 ERROR [netd] mihomo crashed 3 times within 100s window; giving up auto-restart
+--- PASS: TestRegistryIndependentCrashWindows (0.00s)
+=== RUN   TestRegistrySelfhealTagsServiceAndGlobalCounters
+2027-01-02 05:24:48.152 WARNING [netd] selfheal restart map[attempt:1 backoff:0 service:svc-a]
+2027-01-02 05:24:48.153 ERROR [netd] mihomo crashed 1 times within 600s window; giving up auto-restart
+2027-01-02 05:24:48.153 WARNING [netd] selfheal gave_up map[restarts:1 service:svc-a]
+2027-01-02 05:24:48.153 WARNING [netd] selfheal restart map[attempt:1 backoff:0 service:svc-b]
+2027-01-02 05:24:48.154 ERROR [netd] mihomo crashed 1 times within 600s window; giving up auto-restart
+2027-01-02 05:24:48.154 WARNING [netd] selfheal gave_up map[restarts:1 service:svc-b]
+--- PASS: TestRegistrySelfhealTagsServiceAndGlobalCounters (0.00s)
+=== RUN   TestRegistrySelfhealPidHygiene
+2027-01-02 05:24:48.155 WARNING [netd] selfheal restart map[attempt:1 backoff:0 service:svc-pid]
+2027-01-02 05:24:48.157 ERROR [netd] mihomo crashed 1 times within 600s window; giving up auto-restart
+2027-01-02 05:24:48.157 WARNING [netd] selfheal gave_up map[restarts:1 service:svc-pid]
+--- PASS: TestRegistrySelfhealPidHygiene (0.00s)
+=== RUN   TestRegistrySentinelGating
+--- PASS: TestRegistrySentinelGating (0.00s)
+=== RUN   TestRegistryGetWatchUnregister
+--- PASS: TestRegistryGetWatchUnregister (0.00s)
+=== RUN   TestWatchCrashed
+--- PASS: TestWatchCrashed (0.00s)
+=== RUN   TestWatchGivesUpAfterBudget
+2027-01-02 05:24:48.158 ERROR [netd] mihomo crashed 3 times within 600s window; giving up auto-restart
+2027-01-02 05:24:48.158 ERROR [netd] mihomo crashed 3 times within 600s window; giving up auto-restart
+--- PASS: TestWatchGivesUpAfterBudget (0.00s)
+=== RUN   TestCrashCountRetainedAndPruned
+--- PASS: TestCrashCountRetainedAndPruned (0.00s)
+=== RUN   TestDefaults
+--- PASS: TestDefaults (0.00s)
+=== RUN   TestConfigOverrides
+--- PASS: TestConfigOverrides (0.00s)
+=== RUN   TestGatewayOwnedSentinel
+--- PASS: TestGatewayOwnedSentinel (0.00s)
+=== RUN   TestBackoffSchedule
+--- PASS: TestBackoffSchedule (0.00s)
+=== RUN   TestRecordActionCountersAndMetrics
+2027-01-02 05:24:48.159 WARNING [netd] selfheal restart map[attempt:1 backoff:3]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal force_refresh map[failures:3]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal gave_up map[restarts:5]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal restart_failed map[error:x]
+--- PASS: TestRecordActionCountersAndMetrics (0.00s)
+=== RUN   TestMetricsBounded
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:0]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:1]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:2]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:3]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:4]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:5]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:6]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:7]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:8]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:9]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:10]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:11]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:12]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:13]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:14]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:15]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:16]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:17]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:18]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:19]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:20]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:21]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:22]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:23]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:24]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:25]
+2027-01-02 05:24:48.159 WARNING [netd] selfheal probe map[i:26]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:27]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:28]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:29]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:30]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:31]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:32]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:33]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:34]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:35]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:36]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:37]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:38]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:39]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:40]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:41]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:42]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:43]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:44]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:45]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:46]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:47]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:48]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:49]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:50]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:51]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:52]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:53]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:54]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:55]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:56]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:57]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:58]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:59]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:60]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:61]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:62]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:63]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:64]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:65]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:66]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:67]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:68]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:69]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:70]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:71]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:72]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:73]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:74]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:75]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:76]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:77]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:78]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:79]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:80]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:81]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:82]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:83]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:84]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:85]
+2027-01-02 05:24:48.160 WARNING [netd] selfheal probe map[i:86]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:87]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:88]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:89]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:90]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:91]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:92]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:93]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:94]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:95]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:96]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:97]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:98]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:99]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:100]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:101]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:102]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:103]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:104]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:105]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:106]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:107]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:108]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:109]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:110]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:111]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:112]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:113]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:114]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:115]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:116]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:117]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:118]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:119]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:120]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:121]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:122]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:123]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:124]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:125]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:126]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:127]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:128]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:129]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:130]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:131]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:132]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:133]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:134]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:135]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:136]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:137]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:138]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:139]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:140]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:141]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:142]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:143]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:144]
+2027-01-02 05:24:48.161 WARNING [netd] selfheal probe map[i:145]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:146]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:147]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:148]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:149]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:150]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:151]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:152]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:153]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:154]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:155]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:156]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:157]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:158]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:159]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:160]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:161]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:162]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:163]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:164]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:165]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:166]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:167]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:168]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:169]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:170]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:171]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:172]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:173]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:174]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:175]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:176]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:177]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:178]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:179]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:180]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:181]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:182]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:183]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:184]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:185]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:186]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:187]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:188]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:189]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:190]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:191]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:192]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:193]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:194]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:195]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:196]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:197]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:198]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:199]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:200]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:201]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:202]
+2027-01-02 05:24:48.162 WARNING [netd] selfheal probe map[i:203]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:204]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:205]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:206]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:207]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:208]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:209]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:210]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:211]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:212]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:213]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:214]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:215]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:216]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:217]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:218]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:219]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:220]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:221]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:222]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:223]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:224]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:225]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:226]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:227]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:228]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:229]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:230]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:231]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:232]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:233]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:234]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:235]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:236]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:237]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:238]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:239]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:240]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:241]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:242]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:243]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:244]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:245]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:246]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:247]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:248]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:249]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:250]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:251]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:252]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:253]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:254]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:255]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:256]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:257]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:258]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:259]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:260]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:261]
+2027-01-02 05:24:48.163 WARNING [netd] selfheal probe map[i:262]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:263]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:264]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:265]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:266]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:267]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:268]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:269]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:270]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:271]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:272]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:273]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:274]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:275]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:276]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:277]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:278]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:279]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:280]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:281]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:282]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:283]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:284]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:285]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:286]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:287]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:288]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:289]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:290]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:291]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:292]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:293]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:294]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:295]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:296]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:297]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:298]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:299]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:300]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:301]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:302]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:303]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:304]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:305]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:306]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:307]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:308]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:309]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:310]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:311]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:312]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:313]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:314]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:315]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:316]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:317]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:318]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:319]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:320]
+2027-01-02 05:24:48.164 WARNING [netd] selfheal probe map[i:321]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:322]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:323]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:324]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:325]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:326]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:327]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:328]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:329]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:330]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:331]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:332]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:333]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:334]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:335]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:336]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:337]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:338]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:339]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:340]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:341]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:342]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:343]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:344]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:345]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:346]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:347]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:348]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:349]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:350]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:351]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:352]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:353]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:354]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:355]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:356]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:357]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:358]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:359]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:360]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:361]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:362]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:363]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:364]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:365]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:366]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:367]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:368]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:369]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:370]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:371]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:372]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:373]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:374]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:375]
+2027-01-02 05:24:48.165 WARNING [netd] selfheal probe map[i:376]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:377]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:378]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:379]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:380]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:381]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:382]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:383]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:384]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:385]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:386]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:387]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:388]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:389]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:390]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:391]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:392]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:393]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:394]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:395]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:396]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:397]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:398]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:399]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:400]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:401]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:402]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:403]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:404]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:405]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:406]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:407]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:408]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:409]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:410]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:411]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:412]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:413]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:414]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:415]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:416]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:417]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:418]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:419]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:420]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:421]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:422]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:423]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:424]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:425]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:426]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:427]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:428]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:429]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:430]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:431]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:432]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:433]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:434]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:435]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:436]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:437]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:438]
+2027-01-02 05:24:48.166 WARNING [netd] selfheal probe map[i:439]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:440]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:441]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:442]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:443]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:444]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:445]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:446]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:447]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:448]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:449]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:450]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:451]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:452]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:453]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:454]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:455]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:456]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:457]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:458]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:459]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:460]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:461]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:462]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:463]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:464]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:465]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:466]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:467]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:468]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:469]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:470]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:471]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:472]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:473]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:474]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:475]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:476]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:477]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:478]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:479]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:480]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:481]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:482]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:483]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:484]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:485]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:486]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:487]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:488]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:489]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:490]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:491]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:492]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:493]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:494]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:495]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:496]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:497]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:498]
+2027-01-02 05:24:48.167 WARNING [netd] selfheal probe map[i:499]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:500]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:501]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:502]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:503]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:504]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:505]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:506]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:507]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:508]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:509]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:510]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:511]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:512]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:513]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:514]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:515]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:516]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:517]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:518]
+2027-01-02 05:24:48.168 WARNING [netd] selfheal probe map[i:519]
+--- PASS: TestMetricsBounded (0.01s)
+=== RUN   TestSelfhealRestartsWithBackoffAndGivesUp
+2027-01-02 05:24:48.168 WARNING [netd] selfheal restart map[attempt:1 backoff:0]
+2027-01-02 05:24:48.169 WARNING [netd] selfheal restart map[attempt:2 backoff:0]
+2027-01-02 05:24:48.170 ERROR [netd] mihomo crashed 2 times within 600s window; giving up auto-restart
+2027-01-02 05:24:48.171 WARNING [netd] selfheal gave_up map[restarts:2]
+--- PASS: TestSelfhealRestartsWithBackoffAndGivesUp (0.00s)
+=== RUN   TestSelfhealRestartFailureRecorded
+2027-01-02 05:24:48.171 WARNING [netd] selfheal restart_failed map[attempt:1 error:*errors.errorString: boom]
+2027-01-02 05:24:48.172 ERROR [netd] mihomo crashed 1 times within 600s window; giving up auto-restart
+2027-01-02 05:24:48.172 WARNING [netd] selfheal gave_up map[restarts:1]
+--- PASS: TestSelfhealRestartFailureRecorded (0.00s)
+=== RUN   TestSelfhealForceRefreshAfterProbeFailures
+2027-01-02 05:24:48.175 WARNING [netd] selfheal force_refresh map[failures:3]
+--- PASS: TestSelfhealForceRefreshAfterProbeFailures (0.00s)
+=== RUN   TestSelfhealProbeHealthyResets
+--- PASS: TestSelfhealProbeHealthyResets (0.00s)
+=== RUN   TestSelfhealStopped
+--- PASS: TestSelfhealStopped (0.00s)
+=== RUN   TestSelfhealWaitsForSentinel
+--- PASS: TestSelfhealWaitsForSentinel (0.00s)
+PASS
+ok  	neko-olmr/go/internal/supervisor	0.028s
+=== RUN   TestLlamaSpecMinimal
+--- PASS: TestLlamaSpecMinimal (0.00s)
+=== RUN   TestLlamaSpecTable
+=== RUN   TestLlamaSpecTable/minimal
+=== RUN   TestLlamaSpecTable/vision_mmproj
+=== RUN   TestLlamaSpecTable/mtp
+=== RUN   TestLlamaSpecTable/cache_type
+=== RUN   TestLlamaSpecTable/override_string
+=== RUN   TestLlamaSpecTable/override_array
+=== RUN   TestLlamaSpecTable/extra_args_top_k
+=== RUN   TestLlamaSpecTable/spec_type_only
+--- PASS: TestLlamaSpecTable (0.00s)
+    --- PASS: TestLlamaSpecTable/minimal (0.00s)
+    --- PASS: TestLlamaSpecTable/vision_mmproj (0.00s)
+    --- PASS: TestLlamaSpecTable/mtp (0.00s)
+    --- PASS: TestLlamaSpecTable/cache_type (0.00s)
+    --- PASS: TestLlamaSpecTable/override_string (0.00s)
+    --- PASS: TestLlamaSpecTable/override_array (0.00s)
+    --- PASS: TestLlamaSpecTable/extra_args_top_k (0.00s)
+    --- PASS: TestLlamaSpecTable/spec_type_only (0.00s)
+=== RUN   TestLlamaFlagNamesMatchPythonReference
+--- PASS: TestLlamaFlagNamesMatchPythonReference (0.00s)
+=== RUN   TestMihomoSpecAndResolve
+--- PASS: TestMihomoSpecAndResolve (0.00s)
+=== RUN   TestLlamaResolveBinary
+--- PASS: TestLlamaResolveBinary (0.00s)
+=== RUN   TestOxrPvlSpecsAndEnvOverrides
+--- PASS: TestOxrPvlSpecsAndEnvOverrides (0.00s)
+=== RUN   TestEnvSliceSorted
+--- PASS: TestEnvSliceSorted (0.00s)
+=== RUN   TestPyStr
+--- PASS: TestPyStr (0.00s)
+PASS
+ok  	neko-olmr/go/internal/service	0.006s
+=== RUN   TestEnsureStartReuseAndStop
+2027-01-02 05:24:48.169 INFO [netd] test-llama started pid=2033385 binary=/tmp/go-build2528064621/b243/backendmgr.test event=start
+2027-01-02 05:24:48.169 INFO [netd] [ensure] test-llama: started pid=2033385 port=18310 vision=false event=start
+2027-01-02 05:24:48.195 INFO [netd] test-llama stopped pid=2033385 event=stop
+2027-01-02 05:24:48.195 INFO [netd] [stop] test-llama: stopped event=stop
+2027-01-02 05:24:48.195 INFO [netd] [stop] test-llama: stopped event=stop
+2027-01-02 05:24:48.195 INFO [netd] [stop] test-llama: stopped event=stop
+--- PASS: TestEnsureStartReuseAndStop (0.03s)
+=== RUN   TestEnsureReapIdle
+2027-01-02 05:24:48.196 INFO [netd] test-llama started pid=2033391 binary=/tmp/go-build2528064621/b243/backendmgr.test event=start
+2027-01-02 05:24:48.196 INFO [netd] [ensure] test-llama: started pid=2033391 port=18310 vision=false event=start
+2027-01-02 05:24:48.222 INFO [netd] test-llama stopped pid=2033391 event=stop
+2027-01-02 05:24:48.222 INFO [netd] [reaper] backend test-llama reaped (idle) event=reap
+2027-01-02 05:24:48.222 INFO [netd] [stop] test-llama: stopped event=stop
+--- PASS: TestEnsureReapIdle (0.03s)
+=== RUN   TestEnsureConcurrentSerialized
+2027-01-02 05:24:48.344 INFO [netd] test-llama started pid=2033398 binary=/tmp/go-build2528064621/b243/backendmgr.test event=start
+2027-01-02 05:24:48.344 INFO [netd] [ensure] test-llama: started pid=2033398 port=18310 vision=false event=start
+2027-01-02 05:24:48.370 INFO [netd] test-llama stopped pid=2033398 event=stop
+2027-01-02 05:24:48.370 INFO [netd] [stop] test-llama: stopped event=stop
+--- PASS: TestEnsureConcurrentSerialized (0.15s)
+=== RUN   TestEnsureProcessExitsDuringStartup
+2027-01-02 05:24:48.371 INFO [netd] test-llama started pid=2033404 binary=/tmp/go-build2528064621/b243/backendmgr.test event=start
+2027-01-02 05:24:48.371 INFO [netd] [ensure] test-llama: started pid=2033404 port=18310 vision=false event=start
+2027-01-02 05:24:48.397 INFO [netd] test-llama stopped pid=2033404 event=stop
+--- PASS: TestEnsureProcessExitsDuringStartup (0.03s)
+=== RUN   TestEnsureRejectsNonExecutableBinary
+--- PASS: TestEnsureRejectsNonExecutableBinary (0.00s)
+=== RUN   TestEnsureVisionSwitchRestarts
+2027-01-02 05:24:48.399 INFO [netd] test-llama started pid=2033410 binary=/tmp/go-build2528064621/b243/backendmgr.test event=start
+2027-01-02 05:24:48.399 INFO [netd] [ensure] test-llama: started pid=2033410 port=18310 vision=false event=start
+2027-01-02 05:24:48.424 INFO [netd] [ensure] test-llama: 视觉请求 → 重启并加载 mmproj event=vision_restart
+2027-01-02 05:24:48.425 INFO [netd] test-llama stopped pid=2033410 event=stop
+2027-01-02 05:24:48.425 INFO [netd] test-llama started pid=2033416 binary=/tmp/go-build2528064621/b243/backendmgr.test event=start
+2027-01-02 05:24:48.425 INFO [netd] [ensure] test-llama: started pid=2033416 port=18310 vision=true event=start
+2027-01-02 05:24:48.451 INFO [netd] test-llama stopped pid=2033416 event=stop
+2027-01-02 05:24:48.451 INFO [netd] [stop] test-llama: stopped event=stop
+--- PASS: TestEnsureVisionSwitchRestarts (0.05s)
+=== RUN   TestEnsureTerminatesOtherBackends
+2027-01-02 05:24:48.452 INFO [netd] test-a started pid=2033477 binary=/tmp/go-build2528064621/b243/backendmgr.test event=start
+2027-01-02 05:24:48.452 INFO [netd] [ensure] test-a: started pid=2033477 port=18310 vision=false event=start
+2027-01-02 05:24:48.478 INFO [netd] test-a stopped pid=2033477 event=stop
+2027-01-02 05:24:48.479 INFO [netd] test-b started pid=2033483 binary=/tmp/go-build2528064621/b243/backendmgr.test event=start
+2027-01-02 05:24:48.479 INFO [netd] [ensure] test-b: started pid=2033483 port=18311 vision=false event=start
+2027-01-02 05:24:48.504 INFO [netd] [stop] test-a: stopped event=stop
+2027-01-02 05:24:48.505 INFO [netd] test-b stopped pid=2033483 event=stop
+2027-01-02 05:24:48.505 INFO [netd] [stop] test-b: stopped event=stop
+--- PASS: TestEnsureTerminatesOtherBackends (0.05s)
+=== RUN   TestNewManagerIdleFromConfig
+--- PASS: TestNewManagerIdleFromConfig (0.00s)
+PASS
+ok  	neko-olmr/go/internal/backendmgr	0.342s
+exit=0
+
+### 4) race (if gcc available)
+ok  	neko-olmr/go/internal/supervisor	1.083s
+ok  	neko-olmr/go/internal/backendmgr	2.365s
+exit=0
+
+### 5) CGO_ENABLED=0 go build ./...
+exit=0
+
+### 6) six-target cross compile (service/supervisor/backendmgr)
+GOOS=linux GOARCH=amd64 exit=0
+GOOS=linux GOARCH=arm64 exit=0
+GOOS=darwin GOARCH=amd64 exit=0
+GOOS=darwin GOARCH=arm64 exit=0
+GOOS=windows GOARCH=amd64 exit=0
+GOOS=windows GOARCH=arm64 exit=0
+
+### 7) GOOS=windows go vet ./...
+exit=0
+
+### 8) grep TODO/FIXME go/internal/...
+grep exit=1 (1=no match)
+
+### 9) QA checks
+-- grep llama-server|mihomo in go/internal/backendmgr/*_test.go
+grep exit=1 (1=no match)
+-- grep TODO/FIXME go/internal/backendmgr/
+grep exit=1 (1=no match)
+-- git diff --stat -- gateway/ net/ (pre-existing gateway/registry.json modification, not touched by T2)
+ gateway/registry.json | 307 +++++++++++++++++++++++++-------------------------
+ 1 file changed, 153 insertions(+), 154 deletions(-)
+diff exit=0
+-- BackoffSchedule values
+34:var BackoffSchedule = []float64{3.0, 6.0, 12.0, 30.0}
+
+### 10) pytest python reference regression
+.....................................                                    [100%]
+37 passed in 13.42s
+exit=0

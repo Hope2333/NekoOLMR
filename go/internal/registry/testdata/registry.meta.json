@@ -1,0 +1,41 @@
+{
+  "version_before": 2,
+  "version_after": 2,
+  "ops": [
+    {
+      "op": "add-model",
+      "name": "t1-golden-local",
+      "cfg": {
+        "backend": "llama",
+        "host": "127.0.0.1",
+        "port": "18099",
+        "model": "t1-golden",
+        "note": "T1 golden add"
+      }
+    },
+    {
+      "op": "update-model",
+      "name": "t1-golden-local",
+      "cfg": {
+        "backend": "llama",
+        "host": "127.0.0.1",
+        "port": "18099",
+        "model": "t1-golden",
+        "note": "T1 golden update"
+      }
+    },
+    {
+      "op": "remove-model",
+      "name": "t1-golden-local"
+    },
+    {
+      "op": "set-tool-mode",
+      "mode": "passthrough"
+    },
+    {
+      "op": "set-default",
+      "name": "bonsai-2b"
+    }
+  ],
+  "backup_pattern": "registry.json.bak-<YYYYMMDD-HHMMSS>"
+}

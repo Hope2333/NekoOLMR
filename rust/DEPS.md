@@ -15,14 +15,17 @@
 | `serde` | 1（1.0.230） | MIT OR Apache-2.0 | `AliasEntry` 等类型派生的序列化/反序列化（`features=["derive"]`） | `serde_json` 的类型绑定需要 serde trait；手写 `to_value` 对 `AliasEntry` 冗余且易错 | 纯 `serde_json::Value` 构造：可省 derive 但丢掉强类型 `AliasEntry`，T2 起卡片结构体同样需要 serde |
 | `serde_json` | 1（1.0.157，`features=["preserve_order"]`） | MIT OR Apache-2.0 | registry JSON 解析/序列化（`Value`、`Map`；启用 `preserve_order` → `Map` 为 `IndexMap` 保 registry 插入序，`/v1/models` 卡片顺序与 Python 一致） | registry 文档是动态 JSON，`gateway/registry.py` 语义依赖任意嵌套键；手写 JSON 解析器成本与风险远高于依赖本身 | `json`（同质，但生态与 `serde` 绑定不如 serde_json 直接）；`simd-json`（引入 SIMD/更多传递依赖，无必要） |
 | `axum` | 0.8（0.8.9） | MIT | HTTP 路由（`/`、`/health`、`/v1/models`）、JSON 响应与 304/ETag 头 | T2 起全部 HTTP 面；手写 HTTP/1.1 解析无法承载 T3 SSE 流式与并发 | `hyper` 裸用（路由/抽取手写，代码量更大）；`actix-web`（依赖更重、运行时生态耦合）；`tiny_http`（无异步） |
-| `tokio` | 1（1.55.1，`features=["rt-multi-thread","net","macros","signal"]`） | MIT | 异步运行时 + TCP 监听 + 信号优雅退出 | axum 的运行时依赖；`#[tokio::main]` 与 `TcpListener::bind` | 同步线程池手写 HTTP（无法承载 T2 SSE 流式转发与 T3 并发） |
+| `tokio` | 1（1.55.1，`features=["rt-multi-thread","net","macros","signal","time","io-util"]`；`time`/`io-util` 为 P1.2 T2 补：读超时/流式逐块读取与测试假上游） | MIT | 异步运行时 + TCP 监听 + 信号优雅退出 | axum 的运行时依赖；`#[tokio::main]` 与 `TcpListener::bind` | 同步线程池手写 HTTP（无法承载 T2 SSE 流式转发与 T3 并发） |
 | `sha1` | 0.10（0.10.7） | MIT OR Apache-2.0 | 纯 Rust SHA-1，弱 ETag `W/"<sha1 hex>"` 对齐 `gateway/gateway.py:6679` | 与 Python `hashlib.sha1` 字节一致；纯 Rust 无 C | `sha2`（算法不同，ETag 字节不一致）；`ring`（含 C/asm，违反纯 Rust 倾向） |
 | `flate2` | 1（`default-features=false, features=["rust_backend"]`） | MIT OR Apache-2.0 | gzip 响应压缩（`/api/ui/overview` body > 1024 字节且 `Accept-Encoding: gzip`，对齐 `gateway/gateway.py:2342` `GZipMiddleware(minimum_size=1024)` 与 `gzip` 探针） | 纯 Rust `rust_backend`（miniz_oxide），无 C/系统动态库，满足静态可分发与「零外部动态库」；`zlib` 是 `rust_backend` 之外的 C 实现被显式禁用 | `libz-sys`/系统 zlib（**禁止**，动态库依赖）；`zlib-rs`（更重的新实现，无必要）；不压缩（`gzip` 探针必红） |
+| `reqwest` | 0.12（0.12.28，`default-features=false, features=["rustls-tls-webpki-roots","socks"]`） | MIT OR Apache-2.0 | 出站 HTTP 客户端：池化 `Client`（connect 10s / `read_timeout` / keepalive 8 / 空闲 90s）、`Proxy::all`（含 socks5）、rustls TLS | 计划硬约束：TLS 仅 rustls + webpki-roots（纯 Rust + 内置根证书，不读系统 CA、不拉 OpenSSL）；自带连接池、单次读超时、HTTP 代理与 socks5；不启用 `stream`/`json`/`gzip`/`http2`（正文用 `Response::chunk()`/`bytes()`，mock 上游 HTTP/1.0/1.1） | `hyper`+`hyper-rustls` 裸用（要手写池/代理/超时/重定向）、`ureq`（同步/无 socks5/无流式）、`curl` crate（libcurl C 依赖，违反禁止项） |
 
 | `indexmap` | 2（2.14.0） | MIT OR Apache-2.0 | `serde_json` `preserve_order` 的传递依赖（非直接依赖） | 保 registry 文档 `models` 键插入序，否则 `Map` 用 `BTreeMap` 按字母序改写 `/v1/models` 顺序（T2 缺陷：Python `conf-ok` 首、Rust 变成 `conf-429` 首） | `BTreeMap` 默认序（顺序与 Python 不一致，已否）；手写保序 JSON 解析器（成本/风险远高于一个纯 Rust 传递依赖） |
 
 `cargo tree -p olmr-registry --depth 1` 应只显示 `serde` / `serde_json`；
-`cargo tree -p olmr-gateway --depth 1` 应只显示 `axum`/`tokio`/`serde`/`serde_json`/`sha1`/`flate2`/`olmr-registry`。
+`cargo tree -p olmr-gateway --depth 1` 应只显示 `axum`/`tokio`/`serde`/`serde_json`/`sha1`/`flate2`/`reqwest`/`olmr-registry`（8 个直接依赖，≤ A6 预算 20）。
+
+传递依赖说明（P1.2 T2）：`reqwest` 经 `rustls-tls-webpki-roots` 传递引入 `rustls` 与 `webpki-roots`（MPL-2.0，文件级弱 copyleft，仅传递、仅用于出站 TLS），以及 `ring`（纯 Rust/asm，无 C 系统动态库）；`futures-util` 已由 axum 传递引入，未作为直接依赖声明（P1.2 不需要直接使用）。`cargo tree | grep -iE 'openssl|native-tls|libz-sys'` 必须无命中。
 
 ## P1.1 直接依赖白名单（上限 6，≤ A6 预算 20；T2/T3 落表时更新）
 
@@ -34,6 +37,7 @@
 | `tokio` | 1（T2 定，`features=["rt-multi-thread","net","macros","signal"]`） | MIT | 异步运行时 + 信号处理 | T2 已落 | 同步线程池手写 HTTP（无法承载 T2 SSE 流式转发与 T3 并发） |
 | `sha1` | 0.10（T2 定） | MIT OR Apache-2.0 | 纯 Rust SHA-1，弱 ETag `W/"<sha1 hex>"` 对齐 `gateway/gateway.py:6679` | T2 已落 | `sha2`（算法不同，与 Python `hashlib.sha1` 不一致）；`ring`（含 C/asm，违反纯 Rust 倾向） |
 | `flate2` | 1（T3 定，`default-features=false, features=["rust_backend"]`） | MIT OR Apache-2.0 | gzip 响应（`gzip` 探针，>1024 字节才压） | T3 已落 | `libz-sys`/系统 zlib（**禁止**，动态库依赖）；`zlib-rs`（更重的新实现，无必要） |
+| `reqwest` | 0.12.28（P1.2 T2 落，`default-features=false, features=["rustls-tls-webpki-roots","socks"]`） | MIT OR Apache-2.0 | 出站 HTTP 客户端（池化/代理四模式/rustls） | P1.2 T2 已落 | 见上（`hyper`+`hyper-rustls` 裸用、`ureq`、`curl`） |
 
 ## 记账规则
 

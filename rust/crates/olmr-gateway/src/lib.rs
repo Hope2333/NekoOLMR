@@ -11,6 +11,7 @@ pub mod model_card;
 pub mod overview;
 pub mod proxy;
 pub mod static_ui;
+pub mod upstream;
 
 use axum::extract::State;
 use axum::http::{header, HeaderMap};
@@ -31,6 +32,10 @@ pub struct AppState {
     pub webui_dir: PathBuf,
     pub outputs_dir: PathBuf,
     pub started_at: Instant,
+    /// 上游池化客户端表（P1.2 T2）。
+    pub pool: Arc<upstream::UpstreamPool>,
+    /// on_error 代理重试计数（P1.2 T2）。
+    pub bypass: Arc<proxy::BypassCounter>,
 }
 
 impl AppState {
@@ -52,6 +57,8 @@ impl AppState {
             webui_dir,
             outputs_dir,
             started_at: Instant::now(),
+            pool: Arc::new(upstream::UpstreamPool::new()),
+            bypass: Arc::new(proxy::BypassCounter::new()),
         }
     }
 }

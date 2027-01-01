@@ -148,7 +148,7 @@ draft 已定前提（本计划直接消费，不再重问）：D8 语言分工�
 
 ### Wave 1 — registry / settings 纯逻辑 + goldens
 
-- [ ] 1. `internal/registry`（保序 JSON + v1/v2 + save 语义 + 锁）与 `internal/settings`（51 项 spec + 热应用/持久化）
+- [x] 1. `internal/registry`（保序 JSON + v1/v2 + save 语义 + 锁）与 `internal/settings`（51 项 spec + 热应用/持久化）
   - What to do:
     - 新建 `go/internal/registry/ordered.go`：`OrderedObject`（`keys []string` + `map[string]Value`，`Set/Get/Delete/Keys` 保序）、自定义 `DecodeOrdered(r io.Reader)`（`json.Decoder` + `UseNumber()` 保留 `180.0` 字面量）与 `EncodeOrdered(w, obj)`（`json.Encoder` + `SetEscapeHTML(false)` + `SetIndent("", "  ")` + 结尾 `"\n"`，对齐 `json.dumps(..., ensure_ascii=False, indent=2) + "\n"`）。
     - 新建 `go/internal/registry/registry.go`：`type Registry struct { Path string; Data *OrderedObject; Version int; LastBackup string; mu sync.Mutex; readOnly bool }`；`Load(path string) (*Registry, error)`（读文件、解析、`Version` 取非负 int、`has_providers` 时 `ValidateOverrides()`）；`HasProviders() bool`；`Save() (string, error)`（v2 先 `resplitV2()`；若文件存在则写 `bak-<stamp>[-n]` 备份旧文本并记 `LastBackup`；`version > CURRENT_SCHEMA_VERSION(1)` → 记警告不递增，否则 `version+1` 写回；写 `.{name}.tmp` → `os.Rename`；失败回滚内存 `Version`/`Data` 并删 tmp；`pruneBackups(keep=10)` 按 mtime 保留最新 10 份；返回备份路径或 `""`）；变更原语 `AddModel/UpdateModel/RemoveModel/SetDefault/SetToolMode/MetaOp` + 错误类型 `ConflictError`/`MissingError`/`FrozenError`（文案对齐 §2.3）。

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """registry v2 → opencode.json 的 neko-olmr 模型段同步器（registry-provider-teams, todo 17）。
 
-只生成 ``provider.neko-olmr.models``，其它键（npm/name/options、其它 provider）
-原样保留；**不写 key**（options.apiKey 由现文件自带，本工具不增不改不删）。
+只生成 ``providers.neko-olmr.models``（新 schema）或 ``provider.neko-olmr.models``
+（旧 schema，自动兼容、新 schema 优先），其它键（npm/name/options 或
+name/package/settings、其它 provider）原样保留；**不写 key**（apiKey 由现文件
+自带，本工具不增不改不删）。
 
 可见性
 ------
@@ -153,20 +155,63 @@ def _fill_limits(entry: dict[str, Any], reg: Any, name: str,
     return changed
 
 
-def _new_entry(reg: Any, name: str, cfg: dict[str, Any], is_image: bool) -> dict[str, Any]:
-    entry: dict[str, Any] = {
-        "name": _humanize(name),
-        "limit": {
-            "context": _resolved_ctx(reg, name, cfg, is_image),
-            "output": _default_output(cfg),
-        },
-    }
-    for flag in ("tool_call", "reasoning", "attachment"):
-        if isinstance(cfg.get(flag), bool):
-            entry[flag] = cfg[flag]
+def _new_entry(reg: Any, name: str, cfg: dict[str, Any], is_image: bool,
+               *, new_schema: bool = False) -> dict[str, Any]:
+    if new_schema:
+        modalities = cfg.get("modalities")
+        modalities = modalities if isinstance(modalities, dict) else {}
+        input_mods = modalities.get("input")
+        output_mods = modalities.get("output")
+        capabilities: dict[str, Any] = {}
+        if isinstance(cfg.get("tool_call"), bool):
+            capabilities["tools"] = cfg["tool_call"]
+        capabilities["input"] = (
+            list(input_mods) if isinstance(input_mods, list) and input_mods else ["text"]
+        )
+        capabilities["output"] = (
+            list(output_mods) if isinstance(output_mods, list) and output_mods else ["text"]
+        )
+        if "reasoning" in cfg:
+            supported = cfg["reasoning"] if isinstance(cfg["reasoning"], bool) else False
+            capabilities["reasoning"] = {"supported": supported}
+        entry: dict[str, Any] = {
+            "modelID": name,
+            "name": _humanize(name),
+            "limit": {
+                "context": _resolved_ctx(reg, name, cfg, is_image),
+                "output": _default_output(cfg),
+            },
+            "capabilities": capabilities,
+        }
+    else:
+        entry = {
+            "name": _humanize(name),
+            "limit": {
+                "context": _resolved_ctx(reg, name, cfg, is_image),
+                "output": _default_output(cfg),
+            },
+        }
+        for flag in ("tool_call", "reasoning", "attachment"):
+            if isinstance(cfg.get(flag), bool):
+                entry[flag] = cfg[flag]
     if isinstance(cfg.get("cost"), dict):
         entry["cost"] = deepcopy(cfg["cost"])
     return entry
+
+
+def _provider_container(doc: dict[str, Any]) -> tuple[str, dict[str, Any], bool]:
+    """定位 neko-olmr provider 段：返回 (顶层键, 容器, 是否新 schema)。
+
+    优先新 schema ``providers``；两者都在时先用 ``providers``，其次回退旧
+    ``provider``。都不含 neko-olmr 时报错。
+    """
+    for key in ("providers", "provider"):
+        container = doc.get(key)
+        if isinstance(container, dict) and isinstance(container.get(PROVIDER_ID), dict):
+            return key, container, key == "providers"
+    raise ValueError(
+        f"opencode.json 缺少 providers.{PROVIDER_ID} 或 provider.{PROVIDER_ID}"
+    )
 
 
 def plan(doc: dict[str, Any], reg: Any) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -175,9 +220,8 @@ def plan(doc: dict[str, Any], reg: Any) -> tuple[dict[str, Any], dict[str, Any]]
     ``doc`` 必须是解析后的 dict；返回 ``(new_doc, report)``。
     """
     new = deepcopy(doc)
-    provider = ((new.get("provider") or {}).get(PROVIDER_ID))
-    if not isinstance(provider, dict):
-        raise ValueError(f"opencode.json 缺少 provider.{PROVIDER_ID}")
+    _key, container, new_schema = _provider_container(new)
+    provider = container[PROVIDER_ID]
     current = provider.get("models")
     if not isinstance(current, dict):
         current = {}
@@ -189,11 +233,13 @@ def plan(doc: dict[str, Any], reg: Any) -> tuple[dict[str, Any], dict[str, Any]]
         if name in current and isinstance(current[name], dict):
             entry = deepcopy(current[name])
             entry.setdefault("name", _humanize(name))
+            if new_schema:
+                entry.setdefault("modelID", name)
             fields = _fill_limits(entry, reg, name, cfg, is_image)
             if fields:
                 updated[name] = fields
         else:
-            entry = _new_entry(reg, name, cfg, is_image)
+            entry = _new_entry(reg, name, cfg, is_image, new_schema=new_schema)
         generated[name] = entry
 
     retained: list[str] = [k for k in current if k not in generated]

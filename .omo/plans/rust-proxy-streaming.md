@@ -146,7 +146,7 @@ P1.1 `rust-gateway-skeleton` 已把 Rust 只读面落地（`/health`、`/`、`/v
 
 ### Wave 2 — 上游连接池 + 模型路由/upstream_model + key 鉴权 + 代理执行（`reqwest`）
 
-- [ ] 2. `src/upstream.rs` + `Cargo.toml`/`DEPS.md`：池化 `reqwest::Client`、`connect_timeout 10s`、读超时、并发上限、`upstream_model` 映射、`Bearer` key、`on_error` 代理兜底
+- [x] 2. `src/upstream.rs` + `Cargo.toml`/`DEPS.md`：池化 `reqwest::Client`、`connect_timeout 10s`、读超时、并发上限、`upstream_model` 映射、`Bearer` key、`on_error` 代理兜底
   - What to do:
     - `rust/crates/olmr-gateway/Cargo.toml` 增加：`reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "socks"] }`；如需 `Body::from_stream` 的 `StreamExt`，加 `futures-util = { version = "0.3", default-features = false, features = ["std"] }`（已在 `cargo tree -i futures-util` 传递树中，不增新 crate）。**不启用** `stream`/`json`/`gzip`/`http2` feature（正文读取用 `reqwest::Response::chunk()`；mock 上游是 HTTP/1.0）。T2 开工先验证：`cargo build --manifest-path rust/Cargo.toml -p olmr-gateway` 成功、`reqwest` 解析版本含 `ClientBuilder::read_timeout`（无则用每读 `tokio::time::timeout` 包裹 `chunk()`/`bytes()`）；feature 名以解析版本的 `Cargo.toml` 为准。
     - 新建 `rust/crates/olmr-gateway/src/upstream.rs`：
