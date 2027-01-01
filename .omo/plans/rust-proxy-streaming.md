@@ -202,7 +202,7 @@ P1.1 `rust-gateway-skeleton` 已把 Rust 只读面落地（`/health`、`/`、`/v
 
 ### Wave 4 — SSE 流式转发（`_relay_sse` 规则移植）
 
-- [ ] 4. `src/sse.rs`：流式开流、逐帧转发、收尾/错误帧规则、`stream:true` 分支接入 + 单测
+- [x] 4. `src/sse.rs`：流式开流、逐帧转发、收尾/错误帧规则、`stream:true` 分支接入 + 单测
   - What to do:
     - 新建 `rust/crates/olmr-gateway/src/sse.rs`：
       - 纯状态机（可单测，对齐 `gateway/gateway.py:3856-3993`）：`#[derive(Default)] pub struct RelayState { pub started: bool, pub saw_done: bool, pub saw_finish: bool, pub usage: Option<Value> }`；`pub enum FrameKind { Blank, Data, Other }`；`pub fn classify_line(line: &str) -> FrameKind`（`line.trim().is_empty()` → Blank；`line.starts_with("data:")` → Data；否则 Other）；`impl RelayState { pub fn on_line(&mut self, line: &str) -> FrameKind`（Blank 不动状态；Data：`chunk = line[5..].trim()`；`"[DONE]"` → `saw_done=true`；否则 `serde_json::from_str::<Value>(chunk)` 成功且为对象时：`usage`（对象且非空）或 `usageMetadata` → `self.usage`；`choices[]` 任一 `finish_reason` 为真值 → `saw_finish=true`；`started=true` 仅在非 Blank 行）；`pub fn finish_frames(&self) -> Vec<String>`：`!started` → `[error_frame("upstream stream closed without data"), "data: [DONE]\n\n"]`；`!saw_done && saw_finish` → `["data: [DONE]\n\n"]`；`!saw_done && !saw_finish` → `[error_frame("upstream stream ended without [DONE]"), "data: [DONE]\n\n"]`；`saw_done` → `[]`；`pub fn error_frame(message: &str) -> String` → `format!("data: {}\n\n", serde_json::to_string(&json!({"error":{"message":message,"type":"upstream_error"}})) )`（compact、键序 `message` 在前，对齐 `json.dumps({"error":{"message":…,"type":…}})`）；`pub fn interrupted_frame(detail: &str) -> String`（`format!("upstream stream interrupted: {detail}")`）。

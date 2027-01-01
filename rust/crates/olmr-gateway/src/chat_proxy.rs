@@ -1,4 +1,4 @@
-//! 非流式 `POST /v1/chat/completions` 转发（P1.2 T3；SSE 归 T4）。
+//! `POST /v1/chat/completions` 转发（P1.2 T3 非流式；`stream:true` 走 `sse::chat_stream`，T4）。
 //!
 //! 逐项对齐 Python 网关：
 //! - `gateway/gateway.py:3737-3806` `openai_chat`（非流式分支）
@@ -20,7 +20,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::Response;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 /// Python 真值语义（用于 `body["stream"]` 判定）。
 fn truthy(v: &Value) -> bool {
@@ -168,18 +168,9 @@ async fn chat_completions_inner(
         Err(e) => return errors::proxy_config_error(e.0),
     };
 
-    // 6. stream:true 占位（T4 接入 sse::chat_stream）
+    // 6. stream:true → SSE 流式转发（P1.2 T4）
     if value.get("stream").map(truthy).unwrap_or(false) {
-        return json_response(
-            StatusCode::NOT_IMPLEMENTED,
-            &json!({
-                "error": {
-                    "message": "streaming not implemented in P1.2 T3",
-                    "type": "invalid_request_error",
-                    "code": 501,
-                }
-            }),
-        );
+        return crate::sse::chat_stream(state.clone(), headers.clone(), value, route, plan).await;
     }
 
     // 7. 非流式转发（单次尝试基线）

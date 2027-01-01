@@ -1,0 +1,161 @@
+# P2.2 T4 evidence — internal/platform + internal/netlayer + omlr-netctl net
+date=2027-01-02T06:02:18+08:00
+repo=/home/miao/Projects/NekoOLMR
+head=8b87023
+files_added=go/internal/platform/platform.go go/internal/platform/platform_test.go go/internal/netlayer/netlayer.go go/internal/netlayer/netlayer_test.go
+files_modified=go/cmd/olmr-netctl/main.go
+note=gateway/registry.json was already modified in the shared worktree before T4 (mtime 2026-12-28); T4 did not touch it. See QA section.
+
+### 1. go vet ./...
+$ cd '/home/miao/Projects/NekoOLMR/go' && go vet ./...
+
+exit=0
+
+### 2. go test platform + netlayer (actual)
+$ cd '/home/miao/Projects/NekoOLMR/go' && go test ./internal/platform/... ./internal/netlayer/... -count=1 -v
+=== RUN   TestOSName
+--- PASS: TestOSName (0.00s)
+=== RUN   TestWhichMissing
+--- PASS: TestWhichMissing (0.00s)
+=== RUN   TestServiceManager
+--- PASS: TestServiceManager (0.00s)
+=== RUN   TestProbeServiceManagerMissingBinary
+--- PASS: TestProbeServiceManagerMissingBinary (0.00s)
+=== RUN   TestProbeServiceManagerFakeBinaryOK
+--- PASS: TestProbeServiceManagerFakeBinaryOK (0.00s)
+=== RUN   TestProbeServiceManagerNonzeroExit
+--- PASS: TestProbeServiceManagerNonzeroExit (0.00s)
+PASS
+ok  	neko-olmr/go/internal/platform	0.007s
+=== RUN   TestNewNetLayerZeroSideEffects
+--- PASS: TestNewNetLayerZeroSideEffects (0.00s)
+=== RUN   TestDisabledEnvValues
+=== RUN   TestDisabledEnvValues/disabled=1
+=== RUN   TestDisabledEnvValues/disabled=true
+=== RUN   TestDisabledEnvValues/disabled=yes
+=== RUN   TestDisabledEnvValues/disabled=0
+--- PASS: TestDisabledEnvValues (0.00s)
+    --- PASS: TestDisabledEnvValues/disabled=1 (0.00s)
+    --- PASS: TestDisabledEnvValues/disabled=true (0.00s)
+    --- PASS: TestDisabledEnvValues/disabled=yes (0.00s)
+    --- PASS: TestDisabledEnvValues/disabled=0 (0.00s)
+=== RUN   TestEnsureRunningDisabled
+--- PASS: TestEnsureRunningDisabled (0.00s)
+=== RUN   TestActionUnknownAndStopIdempotent
+--- PASS: TestActionUnknownAndStopIdempotent (0.00s)
+=== RUN   TestEnsureRunningMissingBinaryDegrades
+--- PASS: TestEnsureRunningMissingBinaryDegrades (0.00s)
+=== RUN   TestActionStartAndRestartDegrade
+--- PASS: TestActionStartAndRestartDegrade (0.00s)
+=== RUN   TestEnsureRunningFakeMihomoExits
+2027-01-02 06:02:18.794 INFO [netd] mihomo started pid=2118107 binary=[REDACTED]-mihomo event=start
+2027-01-02 06:02:18.794 INFO [netd] mihomo started pid=2118107 config=[REDACTED].yaml extra_args=[] event=start
+2027-01-02 06:02:18.995 INFO [netd] mihomo stopped pid=2118107 event=stop
+--- PASS: TestEnsureRunningFakeMihomoExits (0.20s)
+=== RUN   TestEnsureRunningFakeMihomoTimeout
+2027-01-02 06:02:18.998 INFO [netd] mihomo started pid=2118108 binary=[REDACTED]-mihomo event=start
+2027-01-02 06:02:18.998 INFO [netd] mihomo started pid=2118108 config=[REDACTED].yaml extra_args=[] event=start
+2027-01-02 06:02:19.301 INFO [netd] mihomo stopped pid=2118108 event=stop
+--- PASS: TestEnsureRunningFakeMihomoTimeout (0.31s)
+=== RUN   TestStatusSnapshotSchema
+--- PASS: TestStatusSnapshotSchema (0.00s)
+PASS
+ok  	neko-olmr/go/internal/netlayer	0.517s
+exit=0
+
+### 3. net status degraded (NEKO_NET_DISABLED=1)
+$ cd '/home/miao/Projects/NekoOLMR/go' && NEKO_NET_DISABLED=1 go run ./cmd/olmr-netctl net status --state-dir /tmp/neko-olmr-test-state
+{
+  "available": false,
+  "disabled": true,
+  "pid": null,
+  "reason": "disabled",
+  "restarts": 0,
+  "state_dir": "/tmp/neko-olmr-test-state"
+}
+exit=0
+
+### 4. net status keys assertion
+$ cd '/home/miao/Projects/NekoOLMR/go' && NEKO_NET_DISABLED=1 go run ./cmd/olmr-netctl net status --state-dir /tmp/neko-olmr-test-state | ~/.venvs/neko-test/bin/python -c "import json,sys; d=json.load(sys.stdin); assert {'available','disabled','restarts','reason','state_dir','pid'} <= set(d); print('status keys ok')"
+status keys ok
+exit=0
+
+### 5. TestStatusSnapshotSchema
+$ cd '/home/miao/Projects/NekoOLMR/go' && go test ./internal/netlayer/ -run TestStatusSnapshotSchema -v -count=1
+=== RUN   TestStatusSnapshotSchema
+--- PASS: TestStatusSnapshotSchema (0.00s)
+PASS
+ok  	neko-olmr/go/internal/netlayer	0.003s
+exit=0
+
+### 6. CGO_ENABLED=0 go build ./...
+$ cd '/home/miao/Projects/NekoOLMR/go' && CGO_ENABLED=0 go build ./...
+
+exit=0
+
+### 7. cross-compile windows/amd64
+$ cd '/home/miao/Projects/NekoOLMR/go' && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./cmd/olmr-netctl/
+
+exit=0
+
+### 8. cross-compile darwin/arm64
+$ cd '/home/miao/Projects/NekoOLMR/go' && GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build ./cmd/olmr-netctl/
+
+exit=0
+
+### 8b. remove cross-compile artifacts
+$ cd '/home/miao/Projects/NekoOLMR' && rm -f go/olmr-netctl go/olmr-netctl.exe && ls go/olmr-netctl* 2>/dev/null || echo 'no build artifacts in go/'
+no build artifacts in go/
+exit=0
+
+### 9. pytest netctl/tail/capabilities
+$ cd '/home/miao/Projects/NekoOLMR' && ~/.venvs/neko-test/bin/python -m pytest tests/test_netctl.py tests/test_netctl_tail.py tests/test_capabilities.py -q
+.............................                                            [100%]
+29 passed in 0.59s
+exit=0
+
+### 10. QA git diff gateway/ net/ contracts/ (see header note)
+$ cd '/home/miao/Projects/NekoOLMR' && git diff --name-only -- gateway/ net/ contracts/
+gateway/registry.json
+exit=0
+
+### 10b. QA registry mtime (pre-existing, before T4)
+$ stat -c '%y %n' '/home/miao/Projects/NekoOLMR/gateway/registry.json'
+2026-12-28 18:54:31.307133611 +0800 /home/miao/Projects/NekoOLMR/gateway/registry.json
+exit=0
+
+### 11. QA git diff name-only go/
+$ cd '/home/miao/Projects/NekoOLMR' && git diff --name-only -- go/
+go/cmd/olmr-netctl/main.go
+exit=0
+
+### 12. QA no net/http in netlayer/main (expect exit=1, no matches)
+$ cd '/home/miao/Projects/NekoOLMR' && grep -n 'net/http\|HandleFunc\|http.Server' go/internal/netlayer/*.go go/cmd/olmr-netctl/main.go
+
+exit=1
+
+### 13. QA go list -m all (no new modules)
+$ cd '/home/miao/Projects/NekoOLMR/go' && go list -m all
+neko-olmr/go
+gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405
+gopkg.in/yaml.v3 v3.0.1
+exit=0
+
+### 14. QA go.mod/go.sum unchanged
+$ cd '/home/miao/Projects/NekoOLMR' && git diff --name-only -- go/go.mod go/go.sum
+
+exit=0
+
+### 15. QA no production pid files created
+$ bash -c 'files=(/home/miao/.local/share/neko-olmr/net/run/*.pid); if [ -e "${files[0]}" ]; then printf "%s\n" "${files[@]}"; else echo "no pid files"; fi'
+no pid files
+exit=0
+
+### 16. QA git status (T4 scope)
+$ cd '/home/miao/Projects/NekoOLMR' && git status --short -- go/internal/platform go/internal/netlayer go/cmd/olmr-netctl/main.go .omo/evidence/go-process-supervisor/T4.txt
+ M go/cmd/olmr-netctl/main.go
+?? .omo/evidence/go-process-supervisor/T4.txt
+?? go/internal/netlayer/
+?? go/internal/platform/
+exit=0
+

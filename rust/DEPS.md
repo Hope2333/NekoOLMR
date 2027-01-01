@@ -19,13 +19,14 @@
 | `sha1` | 0.10（0.10.7） | MIT OR Apache-2.0 | 纯 Rust SHA-1，弱 ETag `W/"<sha1 hex>"` 对齐 `gateway/gateway.py:6679` | 与 Python `hashlib.sha1` 字节一致；纯 Rust 无 C | `sha2`（算法不同，ETag 字节不一致）；`ring`（含 C/asm，违反纯 Rust 倾向） |
 | `flate2` | 1（`default-features=false, features=["rust_backend"]`） | MIT OR Apache-2.0 | gzip 响应压缩（`/api/ui/overview` body > 1024 字节且 `Accept-Encoding: gzip`，对齐 `gateway/gateway.py:2342` `GZipMiddleware(minimum_size=1024)` 与 `gzip` 探针） | 纯 Rust `rust_backend`（miniz_oxide），无 C/系统动态库，满足静态可分发与「零外部动态库」；`zlib` 是 `rust_backend` 之外的 C 实现被显式禁用 | `libz-sys`/系统 zlib（**禁止**，动态库依赖）；`zlib-rs`（更重的新实现，无必要）；不压缩（`gzip` 探针必红） |
 | `reqwest` | 0.12（0.12.28，`default-features=false, features=["rustls-tls-webpki-roots","socks"]`） | MIT OR Apache-2.0 | 出站 HTTP 客户端：池化 `Client`（connect 10s / `read_timeout` / keepalive 8 / 空闲 90s）、`Proxy::all`（含 socks5）、rustls TLS | 计划硬约束：TLS 仅 rustls + webpki-roots（纯 Rust + 内置根证书，不读系统 CA、不拉 OpenSSL）；自带连接池、单次读超时、HTTP 代理与 socks5；不启用 `stream`/`json`/`gzip`/`http2`（正文用 `Response::chunk()`/`bytes()`，mock 上游 HTTP/1.0/1.1） | `hyper`+`hyper-rustls` 裸用（要手写池/代理/超时/重定向）、`ureq`（同步/无 socks5/无流式）、`curl` crate（libcurl C 依赖，违反禁止项） |
+| `futures-util` | 0.3（0.3.34，`default-features=false, features=["std"]`） | MIT OR Apache-2.0 | SSE 流式响应体：`stream::unfold` 把 `tokio::sync::mpsc::Receiver` 转成 `Stream` 交给 `axum::body::Body::from_stream`（P1.2 T4） | `Body::from_stream` 需要 `TryStream`，标准库/axum 不提供 `Stream` 适配器；`futures-util` 原本已由 axum 传递引入（未新增传递依赖），仅提升为直接依赖 | `tokio_stream`（新引入独立 crate，功能同质）；手写 `Stream` impl（样板代码 + pin 处理，无收益） |
 
 | `indexmap` | 2（2.14.0） | MIT OR Apache-2.0 | `serde_json` `preserve_order` 的传递依赖（非直接依赖） | 保 registry 文档 `models` 键插入序，否则 `Map` 用 `BTreeMap` 按字母序改写 `/v1/models` 顺序（T2 缺陷：Python `conf-ok` 首、Rust 变成 `conf-429` 首） | `BTreeMap` 默认序（顺序与 Python 不一致，已否）；手写保序 JSON 解析器（成本/风险远高于一个纯 Rust 传递依赖） |
 
 `cargo tree -p olmr-registry --depth 1` 应只显示 `serde` / `serde_json`；
-`cargo tree -p olmr-gateway --depth 1` 应只显示 `axum`/`tokio`/`serde`/`serde_json`/`sha1`/`flate2`/`reqwest`/`olmr-registry`（8 个直接依赖，≤ A6 预算 20）。
+`cargo tree -p olmr-gateway --depth 1` 应只显示 `axum`/`tokio`/`serde`/`serde_json`/`sha1`/`flate2`/`futures-util`/`reqwest`/`olmr-registry`（9 个直接依赖，≤ A6 预算 20）。
 
-传递依赖说明（P1.2 T2）：`reqwest` 经 `rustls-tls-webpki-roots` 传递引入 `rustls` 与 `webpki-roots`（MPL-2.0，文件级弱 copyleft，仅传递、仅用于出站 TLS），以及 `ring`（纯 Rust/asm，无 C 系统动态库）；`futures-util` 已由 axum 传递引入，未作为直接依赖声明（P1.2 不需要直接使用）。`cargo tree | grep -iE 'openssl|native-tls|libz-sys'` 必须无命中。
+传递依赖说明（P1.2 T2/T4）：`reqwest` 经 `rustls-tls-webpki-roots` 传递引入 `rustls` 与 `webpki-roots`（MPL-2.0，文件级弱 copyleft，仅传递、仅用于出站 TLS），以及 `ring`（纯 Rust/asm，无 C 系统动态库）；`futures-util` 由 axum 传递引入，P1.2 T4 起提升为直接依赖（`Body::from_stream` 需要 `Stream` 适配器）。`cargo tree | grep -iE 'openssl|native-tls|libz-sys'` 必须无命中。
 
 ## P1.1 直接依赖白名单（上限 6，≤ A6 预算 20；T2/T3 落表时更新）
 

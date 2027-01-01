@@ -12,6 +12,7 @@ pub mod gzip;
 pub mod model_card;
 pub mod overview;
 pub mod proxy;
+pub mod sse;
 pub mod static_ui;
 pub mod upstream;
 

@@ -1,0 +1,104 @@
+== T4 evidence 2027-01-01T22:00:16Z ==
+repo: ~/Projects/NekoOLMR  HEAD 8b870231909b7131b050c83a624e299edd4143ea
+
+变更文件（仅限允许边界）:
+  A rust/crates/olmr-gateway/src/sse.rs
+  A rust/crates/olmr-gateway/tests/sse_relay.rs
+  M rust/crates/olmr-gateway/src/chat_proxy.rs   (stream:true 占位 → sse::chat_stream)
+  M rust/crates/olmr-gateway/src/lib.rs          (+ pub mod sse;)
+  M rust/crates/olmr-gateway/Cargo.toml          (+ futures-util 0.3, default-features=false, features=["std"])
+  M rust/Cargo.lock                              (+ olmr-gateway → futures-util)
+  M rust/DEPS.md                                 (+ futures-util 记账行；8→9 直接依赖)
+  A .omo/evidence/rust-proxy-streaming/T4.txt
+
+### 1. cargo test -p olmr-gateway --manifest-path rust/Cargo.toml
+running 10 tests   (src/lib.rs unittests)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 0 tests    (src/main.rs unittests)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 15 tests   (tests/chat_proxy.rs)
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+running 9 tests    (tests/errors_shape.rs)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 9 tests    (tests/proxy_plan.rs)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 7 tests    (tests/readonly_api.rs)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 12 tests   (tests/sse_relay.rs — NEW, ≥8 要求)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+running 14 tests   (tests/static_and_overview.rs)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+running 17 tests   (tests/upstream_pool.rs)
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+running 0 tests    (Doc-tests olmr_gateway)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+TOTAL: 93 passed, 0 failed；旧测试零回归；EXIT=0
+
+### 2. cargo build --release --manifest-path rust/Cargo.toml -p olmr-gateway
+    Finished `release` profile [optimized] target(s) in 0.05s
+EXIT=0
+
+### 3. conformance --impl rust --only sse_ok,fault_cut,fault_slow,fault_hang,fault_429,fault_500
+PASS sse_ok
+PASS fault_429
+PASS fault_500
+PASS fault_hang
+PASS fault_slow
+PASS fault_cut
+SUMMARY total=6 passed=6 failed=0
+EXIT=0
+(json-out: /tmp/rust-t4.json)
+
+### 4. conformance --impl rust --only error_unknown_model,error_bad_json
+PASS error_unknown_model
+PASS error_bad_json
+SUMMARY total=2 passed=2 failed=0
+EXIT=0
+
+### 5. QA
+$ ss -ltn | grep 8199
+(empty)  exit=1  → 无 8199 残留
+$ ps -eo pid,args | grep '[t]arget/release/olmr-gateway'
+(empty)  exit=1  → 无 olmr-gateway 进程残留
+$ grep -n "text/event-stream" rust/crates/olmr-gateway/src/sse.rs
+15://! 转发不经 `gzip.rs`：响应头 `content-type: text/event-stream; charset=utf-8`、
+406:        HeaderValue::from_static("text/event-stream; charset=utf-8"),
+exit=0  (≥1)
+$ grep -n "finish_reason.*stop" rust/crates/olmr-gateway/src/sse.rs
+(empty)  exit=1  → Rust 侧不合成 finish_reason:"stop"
+$ git diff --stat -- gateway/ contracts/
+ gateway/registry.json | 307 +++++++++++++++++++++++++-------------------------
+ 1 file changed, 153 insertions(+), 154 deletions(-)
+NOTE: gateway/registry.json 的改动为本次任务开始前已存在（mtime 2026-12-28 18:54:31 +0800，
+早于本会话 2027-01-02）；T4 未触碰 gateway/、contracts/、net/、计划文件（无 git add/commit）。
+$ git status --short -- rust/ .omo/evidence/rust-proxy-streaming/
+ M rust/Cargo.lock
+ M rust/DEPS.md
+ M rust/crates/olmr-gateway/Cargo.toml
+ M rust/crates/olmr-gateway/src/chat_proxy.rs
+ M rust/crates/olmr-gateway/src/lib.rs
+?? rust/crates/olmr-gateway/src/sse.rs
+?? rust/crates/olmr-gateway/tests/sse_relay.rs
+
+### 6. 依赖门禁
+$ cargo tree -p olmr-gateway --depth 1
+olmr-gateway v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-gateway)
+├── axum v0.8.9
+├── flate2 v1.2.0
+├── futures-util v0.3.34
+├── olmr-registry v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-registry)
+├── reqwest v0.12.28
+├── serde v1.0.230
+├── serde_json v1.0.157
+├── sha1 v0.10.7
+└── tokio v1.55.1
+$ cargo tree | grep -iE 'openssl|native-tls|libz-sys'
+(empty)  exit=1  → 无命中
+
+### 结论
+- T4 全部验收项通过：cargo test 93/93（新增 tests/sse_relay.rs 12 条，≥8）、release build exit 0、
+  conformance SSE/fault 6/6、error 回归 2/2、QA 全部满足（registry.json 脏改动为会话前既有）。
+- tests/sse_relay.rs 12 条：状态机 5 条（premature EOF / finish 无 DONE / 正常 DONE / 零字节 /
+  中途中断）+ usage/usageMetadata 捕获 1 条 + LineBuffer 1 条 + 集成 5 条（正常 SSE 与逐字节一致、
+  cut 流补 error+[DONE] 且无 finish_reason stop、上游 500 stream:true→JSON 503 neko.upstream_error、
+  gzip 请求不压 SSE、stream:true upstream_model 映射）。

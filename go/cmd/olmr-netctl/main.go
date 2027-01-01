@@ -35,6 +35,7 @@ import (
 
 	"neko-olmr/go/internal/genconfig"
 	"neko-olmr/go/internal/linkparser"
+	"neko-olmr/go/internal/netlayer"
 	"neko-olmr/go/internal/store"
 	"neko-olmr/go/internal/svcgen"
 )
@@ -59,7 +60,11 @@ commands:
       Prints the target path and the install commands (dry-run by default); with --dir writes
       the template file into DIR. Never executes systemctl/launchctl/schtasks.
   svc uninstall --target … --service … [--dir DIR] [--dry-run] [--home DIR] [--user USER] ...
-      Prints the uninstall commands. Never executes system commands.`
+      Prints the uninstall commands. Never executes system commands.
+  net status|start|stop|restart|ensure [--state-dir DIR]
+      Drives the Go netlayer (mihomo lifecycle). Prints canonical JSON status;
+      status/ensure/start always report the degraded state as JSON (exit 0 for
+      status even when available=false).`
 
 func main() {
 	if len(os.Args) < 2 {
@@ -82,6 +87,8 @@ func main() {
 		err = runStateShow(os.Args[3], os.Stdout)
 	case "svc":
 		err = runSvcCmd(os.Args[2:], os.Stdout)
+	case "net":
+		err = runNetCmd(os.Args[2:], os.Stdout)
 	case "-h", "--help", "help":
 		fmt.Fprintln(os.Stdout, usage)
 		return
@@ -533,4 +540,41 @@ func runSvcCmd(args []string, out io.Writer) error {
 	default:
 		return fmt.Errorf("未知 svc 动作 %q（支持 render|install|uninstall）", action)
 	}
+}
+
+// --- net --------------------------------------------------------------------
+
+func runNetCmd(args []string, out io.Writer) error {
+	if len(args) < 1 {
+		return fmt.Errorf("用法: net status|start|stop|restart|ensure [--state-dir DIR]")
+	}
+	action := args[0]
+	switch action {
+	case "status", "start", "stop", "restart", "ensure":
+	default:
+		return fmt.Errorf("未知 net 动作 %q（支持 status|start|stop|restart|ensure）", action)
+	}
+	fs := flag.NewFlagSet("net "+action, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	stateDir := fs.String("state-dir", "", "override netlayer state directory")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("net %s: 多余的参数 %q", action, fs.Arg(0))
+	}
+	layer := netlayer.NewNetLayer()
+	if *stateDir != "" {
+		layer.SetStateDir(*stateDir)
+	}
+	var result map[string]any
+	switch action {
+	case "status":
+		result = layer.Status()
+	case "ensure":
+		result = layer.EnsureRunning()
+	default:
+		result = layer.Action(action)
+	}
+	return writeCanonicalJSON(out, result)
 }
