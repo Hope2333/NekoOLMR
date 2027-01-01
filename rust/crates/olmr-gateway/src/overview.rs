@@ -13,20 +13,15 @@
 //!   对齐 Python `_etag_json` 在 GZipMiddleware 之前计算）。
 
 use crate::etag::{is_not_modified, weak_etag};
+use crate::gzip;
 use crate::model_card::{cfg_vision, model_card};
 use crate::AppState;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
-use flate2::write::GzEncoder;
-use flate2::Compression;
 use serde_json::{json, Value};
-use std::io::Write;
 use std::path::Path;
-
-/// gzip 阈值（对齐 `gateway/gateway.py:2342` `GZipMiddleware(minimum_size=1024)`）。
-const GZIP_MIN_BYTES: usize = 1024;
 
 /// `_online_host(cfg)`：`base_url`/`url` 的 netloc（Python `urlsplit(url).netloc or url`）。
 fn online_host(cfg: &Value) -> String {
@@ -193,30 +188,5 @@ pub async fn ui_overview(State(state): State<AppState>, headers: HeaderMap) -> R
         return res;
     }
 
-    let accepts_gzip = headers
-        .get(header::ACCEPT_ENCODING)
-        .and_then(|v| v.to_str().ok())
-        .map(|v| v.to_ascii_lowercase().contains("gzip"))
-        .unwrap_or(false);
-
-    let mut res = if accepts_gzip && body.len() > GZIP_MIN_BYTES {
-        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-        encoder.write_all(&body).expect("gzip 写入内存不会失败");
-        let compressed = encoder.finish().expect("gzip 结束不会失败");
-        let mut res = Response::new(Body::from(compressed));
-        res.headers_mut()
-            .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
-        res.headers_mut()
-            .insert(header::VARY, HeaderValue::from_static("accept-encoding"));
-        res
-    } else {
-        Response::new(Body::from(body))
-    };
-    *res.status_mut() = StatusCode::OK;
-    res.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/json"),
-    );
-    res.headers_mut().insert(header::ETAG, etag_value);
-    res
+    gzip::bytes_response(StatusCode::OK, &body, &headers, Some(&etag))
 }

@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -35,6 +36,7 @@ import (
 	"neko-olmr/go/internal/genconfig"
 	"neko-olmr/go/internal/linkparser"
 	"neko-olmr/go/internal/store"
+	"neko-olmr/go/internal/svcgen"
 )
 
 const usage = `usage: omlr-netctl <command> [args]
@@ -49,7 +51,15 @@ commands:
       Parses share links: default prints the mihomo proxies: YAML section;
       --json prints {"proxies","subscriptions","duplicates","errors"}.
   state show <path>
-      Prints a state.json file in canonical form (sorted keys, 2-space indent, no HTML escaping).`
+      Prints a state.json file in canonical form (sorted keys, 2-space indent, no HTML escaping).
+  svc render --target systemd|launchd|windows --service gateway|mihomo|oxr-serve|oxr-model|pvl-serve
+             [--home DIR] [--user USER] [--repo DIR] [--venv-python PATH] [--mihomo-bin PATH] [--out FILE]
+      Renders the service template to stdout (or --out FILE). Never runs system commands.
+  svc install --target … --service … [--dir DIR] [--dry-run] [--home DIR] [--user USER] ...
+      Prints the target path and the install commands (dry-run by default); with --dir writes
+      the template file into DIR. Never executes systemctl/launchctl/schtasks.
+  svc uninstall --target … --service … [--dir DIR] [--dry-run] [--home DIR] [--user USER] ...
+      Prints the uninstall commands. Never executes system commands.`
 
 func main() {
 	if len(os.Args) < 2 {
@@ -70,6 +80,8 @@ func main() {
 			os.Exit(2)
 		}
 		err = runStateShow(os.Args[3], os.Stdout)
+	case "svc":
+		err = runSvcCmd(os.Args[2:], os.Stdout)
 	case "-h", "--help", "help":
 		fmt.Fprintln(os.Stdout, usage)
 		return
@@ -396,4 +408,129 @@ func writeCanonicalJSON(out io.Writer, value any) error {
 	}
 	_, err := out.Write(buf.Bytes())
 	return err
+}
+
+// --- svc --------------------------------------------------------------------
+
+func defaultHome() string {
+	if h, err := os.UserHomeDir(); err == nil && h != "" {
+		return h
+	}
+	return os.Getenv("HOME")
+}
+
+func runSvcCmd(args []string, out io.Writer) error {
+	if len(args) < 1 {
+		return fmt.Errorf("用法: svc render|install|uninstall ...")
+	}
+	action := args[0]
+	fs := flag.NewFlagSet("svc "+action, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	targetFlag := fs.String("target", "", "systemd|launchd|windows")
+	serviceName := fs.String("service", "", "gateway|mihomo|oxr-serve|oxr-model|pvl-serve")
+	home := fs.String("home", defaultHome(), "user home directory")
+	userFlag := fs.String("user", "", "windows user name")
+	repo := fs.String("repo", "", "NekoOLMR repo path")
+	venvPython := fs.String("venv-python", "", "venv python path")
+	mihomoBin := fs.String("mihomo-bin", "", "mihomo binary path for launchd")
+	dir := fs.String("dir", "", "directory to write the template into")
+	outPath := fs.String("out", "", "output file for render")
+	dryRun := fs.Bool("dry-run", true, "print commands only (system commands are never executed)")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	_ = *dryRun // svc never executes system commands, with or without --dry-run
+
+	target := svcgen.Target(*targetFlag)
+	switch target {
+	case svcgen.TargetSystemd, svcgen.TargetLaunchd, svcgen.TargetWindows:
+	default:
+		return fmt.Errorf("未知 --target %q（支持 systemd|launchd|windows）", *targetFlag)
+	}
+
+	h := *home
+	r := *repo
+	if r == "" {
+		r = h + "/Projects/NekoOLMR"
+	}
+	vp := *venvPython
+	if vp == "" {
+		vp = h + "/.venvs/oxr/bin/python"
+	}
+	mb := *mihomoBin
+	if mb == "" {
+		mb = "/opt/homebrew/bin/mihomo"
+	}
+	user := *userFlag
+	if user == "" {
+		user = svcgen.WindowsUserFromHome(h)
+	}
+
+	var svc *svcgen.Service
+	for _, candidate := range svcgen.DefaultServices(h, r, vp, mb, "") {
+		if candidate.Name == *serviceName {
+			c := candidate
+			svc = &c
+			break
+		}
+	}
+	if svc == nil {
+		return fmt.Errorf("未知 --service %q（支持 gateway|mihomo|oxr-serve|oxr-model|pvl-serve）", *serviceName)
+	}
+
+	render := func() (string, error) {
+		if target == svcgen.TargetWindows {
+			return svcgen.RenderWindows(*svc, user), nil
+		}
+		return svcgen.Render(*svc, target, h)
+	}
+
+	switch action {
+	case "render":
+		rendered, err := render()
+		if err != nil {
+			return err
+		}
+		if *outPath != "" {
+			path, err := svcgen.WriteFile(filepath.Dir(*outPath), filepath.Base(*outPath), rendered)
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(out, path)
+			return err
+		}
+		_, err = io.WriteString(out, rendered)
+		return err
+	case "install":
+		rendered, err := render()
+		if err != nil {
+			return err
+		}
+		path := svcgen.InstallFilePath(*svc, target, h, user)
+		if *dir != "" {
+			written, err := svcgen.WriteFile(*dir, svcgen.FileName(*svc, target), rendered)
+			if err != nil {
+				return err
+			}
+			path = written
+		}
+		if _, err := fmt.Fprintf(out, "target=%s\n", path); err != nil {
+			return err
+		}
+		for _, cmd := range svcgen.InstallPlan(*svc, target, h) {
+			if _, err := fmt.Fprintln(out, cmd); err != nil {
+				return err
+			}
+		}
+		return nil
+	case "uninstall":
+		for _, cmd := range svcgen.UninstallPlan(*svc, target, h) {
+			if _, err := fmt.Fprintln(out, cmd); err != nil {
+				return err
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("未知 svc 动作 %q（支持 render|install|uninstall）", action)
+	}
 }

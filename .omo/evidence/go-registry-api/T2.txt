@@ -1,0 +1,88 @@
+# T2 evidence — cmd/olmr-gateway + internal/ctrlapi control-plane HTTP skeleton
+
+Date: 2026-01-02 (CST). Repo ~/Projects/NekoOLMR HEAD 7a48a7e.
+
+## Files created (boundary respected)
+- go/cmd/olmr-gateway/main.go
+- go/internal/ctrlapi/server.go
+- go/internal/ctrlapi/router.go
+- go/internal/ctrlapi/middleware.go
+- go/internal/ctrlapi/registry_routes.go
+- go/internal/ctrlapi/settings_routes.go
+- go/internal/ctrlapi/action.go
+- go/internal/ctrlapi/bridge.go
+- go/internal/ctrlapi/middleware_test.go
+- go/internal/ctrlapi/registry_routes_test.go
+- go/internal/ctrlapi/settings_routes_test.go
+- go/internal/ctrlapi/action_test.go
+- go/internal/ctrlapi/bridge_test.go
+- .omo/evidence/go-registry-api/T2.txt (this file), T2-health.json, T2-conformance-full.json
+
+Not modified: go/internal/registry, go/internal/settings, go/internal/backendmgr, gateway/, webui/, contracts/, net/, plan file, gateway/registry.json. No git add/commit performed.
+
+## Acceptance commands (all run from ~/Projects/NekoOLMR/go unless noted)
+
+### 1. go vet + go test
+```
+$ cd go && go vet ./internal/ctrlapi/... ./cmd/olmr-gateway/... && go test ./internal/ctrlapi/... ./cmd/olmr-gateway/... -count=1
+exit=0
+ok  	neko-olmr/go/internal/ctrlapi	0.042s
+?   	neko-olmr/go/cmd/olmr-gateway	[no test files]
+```
+Race (gcc available):
+```
+$ cd go && go test -race ./internal/ctrlapi/... ./cmd/olmr-gateway/... -count=1
+exit=0
+ok  	neko-olmr/go/internal/ctrlapi	1.103s
+?   	neko-olmr/go/cmd/olmr-gateway	[no test files]
+```
+
+### 2. Binary build
+```
+$ cd go && go build -o /tmp/olmr-gateway ./cmd/olmr-gateway
+exit=0
+```
+
+### 3. Conformance — health only (target)
+```
+$ cd ~/Projects/NekoOLMR && ~/.venvs/neko-test/bin/python tools/conformance.py --cmd "/tmp/olmr-gateway --config {registry} --port {port}" --only health --json-out .omo/evidence/go-registry-api/T2-health.json
+exit=0
+PASS health
+SUMMARY total=1 passed=1 failed=0
+```
+Artifact: .omo/evidence/go-registry-api/T2-health.json
+
+### 4. Conformance — full suite (bookkeeping; T2 expected PASS=1, rest 21 non-goal per plan §3)
+```
+$ cd ~/Projects/NekoOLMR && ~/.venvs/neko-test/bin/python tools/conformance.py --cmd "/tmp/olmr-gateway --config {registry} --port {port}" --json-out .omo/evidence/go-registry-api/T2-conformance-full.json
+exit=0
+PASS health
+SUMMARY total=22 passed=1 failed=21
+```
+Failed 21 = non-goal for T2:
+- read-only probes outside T2 scope (T3/T4/data-plane): root (404), v1_models (404), v1beta_models (404), etag_304 (404), net_status (404)
+- UI runtime/data-plane proxies: ui_overview, ui_metrics, ui_analysis, ui_billing, ui_settlement, ui_metrics_history, ui_storage, gzip → 503 because no OLMR_DATA_PLANE_URL in sandbox (expected bridge behavior)
+- data-plane/v1 paths: error_unknown_model, error_bad_json, sse_ok, fault_429, fault_500, fault_hang, fault_slow, fault_cut
+Artifact: .omo/evidence/go-registry-api/T2-conformance-full.json
+
+### 5. CGO-free build
+```
+$ cd go && CGO_ENABLED=0 go build ./...
+exit=0
+```
+
+### 6. Boundary diff check
+```
+$ cd ~/Projects/NekoOLMR && git diff --stat -- gateway/ webui/ contracts/
+ gateway/registry.json | 307 +++++++++++++++++++++++++-------------------------
+ 1 file changed, 153 insertions(+), 154 deletions(-)
+exit=0
+```
+NOTE: gateway/registry.json was ALREADY dirty before T2 began (`git status` showed ` M gateway/registry.json` at session start; mtime 2026-12-28 18:54:31, task began 2027-01-02). T2 code never opens the repo registry for write (only tmp fixtures via registry.Load/registry.New+temp dirs). webui/ and contracts/ diff = empty. T2 did not modify gateway/registry.json.
+
+## Interface differences / notes (recorded per task brief)
+1. `internal/registry.UpdateImageModel`/`RemoveImageModel` return `*ConflictError` for a missing image model (existing T1 signature). Route layer in `go/internal/ctrlapi/registry_routes.go` maps messages ending `不在 image_models` → HTTP 404 and `已存在于 image_models` → 409, matching Python §2.3 without touching registry package.
+2. `internal/backendmgr` exposes no exported setter for the idle threshold. The `idle_seconds` settings hook updates `Server.IdleSeconds`; the initial Manager is constructed with the startup value. Runtime limit documented.
+3. Go map JSON output in ctrlapi is sorted by key to keep response/ETag bytes deterministic (prevents unstable ETag across requests).
+4. T2 router registers all 45 `/api/ui/*` routes: 5 native handlers implemented (GET/POST registry, GET/POST settings, POST action), 16 bridge routes, remaining 24 T3/T4 native routes are registered placeholders returning 501 `{"error":"not implemented"}` until their wave implements them.
+5. `/health` served by ctrlapi: 200 `{"ok":true,"service":"olmr-gateway","impl":"go","version":"0.1.0"}`.

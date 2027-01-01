@@ -1,0 +1,74 @@
+== T3 evidence 2027-01-01T21:49:19Z ==
+
+### 1. cargo test -p olmr-gateway --manifest-path rust/Cargo.toml
+running 10 tests
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 15 tests
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+running 9 tests
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 9 tests
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 7 tests
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+running 14 tests
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+running 17 tests
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT=0
+
+### 2. cargo build --release --manifest-path rust/Cargo.toml -p olmr-gateway
+    Finished `release` profile [optimized] target(s) in 0.07s
+EXIT=0
+
+### 3. conformance --impl rust --only error_bad_json
+PASS error_bad_json
+SUMMARY total=1 passed=1 failed=0
+EXIT=0
+
+### 4. conformance --impl rust --only health,root,v1_models,etag_304,ui_overview,gzip
+PASS health
+PASS root
+PASS v1_models
+PASS ui_overview
+PASS etag_304
+PASS gzip
+SUMMARY total=6 passed=6 failed=0
+EXIT=0
+
+### 5. grep route lib.rs
+75:        .route("/v1/chat/completions", post(chat_proxy::chat_completions))
+EXIT=0
+
+### 6. QA: GZIP_MIN_BYTES definitions under rust
+rust/crates/olmr-gateway/src/gzip.rs:4://! - 仅当 `Accept-Encoding` 含 `gzip` 且响应体 > `GZIP_MIN_BYTES` 时压缩；
+rust/crates/olmr-gateway/src/gzip.rs:18:pub const GZIP_MIN_BYTES: usize = 1024;
+rust/crates/olmr-gateway/src/gzip.rs:44:    let compress = accepts_gzip(req_headers) && body.len() > GZIP_MIN_BYTES;
+rust/crates/olmr-gateway/src/gzip.rs:101:    if bytes.len() <= GZIP_MIN_BYTES {
+rust/crates/olmr-gateway/tests/chat_proxy.rs:8:use olmr_gateway::gzip::{accepts_gzip, gzip_bytes, GZIP_MIN_BYTES};
+rust/crates/olmr-gateway/tests/chat_proxy.rs:548:    assert!(plain.len() > GZIP_MIN_BYTES);
+rust/crates/olmr-gateway/tests/chat_proxy.rs:555:    assert!(raw2.len() > GZIP_MIN_BYTES);
+rust/crates/olmr-gateway/tests/chat_proxy.rs:654:    assert!(plain.len() > GZIP_MIN_BYTES);
+rust/crates/olmr-gateway/tests/chat_proxy.rs:684:    assert!(GZIP_MIN_BYTES == 1024);
+
+### 7. QA: git diff --stat -- gateway/ contracts/
+ gateway/registry.json | 307 +++++++++++++++++++++++++-------------------------
+ 1 file changed, 153 insertions(+), 154 deletions(-)
+EXIT=0 (pre-existing dirty file, mtime 2026-12-28 18:54:31 +0800, stable across 2 checks; T3 did NOT touch it)
+
+### 8. QA: files touched by T3 (git status)
+ M rust/crates/olmr-gateway/src/etag.rs
+ M rust/crates/olmr-gateway/src/lib.rs
+ M rust/crates/olmr-gateway/src/overview.rs
+?? .omo/evidence/rust-proxy-streaming/T3.txt
+?? rust/crates/olmr-gateway/src/chat_proxy.rs
+?? rust/crates/olmr-gateway/src/gzip.rs
+?? rust/crates/olmr-gateway/tests/chat_proxy.rs
+
+### 9. QA: port 8199 / olmr-gateway processes
+port 8199: not listening
+no olmr-gateway process

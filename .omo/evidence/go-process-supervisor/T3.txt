@@ -1,0 +1,103 @@
+# P2.2 T3 evidence — internal/svcgen + omlr-netctl svc (2027-01-02)
+# HEAD: 7a48a7e
+
+$ go vet ./internal/svcgen/... ./cmd/olmr-netctl/
+exit=0
+
+$ go test ./internal/svcgen/... -count=1
+ok  	neko-olmr/go/internal/svcgen	0.097s
+exit=0
+
+$ go run ./cmd/olmr-netctl svc render --target launchd --service gateway --home /Users/USER --out /tmp/olmr-gateway.plist
+/tmp/olmr-gateway.plist
+exit=0
+
+$ ~/.venvs/neko-test/bin/python -c "import plistlib; d=plistlib.load(open(\"/tmp/olmr-gateway.plist\",\"rb\")); assert d[\"Label\"]==\"com.neko-olmr.gateway\"; print(\"plist ok\")"
+plist ok
+exit=0
+
+$ go run ./cmd/olmr-netctl svc render --target windows --service gateway --user USER | grep -c "LogonTrigger\|IgnoreNew\|RestartOnFailure"
+3
+exit=0
+
+$ go run ./cmd/olmr-netctl svc install --target systemd --service mihomo --home /home/miao --dry-run
+target=/home/miao/.config/systemd/user/nekorouter-mihomo.service
+systemctl --user daemon-reload
+systemctl --user enable --now nekorouter-mihomo.service
+exit=0
+
+$ go run ./cmd/olmr-netctl svc install --target systemd --service mihomo --home /home/miao --dry-run | grep -c "systemctl --user"
+2
+exit=0
+
+$ go run ./cmd/olmr-netctl svc uninstall --target systemd --service mihomo --home /home/miao --dry-run
+systemctl --user disable --now nekorouter-mihomo.service
+exit=0
+
+$ go run ./cmd/olmr-netctl genconfig < /dev/null | head -3
+# NekoRouter 生成的 mihomo 配置 — 由 net/genconfig.py 生成，勿手改。
+# 安全红线：所有监听端口显式绑定 127.0.0.1（顶层 bind-address 兜底 + 每 listener 显式写死）；
+# mihomo 的 listener listen 缺省绑 0.0.0.0（= LAN 暴露），故每个 listener 必须显式写 127.0.0.1。
+exit=0
+
+# QA
+
+$ git diff --stat -- ../deploy/
+exit=0
+
+$ grep -n "exec.Command\|systemctl\|schtasks\|launchctl" internal/svcgen/svcgen.go
+459:			"systemctl --user daemon-reload",
+460:			"systemctl --user enable --now " + unit,
+466:			"launchctl bootstrap gui/" + uid + " " + path,
+467:			"launchctl enable gui/" + uid + "/" + svc.Label,
+472:			"schtasks /Create /XML " + path + " /TN \\NekoOLMR\\" + svc.TaskName + " /F",
+483:		return []string{"systemctl --user disable --now " + svc.UnitName + ".service"}
+486:		return []string{"launchctl bootout gui/" + uid + "/" + svc.Label}
+488:		return []string{"schtasks /Delete /TN \\NekoOLMR\\" + svc.TaskName + " /F"}
+exit=0
+
+$ grep -rn "os/exec" internal/svcgen/ | grep -v _test.go
+exit=1
+
+$ go list -m all
+neko-olmr/go
+gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405
+gopkg.in/yaml.v3 v3.0.1
+exit=0
+
+$ git status --short -- internal/svcgen cmd/olmr-netctl ../deploy
+ M cmd/olmr-netctl/main.go
+?? internal/svcgen/
+exit=0
+
+$ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./internal/svcgen/ ./cmd/olmr-netctl/
+exit=0
+
+$ GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build ./internal/svcgen/ ./cmd/olmr-netctl/
+exit=0
+
+$ go test ./... -count=1
+?   	neko-olmr/go	[no test files]
+# neko-olmr/go/internal/ctrlapi
+internal/ctrlapi/server.go:176:4: s.registerRoutes undefined (type *Server has no field or method registerRoutes)
+?   	neko-olmr/go/cmd/olmr-netctl	[no test files]
+ok  	neko-olmr/go/internal/backendmgr	0.343s
+ok  	neko-olmr/go/internal/constants	0.004s
+ok  	neko-olmr/go/internal/ctlclient	0.212s
+FAIL	neko-olmr/go/internal/ctrlapi [build failed]
+ok  	neko-olmr/go/internal/genconfig	0.019s
+ok  	neko-olmr/go/internal/ipcheck	0.385s
+ok  	neko-olmr/go/internal/linkparser	0.012s
+ok  	neko-olmr/go/internal/log	0.023s
+ok  	neko-olmr/go/internal/nodeguard	0.098s
+ok  	neko-olmr/go/internal/preflight	0.049s
+ok  	neko-olmr/go/internal/process	0.562s
+ok  	neko-olmr/go/internal/registry	0.031s
+ok  	neko-olmr/go/internal/service	0.010s
+ok  	neko-olmr/go/internal/settings	0.008s
+ok  	neko-olmr/go/internal/store	0.018s
+ok  	neko-olmr/go/internal/subscriptions	0.026s
+ok  	neko-olmr/go/internal/supervisor	0.028s
+ok  	neko-olmr/go/internal/svcgen	0.085s
+FAIL
+exit=1

@@ -169,7 +169,7 @@ draft 已定前提（本计划直接消费，不再重问）：D8 语言分工�
 
 ### Wave 2 — 控制面 HTTP 骨架 + 中间件 + registry/settings/action + 数据面桥
 
-- [ ] 2. `cmd/olmr-gateway` + `internal/ctrlapi`（server/middleware/router/bridge）+ `/api/ui/registry`、`/api/ui/settings`、`/api/ui/action` 原生 + 16 条数据面代理
+- [x] 2. `cmd/olmr-gateway` + `internal/ctrlapi`（server/middleware/router/bridge）+ `/api/ui/registry`、`/api/ui/settings`、`/api/ui/action` 原生 + 16 条数据面代理
   - What to do:
     - 新建 `go/cmd/olmr-gateway/main.go`：flag `--config`（默认 `GATEWAY_REGISTRY` 或 `./gateway/registry.json`）、`--port`（默认 `GATEWAY_PORT`/8100）、`--bind`（默认 `GATEWAY_BIND_HOST`/`127.0.0.1`）、`--webui`（可选，T5 消费）、`--data-plane-url`（默认 `OLMR_DATA_PLANE_URL`）；`Load` registry → `settings.ApplyPersisted` → `AcquireLock`（失败则只读模式，日志警告）→ 监听；`/health` → 200 `{"ok": true, "service": "olmr-gateway", "impl": "go", "version": "..."}`。
     - 新建 `go/internal/ctrlapi/server.go`（`type Server struct { Reg *registry.Registry; Cfg Config; Hooks settings.Hooks; DataPlane *url.URL; ... }`、`Handler() http.Handler`、`Run(ctx) error`）与 `router.go`（显式路由表，Go 1.22 `ServeMux` 模式：`GET /api/ui/registry` 等；45 条逐一注册，未实现 handler 的路由表外 → 404 `{"error": "not found"}`）。

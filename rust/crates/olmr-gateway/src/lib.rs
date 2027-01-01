@@ -4,9 +4,11 @@
 //! - 路由字段逐项对齐 `gateway/gateway.py`（`index` / `health` / `openai_models`
 //!   / `model_card` / `_etag_json`）与 `gateway/gp_scope.py`。
 
+pub mod chat_proxy;
 pub mod cli;
 pub mod errors;
 pub mod etag;
+pub mod gzip;
 pub mod model_card;
 pub mod overview;
 pub mod proxy;
@@ -16,7 +18,7 @@ pub mod upstream;
 use axum::extract::State;
 use axum::http::{header, HeaderMap};
 use axum::response::Response;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use olmr_registry::RegistryStore;
 use serde_json::{json, Value};
@@ -70,6 +72,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/", get(index))
         .route("/health", get(health))
         .route("/v1/models", get(v1_models))
+        .route("/v1/chat/completions", post(chat_proxy::chat_completions))
         .route("/ui", get(static_ui::ui_index))
         .route("/ui/", get(static_ui::ui_index))
         .route("/ui/assets/{*path}", get(static_ui::ui_asset))
@@ -137,7 +140,7 @@ async fn v1_models(State(state): State<AppState>, headers: HeaderMap) -> Respons
     let inm = headers
         .get(header::IF_NONE_MATCH)
         .and_then(|v| v.to_str().ok());
-    etag::json_response(&payload, inm)
+    etag::json_response_gz(&payload, &headers, inm)
 }
 
 /// 启动时读取 `GATEWAY_NAME`（缺省 `NekoOLMR`，空串保留，同 Python `os.environ.get`）。

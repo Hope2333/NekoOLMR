@@ -172,7 +172,7 @@ P1.1 `rust-gateway-skeleton` 已把 Rust 只读面落地（`/health`、`/`、`/v
 
 ### Wave 3 — 非流式 `/v1/chat/completions` + 共享 gzip/ETag 对齐
 
-- [ ] 3. `src/gzip.rs` + `src/chat_proxy.rs`（非流式）+ 路由注册 + 单测
+- [x] 3. `src/gzip.rs` + `src/chat_proxy.rs`（非流式）+ 路由注册 + 单测
   - What to do:
     - 新建 `rust/crates/olmr-gateway/src/gzip.rs`：`pub const GZIP_MIN_BYTES: usize = 1024;`；`pub fn accepts_gzip(headers: &HeaderMap) -> bool`（`accept-encoding` 小写含 `gzip`）；`pub fn gzip_bytes(body: &[u8]) -> Vec<u8>`（`flate2::write::GzEncoder` `Compression::default()`）；`pub fn json_response(status: StatusCode, value: &Value, req_headers: &HeaderMap, etag: Option<&str>) -> Response`（紧凑序列化 → `etag` 有值先按未压缩字节算并放 `ETag` 头（304 路径沿用 `etag::is_not_modified` 由调用方处理）→ `accepts_gzip && len > 1024` 时压缩 + `content-encoding: gzip` + `vary: accept-encoding` → `content-type: application/json`）。`overview.rs:29` 的 `GZIP_MIN_BYTES` 与 `:199-213` 的内联压缩改为调用 `gzip::accepts_gzip`/`gzip::gzip_bytes`（ETag 仍基于未压缩字节，`gzip` 探针不回归）；`etag::json_response`（`etag.rs:50`）增加带 gzip 的变体（如 `pub fn json_response_gz(data: &Value, req_headers: &HeaderMap, if_none_match: Option<&str>) -> Response`），`/v1/models` 改用它（304 空体不带 `content-encoding`）。
     - 新建 `rust/crates/olmr-gateway/src/chat_proxy.rs`：`pub async fn chat_completions(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response`：

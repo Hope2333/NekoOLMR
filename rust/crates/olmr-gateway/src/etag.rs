@@ -6,8 +6,9 @@
 //! - `If-None-Match` 与 ETag 精确串相等 → 304 空体 + 保留 `ETag` 头；
 //!   否则 200 `application/json` + `ETag`。
 
+use crate::gzip;
 use axum::body::Body;
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
 use serde_json::Value;
 use sha1::{Digest, Sha1};
@@ -50,6 +51,22 @@ pub fn respond(body: &[u8], if_none_match: Option<&str>) -> Response {
 pub fn json_response(data: &Value, if_none_match: Option<&str>) -> Response {
     let body = serde_json::to_vec(data).expect("serde_json::Value 序列化不会失败");
     respond(&body, if_none_match)
+}
+
+/// JSON → 紧凑字节 → 弱 ETag（按未压缩字节计算）+ 条件 gzip
+/// （对齐 Python `_etag_json` 在 GZipMiddleware 之前算 ETag）。
+/// 304 分支：空体、保留 `ETag`、不带 `content-encoding`。
+pub fn json_response_gz(data: &Value, req_headers: &HeaderMap, if_none_match: Option<&str>) -> Response {
+    let body = serde_json::to_vec(data).expect("serde_json::Value 序列化不会失败");
+    let etag = weak_etag(&body);
+    let etag_value = HeaderValue::from_str(&etag).expect("etag 是 ASCII");
+    if is_not_modified(if_none_match, &etag) {
+        let mut res = Response::new(Body::empty());
+        *res.status_mut() = StatusCode::NOT_MODIFIED;
+        res.headers_mut().insert(header::ETAG, etag_value);
+        return res;
+    }
+    gzip::bytes_response(StatusCode::OK, &body, req_headers, Some(&etag))
 }
 
 #[cfg(test)]
