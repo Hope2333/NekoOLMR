@@ -338,6 +338,19 @@ impl LimitManager {
         Self::with_clocks(state_path, monotonic_clock(), wall_clock(), monotonic_clock())
     }
 
+    /// 构造但不执行 `load()`（main 显式 `load()`；避免构造/显式 load 双读）。
+    pub fn new_deferred(state_path: Option<PathBuf>) -> Self {
+        Self {
+            buckets: Mutex::new(HashMap::new()),
+            cooldowns: Mutex::new(HashMap::new()),
+            state_path: resolve_state_path(state_path),
+            clock: monotonic_clock(),
+            wall: wall_clock(),
+            throttle: monotonic_clock(),
+            last_persist: Mutex::new(None),
+        }
+    }
+
     /// 注入内部时钟（窗口/冷却）；墙钟与节流钟取默认。
     pub fn with_clock(state_path: Option<PathBuf>, clock: Clock) -> Self {
         Self::with_clocks(state_path, clock, wall_clock(), monotonic_clock())

@@ -227,6 +227,89 @@ pub fn authored_upstream_error(
     (StatusCode::SERVICE_UNAVAILABLE, retry_header, body)
 }
 
+/// 429 本地桶限流（对齐 `gateway/gateway.py:2138` `_authored_local_rate_limit`）。
+///
+/// 返回 `(429, Retry-After 头, JSON body)`；`Retry-After = max(1, int(wait_s + 0.999))`。
+pub fn authored_local_rate_limit(
+    name: &str,
+    wait_s: f64,
+) -> (StatusCode, HeaderValue, Value) {
+    let wait = if wait_s.is_finite() { wait_s.max(0.0) } else { 0.0 };
+    let retry_round = (wait * 1000.0).round() / 1000.0;
+    let body = json!({
+        "error": {
+            "message": format!("local rate limit (provider: {name})"),
+            "type": "neko.local_rate_limit",
+            "code": 429,
+            "neko": {
+                "local_rate_limit": {
+                    "provider": name,
+                    "retry_after_s": retry_round,
+                }
+            }
+        }
+    });
+    let secs = if wait_s.is_finite() {
+        ((wait_s + 0.999) as i64).max(1)
+    } else {
+        1
+    };
+    let header = HeaderValue::from_str(&secs.to_string()).expect("整秒是 ASCII");
+    (StatusCode::TOO_MANY_REQUESTS, header, body)
+}
+
+/// 503 重试预算耗尽（对齐 `gateway/gateway.py:2953` `_authored_budget_exhausted`）。
+///
+/// 返回 `(503, Retry-After: 2, JSON body)`；body 键序 `type` → `neko` → `message`。
+pub fn authored_budget_exhausted(
+    cls: &str,
+    name: &str,
+    upstream: Option<&str>,
+    attempts: u32,
+    wall_s: f64,
+    max_wall_s: f64,
+    waves: u32,
+) -> (StatusCode, Option<HeaderValue>, Value) {
+    let wall_round = (wall_s * 100.0).round() / 100.0;
+    let max_wall_json = if !(max_wall_s.is_finite()) || max_wall_s <= 0.0 {
+        Value::Null
+    } else if max_wall_s.fract() == 0.0 {
+        json!(max_wall_s as i64)
+    } else {
+        json!(max_wall_s)
+    };
+    let max_wall_display = if !(max_wall_s.is_finite()) || max_wall_s <= 0.0 {
+        "∞".to_string()
+    } else if max_wall_s.fract() == 0.0 {
+        format!("{}", max_wall_s as i64)
+    } else {
+        format!("{max_wall_s}")
+    };
+    let upstream_json = match upstream {
+        Some(u) => json!(u),
+        None => Value::Null,
+    };
+    let body = json!({
+        "error": {
+            "type": "neko.retry_budget_exhausted",
+            "neko": {
+                "class": cls,
+                "attempts": attempts,
+                "wall_s": wall_round,
+                "max_wall_s": max_wall_json,
+                "waves": waves,
+                "provider": name,
+                "upstream_model": upstream_json,
+            },
+            "message": format!(
+                "重试预算耗尽（{wall_s:.1}s / {max_wall_display}s，{waves} 波）；请降低并发或调高 retry.budget.max_wall_s"
+            ),
+        }
+    });
+    let header = HeaderValue::from_static("2");
+    (StatusCode::SERVICE_UNAVAILABLE, Some(header), body)
+}
+
 /// 传输层失败文案（对齐 `gateway/gateway.py:2550` `_transport_error` 的
 /// `{name} 不可达（{where}）：…` 形状；`detail` 由调用方给出
 /// `type(exc).__name__: exc` 部分）。

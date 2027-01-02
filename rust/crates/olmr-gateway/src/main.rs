@@ -53,7 +53,9 @@ async fn main() {
 
     let gateway_name = gateway_name_from_env();
     let state = AppState::new(store, gateway_name);
-    let app = build_router(state);
+    // P1.4 T3：启动时加载限流/冷却持久化状态。
+    state.limits.load();
+    let app = build_router(state.clone());
 
     let addr = format!("{}:{}", cfg.host, cfg.port);
     let listener = match tokio::net::TcpListener::bind(&addr).await {
@@ -67,10 +69,12 @@ async fn main() {
         "olmr-gateway: listening on http://{addr} (registry={})",
         cfg.registry.display()
     );
-    if let Err(e) = axum::serve(listener, app)
+    let serve_result = axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
-        .await
-    {
+        .await;
+    // P1.4 T3：退出前刷盘并关闭限流状态。
+    state.limits.close();
+    if let Err(e) = serve_result {
         eprintln!("olmr-gateway: 服务异常退出: {e}");
         std::process::exit(1);
     }

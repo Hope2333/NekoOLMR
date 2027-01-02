@@ -373,6 +373,7 @@ fn build_registry(mock_addr: SocketAddr, key_path: &str) -> String {
                 "key_path": key_path,
                 "provider_display_name": "Mock Provider",
                 "proxy_mode": "direct",
+                "retry": {"max": 0},
                 "models": default_models(),
             }
         },

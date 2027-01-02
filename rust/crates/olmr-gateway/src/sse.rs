@@ -15,7 +15,6 @@
 //! 转发不经 `gzip.rs`：响应头 `content-type: text/event-stream; charset=utf-8`、
 //! `cache-control: no-cache`，无 `content-encoding` / `content-length` / ETag。
 
-use crate::errors;
 use crate::proxy::ProxyPlan;
 use crate::upstream::{self, Route};
 use crate::AppState;
@@ -202,55 +201,6 @@ impl LineBuffer {
 // 转发器
 // ---------------------------------------------------------------------------
 
-fn json_response(status: u16, value: &Value) -> Response {
-    let body = serde_json::to_vec(value).expect("serde_json::Value 序列化不会失败");
-    let mut res = Response::new(Body::from(body));
-    *res.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    res.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/json"),
-    );
-    res
-}
-
-/// 上游非 2xx 错误体裁决（与 T3 非流式同一规则）：
-/// `429/5xx` → 自撰 503 `neko.upstream_error`（attempts=1，可选 `Retry-After`）；
-/// `401/403` 与其余 `>=400` → `json_error_response`。
-fn upstream_error_response(
-    route: &Route,
-    status: u16,
-    raw: &[u8],
-    up_headers: &HeaderMap,
-) -> Response {
-    if status == 429 || (500..=599).contains(&status) {
-        let text = String::from_utf8_lossy(raw).to_string();
-        let cls = if status == 429 {
-            "rate_limit"
-        } else {
-            errors::classify(status, &text)
-        };
-        let ra = if cls == "rate_limit" {
-            errors::retry_after_s(up_headers)
-        } else {
-            None
-        };
-        let (code, retry_header, val) = errors::authored_upstream_error(
-            cls,
-            &route.name,
-            Some(&route.upstream),
-            &text,
-            1,
-            ra,
-        );
-        let mut res = json_response(code.as_u16(), &val);
-        if let Some(h) = retry_header {
-            res.headers_mut().insert(header::RETRY_AFTER, h);
-        }
-        return res;
-    }
-    errors::json_error_response(raw, status)
-}
-
 fn read_timeout_of(timeout_s: f64) -> Duration {
     let secs = if timeout_s.is_finite() && timeout_s > 0.0 {
         timeout_s
@@ -319,6 +269,9 @@ async fn relay_task(mut resp: reqwest::Response, tx: FrameSender, read_timeout: 
 }
 
 /// `stream:true` 流式转发入口（`chat_proxy.rs` 分支调用）。
+///
+/// P1.4 T3：开流前错误路径接入策略引擎重试循环（429/5xx 重试 / 换后端 / 冷却 /
+/// 413 压缩 / 本地桶）；拿到 2xx 后才进入逐帧转发。
 pub async fn chat_stream(
     state: AppState,
     _req_headers: HeaderMap,
@@ -326,69 +279,102 @@ pub async fn chat_stream(
     route: Route,
     plan: ProxyPlan,
 ) -> Response {
-    let mut payload = body;
-    if let Some(obj) = payload.as_object_mut() {
-        obj.insert("model".to_string(), Value::String(route.upstream.clone()));
-    }
-    let url = format!("{}/chat/completions", upstream::base_url(&route.cfg));
-    let mut req_headers: Vec<(String, String)> = Vec::new();
-    if let Some(auth) = upstream::auth_header(&route.cfg) {
-        req_headers.push(("Authorization".to_string(), auth));
-    }
+    let raw_model = body
+        .get("model")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let global_mode = {
+        let reg = state.store.current();
+        reg.data()
+            .get("settings")
+            .and_then(|s| s.get("net_proxy_mode"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("inherit")
+            .to_string()
+    };
     let timeout = upstream::upstream_timeout_s();
-    let pool = state.pool.clone();
-    let bypass = state.bypass.clone();
-    // `stream=true` 池条目，独立于非流式；on_error 仅连接级失败后代理重试一次。
-    let upstream_res = upstream::with_proxy_fallback(
-        &pool,
-        &plan,
-        &bypass,
-        &route.name,
-        timeout,
-        true,
-        |entry| {
-            let url = url.clone();
-            let payload = payload.clone();
-            let req_headers = req_headers.clone();
-            async move { upstream::open_stream(&entry, &url, &payload, &req_headers, timeout).await }
-        },
-    )
-    .await;
-
-    let resp = match upstream_res {
-        Ok(r) => r,
-        Err(err) => {
-            let detail = err.detail().to_string();
-            return errors::backend_unavailable(errors::transport_error(
+    let st = state.clone();
+    let attempt_fn = move |route: Route, plan: ProxyPlan, payload: Value| {
+        let st = st.clone();
+        async move {
+            let url = format!("{}/chat/completions", upstream::base_url(&route.cfg));
+            let mut req_headers: Vec<(String, String)> = Vec::new();
+            if let Some(auth) = upstream::auth_header(&route.cfg) {
+                req_headers.push(("Authorization".to_string(), auth));
+            }
+            let pool = st.pool.clone();
+            let bypass = st.bypass.clone();
+            // `stream=true` 池条目，独立于非流式；on_error 仅连接级失败后代理重试一次。
+            let upstream_res = upstream::with_proxy_fallback(
+                &pool,
+                &plan,
+                &bypass,
                 &route.name,
-                plan.proxy.as_deref(),
-                &detail,
-            ));
+                timeout,
+                true,
+                |entry| {
+                    let url = url.clone();
+                    let payload = payload.clone();
+                    let req_headers = req_headers.clone();
+                    async move {
+                        upstream::open_stream(&entry, &url, &payload, &req_headers, timeout).await
+                    }
+                },
+            )
+            .await;
+            match upstream_res {
+                Err(e) => Err(e),
+                Ok(resp) => {
+                    let status = resp.status().as_u16();
+                    let up_headers = resp.headers().clone();
+                    if (200..300).contains(&status) {
+                        Ok(crate::retry::AttemptItem::Success {
+                            status,
+                            headers: up_headers,
+                            body: resp,
+                            usage_tokens: None,
+                        })
+                    } else {
+                        match tokio::time::timeout(read_timeout_of(timeout), resp.bytes()).await {
+                            Ok(Ok(b)) => Ok(crate::retry::AttemptItem::Error {
+                                status,
+                                headers: up_headers,
+                                body: b.to_vec(),
+                            }),
+                            Ok(Err(e)) => Err(upstream::UpstreamError::Read {
+                                detail: format!("ReadError: {e}"),
+                            }),
+                            Err(_) => Err(upstream::UpstreamError::Read {
+                                detail: "ReadTimeout: upstream error body read timed out".to_string(),
+                            }),
+                        }
+                    }
+                }
+            }
         }
     };
-
-    let status = resp.status().as_u16();
-    if !(200..300).contains(&status) {
-        let up_headers = resp.headers().clone();
-        let raw = match tokio::time::timeout(read_timeout_of(timeout), resp.bytes()).await {
-            Ok(Ok(b)) => b.to_vec(),
-            Ok(Err(e)) => {
-                return errors::backend_unavailable(errors::transport_error(
-                    &route.name,
-                    plan.proxy.as_deref(),
-                    &format!("ReadError: {e}"),
-                ));
-            }
-            Err(_) => {
-                return errors::backend_unavailable(errors::transport_error(
-                    &route.name,
-                    plan.proxy.as_deref(),
-                    "ReadTimeout: upstream error body read timed out",
-                ));
-            }
-        };
-        return upstream_error_response(&route, status, &raw, &up_headers);
-    }
+    let outcome = crate::retry::run_retry_loop::<reqwest::Response, _, _>(
+        &state,
+        &raw_model,
+        route,
+        plan,
+        body,
+        timeout,
+        true,
+        false,
+        &global_mode,
+        attempt_fn,
+    )
+    .await;
+    let out = match outcome {
+        Ok(o) => o,
+        Err(resp) => return resp,
+    };
+    let status = out.status;
+    let resp = out.body;
 
     let read_timeout = read_timeout_of(timeout);
     let (tx, rx) = mpsc::channel::<Result<Bytes, Infallible>>(16);

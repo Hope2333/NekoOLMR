@@ -150,7 +150,7 @@ P1.1 `rust-gateway-skeleton` 已把 Rust 只读面落地（`/health`、`/`、`/v
 
 ### Wave 3 — 重试循环接线（非流式 + 流式）：策略裁决/换后端/冷却/413/transport retry/429 不变式
 
-- [ ] 3. `src/retry.rs` + `chat_proxy.rs`/`sse.rs` 接入 + 单测/集成测试
+- [x] 3. `src/retry.rs` + `chat_proxy.rs`/`sse.rs` 接入 + 单测/集成测试
   - What to do:
     - 新建 `rust/crates/olmr-gateway/src/retry.rs`：
       - 配置合并：`pub fn retry_cfg(cfg: &Value, policy_global: &Value) -> Value`（全局 `policy_global.retry` 为底、provider `retry` 覆盖标量、`on` 按类整表替换，对齐 `gateway/gateway.py:2615` `_global_retry_cfg`）；`pub fn limits_cfg(cfg: &Value, policy_global: &Value) -> (u32,u32,u32)`（`cfg.limits` 否则 `policy_global.limits`，缺省 0）。

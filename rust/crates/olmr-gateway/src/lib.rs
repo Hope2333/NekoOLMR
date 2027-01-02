@@ -15,6 +15,7 @@ pub mod model_card;
 pub mod overview;
 pub mod policy;
 pub mod proxy;
+pub mod retry;
 pub mod sse;
 pub mod static_ui;
 pub mod upstream;
@@ -42,6 +43,10 @@ pub struct AppState {
     pub pool: Arc<upstream::UpstreamPool>,
     /// on_error 代理重试计数（P1.2 T2）。
     pub bypass: Arc<proxy::BypassCounter>,
+    /// 限流/冷却管理器（P1.4 T3；main 启动显式 load、退出 close）。
+    pub limits: Arc<limits::LimitManager>,
+    /// 策略共享状态（冷却/黑名单/通知/延迟环形缓冲/限流命中计数）。
+    pub policy_state: Arc<retry::PolicyState>,
 }
 
 impl AppState {
@@ -65,6 +70,8 @@ impl AppState {
             started_at: Instant::now(),
             pool: Arc::new(upstream::UpstreamPool::new()),
             bypass: Arc::new(proxy::BypassCounter::new()),
+            limits: Arc::new(limits::LimitManager::new_deferred(None)),
+            policy_state: Arc::new(retry::PolicyState::new()),
         }
     }
 }

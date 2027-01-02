@@ -18,7 +18,7 @@ use crate::upstream::{self, RouteError};
 use crate::AppState;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use serde_json::Value;
 
@@ -93,17 +93,6 @@ fn legacy_proxy(cfg: &Value) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-fn json_response(status: StatusCode, value: &Value) -> Response {
-    let body = serde_json::to_vec(value).expect("serde_json::Value 序列化不会失败");
-    let mut res = Response::new(axum::body::Body::from(body));
-    *res.status_mut() = status;
-    res.headers_mut().insert(
-        header::CONTENT_TYPE,
-        axum::http::HeaderValue::from_static("application/json"),
-    );
-    res
-}
-
 /// `POST /v1/chat/completions`（非流式转发；`stream:true` 留 T4 占位 501）。
 pub async fn chat_completions(
     State(state): State<AppState>,
@@ -173,97 +162,87 @@ async fn chat_completions_inner(
         return crate::sse::chat_stream(state.clone(), headers.clone(), value, route, plan).await;
     }
 
-    // 7. 非流式转发（单次尝试基线）
-    let mut payload = value.clone();
-    if let Some(obj) = payload.as_object_mut() {
-        obj.insert("model".to_string(), Value::String(route.upstream.clone()));
-    }
-    let url = format!("{}/chat/completions", upstream::base_url(&route.cfg));
-    let mut req_headers: Vec<(String, String)> = Vec::new();
-    if let Some(auth) = upstream::auth_header(&route.cfg) {
-        req_headers.push(("Authorization".to_string(), auth));
-    }
-    let timeout = upstream::upstream_timeout_s();
-    let pool = state.pool.clone();
-    let bypass = state.bypass.clone();
-    let upstream_res = upstream::with_proxy_fallback(
-        &pool,
-        &plan,
-        &bypass,
-        &route.name,
-        timeout,
-        false,
-        |entry| {
-            let url = url.clone();
-            let payload = payload.clone();
-            let req_headers = req_headers.clone();
-            async move { upstream::post_json(&entry, &url, &payload, &req_headers, timeout).await }
-        },
-    )
-    .await;
-
-    let resp = match upstream_res {
-        Ok(r) => r,
-        Err(err) => {
-            let detail = err.detail().to_string();
-            return errors::backend_unavailable(errors::transport_error(
+    // 7. 非流式转发（P1.4 T3：策略引擎重试循环；429/5xx 终态 503 neko.upstream_error）
+    let state_for_attempt = state.clone();
+    let timeout_s = upstream::upstream_timeout_s();
+    let attempt_fn = move |route: upstream::Route,
+                           plan: proxy::ProxyPlan,
+                           payload: Value| {
+        let st = state_for_attempt.clone();
+        async move {
+            let url = format!("{}/chat/completions", upstream::base_url(&route.cfg));
+            let mut req_headers: Vec<(String, String)> = Vec::new();
+            if let Some(auth) = upstream::auth_header(&route.cfg) {
+                req_headers.push(("Authorization".to_string(), auth));
+            }
+            let pool = st.pool.clone();
+            let bypass = st.bypass.clone();
+            let res = upstream::with_proxy_fallback(
+                &pool,
+                &plan,
+                &bypass,
                 &route.name,
-                plan.proxy.as_deref(),
-                &detail,
-            ));
+                timeout_s,
+                false,
+                |entry| {
+                    let url = url.clone();
+                    let payload = payload.clone();
+                    let req_headers = req_headers.clone();
+                    async move {
+                        upstream::post_json(&entry, &url, &payload, &req_headers, timeout_s).await
+                    }
+                },
+            )
+            .await;
+            match res {
+                Err(e) => Err(e),
+                Ok(resp) => {
+                    let status = resp.status;
+                    if (200..300).contains(&status) {
+                        let usage = crate::retry::usage_tokens_from_body(&resp.body);
+                        Ok(crate::retry::AttemptItem::Success {
+                            status,
+                            headers: resp.headers.clone(),
+                            body: resp,
+                            usage_tokens: Some(usage),
+                        })
+                    } else {
+                        Ok(crate::retry::AttemptItem::Error {
+                            status,
+                            headers: resp.headers.clone(),
+                            body: resp.body,
+                        })
+                    }
+                }
+            }
         }
     };
-
-    let status = resp.status;
-    let raw = resp.body;
-    let up_headers = resp.headers;
-
+    let outcome = crate::retry::run_retry_loop::<upstream::PostResponse, _, _>(
+        state,
+        raw_model,
+        route,
+        plan,
+        value.clone(),
+        timeout_s,
+        false,
+        false,
+        global_mode,
+        attempt_fn,
+    )
+    .await;
+    let out = match outcome {
+        Ok(o) => o,
+        Err(resp) => return resp,
+    };
     // 2xx：JSON 对象原样回传（紧凑重序列化、键序保持）；非 JSON → 502
-    if (200..300).contains(&status) {
-        return match serde_json::from_slice::<Value>(&raw) {
-            Ok(data) => gzip::json_response(
-                StatusCode::from_u16(status).unwrap_or(StatusCode::OK),
-                &data,
-                headers,
-                None,
-            ),
-            Err(_) => errors::non_json_upstream(),
-        };
+    let raw = out.body.body;
+    match serde_json::from_slice::<Value>(&raw) {
+        Ok(data) => gzip::json_response(
+            StatusCode::from_u16(out.status).unwrap_or(StatusCode::OK),
+            &data,
+            headers,
+            None,
+        ),
+        Err(_) => errors::non_json_upstream(),
     }
-
-    // 429 / 5xx：绝不透传，网关自撰 503（attempts=1）
-    if status == 429 || (500..=599).contains(&status) {
-        let text = String::from_utf8_lossy(&raw).to_string();
-        let cls = if status == 429 {
-            "rate_limit"
-        } else {
-            errors::classify(status, &text)
-        };
-        let ra = if cls == "rate_limit" {
-            errors::retry_after_s(&up_headers)
-        } else {
-            None
-        };
-        let (code, retry_header, val) = errors::authored_upstream_error(
-            cls,
-            &route.name,
-            Some(&route.upstream),
-            &text,
-            1,
-            ra,
-        );
-        let mut res = json_response(code, &val);
-        if let Some(h) = retry_header {
-            res.headers_mut().insert(header::RETRY_AFTER, h);
-        }
-        return res;
-    }
-
-    // 401/403 原样透传；其余 4xx 同为 json_error_response 规则
-    if status == 401 || status == 403 || status >= 400 {
-        return errors::json_error_response(&raw, status);
-    }
-
-    // 其它非 2xx（如 3xx）：按错误体规则处理
-    errors::json_error_response(&raw, status)
 }
