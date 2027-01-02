@@ -1,0 +1,13 @@
+F1 Plan compliance — 2027-01-02T12:41:48Z
+todos: 5 done / 0 open
+commits:
+9ee67e2 feat(conformance): P1.4 策略/重试/限流接线验收 + 文档/证据（P1.4 T5）
+5cd9e91 feat(rust): hedge/adaptive 对冲 + 重试预算执行（P1.4 T4）
+d420a10 feat(rust): 重试循环接线（策略裁决/换后端/冷却/413/transport retry/本地桶）（P1.4 T3）
+bdf3728 feat(rust): 本地限流桶 rpm/tpm/并发 + cooldown + 持久化（P1.4 T2）
+14f7ce2 feat(rust,go): P1.2 T5 14探针全绿+文档；P1.4 T1 bluegraph/policy；P2.3 T4 config/blueprints/catalog/about；P2.4 T1 capabilities
+7a48a7e feat(rust,go): P1.2 T2 upstream.rs+reqwest 池化；P2.2 T2 supervisor/service/backendmgr；P2.3 T1 registry+settings+goldens；sync_opencode 新 schema 兼容（26 passed）；P1.4/P2.4 计划
+forbidden files diff (should be empty):
+(gateway/registry.json pre-existing M untouched)
+OLMR_EDGE in rust code (rs files):
+  (none in .rs; README non-goal mentions only: 3)

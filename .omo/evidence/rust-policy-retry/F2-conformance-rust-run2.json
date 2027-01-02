@@ -1,0 +1,430 @@
+{
+  "impl": "rust",
+  "base": "http://127.0.0.1:8199",
+  "started_at": "2027-01-02T12:40:31Z",
+  "elapsed_seconds": 2.92,
+  "probes": [
+    {
+      "id": "health",
+      "method": "GET",
+      "path": "/health",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "root",
+      "method": "GET",
+      "path": "/",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "keys",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "v1_models",
+      "method": "GET",
+      "path": "/v1/models",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema_items:data:model-card",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "object",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "ui_overview",
+      "method": "GET",
+      "path": "/api/ui/overview",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:overview",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "etag_304",
+      "method": "GET",
+      "path": "/v1/models",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "etag.header",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "etag.304_status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "etag.304_empty_body",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "gzip",
+      "method": "GET",
+      "path": "/api/ui/overview",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "gzip.content_encoding",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "gzip.decompress",
+          "ok": true,
+          "detail": "解压成功"
+        },
+        {
+          "name": "gzip.json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:overview",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "error_unknown_model",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 404,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:error",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "fields",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "error_bad_json",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 400,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:error",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "fields",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "sse_ok",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.content_type",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.data_json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.min_data_frames",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.require_done",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.error_frames",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_429",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 503,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:error",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "fields",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_500",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 503,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:error",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "fields",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_hang",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 503,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:error",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "fields",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_slow",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "keys",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_cut",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.content_type",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.data_json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.min_data_frames",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.require_done",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.require_error_frame",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.error_frames",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "total": 14,
+    "passed": 14,
+    "failed": 0,
+    "skipped": 0
+  }
+}

@@ -1,0 +1,13 @@
+F2 Reproducible green — 2027-01-02T12:41:48Z
+cargo test --workspace: 18 suites ok, 0 FAILED
+cargo release build: rc=0 (see /tmp/f2-build.txt)
+conformance rust run1: {'total': 14, 'passed': 14, 'failed': 0, 'skipped': 0}
+conformance rust run2: {'total': 14, 'passed': 14, 'failed': 0, 'skipped': 0}
+conformance python: {'total': 14, 'passed': 14, 'failed': 0, 'skipped': 0}
+check.sh: RUST CHECK OK
+pytest: 94 passed, 1 warning in 0.41s
+check_contract ok: True
+replay_diff: rc=0
+full 22 failed set: ['net_status', 'ui_analysis', 'ui_billing', 'ui_metrics', 'ui_metrics_history', 'ui_settlement', 'ui_storage', 'v1beta_models']
+residual: ss 8199 = none; pgrep olmr-gateway = none
+RSS: RSS_KIB=5292 limit 98304 KiB
