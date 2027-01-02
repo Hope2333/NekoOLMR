@@ -1,0 +1,131 @@
+# P2.2 T5 evidence — 六目标构建矩阵 + 全量回归 + 证据落盘（收尾门禁）
+date=2027-01-02T13:52:09+08:00
+repo=/home/miao/Projects/NekoOLMR
+head=7b873fd
+note=gateway/registry.json 在本轮开始前即为已修改状态（计划 §baseline_commit 注明"证据采集时为已修改状态，不得触碰"，mtime 2026-12-28，早于 P2.2 T1 开工）；本任务未触碰、未改。
+note2=P2.2 T1–T4 已提交（7a48a7e T1 / 87a7907 T2 / 8b87023 T3 / 87a7907·8b87023 T4）；go/ 工作区当前 clean（见 §10）。
+note3=仓内现含 P2.3 后续新增包（about/bluegraph/…/webui），`go build ./...` 与 `go test ./...` 按当前全仓口径执行。
+
+### 1) go vet ./...（全仓）
+$ cd go && go vet ./...
+(无输出)
+exit=0
+
+### 2) go test ./... -count=1（全仓，30 个测试包全绿）
+$ cd go && go test ./... -count=1
+?   	neko-olmr/go	[no test files]
+?   	neko-olmr/go/cmd/olmr-gateway	[no test files]
+?   	neko-olmr/go/cmd/olmr-netctl	[no test files]
+ok  	neko-olmr/go/internal/about	0.018s
+ok  	neko-olmr/go/internal/backendmgr	0.345s
+ok  	neko-olmr/go/internal/bluegraph	0.004s
+ok  	neko-olmr/go/internal/blueprints	0.004s
+ok  	neko-olmr/go/internal/capabilities	0.005s
+ok  	neko-olmr/go/internal/catalog	0.009s
+ok  	neko-olmr/go/internal/configapi	0.008s
+ok  	neko-olmr/go/internal/constants	0.003s
+ok  	neko-olmr/go/internal/ctlclient	0.208s
+ok  	neko-olmr/go/internal/ctrlapi	0.270s
+ok  	neko-olmr/go/internal/degenerate	0.009s
+ok  	neko-olmr/go/internal/genconfig	0.022s
+ok  	neko-olmr/go/internal/gp	0.013s
+ok  	neko-olmr/go/internal/ipcheck	0.385s
+ok  	neko-olmr/go/internal/linkparser	0.012s
+ok  	neko-olmr/go/internal/log	0.027s
+ok  	neko-olmr/go/internal/netlayer	0.527s
+ok  	neko-olmr/go/internal/nodeguard	0.099s
+ok  	neko-olmr/go/internal/platform	0.012s
+ok  	neko-olmr/go/internal/plugins	0.008s
+ok  	neko-olmr/go/internal/policy	0.007s
+ok  	neko-olmr/go/internal/preflight	0.061s
+ok  	neko-olmr/go/internal/process	0.570s
+ok  	neko-olmr/go/internal/proxymode	0.006s
+ok  	neko-olmr/go/internal/registry	0.036s
+ok  	neko-olmr/go/internal/service	0.010s
+ok  	neko-olmr/go/internal/settings	0.007s
+ok  	neko-olmr/go/internal/store	0.020s
+ok  	neko-olmr/go/internal/subscriptions	0.028s
+ok  	neko-olmr/go/internal/supervisor	0.029s
+ok  	neko-olmr/go/internal/svcgen	0.102s
+ok  	neko-olmr/go/internal/teams	0.009s
+ok  	neko-olmr/go/internal/webui	0.011s
+exit=0
+
+### 3) 六目标构建矩阵（CGO_ENABLED=0，linux/darwin/windows × amd64/arm64）
+$ cd go && for os in linux darwin windows; do for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build ./... || exit 1; done; done; echo "6 targets ok"
+6 targets ok
+exit=0
+
+### 4) go list -m all（零新增第三方依赖）
+$ cd go && go list -m all
+neko-olmr/go
+gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405
+gopkg.in/yaml.v3 v3.0.1
+exit=0
+# 说明：唯一直接第三方依赖为 gopkg.in/yaml.v3 v3.0.1；gopkg.in/check.v1 是
+# gopkg.in/yaml.v3 的 go.mod 声明的 test-only 间接依赖（非本仓直接 require，
+# 与 T1/T3/T4 记录及 d176f28 基线同为 3 行，未新增模块）。
+
+### 5) git diff 门禁（Python 侧 / deploy / 契约 / CI 零改动）
+$ git diff --stat -- gateway/ net/ deploy/ contracts/
+ gateway/registry.json | 307 +++++++++++++++++++++++++-------------------------
+ 1 file changed, 153 insertions(+), 154 deletions(-)
+exit=0
+# 唯一 diff 为 gateway/registry.json —— 本轮开始前已存在的修改（见 note；
+# mtime 2026-12-28 18:54，见 T4.txt §10b）。net/、deploy/、contracts/ 零 diff；
+# 本任务未改任何 Python/deploy/契约文件。
+$ git diff --stat -- .github/
+(无输出)
+exit=0
+$ git status --short -- go/
+(无输出)
+exit=0
+
+### 6) pytest 指定集（7 文件，验收口径含 test_netctl_tail.py）
+$ ~/.venvs/neko-test/bin/python -m pytest tests/test_net_process.py tests/test_net_supervisor.py tests/test_net_preflight.py tests/test_netctl.py tests/test_netctl_tail.py tests/test_capabilities.py tests/test_platform_templates.py -q
+.....................................................................    [100%]
+69 passed in 14.63s
+exit=0
+
+### 7) -race（本机可用 → 实跑，不 SKIP）
+# 可用性判定：`go env CGO_ENABLED` = 1，gcc 位于 /usr/bin/gcc（/usr/bin/cc 同）。
+$ cd go && go test -race ./internal/process/... ./internal/supervisor/... ./internal/backendmgr/... ./internal/netlayer/... -count=1
+ok  	neko-olmr/go/internal/process	3.615s
+ok  	neko-olmr/go/internal/supervisor	1.088s
+ok  	neko-olmr/go/internal/backendmgr	2.367s
+ok  	neko-olmr/go/internal/netlayer	1.555s
+exit=0
+
+### 8) QA：证据文件完备性（T1–T5 共 5 件）
+$ ls .omo/evidence/go-process-supervisor/T{1,2,3,4,5}.txt | wc -l
+5（本文件落盘后核验值；落盘前为 4）
+exit=0
+# 退出码行计数（T1..T5 均 ≥1，QA 门"每条命令附退出码"）：T1=7 T2=17 T3=17 T4=19 T5=13
+# （本文件 13 行退出码，即 §1–§10 各命令各一行；此处不用字面词避免自我计数污染）。
+# T3.txt 尾部的 `go test ./...` FAIL 行为 P2.3 T2 进行中的历史快照（HEAD 7a48a7e），
+# 已由 §2 全仓全绿（HEAD 7b873fd）取代，非 T3 自身 QA 失败。
+
+### 9) QA：证据无密钥
+$ grep -rinE "api[_-]?key|secret|token|password" .omo/evidence/go-process-supervisor/
+.omo/evidence/go-process-supervisor/T1.txt:33:#   TestWaitReadySuccessReadsStateSecret, TestWaitReadyTimeoutIsFast,
+exit=0
+# 命中均为：T1.txt:33 的 Go 测试名标识符（TestWaitReadySuccessReadsStateSecret）
+# 与本节（T5）引用的 grep 命令行/被引命中行本身（复核时命中行全部限于
+# 本节引用区域与 T1.txt:33）；无任何密钥/凭据/token 值。
+
+### 10) QA：go.mod / go.sum 无 diff；生产状态目录零写入
+$ git diff --name-only -- go/go.mod go/go.sum
+(无输出)
+exit=0
+$ ls ~/.local/share/neko-olmr/net/run/*.pid 2>/dev/null || echo "no prod pid files"
+no prod pid files
+exit=0
+
+### 11) 验收总览
+- T1–T5 证据文件 = 5（§8）
+- `go vet ./...` + `go test ./... -count=1` 全绿（§1/§2）
+- 六目标循环输出 `6 targets ok`（§3）
+- `go list -m all` 仅 neko-olmr/go + gopkg.in/yaml.v3（check.v1 为 yaml.v3 的 test 间接依赖，已按实际记录，§4）
+- `git diff --stat -- gateway/ net/ deploy/ contracts/` 仅 pre-existing registry.json（计划 §baseline 声明范围外，本任务未触碰）；`.github/` 空（§5）
+- 指定 pytest 7 文件 69 passed（§6）
+- -race 实跑全绿（§7）

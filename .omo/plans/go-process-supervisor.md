@@ -164,7 +164,7 @@ P2.1 `go-net-port` 已交付 `go/` 模块（`internal/process`/`supervisor`/`pre
 
 ### Wave 5 — 跨平台构建矩阵、回归门与证据落盘
 
-- [ ] 5. 六目标构建 + 全量回归 + 证据 `.omo/evidence/go-process-supervisor/T1–T5.txt`
+- [x] 5. 六目标构建 + 全量回归 + 证据 `.omo/evidence/go-process-supervisor/T1–T5.txt`
   - What to do:
     - 运行并落盘证据（每步记录命令、exit code、关键输出）：
       - `T1.txt`：`go vet ./internal/process/...`、`go test ./internal/process/... -count=1`、三目标 `GOOS` 构建；
