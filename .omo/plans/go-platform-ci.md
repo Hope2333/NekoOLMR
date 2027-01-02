@@ -106,7 +106,7 @@ draft 已定前提（本计划直接消费，不再重问）：D4 平台抽象+�
 
 ### Wave 2 — CLI + 本地门禁脚本 + 平台文档（依赖 T1）
 
-- [ ] 2. `cmd/olmr-capctl` + `go/scripts/platform-check.sh` + `go/PLATFORM.md`
+- [x] 2. `cmd/olmr-capctl` + `go/scripts/platform-check.sh` + `go/PLATFORM.md`
   - What to do:
     - 新增 `go/cmd/olmr-capctl/main.go`：`olmr-capctl capabilities [name] [--all] [--json] [--repo-root DIR]`；`--repo-root` 写 `NEKO_REPO_ROOT`（或直接传 `RepoRoot` 选项）；缺省 `--all --json` 打印 `ProbeAll()` 单行 JSON（`json.Marshal`，`SetEscapeHTML(false)`）；非 json 模式打印 `id<TAB>available<TAB>reason<TAB>version` 表格；未知能力名 → stderr + exit 2（**不 panic**）；`--version` 打印 `olmr-capctl <ver>`（读 `net.go` 的版本常量）。**不改** `cmd/olmr-netctl/main.go`。
     - 新增 `go/scripts/platform-check.sh`（`set -euo pipefail`；仿 `rust/scripts/check.sh:1-22`）：① `gofmt -l .` 非空则失败；② `go vet ./...`；③ `go test ./... -count=1`；④ 六目标循环（与 `ci.yml:154-167` 同命令）构建 `./cmd/olmr-netctl` 与 `./cmd/olmr-capctl` 到 `go/dist/<os>_<arch>/`（`dist/` 已被 `go/.gitignore` 忽略）；⑤ stripped-PATH 降级冒烟：`PATH=$EMPTY go run ./cmd/olmr-capctl capabilities --all --json` 必须 exit 0 且 `python3 -c` 断言 JSON 可解析、11 键、每 probe `available==false` 或（linux 且 id==fs_mounts）；⑥ `~/.venvs/neko-test/bin/python tools/compare_capabilities.py --check`（T3 未合入前以 `if [ -f tools/compare_capabilities.py ]` 守卫，T3 合入后必跑）；⑦ `echo "PLATFORM CHECK OK"`。脚本不安装服务、不碰 `~/.local/share/`。
