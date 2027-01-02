@@ -1,0 +1,67 @@
+[T4-build] date=2027-01-02T12:41:27+08:00 repo=60e3d869 go=go version go1.27.5-X:nodwarf5 linux/amd64
+[T4-build] build.sh all run1:
+built dist/nekomo_linux_amd64 goos=linux goarch=amd64 goversion=go1.27.5-X:nodwarf5 tags=none
+built dist/nekomo_linux_arm64 goos=linux goarch=arm64 goversion=go1.27.5-X:nodwarf5 tags=none
+built dist/nekomo_darwin_amd64 goos=darwin goarch=amd64 goversion=go1.27.5-X:nodwarf5 tags=none
+built dist/nekomo_darwin_arm64 goos=darwin goarch=arm64 goversion=go1.27.5-X:nodwarf5 tags=none
+built dist/nekomo_windows_amd64.exe goos=windows goarch=amd64 goversion=go1.27.5-X:nodwarf5 tags=none
+built dist/nekomo_windows_arm64.exe goos=windows goarch=arm64 goversion=go1.27.5-X:nodwarf5 tags=none
+wrote dist/SHA256SUMS
+[T4-build] build.sh all run2:
+built dist/nekomo_linux_amd64 goos=linux goarch=amd64 goversion=go1.27.5-X:nodwarf5 tags=none
+built dist/nekomo_linux_arm64 goos=linux goarch=arm64 goversion=go1.27.5-X:nodwarf5 tags=none
+built dist/nekomo_darwin_amd64 goos=darwin goarch=amd64 goversion=go1.27.5-X:nodwarf5 tags=none
+built dist/nekomo_darwin_arm64 goos=darwin goarch=arm64 goversion=go1.27.5-X:nodwarf5 tags=none
+built dist/nekomo_windows_amd64.exe goos=windows goarch=amd64 goversion=go1.27.5-X:nodwarf5 tags=none
+built dist/nekomo_windows_arm64.exe goos=windows goarch=arm64 goversion=go1.27.5-X:nodwarf5 tags=none
+wrote dist/SHA256SUMS
+[T4-build] SHA256SUMS run1 vs run2 diff: IDENTICAL
+[T4-build] SHA256SUMS:
+237797ed18b95094e6424c77eb552f79f8f94ae193cd9c7b8bfd951be6fa3a1d  nekomo_darwin_amd64
+5cc02f5445e0d3c54adee06d3160ef429ebfd0fed04e19086ec5bc80c5cddcb0  nekomo_darwin_arm64
+cbe79c719bd503991d2ac778caf9d2beb969c0af161d4e0d0b8aa25743f98266  nekomo_linux_amd64
+bde289713a5b53ff44d0d64dff117941818ef439fe860645f0b3b9533dc553df  nekomo_linux_arm64
+d057da7e6a6cac97122c67e786dbf5407be440a02eb8b53077d3f14302ee50bb  nekomo_windows_amd64.exe
+8d52535ac449cfb1a27a460471e28d769af3786467768dccd5008c0016767ade  nekomo_windows_arm64.exe
+[T4-build] sha256sum -c:
+nekomo_darwin_amd64: 成功
+nekomo_darwin_arm64: 成功
+nekomo_linux_amd64: 成功
+nekomo_linux_arm64: 成功
+nekomo_windows_amd64.exe: 成功
+nekomo_windows_arm64.exe: 成功
+[T4-build] artifacts:
+-rwxr-xr-x 1 miao users 20417072  1月 2日 12:24 dist/nekomo_darwin_amd64
+-rwxr-xr-x 1 miao users 18986098  1月 2日 12:24 dist/nekomo_darwin_arm64
+-rwxr-xr-x 1 miao users 20148348  1月 2日 12:24 dist/nekomo_linux_amd64
+-rwxr-xr-x 1 miao users 18677884  1月 2日 12:24 dist/nekomo_linux_arm64
+-rwxr-xr-x 1 miao users 20508672  1月 2日 12:24 dist/nekomo_windows_amd64.exe
+-rwxr-xr-x 1 miao users 18705920  1月 2日 12:24 dist/nekomo_windows_arm64.exe
+[T4-build] file:
+dist/nekomo_darwin_amd64:      Mach-O 64-bit x86_64 executable, flags:<|DYLDLINK|PIE>
+dist/nekomo_darwin_arm64:      Mach-O 64-bit arm64 executable, flags:<|DYLDLINK|PIE>
+dist/nekomo_linux_amd64:       ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, stripped
+dist/nekomo_linux_arm64:       ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, stripped
+dist/nekomo_windows_amd64.exe: PE32+ executable for MS Windows 10.00 (console), x86-64, 8 sections
+dist/nekomo_windows_arm64.exe: PE32+ executable for MS Windows 10.00 (console), ARM64, 6 sections
+[T4-build] ldd linux_amd64:
+	不是动态可执行文件
+[T4-build] go version -m linux_amd64 (CGO/GOOS/GOARCH/trimpath):
+	build	-trimpath=true
+	build	CGO_ENABLED=0
+	build	GOARCH=amd64
+	build	GOOS=linux
+[T4-build] go version -m linux_arm64 GOOS/GOARCH:
+	build	CGO_ENABLED=0
+	build	GOARCH=arm64
+	build	GOOS=linux
+[T4-build] go version -m darwin_arm64 GOOS/GOARCH:
+	build	CGO_ENABLED=0
+	build	GOARCH=arm64
+	build	GOOS=darwin
+[T4-build] go version -m windows_amd64 GOOS/GOARCH:
+	build	CGO_ENABLED=0
+	build	GOARCH=amd64
+	build	GOOS=windows
+[T4-build] darwin/windows runtime verification: NOT RUN (cross-compiled only; 未运行验证)
+[T4-build] RESULT=PASS

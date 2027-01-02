@@ -1,0 +1,20 @@
+[T4-docs] date=2027-01-02T12:48:30+08:00
+[T4-docs] dist count: 6
+[T4-docs] sha256sum -c: 6 OK
+[T4-docs] file formats:
+  dist/nekomo_linux_amd64:       ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, stripped
+  dist/nekomo_windows_amd64.exe: PE32+ executable for MS Windows 10.00 (console), x86-64, 8 sections
+  dist/nekomo_darwin_arm64:      Mach-O 64-bit arm64 executable, flags:<|DYLDLINK|PIE>
+[T4-docs] build twice SHA256SUMS diff: IDENTICAL
+[T4-docs] INSTALL.md hits: NEKO_MIHOMO_BIN=10 回滚=2
+[T4-docs] REPRODUCIBLE.md hits: 未运行验证=6 6,144=1 idle_rss_kb=1
+[T4-docs] sensitive grep in docs/INSTALL.md+REPRODUCIBLE.md: 0
+[T4-docs] git status --short:
+   M docs/REPRODUCIBLE.md
+  ?? dist/
+  ?? docs/INSTALL.md
+[T4-docs] git log -1: 60e3d869 docs(trim): add T2 feature trim ledger and acceptance evidence (no commit made by T4)
+[T4-docs] /usr/bin/mihomo sha256: 31079118bf793d0f6e31cbff33a5cdb645909e1818bc5db47a3d583a132aa001
+[T4-docs] prod mihomo proc: 1886008 /usr/bin/mihomo -d /home/miao/.local/share/neko-olmr/net/run -f /home/miao/.local/share/neko-olmr/net/run/mihomo
+[T4-docs] leftover nekomo procs: 0
+[T4-docs] RESULT=PASS (rss target NOT met, recorded)

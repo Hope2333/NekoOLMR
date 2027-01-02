@@ -1,0 +1,24 @@
+[T4-verify] date=2027-01-02T12:41:27+08:00 nekomo=dist/nekomo_linux_amd64 sha256=cbe79c719bd503991d2ac778caf9d2beb969c0af161d4e0d0b8aa25743f98266
+[T4-verify] -v line1: Mihomo Meta 1.19.36 linux amd64 with go1.27.5-X:nodwarf5 unknown time
+[T4-verify] with_gvisor occurrences in -v: 0
+MOCK tunneled: HEAD /ping HTTP/1.1
+[t-synth] nekomo rc=0 tail=configuration file /tmp/t4-synth-navl858l/nekomo.yaml test is successful
+[t-bad] nekomo rc=1 (expect nonzero)
+[smoke] nekomo ready=True in 0.20s
+[smoke] GET /version -> 200
+[smoke] GET /proxies -> 200 GLOBAL.type=Selector all_len=162 now=DIRECT
+[smoke] PUT /proxies/GLOBAL -> 204 now_after=node-001
+[smoke] PUT bogus -> 400 (expected non-2xx)
+[smoke] GET delay -> 200 body={"delay":1}
+
+[smoke] PUT /proxies/GLOBAL DIRECT -> 204
+[nekomo] ready in 0.20s pid=2844258
+[nekomo] rss_samples_kb=[18844, 18844, 18844, 18844, 18844] min=18844 median=18844 max=18844
+[mihomo] ready in 0.20s pid=2845218
+[mihomo] rss_samples_kb=[40316, 40316, 40316, 40316, 40316] min=40316 median=40316 max=40316
+idle_rss_kb=18844
+[T4-verify] redacted production config copy -t: t_rc_nekomo=0 t_rc_mihomo=0 (both exit 0; temp copy 0600, contents not printed)
+[T4-verify] synthetic config: 161 http nodes + 1 select group + 1 mixed listener + mixed-port + controller (random secret, 127.0.0.1 only, temp ports)
+[T4-verify] -t synthetic rc=0; -t bad-key rc=1 (self-check effective)
+[T4-verify] controller smoke: GET /version 200; GET /proxies 200 GLOBAL.type=Selector all_len=162; PUT /proxies/GLOBAL 204 -> now=node-001; PUT bogus 400; GET delay 200 {delay:1}; PUT DIRECT 204
+[T4-verify] RESULT=PASS

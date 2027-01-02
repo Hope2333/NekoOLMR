@@ -102,7 +102,7 @@
 
 ### Wave 4 — 多平台产物与内存基线
 
-- [ ] 4. 六目标交叉编译产物 + 空闲 RSS 基线（目标 ≤6 MiB）+ 安装/回滚说明
+- [x] 4. 六目标交叉编译产物 + 空闲 RSS 基线（目标 ≤6 MiB）+ 安装/回滚说明
   - What to do:
     - 交叉编译：`scripts/build.sh` 支持 `GOOS/GOARCH` 循环 linux/darwin/windows × amd64/arm64，统一 `CGO_ENABLED=0 -trimpath -ldflags "-s -w"`；产物命名 `nekomo_<os>_<arch>[.exe]` 落 `dist/`，生成 `dist/SHA256SUMS`；`docs/REPRODUCIBLE.md` 记录每目标 `go version`/命令/产物大小/sha256。
     - 运行验证（仅本机可执行目标）：linux amd64 产物对脱敏配置 `-t` exit 0、合成配置启动 + controller 冒烟；darwin/windows 仅验证交叉编译成功与 `file` 格式（不运行），在文档标注「未运行验证」。

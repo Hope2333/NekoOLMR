@@ -1,0 +1,15 @@
+[T4-rss] date=2027-01-02T12:42:17+08:00 binary=dist/nekomo_linux_amd64 control=/usr/bin/mihomo
+[T4-rss] synthetic config: 161 type:http proxies (127.0.0.1), 1 select group GLOBAL (DIRECT+161), 1 mixed listener, 1 mixed-port, external-controller, random secret, dns fake-ip, rules MATCH,GLOBAL; isolated HOME + temp run dir + temp ports
+[T4-rss] method: start -> wait GET /version 200 -> idle 10s -> ps -o rss= -p <pid> x5 at 1s interval -> max/median
+[T4-rss] nekomo_rss_samples_kb=[18844, 18844, 18844, 18844, 18844] min=18844 median=18844 max=18844
+[T4-rss] mihomo_rss_samples_kb=[40316, 40316, 40316, 40316, 40316] min=40316 median=40316 max=40316
+[T4-rss] research baseline (2026-12-28 prod mihomo): 40812 KB
+[T4-rss] nekomo/mihomo ratio = 46.74% (reduction 53.26%)
+[T4-rss] idle_rss_kb=18844
+[T4-rss] target_kb=6144 (A9, unchanged)
+[T4-rss] target_met=NO (18844 > 6144; over by 12700 KB, 3.07x target)
+[T4-rss] gap sweep (nekomo, same method): nodes=0 max=18980 KB; nodes=1 max=19192 KB; nodes=161 max=16992 KB
+[T4-rss] gap analysis: node count does not drive RSS (0-node ~18.98 MB vs 161-node ~16.99-18.84 MB, run-to-run variance); the gap is fixed overhead: Go runtime heap/GC headroom (default GOGC=100) + retained mihomo components (hub/tunnel/controller API/DNS fake-ip/mixed listener, HTTP outbound transports), not the 161 proxies.
+[T4-rss] escalation: target line NOT relaxed; recorded for P3.2 deep memory work (further dependency trim, runtime/GC tuning, Rust track <=3 MiB) and user decision.
+[T4-rss] production untouched: /usr/bin/mihomo sha256=31079118bf793d0f6e31cbff33a5cdb645909e1818bc5db47a3d583a132aa001; no production port used (all temp ports)
+[T4-rss] RESULT=RECORDED_TARGET_NOT_MET
