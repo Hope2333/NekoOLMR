@@ -1,0 +1,38 @@
+{
+  "impl": "rust",
+  "base": "http://127.0.0.1:8199",
+  "started_at": "2027-01-02T13:58:48Z",
+  "elapsed_seconds": 0.0,
+  "probes": [
+    {
+      "id": "v1beta_models",
+      "method": "GET",
+      "path": "/v1beta/models",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "keys",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "total": 1,
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0
+  }
+}

@@ -1,0 +1,36 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running tests/completions.rs (rust/target/debug/build/olmr-gateway/34048b9bed9ff404/out/completions-34048b9bed9ff404)
+
+running 11 tests
+test bad_json_body_400 ... ok
+test stream_ok_sse ... ok
+test stream_upstream_500_authored_503 ... ok
+test upstream_400_json_passthrough ... ok
+test passthrough_upstream_model_and_prompt ... ok
+test disabled_provider_model_404 ... ok
+test upstream_200_non_json_502 ... ok
+test gp_prefix_not_translated ... ok
+test stream_cut_emits_error_and_done ... ok
+test upstream_429_authored_503 ... ok
+test upstream_500_authored_503 ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/responses.rs (rust/target/debug/build/olmr-gateway/0092e330fcdc4fec/out/responses-0092e330fcdc4fec)
+
+running 11 tests
+test gp_unknown_model_404 ... ok
+test disabled_provider_404_plain ... ok
+test instructions_and_input_string ... ok
+test bad_json_body_400 ... ok
+test sampling_params_mapping_and_no_stream ... ok
+test upstream_400_non_json_wrapped ... ok
+test upstream_200_non_json_502 ... ok
+test response_shape ... ok
+test upstream_429_authored_503 ... ok
+test upstream_400_json_passthrough ... ok
+test input_entry_blocks_conversion ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+EXIT=0

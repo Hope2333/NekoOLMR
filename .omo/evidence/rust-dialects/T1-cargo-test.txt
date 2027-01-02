@@ -1,0 +1,37 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.46s
+     Running tests/dialect_errors.rs (rust/target/debug/build/olmr-gateway/eab0113b55e30564/out/dialect_errors-eab0113b55e30564)
+
+running 10 tests
+test est_ctx_hint_variants ... ok
+test error_payload_four_shapes ... ok
+test gemini_status_full_table ... ok
+test gemini_not_found_exact ... ok
+test anthropic_not_found_exact ... ok
+test json_error_response_styled_non_json_dialects ... ok
+test json_error_response_styled_passthrough ... ok
+test responses_non_json_upstream_exact ... ok
+test check_disabled_provider_variants ... ok
+test responses_plain_error_omits_code ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/gp_scope.rs (rust/target/debug/build/olmr-gateway/7ec4911d29cc97a0/out/gp_scope-7ec4911d29cc97a0)
+
+running 13 tests
+test canonical_of_prefixed_and_bare ... ok
+test parse_member_shorthands_and_ignored_fields ... ok
+test gp_translate_scope_and_passthrough_gate ... ok
+test translate_gp_prefix_errors_and_success ... ok
+test health_cooldown_and_reasons ... ok
+test prepare_gp_and_passthrough_route ... ok
+test ctx_range_parsing_upper_soft_lower_fallback ... ok
+test model_cards_gp_projection_and_no_leak ... ok
+test translate_none_and_bare_non_gp_pass_through ... ok
+test team_defaults_and_normalization ... ok
+test provider_shorthand_and_ctx_filters ... ok
+test score_formula_and_tie_break ... ok
+test passthrough_cards_only_for_passthrough_gp ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+EXIT=0

@@ -1,0 +1,612 @@
+{
+  "impl": "rust",
+  "base": "http://127.0.0.1:8199",
+  "started_at": "2027-01-02T13:58:45Z",
+  "elapsed_seconds": 2.95,
+  "probes": [
+    {
+      "id": "health",
+      "method": "GET",
+      "path": "/health",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "root",
+      "method": "GET",
+      "path": "/",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "keys",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "v1_models",
+      "method": "GET",
+      "path": "/v1/models",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema_items:data:model-card",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "object",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "v1beta_models",
+      "method": "GET",
+      "path": "/v1beta/models",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "keys",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "ui_overview",
+      "method": "GET",
+      "path": "/api/ui/overview",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:overview",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "ui_metrics",
+      "method": "GET",
+      "path": "/api/ui/metrics?window=3600",
+      "ok": false,
+      "status": 404,
+      "checks": [
+        {
+          "name": "status",
+          "ok": false,
+          "detail": "期望 200，实际 404"
+        },
+        {
+          "name": "json",
+          "ok": false,
+          "detail": "响应体不是合法 JSON（JSONDecodeError: Expecting value: line 1 column 1 (char 0)）"
+        },
+        {
+          "name": "schema:metrics",
+          "ok": false,
+          "detail": "响应体不是 JSON"
+        }
+      ]
+    },
+    {
+      "id": "ui_analysis",
+      "method": "GET",
+      "path": "/api/ui/analysis?dim=model&window=3600",
+      "ok": false,
+      "status": 404,
+      "checks": [
+        {
+          "name": "status",
+          "ok": false,
+          "detail": "期望 200，实际 404"
+        },
+        {
+          "name": "json",
+          "ok": false,
+          "detail": "响应体不是合法 JSON（JSONDecodeError: Expecting value: line 1 column 1 (char 0)）"
+        },
+        {
+          "name": "schema:analysis",
+          "ok": false,
+          "detail": "响应体不是 JSON"
+        }
+      ]
+    },
+    {
+      "id": "ui_billing",
+      "method": "GET",
+      "path": "/api/ui/billing",
+      "ok": false,
+      "status": 404,
+      "checks": [
+        {
+          "name": "status",
+          "ok": false,
+          "detail": "期望 200，实际 404"
+        },
+        {
+          "name": "json",
+          "ok": false,
+          "detail": "响应体不是合法 JSON（JSONDecodeError: Expecting value: line 1 column 1 (char 0)）"
+        },
+        {
+          "name": "schema:billing",
+          "ok": false,
+          "detail": "响应体不是 JSON"
+        }
+      ]
+    },
+    {
+      "id": "ui_settlement",
+      "method": "GET",
+      "path": "/api/ui/settlement",
+      "ok": false,
+      "status": 404,
+      "checks": [
+        {
+          "name": "status",
+          "ok": false,
+          "detail": "期望 200，实际 404"
+        },
+        {
+          "name": "json",
+          "ok": false,
+          "detail": "响应体不是合法 JSON（JSONDecodeError: Expecting value: line 1 column 1 (char 0)）"
+        },
+        {
+          "name": "schema:settlement",
+          "ok": false,
+          "detail": "响应体不是 JSON"
+        }
+      ]
+    },
+    {
+      "id": "net_status",
+      "method": "GET",
+      "path": "/api/net/status",
+      "ok": false,
+      "status": 404,
+      "checks": [
+        {
+          "name": "status",
+          "ok": false,
+          "detail": "期望 200，实际 404"
+        },
+        {
+          "name": "json",
+          "ok": false,
+          "detail": "响应体不是合法 JSON（JSONDecodeError: Expecting value: line 1 column 1 (char 0)）"
+        },
+        {
+          "name": "schema:net-status",
+          "ok": false,
+          "detail": "响应体不是 JSON"
+        }
+      ]
+    },
+    {
+      "id": "ui_metrics_history",
+      "method": "GET",
+      "path": "/api/ui/metrics/history",
+      "ok": false,
+      "status": 404,
+      "checks": [
+        {
+          "name": "status",
+          "ok": false,
+          "detail": "期望 200，实际 404"
+        },
+        {
+          "name": "json",
+          "ok": false,
+          "detail": "响应体不是合法 JSON（JSONDecodeError: Expecting value: line 1 column 1 (char 0)）"
+        }
+      ]
+    },
+    {
+      "id": "ui_storage",
+      "method": "GET",
+      "path": "/api/ui/storage",
+      "ok": false,
+      "status": 404,
+      "checks": [
+        {
+          "name": "status",
+          "ok": false,
+          "detail": "期望 200，实际 404"
+        },
+        {
+          "name": "json",
+          "ok": false,
+          "detail": "响应体不是合法 JSON（JSONDecodeError: Expecting value: line 1 column 1 (char 0)）"
+        }
+      ]
+    },
+    {
+      "id": "etag_304",
+      "method": "GET",
+      "path": "/v1/models",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "etag.header",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "etag.304_status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "etag.304_empty_body",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "gzip",
+      "method": "GET",
+      "path": "/api/ui/overview",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "gzip.content_encoding",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "gzip.decompress",
+          "ok": true,
+          "detail": "解压成功"
+        },
+        {
+          "name": "gzip.json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:overview",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "error_unknown_model",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 404,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:error",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "fields",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "error_bad_json",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 400,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:error",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "fields",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "sse_ok",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.content_type",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.data_json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.min_data_frames",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.require_done",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.error_frames",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_429",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 503,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:error",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "fields",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_500",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 503,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:error",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "fields",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_hang",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 503,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:error",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "fields",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_slow",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "keys",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_cut",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.content_type",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.data_json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.min_data_frames",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.require_done",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.require_error_frame",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.error_frames",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "total": 22,
+    "passed": 15,
+    "failed": 7,
+    "skipped": 0
+  }
+}

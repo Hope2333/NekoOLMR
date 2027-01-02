@@ -1,0 +1,37 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running tests/anthropic.rs (rust/target/debug/build/olmr-gateway/c3beb02b26c3fe37/out/anthropic-c3beb02b26c3fe37)
+
+running 16 tests
+test to_openai_image_base64_urls ... ok
+test to_openai_system_string_and_blocks ... ok
+test to_openai_assistant_tool_use_to_tool_calls ... ok
+test to_openai_tools_and_tool_choice ... ok
+test to_openai_user_tool_result_before_normal_content ... ok
+test messages_disabled_provider_not_found ... ok
+test to_openai_sampling_params_passthrough ... ok
+test messages_upstream_400_non_json_anthropic_error ... ok
+test messages_stream_text_event_sequence ... ok
+test messages_gp_unknown_returns_404 ... ok
+test messages_stream_upstream_429_non_sse ... ok
+test messages_non_streaming_shape_and_upstream_model ... ok
+test messages_stream_tool_calls_input_json_deltas ... ok
+test messages_stream_interrupted_emits_error_and_message_stop ... ok
+test messages_upstream_429_passthrough_status ... ok
+test messages_non_streaming_tool_calls_and_finish_mapping ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/count_tokens.rs (rust/target/debug/build/olmr-gateway/94d282dda38f0b9b/out/count_tokens-94d282dda38f0b9b)
+
+running 7 tests
+test flatten_joins_content_and_tool_calls ... ok
+test count_tokens_no_online_backend_503 ... ok
+test count_tokens_unreachable_falls_back ... ok
+test count_tokens_calls_tokenize ... ok
+test count_tokens_falls_back_on_non_200 ... ok
+test count_tokens_cjk_counts_chars_not_bytes ... ok
+test count_tokens_tools_not_flattened ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+EXIT=0

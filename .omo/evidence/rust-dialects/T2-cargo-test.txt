@@ -1,0 +1,40 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running tests/gemini.rs (rust/target/debug/build/olmr-gateway/f9a33f74ad4a7383/out/gemini-f9a33f74ad4a7383)
+
+running 15 tests
+test generate_content_function_response_tool_message ... ok
+test gemini_gp_unknown_model_404 ... ok
+test generate_content_nonstream_alignment ... ok
+test generate_content_models_prefix_and_upstream_model ... ok
+test gp_gemini_models_lists_group_cards ... ok
+test gemini_models_lists_registered_models ... ok
+test generate_content_function_call_defaults ... ok
+test gemini_disabled_provider_model_404 ... ok
+test generate_content_upstream_400_gemini_error ... ok
+test gemini_upstream_non_json_502 ... ok
+test generate_content_function_declarations_to_tools ... ok
+test generate_content_inline_data_and_snake_aliases ... ok
+test stream_generate_content_sse_frames ... ok
+test stream_upstream_429_single_error_frame ... ok
+test stream_response_is_not_gzipped ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/gp_mirror.rs (rust/target/debug/build/olmr-gateway/0baa9f996e83029a/out/gp_mirror-0baa9f996e83029a)
+
+running 11 tests
+test gp_root_redirects_307 ... ok
+test gp_models_only_canonical_cards ... ok
+test non_gp_prefix_not_rewritten ... ok
+test overall_v1_models_includes_members_and_passthrough_team ... ok
+test gp_team_without_passthrough_404_outside_scope ... ok
+test gp_models_preserves_query_string ... ok
+test gp_chat_completions_translates_member ... ok
+test gp_chat_unknown_model_404 ... ok
+test gp_gemini_generate_translates_member ... ok
+test gp_chat_completions_non_gp_model_passthrough ... ok
+test gp_passthrough_team_outside_scope_resolves_member ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+EXIT=0

@@ -89,6 +89,32 @@ sh rust/scripts/check.sh
 **非目标**（归后续计划）：P1.3 方言端点（`/v1/completions`、`/v1/responses`、`/v1/messages`、`/v1beta/*`、完整 `/GP` 镜像）；
 P1.5 costing/metrics/结算；P1.6 模态工具与退化保护；P1.8 切流开关（`OLMR_EDGE`）。P1.4 策略/重试见下节。
 
+## P1.3 范围（`rust-dialects`）
+
+**范围内**：`/v1/completions`（不调用 `gp_translate`）、`/v1/responses`（仅非流式）、`/v1/messages`（Anthropic 方言 + tools + 流式）
+与 `/v1/messages/count_tokens`、`/v1beta/models` 与 `/v1beta/models/{model_path}`（Gemini 非流式 + `:streamGenerateContent` 流式）、
+`/GP` 前缀镜像作用域（`/GP` → 307 `/GP/v1/models`；`/GP/*` 改写 path；GP 作用域 `/v1/models` 仅 canonical 团组卡 + 整体面追加
+`passthrough=true` 团队卡）、上游模型名映射（`upstream_model`）、多方言错误形状（`openai`/`responses`/`anthropic`/`gemini`/`ollama` 纯函数）
+与共享调用辅助（`dialect.rs`/`gp.rs`/`teams.rs`）。**不新增直接依赖**（`rust/DEPS.md`）。
+
+```sh
+# P1.3 一致性探针（15 条全绿；替代 P1.2 的 14 探针命令）
+python3 tools/conformance.py --impl rust --only health,root,v1_models,etag_304,ui_overview,gzip,error_unknown_model,error_bad_json,sse_ok,fault_429,fault_500,fault_hang,fault_slow,fault_cut,v1beta_models
+
+# 全量 22 条（其余 7 条预期 FAIL，归 P1.5/P2：ui_metrics/ui_analysis/ui_billing/ui_settlement/ui_metrics_history/ui_storage/net_status）
+python3 tools/conformance.py --impl rust --json-out /tmp/conf-rust-full.json
+
+# 一键本地检查（cargo check → test → release build → conformance 15 探针）
+sh rust/scripts/check.sh
+```
+
+**边界指引**（归后续计划）：单次尝试 `attempts=1`、`PolicyEngine`/重试/hedge/冷却/本地限流桶归 **P1.4 `rust-policy-retry`**
+（届时 `messages`/gemini 的 429/5xx 也可能改为 503 `neko.upstream_error`）；`_record_call`/metrics、`count_tokens::deepseek_count`
+钩子（恒 `None`）、`est_ctx_hint`（仅取 `max_tokens`）归 **P1.5 `rust-costing-metrics`**；`_media_only_kind` 400 校验、模态工具/退化保护、
+`/v1/images|videos` 归 **P1.6 `rust-modalities-tools`**；`X-Session-ID` 亲和/黑名单归 P1.7；`OLMR_EDGE` 切流归 **P1.8**。
+`completions`/`responses`/`messages` 不在 conformance 探针内，以 `tests/{completions,responses,anthropic,count_tokens,gemini,gp_mirror}.rs` 单测与
+Python 转换函数对照为证。
+
 ## P1.4 范围（`rust-policy-retry`）
 
 **范围内**：bluegraph `compile_graph` JSON 合约与校验（`bluegraph.rs`，7 预设逐字段等于 `contracts/fixtures/bluegraph_compile_graph.json`）、
@@ -125,3 +151,4 @@ sh rust/scripts/check.sh
 `.omo/evidence/rust-gateway-skeleton/README.md`（P1.1 T1–T5 命令、退出码、结论索引）；
 `.omo/evidence/rust-proxy-streaming/README.md`（P1.2 T1–T5 索引）；
 `.omo/evidence/rust-policy-retry/README.md`（P1.4 T1–T5 索引）。
+`.omo/evidence/rust-dialects/README.md`（P1.3 T1–T5 索引）。
