@@ -1,0 +1,86 @@
+F1 Plan compliance — rust-gateway-skeleton (P1.1, final verification wave)
+Date: 2027-01-03
+Repo: /home/miao/Projects/NekoOLMR @ 12866e1 (working tree dirty: pre-existing M gateway/registry.json + untracked .omo/* — untouched)
+Verifier performed no source/test/script/contract/plan edits, no git add/commit, no systemd ops, no 8100 access.
+
+[F1-1] Plan checkboxes: 5 todos all [x]; F1–F3 left [ ] for main agent
+cmd: grep -nE '^- \[[ x]\] ' .omo/plans/rust-gateway-skeleton.md
+103:- [x] 1. `rust/` 工作区 + `olmr-registry` 库（v1/v2 加载、派生镜像、热读版本号）+ `rust/DEPS.md`
+124:- [x] 2. `olmr-gateway` 二进制：`/health`、`/`、`/v1/models` + 弱 ETag/304 + 别名/GP 透传/插件卡形态
+148:- [x] 3. 静态资源 `/ui` `/ui/assets/*` `/outputs` 与 `/api/ui/overview` 最小骨架（gzip + ETag）
+171:- [x] 4. `tools/conformance.py --impl rust` + `contracts/conformance/README.md` 用法 + P1.1 探针子集全绿证据
+190:- [x] 5. CI 三平台矩阵（Linux musl 静态 / macOS arm64+x86_64 / Windows best-effort）+ 本地验证与证据索引
+211:- [ ] F1. ...
+212:- [ ] F2. ...
+213:- [ ] F3. ... (main agent ticks)
+exit=0  result=PASS (5/5 todos checked; F1-F3 unchecked)
+
+[F1-2] Each todo has an implementation commit (T1..T5) + evidence files
+cmd: for c in 0cbaadc 1da7fcc 57699b1 d176f28 cc04d11; do git show --stat --format='%h %ad %s' --date=short $c; done
+0cbaadc 2026-12-29 feat(rust,go): P1.1 T1 rust 工作区+olmr-registry；P2.1 T1 go 骨架+internal/store（含 Python golden 导出）
+  rust/{.gitignore,Cargo.lock,Cargo.toml,DEPS.md,rust-toolchain.toml}, rust/crates/olmr-registry/**,
+  rust/crates/olmr-gateway/{Cargo.toml,src/main.rs}, .omo/evidence/rust-gateway-skeleton/T1.txt, .omo/plans/rust-gateway-skeleton.md
+1da7fcc 2026-12-29 feat(rust,go,nekomo): P1.1 T2 /health /v1/models / ETag；P2.1 T2 linkparser 7 协议+golden；P3.1 T1 nekomo fork 基线
+  rust/crates/olmr-gateway/src/{cli,etag,lib,main,model_card}.rs, tests/readonly_api.rs, rust/DEPS.md,
+  .omo/evidence/rust-gateway-skeleton/T2.txt, .omo/plans/rust-gateway-skeleton.md
+57699b1 2026-12-29 feat(rust,go): P1.1 T3 静态 /ui /outputs + overview 骨架 + gzip；P2.1 T3 genconfig 移植逐字节等价；nekomo 计划基线改 v1.19.36
+  rust/crates/olmr-gateway/src/{lib,model_card,overview,static_ui}.rs, tests/static_and_overview.rs, rust/DEPS.md,
+  .omo/evidence/rust-gateway-skeleton/T3.txt, .omo/plans/rust-gateway-skeleton.md
+d176f28 2027-01-02 feat(rust,go): P1.1 T4 --impl rust 接 conformance；P2.1 T4 8 运维模块移植；修 gpu_snapshot error:null 契约（GPU 恢复后暴露）
+  tools/conformance.py, contracts/conformance/README.md, tests/test_conformance.py,
+  .omo/evidence/rust-gateway-skeleton/{T4.txt,T4-conformance-rust.json,T4-conformance-python.json,T4-conformance-rust-full.json},
+  .omo/plans/rust-gateway-skeleton.md  (see F1-4 for the bundled non-P1.1 files in this shared commit)
+cc04d11 2027-01-02 feat(rust,go,nekomo): P1.1/P2.1 T5 收尾（CI 矩阵+check.sh+build.sh+ADR+compare）；nekomo T2 裁剪（-70%）；P1.2/P2.2 计划
+  .github/workflows/ci.yml, rust/{README.md,scripts/check.sh},
+  .omo/evidence/rust-gateway-skeleton/{README.md,T5-cargo-check.txt,T5-cargo-test.txt,T5-check.txt,T5-ci-matrix.txt,T5-conformance-rust.json,T5-file-ldd.txt},
+  .omo/plans/rust-gateway-skeleton.md
+cmd: ls .omo/evidence/rust-gateway-skeleton/
+README.md T1.txt T2.txt T3.txt T4-conformance-python.json T4-conformance-rust-full.json T4-conformance-rust.json T4.txt
+T5-cargo-check.txt T5-cargo-test.txt T5-check.txt T5-ci-matrix.txt T5-conformance-rust.json T5-file-ldd.txt   (14 files)
+cmd: git log -p e086109..cc04d11 -- .omo/plans/rust-gateway-skeleton.md | grep -E '^[-+].*\[[ x]\]'
+  only the 5 todo lines [ ] -> [x]; no other plan text edits
+exit=0  result=PASS (T1–T5 each has commit + evidence; 14 evidence files)
+
+[F1-3] Changes land only in allowed paths; rust/target/ not tracked; no forbidden files committed
+Allowed (plan §5 F1): rust/* (excl target), tools/conformance.py, contracts/conformance/README.md,
+tests/test_conformance.py, .github/workflows/ci.yml, .omo/evidence/rust-gateway-skeleton/*, .omo/plans/rust-gateway-skeleton.md
+cmd: for c in 0cbaadc 1da7fcc 57699b1 d176f28 cc04d11; do git show --name-only --format="" $c; done | sort -u
+     | grep -vE '^(rust/|tools/conformance\.py$|contracts/conformance/README\.md$|tests/test_conformance\.py$|\.github/workflows/ci\.yml$|\.omo/evidence/rust-gateway-skeleton/|\.omo/plans/rust-gateway-skeleton\.md$)' \
+     | grep -vE '^(go/|docs/ADR-|tools/export_net_goldens\.py|tools/compare_net_goldens\.sh|\.omo/evidence/go-net-port/|\.omo/evidence/nekomo-go-fork/|\.omo/plans/(go-net-port|nekomo-go-fork|go-process-supervisor|rust-proxy-streaming)\.md$)'
+  gateway/gateway.py
+  tests/test_capabilities_integration.py
+  -> the 5 T1–T5 commits are shared multi-plan batch commits (P1.1 + P2.1/P2.2/P3.1); all other files in them
+     belong to go/**, nekomo, docs/ADR-*, tools/export_net_goldens.py, tools/compare_net_goldens.sh or other plans' .omo files.
+  -> the only non-P1.1 files are the 2 above, both in d176f28 from the bundled "修 gpu_snapshot error:null 契约" fix:
+     gateway/gateway.py 1-line: `- "available": True, "name": name, ...` / `+ "available": True, "error": None, "name": name, ...` (in `_gpu_snapshot`, line 6208)
+     tests/test_capabilities_integration.py (+21, P2.4/P1.5-side capability test). Neither is a P1.1-scope change.
+cmd: git ls-files rust/target | wc -l  -> 0 (rust/target/ NOT tracked)
+cmd: git ls-files rust/ | wc -l        -> 58
+cmd: git status --short | grep 'target/' -> (empty)
+exit=0  result=PASS (all P1.1-attributable changes within allowed paths; 1 documented exception in shared commit d176f28 — see above)
+
+[F1-4] Forbidden files NOT modified by P1.1 (working tree vs HEAD and baseline diff)
+cmd: git diff --name-only -- gateway/ net/ deploy/ webui/
+  gateway/registry.json
+  -> identical to baseline working-tree state (pre-existing `M gateway/registry.json`, untouched by verifier; no net/ deploy/ webui/ changes)
+cmd: git diff --name-only -- contracts/
+  (empty)
+cmd: git status --porcelain -- gateway/ contracts/
+   M gateway/registry.json
+cmd: git log --name-only --format='C %h %s' fa9365e..HEAD -- gateway/ contracts/
+  33268a9/9ee67e2/14f7ce2/d176f28 -> contracts/conformance/README.md only (docs usage section, allowed)
+  d176f28 -> gateway/gateway.py (1-line gpu_snapshot error:null fix, bundled non-P1.1 — see F1-3)
+  b80b807 -> gateway/gateway.py + contracts/routes.json (unrelated later ConnectTimeout pool fix, not P1.1)
+  -> no commit in history since baseline modified gateway/registry.json, contracts/schemas/*, contracts/fixtures/*,
+     contracts/routes.json by P1.1, contracts/conformance/probes.json, contracts/conformance/registry.json
+exit=0  result=PASS
+
+[F1-5] Overall
+PASS — 5/5 todos [x] with commits T1–T5 and 14 evidence files; P1.1 changes confined to the plan's allowed paths
+(rust/** without target, tools/conformance.py, contracts/conformance/README.md, tests/test_conformance.py,
+.github/workflows/ci.yml, .omo/evidence/rust-gateway-skeleton/**, .omo/plans/rust-gateway-skeleton.md);
+rust/target/ untracked; working tree diff vs baseline identical (only pre-existing M gateway/registry.json).
+Documented deviation: shared batch commit d176f28 (P1.1 T4 + P2.1 T4 + gpu_snapshot fix) also carries a 1-line
+gateway/gateway.py change (`"error": None` in `_gpu_snapshot`) + tests/test_capabilities_integration.py from the
+bundled non-P1.1 fix; not attributable to P1.1 scope, gateway.py is clean in working tree.
+VERDICT: PASS (with noted shared-commit deviation)

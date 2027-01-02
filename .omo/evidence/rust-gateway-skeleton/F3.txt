@@ -1,0 +1,79 @@
+F3 Safety / boundary — rust-gateway-skeleton (P1.1, final verification wave)
+Date: 2027-01-03
+Repo: /home/miao/Projects/NekoOLMR @ 12866e1 (working tree pre-existing M gateway/registry.json + untracked .omo/* untouched)
+No source/test/script/contract/plan edits, no git add/commit, no systemd, no 8100.
+
+[F3-1] Direct dependencies ≤ 20 + forbidden libs absent
+cmd: cargo tree --manifest-path rust/Cargo.toml -p olmr-gateway --depth 1
+  omlr-gateway v0.1.0
+  ├── axum v0.8.9
+  ├── flate2 v1.2.0
+  ├── futures-util v0.3.34
+  ├── olmr-registry v0.1.0 (local path crate)
+  ├── reqwest v0.12.28
+  ├── serde v1.0.230
+  ├── serde_json v1.0.157
+  ├── sha1 v0.10.7
+  └── tokio v1.55.1
+  -> 8 external direct deps + 1 workspace crate = 9 entries ≤ 20 (A6 budget)
+cmd: cargo tree --manifest-path rust/Cargo.toml | grep -iE 'openssl|native-tls|libz-sys'
+  (no hits) -> exit=1 (grep no match), "no forbidden hits"
+exit=0  result=PASS
+
+[F3-2] rust/DEPS.md: every direct dependency has license + rationale
+  rows for serde, serde_json, axum, tokio, sha1, flate2, reqwest, futures-util (plus indexmap transitive note) each
+  carry 版本 / 许可证 / 用途 / 不可省理由 / 被否替代; forbidden section bans openssl-sys/native-tls/libz-sys and pins
+  P1.2 TLS to rustls + webpki-roots.
+exit=0  result=PASS
+
+[F3-3] No secrets in rust/ and evidence
+cmd: grep -riE 'sk-[a-z0-9]{8,}|secret|password' rust/ --exclude-dir=target
+  rust/crates/olmr-gateway/tests/gp_scope.rs: "key_path": format!("~/.secrets/{pid}")
+  rust/crates/olmr-gateway/tests/static_and_overview.rs: secret.txt fixtures (traversal test) x3
+  -> only test fixture strings / field names, no real keys
+cmd: grep -riE 'sk-[a-z0-9]{8,}|secret|password' .omo/evidence/rust-gateway-skeleton/
+  (no hits)
+exit=0  result=PASS
+
+[F3-4] Python gateway and frozen contracts untouched
+cmd: git diff --name-only -- gateway/ net/ deploy/ webui/
+  gateway/registry.json  (pre-existing M, same as baseline; untouched)
+cmd: git diff --name-only -- contracts/
+  (empty)
+cmd: git status --porcelain -- gateway/ contracts/
+   M gateway/registry.json
+  -> no contracts/ changes; only pre-existing gateway/registry.json M. (contracts/conformance/README.md is doc-only
+     and already committed; no working-tree diff.)
+exit=0  result=PASS
+
+[F3-5] No OLMR_EDGE / routing switch / cutover code in rust/
+cmd: grep -rn "OLMR_EDGE" rust/ --exclude-dir=target
+  only rust/README.md:55,90,114,142 (non-goal docs mentioning it) — no code
+exit=0  result=PASS
+
+[F3-6] /api/ui/overview does not fabricate metrics + schema validation (live binary on 8299, temp, killed after)
+cmd: ~/.venvs/neko-test/bin/python /tmp/opencode/t1282_f3_live.py   (release binary --config contracts/conformance/registry.json --port 8299)
+  v1_models status=200 object=list cards=6 schema_errors=[]  -> validate(model-card.schema.json, card) == [] for all 6 cards
+  overview status=200 schema_validate -> []  (overview.schema.json)
+  overview minimal checks: sessions=[] blacklist=[] online=[] metrics={'entries': 0, 'max': 0}
+                           gpu={'available': False, 'error': None} probes={} models_len=6
+  LIVE_RESULT=PASS
+  afterwards: ss -ltn | grep 8299 -> no 8299 listener; pgrep -x olmr-gateway -> no olmr-gateway proc
+exit=0  result=PASS
+
+[F3-7] Path traversal unit tests exist and return 404 (live + unit)
+cmd: grep -nE '\.\.|traversal|404' rust/crates/olmr-gateway/tests/static_and_overview.rs
+  303: async fn ui_asset_traversal_unencoded_404()   -> GET /ui/assets/../secret.txt == 404
+  318: async fn ui_asset_traversal_encoded_404()     -> GET /ui/assets/%2e%2e/secret.txt == 404
+  329: async fn ui_asset_missing_404()               -> 404
+  339: async fn outputs_dir_missing_404()            -> 404
+  349: async fn outputs_serves_file_and_blocks_traversal() -> /outputs/../secret.txt == 404
+  live: GET /ui/assets/../secret.txt -> 404 {"error":"not found"}; GET /ui/assets/%2e%2e/secret.txt -> 404 {"error":"not found"}
+exit=0  result=PASS
+
+[F3-8] Overall
+PASS — direct deps 9 (8 external) ≤ 20; no openssl/native-tls/libz-sys in cargo tree; DEPS.md has license+reason per dep;
+no secrets in rust/ or evidence (fixtures only); gateway/ and contracts/ untouched (only pre-existing M gateway/registry.json);
+no OLMR_EDGE code (docs only); /v1/models and /api/ui/overview validate against contracts/schemas ([]) and overview reports
+empty arrays / zero metrics / gpu.available=false; traversal tests exist and return 404 live; no leftover process/port.
+VERDICT: PASS
