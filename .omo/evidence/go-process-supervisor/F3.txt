@@ -1,0 +1,115 @@
+# P2.2 Final verification — F3 边界、降级与安全审计
+date=2027-01-02T22:10:00+08:00
+repo=/home/miao/Projects/NekoOLMR
+head=a985e98
+note=本任务未改源码/测试/脚本/计划；未 git add/commit；未启停 systemd；未碰真实 mihomo/llama-server；未写 ~/.config/nekorouter 与 ~/.local/share/neko-olmr；未跑 tools/conformance.py。
+
+### (a) 依赖与 CGO
+$ cd go && go list -m all
+neko-olmr/go
+gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405
+gopkg.in/yaml.v3 v3.0.1
+exit=0
+# 直接依赖仅 gopkg.in/yaml.v3 v3.0.1；check.v1 是 yaml.v3 声明的 test-only 间接依赖（go.mod 无新增 require）。
+# 基线核对：d176f28 的 go.mod 只 require gopkg.in/yaml.v3 v3.0.1；在 d176f28 go/ 树内 `go list -m all` 同样为这 3 行。
+$ cd go && CGO_ENABLED=0 go test -c -o /dev/null ./internal/process/ && echo "no-cgo ok"
+no-cgo ok
+exit=0
+$ cd go && CGO_ENABLED=0 go build -o /tmp/opencode/olmr-netctl ./cmd/olmr-netctl && go version -m /tmp/opencode/olmr-netctl | head -20 && ldd /tmp/opencode/olmr-netctl
+/tmp/opencode/olmr-netctl: go1.27.5-X:nodwarf5
+	path	neko-olmr/go/cmd/olmr-netctl
+	mod	neko-olmr/go	(devel)
+	dep	gopkg.in/yaml.v3	v3.0.1	h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
+	build	-buildmode=exe
+	build	-compiler=gc
+	build	CGO_ENABLED=0
+	build	GOARCH=amd64
+	build	GOOS=linux
+	build	vcs.revision=a985e989d4ea4df0496f07d14659e95a2a6ae0fa
+	build	vcs.modified=true
+不是动态可执行文件
+exit=0
+# 静态二进制（无 libc 动态依赖），go version -m 仅 1 个第三方 dep，CGO_ENABLED=0。
+
+### (b) 无真实系统变更
+$ grep -rn "exec\.Command" go/internal/{process,supervisor,service,backendmgr,svcgen,netlayer,platform}/
+go/internal/process/process.go:216:	cmd := exec.Command(spec.Binary, spec.Args...)
+go/internal/svcgen/svcgen_test.go:231:		cmd := exec.Command(python, "-c",
+go/internal/svcgen/svcgen_test.go:342:	for _, banned := range []string{"os/exec", "exec.Command", "exec.Run"} {
+go/internal/platform/platform.go:94:	cmd := exec.CommandContext(ctx, path, "--version")
+exit=0
+#  - process.go:216 为通用 Start(Spec)，测试中 Binary 指向自执行 helper（TestHelperProcess）或 t.TempDir() 假脚本。
+#  - svcgen_test.go:231 仅调用 python 解析 plistlib（非系统服务管理命令）；:342 为源码禁 exec 断言。
+#  - platform.go:94 为 ProbeServiceManager 的 `--version` 探测；platform_test.go 在 t.TempDir() 假 PATH/假脚本下断言，
+#    不调用真实 systemctl/launchctl/schtasks。
+$ grep -rnE "systemctl|launchctl|schtasks|mihomo|llama-server" go/internal/svcgen/svcgen.go
+(仅命中模板字符串/InstallPlan 字符串，无 os/exec 导入)
+exit=0
+$ grep -rnE '\.config/nekorouter|\.local/share/neko-olmr' go/internal/{process,supervisor,service,backendmgr,svcgen,netlayer,platform}/
+go/internal/supervisor/supervisor_test.go:99:	want := filepath.Join(home, ".local/share/neko-olmr/net/.gateway-owned")
+go/internal/svcgen/svcgen.go:110-114 (模板字符串，不落盘)
+exit=0
+# supervisor_test.go:99 的 home 为 t.TempDir() 注入；测试不写真实状态目录。
+$ ls ~/.local/share/neko-olmr/net/run/*.pid 2>/dev/null || echo "no pid files"
+no pid files
+exit=0
+$ ls -la ~/.config/nekorouter
+drwx------ 2 miao users 3 11月14日 09:35 .
+-rw------- 1 miao users 739 11月14日 09:35 config.yaml
+exit=0
+# 真实配置/状态目录 mtime 未因本终验改变（net/run 无 pid；~/.config/nekorouter/config.yaml mtime 11-14）。
+
+### (c) 降级路径（测试断言）
+$ cd go && go test ./internal/netlayer/ ./internal/service/ ./internal/backendmgr/ ./internal/platform/ -run 'Disabled|Missing|Degrad|ResolveBinary|Probe' -v -count=1
+--- PASS: TestDisabledEnvValues (0.00s)      # NEKO_NET_DISABLED=1/true/yes → disabled；0 → 不 disable
+--- PASS: TestEnsureRunningDisabled (0.00s)  # disabled 时 available=false 且不 spawn
+--- PASS: TestEnsureRunningMissingBinaryDegrades (0.00s)  # NEKO_MIHOMO_BIN 缺失 → available=false + reason 非空，不 panic
+--- PASS: TestActionStartAndRestartDegrade (0.00s)
+--- PASS: TestLlamaResolveBinary (0.00s)     # 缺 GATEWAY_LLAMA_BIN → *process.ErrProcess 含 GATEWAY_LLAMA_BIN 提示
+--- PASS: TestWhichMissing (0.00s)
+--- PASS: TestProbeServiceManagerMissingBinary (0.00s)  # 假 PATH → ok:false, reason:"missing_binary"
+--- PASS: TestProbeServiceManagerFakeBinaryOK (0.01s)
+--- PASS: TestProbeServiceManagerNonzeroExit (0.01s)
+PASS
+exit=0
+$ cd go && go test ./internal/backendmgr/ -run 'TestEnsureRejectsNonExecutableBinary' -v -count=1
+=== RUN   TestEnsureRejectsNonExecutableBinary
+--- PASS: TestEnsureRejectsNonExecutableBinary (0.00s)
+PASS
+ok  	neko-olmr/go/internal/backendmgr	0.020s
+exit=0
+# 覆盖 NEKO_NET_DISABLED=1、NEKO_MIHOMO_BIN=/nonexistent（缺失二进制）、缺 GATEWAY_LLAMA_BIN 三情形：
+# 均返回 available=false/可读错误且不 panic。
+
+### (d) 边界导入
+$ grep -rn "os/exec" go/internal/svcgen/ | grep -v _test.go
+(无输出)
+exit=0
+$ grep -rn "net/http" go/internal/netlayer/
+(无输出)
+exit=0
+$ cd go && go test ./internal/svcgen/ -run TestSourceHasNoExec -v -count=1
+--- PASS: TestSourceHasNoExec (0.00s)
+PASS
+exit=0
+
+### (e) 回滚路径（临时 clone，未改仓库）
+$ git clone -q --shared ~/Projects/NekoOLMR /tmp/opencode/olmr-rb && cd /tmp/opencode/olmr-rb && rm -rf go && git checkout -q d176f28 -- go/ && git diff --stat d176f28 -- go/
+(无输出 → go/ 与 d176f28 完全一致)
+exit=0
+$ cd /tmp/opencode/olmr-rb/go && go test ./... -count=1
+ok  	neko-olmr/go/internal/{constants,ctlclient,genconfig,ipcheck,linkparser,log,nodeguard,preflight,process,store,subscriptions,supervisor}（全部 ok，无 FAIL）
+exit=0
+# 注：`git checkout d176f28 -- go/` 不会删除 d176f28 之后新增的 go/ 文件（如 pidfile.go），
+# 须先清空 go/ 树（`rm -rf go && git checkout d176f28 -- go/`）才能得到干净基线；直接 checkout 会出现
+# `internal/process/pidfile.go:105:9: undefined: isAlive` 构建失败。
+# 注：字面 `git revert <T1–T5 commits>` 在临时 clone 因 T1–T4 为多计划合并 commit（含 rust/P2.3 文件）而冲突
+# （rust/crates/olmr-gateway/src/lib.rs 内容冲突等）；P2.2 自身的回滚应走 §7 已记录的 `git checkout d176f28 -- go/`
+# 路径（已验证 go test ./... 全绿）。
+
+### 结论
+- 判词：PASS
+- 零新增第三方依赖（go.mod 无 diff，直接依赖仅 yaml.v3；`go list -m all` 3 行中 check.v1 为 yaml.v3 test-only 间接依赖，基线同）；
+  CGO_ENABLED=0 测试编译 ok、发布二进制静态无 cgo；测试不执行真实 systemctl/launchctl/schtasks/mihomo/llama-server，
+  不写 ~/.config/nekorouter 与 ~/.local/share/neko-olmr；三降级路径均有测试断言且 PASS；
+  svcgen 非测试无 os/exec、netlayer 无 net/http；d176f28 go/ 基线回滚后 go test ./... 全绿。

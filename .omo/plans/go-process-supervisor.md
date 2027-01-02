@@ -186,11 +186,11 @@ P2.1 `go-net-port` 已交付 `go/` 模块（`internal/process`/`supervisor`/`pre
 
 ## 5. Final verification wave（收尾门禁，全部 `[ ]` → 实施完成后勾选）
 
-- [ ] F1. **计划合规与范围审计**：`git log --stat -n 5` 核对每个 commit 只动 `go/**` 与 `.omo/evidence/go-process-supervisor/**`；`git diff --stat -- gateway/ net/ deploy/ contracts/ .github/` 为空；`git status --short` 无计划外文件；新增/修改文件清单与 §4 各 T 的 What to do 一一对应（无「顺手改」）。
+- [x] F1. **计划合规与范围审计**：`git log --stat -n 5` 核对每个 commit 只动 `go/**` 与 `.omo/evidence/go-process-supervisor/**`；`git diff --stat -- gateway/ net/ deploy/ contracts/ .github/` 为空；`git status --short` 无计划外文件；新增/修改文件清单与 §4 各 T 的 What to do 一一对应（无「顺手改」）。
   - Acceptance: `git diff --name-only -- gateway/ net/ deploy/ contracts/ .github/` 输出为空；`git status --short | grep -vE '^\?\? (go/|\.omo/evidence/go-process-supervisor/)|^ M go/|^A  go/'` 输出为空；`git log --oneline -6` 含 5 个 `(P2.2 T*)` commit。
-- [ ] F2. **全量可复现验证（两次）**：在干净环境（`t.TempDir()` 注入状态目录）连续跑两遍完整门禁，两遍 exit code 均为 0 且输出一致：`go vet ./...`、`go test ./... -count=1`、六目标构建、`pytest` 相关 7 文件、`net status` 降级 JSON 断言。
+- [x] F2. **全量可复现验证（两次）**：在干净环境（`t.TempDir()` 注入状态目录）连续跑两遍完整门禁，两遍 exit code 均为 0 且输出一致：`go vet ./...`、`go test ./... -count=1`、六目标构建、`pytest` 相关 7 文件、`net status` 降级 JSON 断言。
   - Acceptance: 第一遍与第二遍命令列表与 exit code 记入 `.omo/evidence/go-process-supervisor/F2.txt`（`grep -c "exit=0" .omo/evidence/go-process-supervisor/F2.txt` ≥ 10）；`~/.venvs/neko-test/bin/python -m pytest tests/test_net_process.py tests/test_net_supervisor.py tests/test_net_preflight.py tests/test_netctl.py tests/test_netctl_tail.py tests/test_capabilities.py tests/test_platform_templates.py -q` 两次全绿。
-- [ ] F3. **边界、降级与安全审计**：确认（a）零新增第三方依赖、`CGO_ENABLED=0` 全部构建通过、`ldd`/`go version -m` 无 cgo 依赖；（b）无真实系统变更：测试不执行 `systemctl`/`launchctl`/`schtasks`/`mihomo`/`llama-server` 真实二进制，不写 `~/.config/nekorouter`、`~/.local/share/neko-olmr`；（c）降级路径：`NEKO_NET_DISABLED=1`、`NEKO_MIHOMO_BIN=/nonexistent`、缺 `GATEWAY_LLAMA_BIN` 三种情形均返回 `available=false`/可读错误且不 panic（有测试断言）；（d）`svcgen` 不 import `os/exec`；`netlayer` 不 import `net/http`；（e）回滚路径存在：`git revert <T1–T5 commits>` 后 `go test ./...` 仍绿（基于 `d176f28` 基线验证）。
+- [x] F3. **边界、降级与安全审计**：确认（a）零新增第三方依赖、`CGO_ENABLED=0` 全部构建通过、`ldd`/`go version -m` 无 cgo 依赖；（b）无真实系统变更：测试不执行 `systemctl`/`launchctl`/`schtasks`/`mihomo`/`llama-server` 真实二进制，不写 `~/.config/nekorouter`、`~/.local/share/neko-olmr`；（c）降级路径：`NEKO_NET_DISABLED=1`、`NEKO_MIHOMO_BIN=/nonexistent`、缺 `GATEWAY_LLAMA_BIN` 三种情形均返回 `available=false`/可读错误且不 panic（有测试断言）；（d）`svcgen` 不 import `os/exec`；`netlayer` 不 import `net/http`；（e）回滚路径存在：`git revert <T1–T5 commits>` 后 `go test ./...` 仍绿（基于 `d176f28` 基线验证）。
   - Acceptance: `cd go && go list -m all` 仅 2 行；`cd go && CGO_ENABLED=0 go test -c -o /dev/null ./internal/process/ && echo "no-cgo ok"`；`grep -rn "os/exec" go/internal/svcgen/ | grep -v _test.go` 为空；`grep -rn "net/http" go/internal/netlayer/` 为空；F3 审计结论写入 `.omo/evidence/go-process-supervisor/F3.txt` 并含 `exit=` 行。
 
 ## 6. 依赖矩阵

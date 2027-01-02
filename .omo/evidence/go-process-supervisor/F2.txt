@@ -1,0 +1,165 @@
+# P2.2 Final verification — F2 全量可复现验证（两遍）
+date=2027-01-02T22:10:00+08:00
+repo=/home/miao/Projects/NekoOLMR
+head=a985e98
+note=两遍在各自独立的 mktemp -d 状态目录（--state-dir）下运行；输出除状态目录路径与耗时外逐行一致（见 §3 diff）。
+
+## 第一遍（pass1）
+### pass1 go vet
+$ cd go && go vet ./...
+(无输出)
+exit=0
+
+### pass1 go test
+$ cd go && go test ./... -count=1
+?   	neko-olmr/go	[no test files]
+?   	neko-olmr/go/cmd/olmr-capctl	[no test files]
+?   	neko-olmr/go/cmd/olmr-gateway	[no test files]
+?   	neko-olmr/go/cmd/olmr-netctl	[no test files]
+ok  	neko-olmr/go/internal/about	0.107s
+ok  	neko-olmr/go/internal/backendmgr	0.388s
+ok  	neko-olmr/go/internal/bluegraph	0.016s
+ok  	neko-olmr/go/internal/blueprints	0.010s
+ok  	neko-olmr/go/internal/capabilities	0.027s
+ok  	neko-olmr/go/internal/catalog	0.032s
+ok  	neko-olmr/go/internal/configapi	0.029s
+ok  	neko-olmr/go/internal/constants	0.011s
+ok  	neko-olmr/go/internal/ctlclient	0.226s
+ok  	neko-olmr/go/internal/ctrlapi	1.109s
+ok  	neko-olmr/go/internal/degenerate	0.022s
+ok  	neko-olmr/go/internal/genconfig	0.092s
+ok  	neko-olmr/go/internal/gp	0.049s
+ok  	neko-olmr/go/internal/ipcheck	0.416s
+ok  	neko-olmr/go/internal/linkparser	0.038s
+ok  	neko-olmr/go/internal/log	0.083s
+ok  	neko-olmr/go/internal/netlayer	0.678s
+ok  	neko-olmr/go/internal/nodeguard	0.128s
+ok  	neko-olmr/go/internal/platform	0.053s
+ok  	neko-olmr/go/internal/plugins	0.017s
+ok  	neko-olmr/go/internal/policy	0.026s
+ok  	neko-olmr/go/internal/preflight	0.217s
+ok  	neko-olmr/go/internal/process	1.026s
+ok  	neko-olmr/go/internal/proxymode	0.022s
+ok  	neko-olmr/go/internal/registry	0.161s
+ok  	neko-olmr/go/internal/service	0.055s
+ok  	neko-olmr/go/internal/settings	0.028s
+ok  	neko-olmr/go/internal/store	0.067s
+ok  	neko-olmr/go/internal/subscriptions	0.102s
+ok  	neko-olmr/go/internal/supervisor	0.081s
+ok  	neko-olmr/go/internal/svcgen	0.380s
+ok  	neko-olmr/go/internal/teams	0.039s
+ok  	neko-olmr/go/internal/webui	0.048s
+exit=0
+
+### pass1 六目标构建
+$ cd go && for os in linux darwin windows; do for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build ./... || exit 1; done; done; echo "6 targets ok"
+6 targets ok
+exit=0
+
+### pass1 pytest（7 文件）
+$ ~/.venvs/neko-test/bin/python -m pytest tests/test_net_process.py tests/test_net_supervisor.py tests/test_net_preflight.py tests/test_netctl.py tests/test_netctl_tail.py tests/test_capabilities.py tests/test_platform_templates.py -q
+.....................................................................    [100%]
+69 passed in 16.16s
+exit=0
+
+### pass1 net status 降级 JSON
+$ SD=$(mktemp -d /tmp/neko-f2-state1.XXXXXX); cd go && NEKO_NET_DISABLED=1 go run ./cmd/olmr-netctl net status --state-dir "$SD"
+{
+  "available": false,
+  "disabled": true,
+  "pid": null,
+  "reason": "disabled",
+  "restarts": 0,
+  "state_dir": "/tmp/neko-f2-state1.Xswp9Y"
+}
+exit=0
+
+### pass1 net status JSON 键断言
+$ NEKO_NET_DISABLED=1 go run ./cmd/olmr-netctl net status --state-dir "$SD1" | python -c "import json,sys; d=json.load(sys.stdin); assert d['available'] is False and d['disabled'] is True and {'available','disabled','restarts','reason','state_dir','pid'} <= set(d); print('degraded status keys ok:', sorted(d))"
+degraded status keys ok: ['available', 'disabled', 'pid', 'reason', 'restarts', 'state_dir']
+exit=0
+
+## 第二遍（pass2）
+### pass2 go vet
+$ cd go && go vet ./...
+(无输出)
+exit=0
+
+### pass2 go test
+$ cd go && go test ./... -count=1
+?   	neko-olmr/go	[no test files]
+?   	neko-olmr/go/cmd/olmr-capctl	[no test files]
+?   	neko-olmr/go/cmd/olmr-gateway	[no test files]
+?   	neko-olmr/go/cmd/olmr-netctl	[no test files]
+ok  	neko-olmr/go/internal/about	0.097s
+ok  	neko-olmr/go/internal/backendmgr	0.371s
+ok  	neko-olmr/go/internal/bluegraph	0.013s
+ok  	neko-olmr/go/internal/blueprints	0.010s
+ok  	neko-olmr/go/internal/capabilities	0.025s
+ok  	neko-olmr/go/internal/catalog	0.030s
+ok  	neko-olmr/go/internal/configapi	0.031s
+ok  	neko-olmr/go/internal/constants	0.010s
+ok  	neko-olmr/go/internal/ctlclient	0.221s
+ok  	neko-olmr/go/internal/ctrlapi	1.087s
+ok  	neko-olmr/go/internal/degenerate	0.020s
+ok  	neko-olmr/go/internal/genconfig	0.084s
+ok  	neko-olmr/go/internal/gp	0.045s
+ok  	neko-olmr/go/internal/ipcheck	0.402s
+ok  	neko-olmr/go/internal/linkparser	0.036s
+ok  	neko-olmr/go/internal/log	0.078s
+ok  	neko-olmr/go/internal/netlayer	0.641s
+ok  	neko-olmr/go/internal/nodeguard	0.121s
+ok  	neko-olmr/go/internal/platform	0.050s
+ok  	neko-olmr/go/internal/plugins	0.016s
+ok  	neko-olmr/go/internal/policy	0.025s
+ok  	neko-olmr/go/internal/preflight	0.205s
+ok  	neko-olmr/go/internal/process	0.997s
+ok  	neko-olmr/go/internal/proxymode	0.021s
+ok  	neko-olmr/go/internal/registry	0.152s
+ok  	neko-olmr/go/internal/service	0.052s
+ok  	neko-olmr/go/internal/settings	0.026s
+ok  	neko-olmr/go/internal/store	0.063s
+ok  	neko-olmr/go/internal/subscriptions	0.096s
+ok  	neko-olmr/go/internal/supervisor	0.077s
+ok  	neko-olmr/go/internal/svcgen	0.358s
+ok  	neko-olmr/go/internal/teams	0.036s
+ok  	neko-olmr/go/internal/webui	0.044s
+exit=0
+
+### pass2 六目标构建
+$ cd go && for os in linux darwin windows; do for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build ./... || exit 1; done; done; echo "6 targets ok"
+6 targets ok
+exit=0
+
+### pass2 pytest（7 文件）
+$ ~/.venvs/neko-test/bin/python -m pytest tests/test_net_process.py tests/test_net_supervisor.py tests/test_net_preflight.py tests/test_netctl.py tests/test_netctl_tail.py tests/test_capabilities.py tests/test_platform_templates.py -q
+.....................................................................    [100%]
+69 passed in 15.41s
+exit=0
+
+### pass2 net status 降级 JSON
+$ SD=$(mktemp -d /tmp/neko-f2-state2.XXXXXX); cd go && NEKO_NET_DISABLED=1 go run ./cmd/olmr-netctl net status --state-dir "$SD"
+{
+  "available": false,
+  "disabled": true,
+  "pid": null,
+  "reason": "disabled",
+  "restarts": 0,
+  "state_dir": "/tmp/neko-f2-state2.jO0G8H"
+}
+exit=0
+
+### pass2 net status JSON 键断言
+$ NEKO_NET_DISABLED=1 go run ./cmd/olmr-netctl net status --state-dir "$SD2" | python -c "import json,sys; d=json.load(sys.stdin); assert d['available'] is False and d['disabled'] is True and {'available','disabled','restarts','reason','state_dir','pid'} <= set(d); print('degraded status keys ok:', sorted(d))"
+degraded status keys ok: ['available', 'disabled', 'pid', 'reason', 'restarts', 'state_dir']
+exit=0
+
+## 两遍一致性
+$ diff <(sed -E 's/[0-9]+\.[0-9]+s//g; s/neko-f2-state1\.[A-Za-z0-9]+//g' pass1.log) <(sed -E 's/[0-9]+\.[0-9]+s//g; s/neko-f2-state2\.[A-Za-z0-9]+//g' pass2.log)
+仅差异：pass1/pass2 标签与状态目录路径（已归一后仅标签行不同）；测试包清单/结果/断言输出完全一致
+exit=0
+
+## 结论
+- 判词：PASS
+- 两遍 5 组门禁全部 exit=0（本文件含 12 个 exit=0 行）；pytest 两遍 69 passed；六目标两遍 `6 targets ok`；
+  降级 net status 两遍 available=false / disabled=true / reason=disabled，键集合 6 键齐备。

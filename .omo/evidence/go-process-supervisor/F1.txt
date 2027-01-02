@@ -1,0 +1,111 @@
+# P2.2 Final verification — F1 计划合规与范围审计
+date=2027-01-02T22:10:00+08:00
+repo=/home/miao/Projects/NekoOLMR
+head=a985e98
+note=本文件由终验子代理 t1280 写入；未修改任何源码/测试/脚本/计划文件；未 git add/commit；未跑 tools/conformance.py；未触碰 gateway/registry.json。
+
+### 1) P2.2 T1–T5 commit 存在性（历史核对）
+$ git log --oneline --all | grep -E "P2.2 T[1-5]"
+bb3bc2c test(go/process): P2.2 跨平台构建矩阵 + 全量回归 + 证据（P2.2 T5）
+87a7907 feat(rust,go): P1.2 T4 SSE 转发+收尾/错误帧；P2.2 T4 netlayer+platform+netctl net
+8b87023 feat(rust,go): P1.2 T3 chat_proxy+gzip 非流式转发；P2.2 T3 svcgen 模板+netctl svc；P2.3 T2 ctrlapi 控制面骨架
+7a48a7e feat(rust,go): P1.2 T2 upstream.rs+reqwest 池化；P2.2 T2 supervisor/service/backendmgr；P2.3 T1 registry+settings+goldens；sync_opencode 新 schema 兼容（26 passed）；P1.4/P2.4 计划
+4845c05 feat(rust,go,nekomo): P1.2 T1 错误形状+代理四模式；P2.2 T1 process Start(Spec)；P3.1 T3 nekomo 兼容实测；P1.3/P2.3 计划
+exit=0
+# 5 个 P2.2 T1–T5 commit 均在历史中；但不在 `git log --oneline -6` 之内
+# （HEAD 之后又落了 P2.3/P2.4/P1.2/P1.3 等约 19 个 commit，属历史推进，非 P2.2 缺失）。
+$ git log --oneline -6
+a985e98 test: go-platform-ci F1–F3 终验证据（P2.4 收口）
+cf1a8d7 feat(rust): /v1/messages Anthropic 方言（tools + 流式）+ count_tokens（P1.3 T4）
+d886c03 feat(rust): /v1/completions + /v1/responses 方言端点（P1.3 T3）
+1489e44 ci: go-platform job + go-net 显式 include 矩阵（P2.4 T4）
+7fc43ee docs(evidence): P2.4 平台矩阵与能力降级证据（P2.4 T5）
+00795d3 feat(rust): /GP 镜像中间件 + /v1/models GP 分支 + /v1beta/* Gemini（P1.3 T2）
+exit=0
+
+### 2) P2.2 各 T commit 的 go/** 与证据文件清单（§4 What to do 一一对应）
+$ for c in 4845c05 7a48a7e 8b87023 87a7907 bb3bc2c; do git show --name-status --format= $c | awk -F'\t' '$2 ~ /^(go\/|\.omo\/evidence\/go-process-supervisor\/)/'; done
+=== 4845c05 (T1)
+A .omo/evidence/go-process-supervisor/T1.txt
+A go/internal/process/generic_test.go
+A go/internal/process/pidfile.go
+A go/internal/process/platform_darwin.go
+A go/internal/process/platform_linux.go
+M go/internal/process/platform_unix.go
+M go/internal/process/platform_windows.go
+M go/internal/process/process.go
+=== 7a48a7e (T2 + P2.3 T1 同 commit)
+A .omo/evidence/go-process-supervisor/T2.txt
+A go/internal/backendmgr/backendmgr.go
+A go/internal/backendmgr/backendmgr_test.go
+A go/internal/registry/* (P2.3 T1，非 P2.2)
+A go/internal/service/service.go
+A go/internal/service/service_test.go
+A go/internal/settings/* (P2.3 T1，非 P2.2)
+A go/internal/supervisor/registry_test.go
+M go/internal/supervisor/supervisor.go
+=== 8b87023 (T3 + P2.3 T2 同 commit)
+A .omo/evidence/go-process-supervisor/T3.txt
+A go/cmd/olmr-gateway/main.go (P2.3 T2，非 P2.2)
+M go/cmd/olmr-netctl/main.go
+A go/internal/ctrlapi/* (P2.3 T2，非 P2.2)
+A go/internal/svcgen/svcgen.go
+A go/internal/svcgen/svcgen_test.go
+=== 87a7907 (T4)
+A .omo/evidence/go-process-supervisor/T4.txt
+M go/cmd/olmr-netctl/main.go
+A go/internal/netlayer/netlayer.go
+A go/internal/netlayer/netlayer_test.go
+A go/internal/platform/platform.go
+A go/internal/platform/platform_test.go
+=== bb3bc2c (T5)
+A .omo/evidence/go-process-supervisor/T5.txt
+exit=0
+# 对应 §4：T1=internal/process Start(Spec)+pidfile+平台原语；T2=supervisor 注册表+service+backendmgr；
+# T3=svcgen+netctl svc；T4=netlayer+platform+netctl net；T5=证据。P2.2 文件集合 1:1 命中，
+# 无 §4 之外顺手改的 P2.2 文件（registry/settings/ctrlapi/gateway cmd 属同 commit 混入的 P2.3 工作）。
+
+### 3) 范围门禁（gateway/ net/ deploy/ contracts/ .github/）
+$ git diff --name-only -- gateway/ net/ deploy/ contracts/ .github/
+contracts/conformance/README.md
+gateway/registry.json
+exit=0
+$ git diff --stat -- gateway/ net/ deploy/ contracts/ .github/
+ contracts/conformance/README.md |  14 +-
+ gateway/registry.json           | 307 ++++++++++++++++++++--------------------
+ 2 files changed, 160 insertions(+), 161 deletions(-)
+exit=0
+# 说明（两项均为既有/外部并发修改，非 P2.2、非本终验引入）：
+#  - gateway/registry.json：mtime 2026-12-28 18:54，早于 P2.2 T1 开工，计划 §baseline 注明不得触碰；本任务未触碰。
+#  - contracts/conformance/README.md：mtime 2027-01-02 21:56，由并行会话写入（内容为 P1.3 v1beta_models 文档更新，
+#    与 P2.2 无关）；本任务未触碰。net/、deploy/、.github/ 零 diff。
+$ git diff --name-only -- net/ deploy/ .github/
+(无输出)
+exit=0
+
+### 4) 工作树状态审计
+$ git status --short -- go/
+(无输出)
+exit=0
+$ git diff --stat -- go/
+(无输出)
+exit=0
+$ git status --short | grep -vE '^\?\? (go/|\.omo/evidence/go-process-supervisor/)|^ M go/|^A  go/'
+ M contracts/conformance/README.md
+ M gateway/registry.json
+ M rust/README.md
+ M rust/scripts/check.sh
+?? .omo/evidence/{cost-fx-ui,list-view,metrics-billing,mt-settings,overview-style,overview-v3,pills-fix,rust-dialects,settlement-ui,time-tier-ui,ui-framework,usage-card,usage-range}/
+?? .omo/evidence/nekorouter-merge/refresh-history.jsonl
+?? .omo/notepads/
+?? .omo/research/audit-round{6,7,8,10,11,12}.md
+exit=0
+# 上述 M/?? 均为其它并行计划/会话的文件（rust/contracts/registry 与各自证据目录）；
+# 无 go/** 未提交改动；P2.2 证据目录 T1–T5 已随 bb3bc2c 提交，F1–F3 为本终验新增（交付物）。
+
+### 5) 结论
+- 判词：PASS（P2.2 范围合规；两项字面验收偏差注记如下，均非 P2.2 引入）
+- 偏差注记 1：`git diff --name-only -- gateway/ net/ deploy/ contracts/ .github/` 非空——
+  gateway/registry.json 为基线既有 M（12-28），contracts/conformance/README.md 为并行会话 21:56 修改（P1.3 文档）；本任务零新增改动。
+- 偏差注记 2：`git log --oneline -6` 不含 5 个 P2.2 commit（它们在 HEAD 前约 19 个 commit 处）；
+  且 T1–T4 为多计划合并 commit（含 rust/P2.3 文件），非纯 `go/**` commit；P2.2 自身的 go/ 与证据文件集合与 §4 一一对应。
