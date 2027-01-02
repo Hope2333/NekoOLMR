@@ -364,7 +364,7 @@ pub async fn chat_stream(
         body,
         timeout,
         true,
-        false,
+        true,
         &global_mode,
         attempt_fn,
     )

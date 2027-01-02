@@ -181,7 +181,7 @@ P1.1 `rust-gateway-skeleton` 已把 Rust 只读面落地（`/health`、`/`、`/v
 
 ### Wave 4 — hedge / adaptive / 预算执行
 
-- [ ] 4. `src/hedge.rs` + 非流式/流式接入 + 单测
+- [x] 4. `src/hedge.rs` + 非流式/流式接入 + 单测
   - What to do:
     - 新建 `rust/crates/olmr-gateway/src/hedge.rs`：
       - `pub fn hedge_cfg(cfg: &Value) -> (u32, f64)`（`retry.hedge={n,delay_ms}`，`n<2` → `(0, 0.0)`，对齐 `gateway/gateway.py:2852`）。

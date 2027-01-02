@@ -225,7 +225,7 @@ async fn chat_completions_inner(
         value.clone(),
         timeout_s,
         false,
-        false,
+        true,
         global_mode,
         attempt_fn,
     )

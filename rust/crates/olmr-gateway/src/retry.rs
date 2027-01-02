@@ -66,6 +66,18 @@ pub fn now_mono() -> f64 {
         .as_secs_f64()
 }
 
+/// 把成功轮次耗时（ms）写入 `latency_ring`（供 adaptive 对冲估算 p50；保留 200 条）。
+fn record_latency(state: &AppState, t0: f64) {
+    let ms = (now_mono() - t0) * 1000.0;
+    if ms.is_finite() && ms > 0.0 {
+        let mut ring = lock(&state.policy_state.latency_ring);
+        ring.push_back(ms);
+        while ring.len() > 200 {
+            ring.pop_front();
+        }
+    }
+}
+
 pub fn retry_base_seconds() -> f64 {
     std::env::var("GATEWAY_RETRY_BASE")
         .ok()
@@ -120,6 +132,10 @@ pub struct PolicyState {
     pub notifications: Mutex<Vec<Value>>,
     pub latency_ring: Mutex<VecDeque<f64>>,
     pub rate_limit_hits: AtomicU64,
+    /// 对冲发射总路数（内部计数，不暴露 API；P1.5 接 metrics）。
+    pub hedge_launches: AtomicU64,
+    /// 对冲胜出次数（内部计数）。
+    pub hedge_wins: AtomicU64,
 }
 
 impl PolicyState {
@@ -130,6 +146,8 @@ impl PolicyState {
             notifications: Mutex::new(Vec::new()),
             latency_ring: Mutex::new(VecDeque::new()),
             rate_limit_hits: AtomicU64::new(0),
+            hedge_launches: AtomicU64::new(0),
+            hedge_wins: AtomicU64::new(0),
         }
     }
 }
@@ -254,9 +272,10 @@ pub struct Budget {
 }
 
 /// 读 `retry.budget`：`max_wall_s`/`max_waves` 缺省 0（不限），`max_parallel` 缺省 3。
+/// `max_wall_s` 接受小数秒（亚秒级预算配置/测试；整数语义与 Python 一致）。
 pub fn retry_budget(cfg: &Value) -> Budget {
     let b = cfg.get("retry").and_then(|r| r.get("budget"));
-    let get = |key: &str, default: i64| -> i64 {
+    let get_int = |key: &str, default: i64| -> i64 {
         let v = b.and_then(|o| o.get(key));
         let raw = match v {
             Some(val) if truthy(val) => py_int(val).unwrap_or(0),
@@ -268,19 +287,28 @@ pub fn retry_budget(cfg: &Value) -> Budget {
             default
         }
     };
+    let wall_raw = match b.and_then(|o| o.get("max_wall_s")) {
+        Some(val) if truthy(val) => py_float(val).unwrap_or(0.0),
+        _ => 0.0,
+    };
+    let max_wall_s = if wall_raw > 0.0 && wall_raw.is_finite() {
+        wall_raw
+    } else {
+        0.0
+    };
     Budget {
-        max_wall_s: get("max_wall_s", 0) as f64,
-        max_waves: get("max_waves", 0).min(u32::MAX as i64) as u32,
-        max_parallel: get("max_parallel", 3) as u32,
+        max_wall_s,
+        max_waves: get_int("max_waves", 0).min(u32::MAX as i64) as u32,
+        max_parallel: get_int("max_parallel", 3) as u32,
     }
 }
 
 /// 波次预算规划（对齐 `gateway/gateway.py:2933` `_plan_retry`）：
-/// `waves += 1`；`wall_s = now - t0`；`exhausted`。
-/// T3 的 hedge 计划恒返回 `(0, 0.0)`（T4 接 `hedge::hedge_plan`）；`hedge=false`
-/// 返回 Python 的 `(1, 0.0)`。
+/// `waves += 1`；`wall_s = now - t0`；`exhausted`；`hedge=true` 时
+/// `hn/hdelay` 由 `hedge::hedge_plan` 给出，`hedge=false` 时 `hn=0`（不做对冲）。
 pub fn plan_retry(
     cfg: &Value,
+    state: &PolicyState,
     waves: &mut u32,
     t0: f64,
     hedge: bool,
@@ -290,7 +318,12 @@ pub fn plan_retry(
     let wall_s = now_mono() - t0;
     let exhausted = (budget.max_wall_s > 0.0 && wall_s > budget.max_wall_s)
         || (budget.max_waves > 0 && *waves > budget.max_waves);
-    let (hn, hdelay) = if hedge { (0u32, 0.0) } else { (1u32, 0.0) };
+    let (hn, hdelay) = if hedge {
+        let (hn, hdelay, _cap) = crate::hedge::hedge_plan(cfg, state);
+        (hn, hdelay)
+    } else {
+        (0u32, 0.0)
+    };
     (budget, *waves, wall_s, exhausted, hn, hdelay)
 }
 
@@ -961,9 +994,9 @@ pub async fn run_retry_loop<T, F, Fut>(
     attempt_fn: F,
 ) -> Result<UpstreamOutcome<T>, Response>
 where
-    T: Send,
-    F: Fn(Route, ProxyPlan, Value) -> Fut + Send + Sync,
-    Fut: Future<Output = Result<AttemptItem<T>, UpstreamError>> + Send,
+    T: Send + 'static,
+    F: Fn(Route, ProxyPlan, Value) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<AttemptItem<T>, UpstreamError>> + Send + 'static,
 {
     let reg = state.store.current();
     let policy_global = reg
@@ -972,10 +1005,10 @@ where
         .cloned()
         .unwrap_or(Value::Null);
     let mut driver = RetryDriver::new(p0);
+    let attempt_arc: Arc<F> = Arc::new(attempt_fn);
 
     let mut current_route = initial_route;
     let mut current_plan = initial_plan;
-    let _ = stream;
     // 未知模型：首轮也按冷却/黑名单挑在线后端（对齐 Python route()）。
     if resolved_model_name(&reg, raw_model).is_none() {
         if let Some(alt) = pick_online_route(&reg, raw_model, &driver.attempted, state) {
@@ -1019,7 +1052,7 @@ where
             guard = Some(LeaseGuard::new(state.limits.clone(), bucket, lease, est));
         }
 
-        let outcome = attempt_fn(route.clone(), plan.clone(), payload).await;
+        let outcome = attempt_arc.as_ref()(route.clone(), plan.clone(), payload.clone()).await;
 
         match outcome {
             Err(err) => {
@@ -1068,6 +1101,7 @@ where
                         g.finish(tokens);
                     }
                     let _ = duration_from_timeout_s(timeout_s);
+                    record_latency(state, driver.t0);
                     return Ok(UpstreamOutcome {
                         status,
                         headers,
@@ -1217,8 +1251,8 @@ where
                             return Err(tuple_response((code, retry_header, val)));
                         }
                         Decision::Retry => {
-                            let (budget, _waves, wall_s, exhausted, _hn, _hdelay) =
-                                plan_retry(&cfg, &mut driver.waves, driver.t0, hedge);
+                            let (budget, _waves, wall_s, exhausted, hn, hdelay) =
+                                plan_retry(&cfg, &state.policy_state, &mut driver.waves, driver.t0, hedge);
                             if exhausted {
                                 let (code, retry_header, val) = errors::authored_budget_exhausted(
                                     cls,
@@ -1230,6 +1264,72 @@ where
                                     driver.waves,
                                 );
                                 return Err(tuple_response((code, retry_header, val)));
+                            }
+                            if hn >= 2 && online {
+                                let route_h = route.clone();
+                                let plan_h = plan.clone();
+                                let payload_h = payload.clone();
+                                let af = attempt_arc.clone();
+                                let launch = move || {
+                                    let r = route_h.clone();
+                                    let p = plan_h.clone();
+                                    let pl = payload_h.clone();
+                                    let af = af.clone();
+                                    async move { af.as_ref()(r, p, pl).await }
+                                };
+                                let (winner, launched) = if stream {
+                                    crate::hedge::hedge_open_stream::<T, _, _>(
+                                        launch,
+                                        hn,
+                                        hdelay,
+                                        budget.max_wall_s,
+                                        budget.max_waves,
+                                    )
+                                    .await
+                                } else {
+                                    crate::hedge::hedge_post_json::<T, _, _>(
+                                        launch,
+                                        hn,
+                                        hdelay,
+                                        budget.max_wall_s,
+                                        budget.max_waves,
+                                    )
+                                    .await
+                                };
+                                state
+                                    .policy_state
+                                    .hedge_launches
+                                    .fetch_add(launched as u64, Ordering::SeqCst);
+                                if let Some(item) = winner {
+                                    state
+                                        .policy_state
+                                        .hedge_wins
+                                        .fetch_add(1, Ordering::SeqCst);
+                                    match item {
+                                        AttemptItem::Success {
+                                            status,
+                                            headers,
+                                            body,
+                                            usage_tokens: _,
+                                        } => {
+                                            let tokens = guard
+                                                .as_ref()
+                                                .map(|g| g.fallback_tokens)
+                                                .unwrap_or(0);
+                                            if let Some(g) = guard.as_mut() {
+                                                g.finish(tokens);
+                                            }
+                                            record_latency(state, driver.t0);
+                                            return Ok(UpstreamOutcome {
+                                                status,
+                                                headers,
+                                                body,
+                                            });
+                                        }
+                                        AttemptItem::Error { .. } => {}
+                                    }
+                                }
+                                continue;
                             }
                             continue;
                         }
