@@ -157,7 +157,7 @@ P1.1 `rust-gateway-skeleton` 已把只读面落地（`/health`、`/`、`/v1/mode
 
 ### Wave 2 — `/GP` 镜像层 + `/v1/models` GP 分支 + `/v1beta/*`（Gemini 非流式 + 流式）
 
-- [ ] 2. `src/gp_http.rs`（axum 中间件）+ `src/gemini.rs` + `/v1/models` 分支 + chat 接入完整 GP 翻译 + 单测
+- [x] 2. `src/gp_http.rs`（axum 中间件）+ `src/gemini.rs` + `/v1/models` 分支 + chat 接入完整 GP 翻译 + 单测
   - What to do:
     - 新建 `rust/crates/olmr-gateway/src/gp_http.rs`：
       - `#[derive(Clone, Copy, Debug, Default)] pub struct GpScope(pub bool);`（`impl<S> FromRequestParts<S>`? 用 `Extension<GpScope>` 提取，所有请求由中间件插入）。

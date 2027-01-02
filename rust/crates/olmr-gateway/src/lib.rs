@@ -10,7 +10,9 @@ pub mod cli;
 pub mod dialect;
 pub mod errors;
 pub mod etag;
+pub mod gemini;
 pub mod gp;
+pub mod gp_http;
 pub mod gzip;
 pub mod hedge;
 pub mod limits;
@@ -24,7 +26,7 @@ pub mod static_ui;
 pub mod teams;
 pub mod upstream;
 
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::{header, HeaderMap};
 use axum::response::Response;
 use axum::routing::{get, post};
@@ -83,17 +85,24 @@ impl AppState {
 /// 构造路由器（`/`、`/health`、`/v1/models`、静态 `/ui` `/outputs`、
 /// `/api/ui/overview`）。
 pub fn build_router(state: AppState) -> Router {
-    Router::new()
+    // 内层承载全部路由；外层经 `gp_middleware` 做 `/GP` 前缀改写后再路由
+    // （axum `Router::layer` 在路由匹配之后执行，故必须用 `fallback_service` 包一层）。
+    let inner = Router::new()
         .route("/", get(index))
         .route("/health", get(health))
         .route("/v1/models", get(v1_models))
         .route("/v1/chat/completions", post(chat_proxy::chat_completions))
+        .route("/v1beta/models", get(gemini::gemini_models))
+        .route("/v1beta/models/{*model_path}", post(gemini::gemini_generate))
         .route("/ui", get(static_ui::ui_index))
         .route("/ui/", get(static_ui::ui_index))
         .route("/ui/assets/{*path}", get(static_ui::ui_asset))
         .route("/outputs/{*path}", get(static_ui::outputs_asset))
         .route("/api/ui/overview", get(overview::ui_overview))
-        .with_state(state)
+        .with_state(state);
+    Router::new()
+        .fallback_service(inner)
+        .layer(axum::middleware::from_fn(gp_http::gp_middleware))
 }
 
 /// `GET /`（对齐 `gateway/gateway.py` `index`；Rust 骨架无后端进程 →
@@ -149,9 +158,18 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
 }
 
 /// `GET /v1/models`：紧凑 JSON + 弱 ETag + `If-None-Match` → 304 空体。
-async fn v1_models(State(state): State<AppState>, headers: HeaderMap) -> Response {
+async fn v1_models(
+    State(state): State<AppState>,
+    Extension(gp): Extension<gp_http::GpScope>,
+    headers: HeaderMap,
+) -> Response {
     let reg = state.store.current();
-    let payload = model_card::models_payload(reg.data(), reg.models(), &state.gateway_name);
+    let payload = if gp.0 {
+        json!({"object": "list", "data": gp::model_cards(&reg)})
+    } else {
+        // 整体面：成员卡 + 别名 + GP passthrough=true 透传卡（models_payload 内已含）。
+        model_card::models_payload(reg.data(), reg.models(), &state.gateway_name)
+    };
     let inm = headers
         .get(header::IF_NONE_MATCH)
         .and_then(|v| v.to_str().ok());

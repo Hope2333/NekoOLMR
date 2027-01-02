@@ -11,16 +11,20 @@
 //! - `gateway/gateway.py:3545` `_json_error_response`（401/403 与其余 4xx 透传）
 //! - `gateway/gateway.py:2550` `_transport_error`（传输层失败 503）
 
+use crate::dialect;
 use crate::errors;
+use crate::gp;
+use crate::gp_http::GpScope;
 use crate::gzip;
 use crate::proxy;
 use crate::upstream::{self, RouteError};
 use crate::AppState;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use serde_json::Value;
+use std::collections::HashMap;
 
 /// Python 真值语义（用于 `body["stream"]` 判定）。
 fn truthy(v: &Value) -> bool {
@@ -35,46 +39,13 @@ fn truthy(v: &Value) -> bool {
 }
 
 /// `JSON 解析失败：{msg}（第 {line} 行第 {column} 列）`（对齐 `gateway/gateway.py:2353`）。
-fn json_decode_detail(e: &serde_json::Error) -> String {
+pub(crate) fn json_decode_detail(e: &serde_json::Error) -> String {
     let line = e.line();
     let column = e.column();
     let full = e.to_string();
     let suffix = format!(" at line {} column {}", line, column);
     let msg = full.strip_suffix(&suffix).unwrap_or(&full);
     format!("JSON 解析失败：{msg}（第 {line} 行第 {column} 列）")
-}
-
-/// 禁用 provider 检查（对齐 `gateway/gateway.py:8859` `_disabled_model_error`）。
-fn disabled_model_error(data: &Value, model: &str) -> Option<String> {
-    let mid = model.trim();
-    if mid.is_empty() {
-        return None;
-    }
-    let provs = data.get("providers")?.as_object()?;
-    let low = mid.to_lowercase();
-    for (pid, pv) in provs {
-        let pv = match pv.as_object() {
-            Some(o) => o,
-            None => continue,
-        };
-        let enabled = pv.get("enabled").map(truthy).unwrap_or(true);
-        if enabled {
-            continue;
-        }
-        let children = match pv.get("models").and_then(|v| v.as_object()) {
-            Some(c) => c,
-            None => continue,
-        };
-        if children
-            .keys()
-            .any(|k| k == mid || k.to_lowercase() == low)
-        {
-            return Some(format!(
-                "模型 {mid} 所属提供者 {pid} 已禁用（请先在提供者设置中启用）"
-            ));
-        }
-    }
-    None
 }
 
 /// `cfg.proxy or os.environ.get("GATEWAY_HTTP_PROXY") or None`（`gateway/gateway.py:446-454`）。
@@ -96,10 +67,11 @@ fn legacy_proxy(cfg: &Value) -> Option<String> {
 /// `POST /v1/chat/completions`（非流式转发；`stream:true` 留 T4 占位 501）。
 pub async fn chat_completions(
     State(state): State<AppState>,
+    Extension(gp): Extension<GpScope>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let res = chat_completions_inner(&state, &headers, &body).await;
+    let res = chat_completions_inner(&state, &headers, &body, gp.0).await;
     gzip::maybe_gzip_response(res, &headers).await
 }
 
@@ -107,9 +79,10 @@ async fn chat_completions_inner(
     state: &AppState,
     headers: &HeaderMap,
     body: &[u8],
+    gp_scope: bool,
 ) -> Response {
     // 1. JSON 解析 / 对象校验
-    let value: Value = match serde_json::from_slice(body) {
+    let mut value: Value = match serde_json::from_slice(body) {
         Ok(v) => v,
         Err(e) => return errors::bad_request(json_decode_detail(&e)),
     };
@@ -120,23 +93,34 @@ async fn chat_completions_inner(
     let reg = state.store.current();
 
     // 2. model（非字符串/缺失/空 → registry default，由 resolve_route 处理）
-    let raw_model = value
+    let mut raw_model = value
         .get("model")
         .and_then(|v| v.as_str())
-        .unwrap_or("");
+        .unwrap_or("")
+        .to_string();
 
-    // 3. GP/ 前缀未知模型 → 404
-    if raw_model.starts_with("GP/") {
-        return errors::not_found(format!("GP 模型不存在: {raw_model}"));
-    }
-
-    // 4. 禁用 provider → 404
-    if let Some(msg) = disabled_model_error(reg.data(), raw_model) {
+    // 3. 禁用 provider → 404
+    if let Some(msg) = dialect::check_disabled(&reg, &raw_model) {
         return errors::not_found(msg);
     }
 
+    // 4. GP 解析（/GP 镜像下 scope=true；成员 → 用成员名路由并改写请求体 model）
+    let ctx_hint = dialect::est_ctx_hint(&value, "max_tokens");
+    let health: HashMap<String, f64> = HashMap::new();
+    let (member, gp_err) =
+        gp::gp_translate(&reg, Some(&raw_model), ctx_hint, gp_scope, &health, 0.0);
+    if let Some(msg) = gp_err {
+        return errors::not_found(msg);
+    }
+    if let Some(m) = member {
+        raw_model = m.clone();
+        if let Some(obj) = value.as_object_mut() {
+            obj.insert("model".to_string(), Value::String(m));
+        }
+    }
+
     // 5. 路由解析 + 代理计划
-    let route = match upstream::resolve_route(&reg, raw_model) {
+    let route = match upstream::resolve_route(&reg, &raw_model) {
         Ok(r) => r,
         Err(RouteError::NoOnlineBackend) => {
             return errors::backend_unavailable("没有可用的在线后端".to_string())
@@ -219,7 +203,7 @@ async fn chat_completions_inner(
     };
     let outcome = crate::retry::run_retry_loop::<upstream::PostResponse, _, _>(
         state,
-        raw_model,
+        &raw_model,
         route,
         plan,
         value.clone(),
