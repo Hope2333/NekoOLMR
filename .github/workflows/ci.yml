@@ -125,13 +125,41 @@ jobs:
             --cmd "rust/target/x86_64-unknown-linux-musl/release/olmr-gateway --config {registry} --port {port}" \
             --only health,root,v1_models,etag_304,ui_overview,gzip
 
-  # P2.1 Go net 层三平台×两架构构建矩阵（plan: .omo/plans/go-net-port.md T5）
   go-net:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        goarch: [amd64, arm64]
+        include:
+          - name: linux-amd64
+            os: ubuntu-latest
+            goos: linux
+            goarch: amd64
+            run_tests: true
+          - name: linux-arm64
+            os: ubuntu-latest
+            goos: linux
+            goarch: arm64
+            run_tests: false
+          - name: darwin-amd64
+            os: macos-13
+            goos: darwin
+            goarch: amd64
+            run_tests: true
+          - name: darwin-arm64
+            os: macos-14
+            goos: darwin
+            goarch: arm64
+            run_tests: true
+          - name: windows-amd64
+            os: windows-latest
+            goos: windows
+            goarch: amd64
+            run_tests: true
+          - name: windows-arm64
+            os: windows-latest
+            goos: windows
+            goarch: arm64
+            run_tests: false
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.os == 'windows-latest' }}
     defaults:
@@ -149,7 +177,7 @@ jobs:
       - name: go vet
         run: go vet ./...
       - name: go test（原生架构）
-        if: matrix.goarch == 'amd64'
+        if: matrix.run_tests == true
         run: go test ./... -count=1
       - name: CGO_ENABLED=0 go build ./...
         run: CGO_ENABLED=0 go build ./...
@@ -177,3 +205,105 @@ jobs:
           echo "third-party modules: $n"
           go list -m all
           test "$n" -le 3
+
+  go-platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-amd64
+            os: ubuntu-latest
+            goos: linux
+            goarch: amd64
+            run_tests: true
+            compare: true
+          - name: linux-arm64
+            os: ubuntu-latest
+            goos: linux
+            goarch: arm64
+            run_tests: false
+          - name: darwin-amd64
+            os: macos-13
+            goos: darwin
+            goarch: amd64
+            run_tests: true
+          - name: darwin-arm64
+            os: macos-14
+            goos: darwin
+            goarch: arm64
+            run_tests: true
+          - name: windows-amd64
+            os: windows-latest
+            goos: windows
+            goarch: amd64
+            run_tests: true
+          - name: windows-arm64
+            os: windows-latest
+            goos: windows
+            goarch: arm64
+            run_tests: false
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache-dependency-path: go/go.sum
+      - name: go vet
+        run: go vet ./...
+      - name: go test ./internal/capabilities/...（原生架构）
+        if: matrix.run_tests == true
+        run: go test ./internal/capabilities/... -count=1
+      - name: 六目标交叉编译产物存在性（olmr-netctl + omlr-capctl）
+        run: |
+          set -euo pipefail
+          for os in linux darwin windows; do
+            for arch in amd64 arm64; do
+              ext=""
+              if [ "$os" = "windows" ]; then
+                ext=".exe"
+              fi
+              for cmd in olmr-netctl omlr-capctl; do
+                out="dist/${os}_${arch}/${cmd}${ext}"
+                mkdir -p "dist/${os}_${arch}"
+                CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-s -w" -o "$out" "./cmd/$cmd"
+                test -f "$out"
+              done
+            done
+          done
+          echo "6 targets x 2 binaries ok"
+      - name: stripped-PATH 降级冒烟（原生 cell 二进制）
+        run: |
+          set -euo pipefail
+          EMPTY="$RUNNER_TEMP/empty"
+          rm -rf "$EMPTY"
+          mkdir -p "$EMPTY"
+          ext=""
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            ext=".exe"
+          fi
+          bin="dist/${{ matrix.goos }}_${{ matrix.goarch }}/olmr-capctl${ext}"
+          test -f "$bin"
+          PATH="$EMPTY" NEKO_REPO_ROOT="$EMPTY" "$bin" capabilities --all --json > "$EMPTY/snapshot.json"
+          python3 - "$EMPTY/snapshot.json" <<'PY'
+          import json, sys
+          host_linux = sys.platform.startswith("linux")
+          with open(sys.argv[1]) as f:
+              d = json.load(f)
+          assert set(d) == {"schema_version", "platform", "capabilities"}, "top-level keys"
+          caps = d["capabilities"]
+          assert len(caps) == 11, f"expected 11 capabilities, got {len(caps)}"
+          for cid, p in caps.items():
+              if p["available"]:
+                  assert host_linux and cid == "fs_mounts", \
+                      f"{cid} unexpectedly available under stripped PATH"
+          print("stripped-PATH degradation ok")
+          PY
+      - name: Python↔Go 能力对拍（仅 linux-amd64）
+        if: matrix.compare == true
+        run: python3 ../tools/compare_capabilities.py --check --go-bin "dist/${{ matrix.goos }}_${{ matrix.goarch }}/olmr-capctl"
