@@ -116,7 +116,7 @@
 
 ### Wave 5 — 文档与证据收尾
 
-- [ ] 5. nekomo 仓文档定稿 + NekoOLMR `docs/NET-LAYER.md` nekomo 小节 + 证据归档与脱敏自检
+- [x] 5. nekomo 仓文档定稿 + NekoOLMR `docs/NET-LAYER.md` nekomo 小节 + 证据归档与脱敏自检
   - What to do:
     - nekomo 仓：`README.md`（fork 说明、构建、`-t`、运行、平台矩阵、已知限制）、`NOTICE`、`docs/TRIM.md`（裁剪台账）、`docs/INSTALL.md`（安装/开关/回滚）、`docs/REPRODUCIBLE.md`（构建与内存基线）、`docs/UPSTREAM-SYNC.md`（上游同步策略）。
     - NekoOLMR 仓：`docs/NET-LAYER.md` 增「nekomo（P3.1）」小节——仓库地址、基线 tag/commit、`NEKO_MIHOMO_BIN` 开关、回滚、当前状态（默认仍 `/usr/bin/mihomo`）；`.omo/evidence/nekomo-go-fork/` 汇总 T1–T4 输出 + `T5-selfcheck.txt`。

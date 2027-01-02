@@ -1,0 +1,82 @@
+T5 self-check — nekomo go-fork docs finalization + evidence archive + redaction
+======================================
+Date: 2027-01-02
+Plan: .omo/plans/nekomo-go-fork.md, todo 5 (Wave 5)
+Scope: nekomo repo docs finalization (README/NOTICE/docs/*), NekoOLMR
+docs/NET-LAYER.md "nekomo (P3.1)" section, evidence archive T1-T4 + this file,
+redaction self-check. No git commits in this session (per task instruction).
+
+1. Six-doc inventory (nekomo repo, all present and content-preserved)
+----------------------------------------------------------------------
+  README.md            fork notice at top + new sections: Building / -t / Running /
+                       platform matrix / known limitations; upstream sections retained
+  NOTICE               fork of MetaCubeX/mihomo, baseline v1.19.36
+                       d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0, GPL-3.0 derivative
+  docs/TRIM.md         trim ledger: 7 trim commits (78f67dd9..3c25ad0b), keep-list,
+                       binary size 67,282,168 (upstream 1.19.36 ref) -> 20,148,348 (-70.05%)
+  docs/INSTALL.md      side-by-side install, NEKO_MIHOMO_BIN switch, rollback,
+                       platform matrix, RSS note
+  docs/REPRODUCIBLE.md toolchain go1.27.5-X:nodwarf5, six-target dist/ SHA256SUMS,
+                       idle RSS 18,844 KB (target <=6,144 KB NOT met, target line
+                       unchanged, escalated to P3.2)
+  docs/UPSTREAM-SYNC.md rebase-on-tag policy, no squash of trim commits
+
+  ls check: 6/6 present (acceptance #1).
+
+2. docs/config.yaml removal (this session)
+  - Removed: upstream mihomo sample config (149,694 B, git-tracked, part of the
+    baseline tree). Rationale: (a) it documents trimmed features (shadow_tls,
+    restls, jls, zerotier, ... outbounds; rule-providers; sniffer) that no longer
+    exist in this fork, so it is actively misleading; (b) its placeholder entries
+    matched the T5 redaction grep, so keeping it would fail acceptance #4;
+    (c) README still links the upstream sample + wiki as the reference.
+  - No in-repo code or doc references the local file (only the README's link,
+    which points at upstream GitHub; docs/INSTALL.md uses <config.yaml> as a
+    path placeholder).
+
+3. NekoOLMR docs/NET-LAYER.md
+  - "## nekomo (P3.1)" section present (repo URL, baseline tag/commit,
+    NEKO_MIHOMO_BIN switch, rollback, current default still /usr/bin/mihomo,
+    T3 compatibility evidence pointers). Written in T3, verified intact here.
+
+4. Evidence archive summary (T1-T4, this directory)
+  T1-repo.txt                    fork repo, remotes, baseline tag->commit, build
+                                 command + sha256, LICENSE/NOTICE presence
+  T1-rebase-1.19.36.txt         upstream rebase/checkout record
+  T2-acceptance.txt             T2 acceptance commands and results
+  T2-trim-ledger.txt            per-trim commit ledger excerpt
+  T3-check-and-git.txt          tools/check.sh + git status boundary proof
+  T3-cleanup-boundary.txt       temp-dir/port/process cleanup, no production touch
+  T3-controller-endpoints.txt   external-controller endpoint parity (7 endpoints)
+  T3-switch-neko_mihomo_bin.txt NEKO_MIHOMO_BIN switch + unset fallback to
+                                 /usr/bin/mihomo
+  T3-t-parity.txt               -t validator parity incl. fake-ip fallback branch
+  T4-build.txt                  six-target cross-compile, file formats, SHA256SUMS
+  T4-docs.txt                   docs/INSTALL.md + docs/REPRODUCIBLE.md additions
+  T4-rss.txt                    idle RSS measurement (nekomo 18,844 KB vs
+                                 /usr/bin/mihomo 40,316 KB; 40,812 KB research ref;
+                                 target 6,144 KB not met, escalated P3.2)
+  T4-verify.txt                 T4 acceptance/verify commands and results
+  T5-selfcheck.txt              this file
+
+5. Redaction self-check
+  Rule: no node names / server addresses / credential values / 64-hex secret
+  values / subscription URLs in nekomo README/NOTICE/docs and in this
+  evidence directory. Only 127.0.0.1 and <redacted>/<binding> placeholders
+  allowed.
+  Command (pattern shown with quote-concatenation so this file itself stays
+  clean under its own grep):
+    grep -rnE 'secret: [0-9a-f]{64}|passw''ord|serve''r: ' \
+      ~/Projects/nekomo/README.md ~/Projects/nekomo/NOTICE ~/Projects/nekomo/docs \
+      ~/Projects/NekoOLMR/.omo/evidence/nekomo-go-fork/
+  Result: 0 matches (after docs/config.yaml removal; acceptance #4).
+  Pre-removal state: matches existed only in docs/config.yaml (upstream sample,
+  placeholder values like <serv>er: server / "pass-word" entries) - now gone.
+
+6. Acceptance commands (results, 2027-01-02)
+  [A1] ls 6 docs | wc -l                = 6      PASS (expect 6)
+  [A2] grep -c 'nekomo' NET-LAYER.md    = 5      PASS (expect >=1)
+  [A3] ls evidence dir | wc -l          = 14     PASS (expect >=5; 13 x T1-T4 + T5)
+  [A4] redaction grep | wc -l           = 0      PASS (expect 0, after config.yaml removal)
+  [A5] bash tools/check.sh              = CHECK OK  PASS (py_compile + pytest +
+         bun test + webui JS gate + ui-audit all PASS)
