@@ -1,0 +1,79 @@
+F2 Reproducible all-green — nekomo-go-fork (2027-01-02, final verification wave)
+No production ports/services touched; temp ports only 19090/19091/19092 + mock 19099, isolated HOME/tmp.
+No git add/commit/push, no source/config edits.
+
+[F2-1] build.sh all -> 6 targets + SHA256SUMS OK
+cmd: bash ~/Projects/nekomo/scripts/build.sh all
+exit=0  elapsed=32s  six targets: darwin_amd64 darwin_arm64 linux_amd64 linux_arm64 windows_amd64 windows_arm64
+  (go1.27.5-X:nodwarf5, tags=none; CGO_ENABLED=0 GOOS/GOARCH; -trimpath -buildvcs=false -ldflags "-s -w -buildid= -X ...constant.Version")
+cmd: cd ~/Projects/nekomo && sha256sum -c dist/SHA256SUMS
+exit=0  all 6 OK
+  linux_amd64 cbe79c719bd503991d2ac778caf9d2beb969c0af161d4e0d0b8aa25743f98266  size=20148348
+  darwin_amd64 237797ed..., darwin_arm64 5cc02f54..., linux_arm64 bde28971..., windows_amd64 d057da7e..., windows_arm64 8d52535a...
+  SHA256SUMS byte-identical to T4 build (T4-build.txt / saved /tmp/nekomo-fv/SHA256SUMS.prev) -> reproducible
+file: dist/nekomo_linux_amd64 -> ELF 64-bit LSB executable x86-64, statically linked, stripped
+      dist/nekomo_windows_amd64.exe -> PE32+ executable MS Windows 10.00 (console), x86-64
+      dist/nekomo_darwin_arm64 -> Mach-O 64-bit arm64 executable
+      dist/nekomo_linux_arm64 -> ELF 64-bit LSB executable ARM aarch64, statically linked, stripped
+ldd dist/nekomo_linux_amd64 -> 不是动态可执行文件 (static, no CGO)
+go version -m dist/nekomo_linux_amd64 | grep -c 'CGO_ENABLED=0' -> 1
+dist/nekomo_linux_amd64 -v -> "Mihomo Meta 1.19.36 linux amd64 with go1.27.5-X:nodwarf5 unknown time"; with_gvisor count=0
+result=PASS
+
+[F2-2] -t parity vs /usr/bin/mihomo (脱敏副本: temp copy of production run/mihomo.yaml, 0600, no contents printed)
+cmd: /tmp/nekomo-fv (python harness)
+dist/nekomo_linux_amd64 -t -d <tmp> -f <tmp>/cfg.yaml -> rc=0 (199 ms), output contains "test is successful"
+/usr/bin/mihomo        -t -d <tmp> -f <tmp>/cfg.yaml -> rc=0 (120 ms), output contains "test is successful"
+same_rc=true
+cmd: dist/nekomo_linux_amd64 -t on a bogus config -> rc=1 (expected non-zero)
+exit=0  result=PASS
+
+[F2-3] synthetic config startup + controller endpoints
+harness: /tmp/nekomo-fv/f2_ctl.py (isolated HOME/tmp, random secret, bind-address 127.0.0.1,
+  2 type:http nodes -> local mock 127.0.0.1:19099, GLOBAL select, mixed-port 19091,
+  mixed listener 19092, external-controller 19090, rules MATCH,GLOBAL, dns fake-ip)
+-t synthetic: nekomo_rc=0 mihomo_rc=0 same=True                     PASS
+launched nekomo pid=224093, startup ready GET /version 200 in 0.12s PASS
+proxies_init_wait_s=5.02 proxies_ready=True mixed_bound=True listener_bound=True
+GET /version          -> 200 keys=['meta','version']              PASS
+GET /proxies          -> 200 count=9 group_type=Selector now_present=True  PASS
+GET /proxies/{name}   -> 200                                       PASS
+PUT /proxies/GLOBAL   -> 204 now=node-b                            PASS
+GET /proxies/node-b/delay?timeout=2000&url=... -> 200 delay_type=int mock_hits=1  PASS
+mixed-port 19091 -> mock via node-b -> rc=0 body='mock-ok'         PASS
+PUT /configs?force=true -> 204, version_after=200                  PASS
+GET /connections      -> 200                                       PASS
+reverse PUT /proxies/nonexistent -> 400 (non-2xx), now stays node-b PASS
+teardown proc_rc=0 port_residue=[] mock_hits=2
+RESULT=PASS total=14 failed=[]
+exit=0
+note (debug path, both binaries identical): mock initially spoke HTTP/1.0 -> delay 503 for BOTH
+nekomo and /usr/bin/mihomo; mock switched to HTTP/1.1 and CONNECT tunnel reply -> all green.
+No nekomo regression. The mixed-port test uses CONNECT tunnel to the http outbound node
+(mihomo/nekomo both do this) and the mock answers the tunneled request with 200 mock-ok.
+result=PASS
+
+[F2-4] NEKO_MIHOMO_BIN switch + unset fallback
+harness: /tmp/nekomo-fv/f2_switch.py (isolated HOME, imports net/preflight.py find_mihomo_binary,
+  net/constants.py MIHOMO_BIN, net/genconfig.py validate_config on generated synthetic config)
+mode=nekomo: NEKO_MIHOMO_BIN=<nekomo dist>/nekomo_linux_amd64
+  found=/home/miao/Projects/nekomo/dist/nekomo_linux_amd64 const_MIHOMO_BIN=same env_NEKO=same
+  ok=true out_has_success=true assert=true RESULT=PASS exit=0
+mode=unset: NEKO_MIHOMO_BIN unset, legacy NEKOROUTER_MIHOMO_BIN unset
+  found=/usr/bin/mihomo const_MIHOMO_BIN=/usr/bin/mihomo env_NEKO=null
+  ok=true out_has_success=true assert=true RESULT=PASS exit=0
+result=PASS
+
+[F2-5] bash tools/check.sh -> CHECK OK
+cmd: cd ~/Projects/NekoOLMR && bash tools/check.sh
+exit=0  tail: PASS pytest tests/ ; PASS bun test tests/ui/ ; PASS webui JS 语法门 (bun Transpiler) ;
+  PASS ui-audit (http://127.0.0.1:8100) ; CHECK OK
+(no conformance run, no 8199 used; check.sh does not call tools/conformance.py)
+result=PASS
+
+[F2-6] no temp port / process residue after
+cmd: pgrep -af nekomo_linux_amd64 -> none; ss -ltnp | grep -E ':1909[0-9]' -> none
+  only production listeners remain: 7890/7891/9090 mihomo pid=2268, 8100 python pid=2163
+exit=0  result=PASS
+
+F2 VERDICT: PASS

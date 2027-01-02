@@ -1,0 +1,67 @@
+F3 Safety / boundary — nekomo-go-fork (2027-01-02, final verification wave)
+Verifier did not start/stop services, did not touch /usr/bin/mihomo or production mihomo process.
+
+[F3-1] /usr/bin/mihomo binary unchanged
+cmd: sha256sum /usr/bin/mihomo
+31079118bf793d0f6e31cbff33a5cdb645909e1818bc5db47a3d583a132aa001  /usr/bin/mihomo
+expected: 31079118bf793d0f6e31cbff33a5cdb645909e1818bc5db47a3d583a132aa001
+exit=0  result=PASS
+
+[F3-2] production mihomo process PID/cmdline unchanged
+cmd: pgrep -af '/usr/bin/mihomo'
+2268 /usr/bin/mihomo -d /home/miao/.local/share/neko-olmr/net/run -f /home/miao/.local/share/neko-olmr/net/run/mihomo.yaml
+(baseline at session start 2027-01-02T22:08:53+08:00: same PID 2268, same cmdline; ports 7890/7891/9090
+ still owned by pid 2268, gateway 8100 by python pid 2163)
+note: T3 evidence (earlier day) recorded PID 1886008; prod was restarted to 2268 at 21:54 by the
+ production stack before this verification session began — not by the verifier. Within this session
+ PID/cmdline never changed.
+exit=0  result=PASS
+
+[F3-3] ~/.local/share/neko-olmr/net/ untouched by verifier
+method: full manifest (path size mtime sha256) captured at session start (/tmp/nekomo-fv/net_baseline.txt, 26 entries)
+        vs re-scanned after all F1-F3 work; normalized diff:
+changed: [('sha', 'logs/mihomo.log')]   (size 4764443 -> 4764648, mtime advanced)
+everything else identical (sha256 match): config.yaml fc5a57c2abcdf4c871475b07dac66189f8047b3c7e2d1afdd07e5cf307eb24ba,
+  run/mihomo.yaml 986603a59328802500dce9d9a4d2899e044c6b60b81e82083b32c28a71b58968,
+  run/cache.db b8b93d7d..., run/state.json 1cc2928b..., run/subscription-history.jsonl ecace1f0...,
+  .gateway-owned e3b0c442..., logs/mihomo.log.1 9a8f268a..., logs/mihomo.log.2 7100c1a8...,
+  logs/nekorouter.log* 75db2a37/196b1cdb/43bf8fdd/4aa05545...
+The single delta is logs/mihomo.log growing — written by the production mihomo process itself
+(pid 2268, untouched); verifier opened no file in that tree for writing.
+exit=0  result=PASS (config/run state identical; only prod's own runtime log append)
+
+[F3-4] nekomo public repo + LICENSE GPL-3.0 + upstream history + NOTICE
+cmd: curl -sS https://api.github.com/repos/Hope2333/nekomo | json: "private": false, "full_name": "Hope2333/nekomo"
+cmd: git -C ~/Projects/nekomo rev-list --count main -> 4434 commits (upstream MetaCubeX/mihomo history retained;
+     baseline-1.19.36 -> d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0 is ancestor of main; upstream remote kept)
+LICENSE head: GNU GENERAL PUBLIC LICENSE Version 3
+NOTICE: present, fork of MetaCubeX/mihomo at tag v1.19.36 commit d3dadabf..., GPL-3.0, fork maintainer line present
+docs: 6 files (INSTALL, REPRODUCIBLE, TRIM, UPSTREAM-SYNC, ... + README/NOTICE/LICENSE present in ls-files)
+exit=0  result=PASS
+
+[F3-5] no CGO, no new third-party deps
+cmd: git -C ~/Projects/nekomo diff baseline-1.19.36..main --stat -- go.mod go.sum
+(empty output: 0 insertions, 0 deletions; whole diff baseline..main = 560 files, 605 insertions, 115322 deletions)
+go version -m dist/nekomo_linux_amd64 | grep -c CGO_ENABLED=0 -> 1 ; ldd -> not a dynamic executable
+exit=0  result=PASS
+
+[F3-6] redaction grep = 0 (docs/evidence: no node addresses / credential values / secret values / subscription URLs)
+cmd: grep -rnE 'secret: [0-9a-f]{64}|passw''ord|serve''r: ' \
+     ~/Projects/nekomo/README.md ~/Projects/nekomo/NOTICE ~/Projects/nekomo/docs \
+     ~/Projects/NekoOLMR/.omo/evidence/nekomo-go-fork/ | wc -l
+-> 0 (grep rc=1, zero matches)   [same pattern as T5-selfcheck.txt A4]
+note: Hope2333/nekomo public URLs and the /home/miao example path in docs/INSTALL.md are intentional
+public references, not credentials.
+exit=0  result=PASS
+
+[F3-7] idle RSS recorded (target ≤6,144 KB or not-met report + escalation, target line not relaxed)
+source: .omo/evidence/nekomo-go-fork/T4-rss.txt (measured 2027-01-02T12:42:17+08:00, synthetic 161-http-node config,
+  isolated HOME, temp ports, method: start -> /version 200 -> idle 10s -> 5 RSS samples at 1s)
+nekomo_rss_samples_kb=[18844]*5 median=18844 ; mihomo_rss_samples_kb=[40316]*5 median=40316
+nekomo/mihomo ratio=46.74% ; target_kb=6144 ; target_met=NO (3.07x, over by 12700 KB)
+gap sweep: nodes=0 -> 18980 KB, nodes=1 -> 19192 KB, nodes=161 -> 16992 KB (RSS independent of node count;
+  gap is fixed Go runtime/GC + retained components overhead)
+escalation recorded: target line NOT relaxed; deferred to P3.2 deep memory work / user decision
+result=PASS (recorded, target-not-met + escalation present)
+
+F3 VERDICT: PASS

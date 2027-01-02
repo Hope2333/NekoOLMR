@@ -1,0 +1,89 @@
+F1 Plan compliance — nekomo-go-fork (2027-01-02, final verification wave)
+Repo: /home/miao/Projects/NekoOLMR @ a985e98 ; /home/miao/Projects/nekomo @ 670bacf5 (main)
+No source/script/config/plan edits, no git add/commit/push performed by verifier.
+
+[F1-1] Plan checkboxes (all 5 todos [x]; F1-F3 left [ ] for main agent)
+cmd: grep -nE '^- \[[ x]\]' .omo/plans/nekomo-go-fork.md
+64:- [x] 1. 创建 Hope2333/nekomo fork ... 基线标签 + 署名/许可证 + 可复现构建记录
+78:- [x] 2. 裁剪未用特性/构建标签 ... + docs/TRIM.md 台账
+91:- [x] 3. nekomo -t/启动/就绪/controller 兼容实测 + NEKO_MIHOMO_BIN 替换开关与回滚演练（隔离沙盒）
+105:- [x] 4. 六目标交叉编译产物 + 空闲 RSS 基线（目标 ≤6 MiB）+ 安装/回滚说明
+119:- [x] 5. nekomo 仓文档定稿 + NekoOLMR docs/NET-LAYER.md nekomo 小节 + 证据归档与脱敏自检
+131:- [ ] F1. ...  132:- [ ] F2. ...  133:- [ ] F3. ...  (main agent ticks)
+exit=0  result=PASS (5/5 todos checked)
+
+[F1-2] Each todo has commit + evidence file
+cmd: for c in 1da7fcc d176f28 57699b1 cc04d11 4845c05 7b873fd f29888b; do git show --stat --format='%h %ad %s' --date=short $c; done
+1da7fcc 2026-12-29 ... P3.1 T1 nekomo fork 基线
+  .omo/evidence/nekomo-go-fork/T1-repo.txt | 39 +
+  .omo/plans/nekomo-go-fork.md             | 2 +-
+d176f28 2027-01-02 ... (T1 rebase to v1.19.36)
+  .omo/evidence/nekomo-go-fork/T1-rebase-1.19.36.txt | 133 +++
+57699b1 2026-12-29 ... nekomo 计划基线改 v1.19.36
+  .omo/plans/nekomo-go-fork.md | 30 +-
+cc04d11 2027-01-02 ... nekomo T2 裁剪（-70%）
+  .omo/evidence/nekomo-go-fork/T2-acceptance.txt | 43 ++++
+  .omo/evidence/nekomo-go-fork/T2-trim-ledger.txt | 14 ++
+  .omo/plans/nekomo-go-fork.md | 2 +-
+4845c05 2027-01-02 ... P3.1 T3 nekomo 兼容实测
+  .omo/evidence/nekomo-go-fork/T3-check-and-git.txt | 76 ++++++
+  .omo/evidence/nekomo-go-fork/T3-cleanup-boundary.txt | 8 +
+  .omo/evidence/nekomo-go-fork/T3-controller-endpoints.txt | 19 ++
+  .omo/evidence/nekomo-go-fork/T3-switch-neko_mihomo_bin.txt | 8 +
+  .omo/evidence/nekomo-go-fork/T3-t-parity.txt | 10 +
+  .omo/plans/nekomo-go-fork.md | 2 +-
+  docs/NET-LAYER.md | 30 +++
+7b873fd 2027-01-02 test(nekomo): 六目标产物 + RSS 基线证据留档（P3.1 T4，nekomo 仓 304c4433）
+  .omo/evidence/nekomo-go-fork/T4-build.txt  | 67 +
+  .omo/evidence/nekomo-go-fork/T4-docs.txt   | 20 +
+  .omo/evidence/nekomo-go-fork/T4-rss.txt    | 15 +
+  .omo/evidence/nekomo-go-fork/T4-verify.txt | 24 +
+  .omo/plans/nekomo-go-fork.md | 2 +-
+f29888b 2027-01-02 docs(net): nekomo P3.1 section + evidence（T5 收口）
+  .omo/evidence/nekomo-go-fork/T5-selfcheck.txt | 82 +
+  .omo/plans/nekomo-go-fork.md | 2 +-
+cmd: ls .omo/evidence/nekomo-go-fork/ | wc -l  -> 14 (T1, T1-rebase, T2x2, T3x5, T4x4, T5)
+exit=0  result=PASS
+
+[F1-3] NekoOLMR changes for nekomo only in allowed paths
+Allowed: .omo/plans/nekomo-go-fork.md, .omo/evidence/nekomo-go-fork/, docs/NET-LAYER.md
+cmd: git log --oneline --grep=nekomo -- net gateway contracts tests gateway/registry.json
+20fbf1c docs(capabilities): P0.3 T1 能力清单与契约（11 能力 + schema/inventory/snapshot）+ P3.1 nekomo-go-fork 计划
+  -> the only commit whose message mentions nekomo and touches disallowed paths; it is the P0.3
+     capabilities batch (contracts/capabilities*) which merely added the nekomo plan text in the
+     same commit. No commit touching net/ gateway/ contracts/ tests/ gateway/registry.json has a
+     nekomo *change* in it.
+Per-commit check: all 7 nekomo T1-T5 commits touch only the 3 allowed paths among nekomo-related
+files (7b873fd and f29888b touch ONLY those paths: non-nekomo files in batch=0; T1-T4 commits are
+batch commits that also contain unrelated rust/go/other-project files, but zero nekomo changes
+outside the allowed paths).
+cmd: git status --porcelain -- .omo/plans/nekomo-go-fork.md .omo/evidence/nekomo-go-fork docs/NET-LAYER.md
+(empty) -> nekomo-scoped paths clean vs HEAD
+cmd: git -C ~/Projects/NekoOLMR rev-parse --short HEAD  -> a985e98
+exit=0  result=PASS
+
+[F1-4] nekomo repo log: fork baseline, per-feature trim commits, dist & docs commits, tag
+cmd: git -C ~/Projects/nekomo log --oneline main | head -14
+670bacf5 docs(nekomo): README fork guide; drop upstream sample config
+304c4433 feat(dist): six-target cross-compile baseline, idle RSS measurement, install/rollback docs
+60e3d869 docs(trim): add T2 feature trim ledger and acceptance evidence
+3c25ad0b chore(trim): drop rule-providers and geodata rule matchers
+dd68881a chore(trim): drop TLS/QUIC sniffer engine
+c7dbe71a chore(trim): drop REALITY transport and uTLS dependency
+7f17ba10 chore(trim): drop unused inbound protocol listeners and transports
+14dd1b1f chore(trim): drop unused outbound protocols; keep http/direct/reject/dns/rematch
+dda0116d chore(trim): drop TUN inbound, sing_tun listener and tun config schema
+78f67dd9 chore(trim): drop with_gvisor build tag and gVisor/Tailscale IP stack
+db545afe chore: fork mihomo v1.19.36 as nekomo baseline
+cmd: git -C ~/Projects/nekomo rev-list --count main -> 4434 commits (upstream history preserved)
+cmd: git -C ~/Projects/nekomo rev-parse baseline-1.19.36^{} -> d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0
+cmd: git -C ~/Projects/nekomo merge-base --is-ancestor baseline-1.19.36 main; echo $? -> 0
+cmd: git -C ~/Projects/nekomo ls-remote origin
+60e3d869a389c399088d350cdaf3b7d1913adfa6 refs/heads/main
+47045a3ca90aa62a22df4af7eeccb84425218f3f refs/tags/baseline-1.19.36
+d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0 refs/tags/baseline-1.19.36^{}
+note: local main is 2 commits ahead of origin/main (670bacf5, 304c4433 unpushed); push is out of scope
+      for this verification (no git push allowed).
+exit=0  result=PASS
+
+F1 VERDICT: PASS

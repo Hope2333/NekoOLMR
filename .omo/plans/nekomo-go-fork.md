@@ -128,9 +128,9 @@
 
 ## 5. Final verification wave
 
-- [ ] F1. Plan compliance：5 个 todo 全 `[x]`；每个 todo 有 commit（nekomo 仓和/或 NekoOLMR 仓）+ `.omo/evidence/nekomo-go-fork/` 证据文件；`git -C ~/Projects/NekoOLMR log --stat` 显示 NekoOLMR 改动只落在 `.omo/plans/nekomo-go-fork.md`、`.omo/evidence/nekomo-go-fork/`、`docs/NET-LAYER.md`（**不含 `net/`、`gateway/`、`contracts/`、`tests/`、`gateway/registry.json`**）；`git -C ~/Projects/nekomo log --oneline` 含 fork 基线 commit、按特性拆分的裁剪 commit、dist 与 docs commit。
-- [ ] F2. 可复现全绿：`bash ~/Projects/nekomo/scripts/build.sh all` 产出 6 目标且 `sha256sum -c dist/SHA256SUMS` OK；`dist/nekomo_linux_amd64 -t -d <tmp> -f <脱敏副本>` 与 `/usr/bin/mihomo -t` 同退出码（0）；合成配置启动 + `GET /version`/`GET /proxies`/`PUT /proxies/{name}`/`GET /proxies/{name}/delay`/`PUT /configs?force=true` 全部通过；`NEKO_MIHOMO_BIN` 切换与未设置回落实测通过；`bash tools/check.sh` CHECK OK；结束后无临时端口/进程残留。
-- [ ] F3. 安全/边界：`/usr/bin/mihomo` sha256 仍为 `31079118bf793d0f6e31cbff33a5cdb645909e1818bc5db47a3d583a132aa001`、生产 mihomo 进程 PID/命令行未变、`~/.local/share/neko-olmr/net/` 无改动；nekomo 仓为公开仓、`LICENSE`（GPL-3.0）与上游历史保留、`NOTICE` 存在；无 CGO、无新增第三方依赖（`git -C ~/Projects/nekomo diff baseline-1.19.36..main --stat -- go.mod go.sum` 仅允许删减行）；文档/证据无节点地址/密码/secret/订阅 URL（脱敏 grep = 0）；空闲 RSS 实测已记录（≤6,144 KB 或附未达标报告与升级记录，目标线未被改写）。
+- [x] F1. Plan compliance：5 个 todo 全 `[x]`；每个 todo 有 commit（nekomo 仓和/或 NekoOLMR 仓）+ `.omo/evidence/nekomo-go-fork/` 证据文件；`git -C ~/Projects/NekoOLMR log --stat` 显示 NekoOLMR 改动只落在 `.omo/plans/nekomo-go-fork.md`、`.omo/evidence/nekomo-go-fork/`、`docs/NET-LAYER.md`（**不含 `net/`、`gateway/`、`contracts/`、`tests/`、`gateway/registry.json`**）；`git -C ~/Projects/nekomo log --oneline` 含 fork 基线 commit、按特性拆分的裁剪 commit、dist 与 docs commit。
+- [x] F2. 可复现全绿：`bash ~/Projects/nekomo/scripts/build.sh all` 产出 6 目标且 `sha256sum -c dist/SHA256SUMS` OK；`dist/nekomo_linux_amd64 -t -d <tmp> -f <脱敏副本>` 与 `/usr/bin/mihomo -t` 同退出码（0）；合成配置启动 + `GET /version`/`GET /proxies`/`PUT /proxies/{name}`/`GET /proxies/{name}/delay`/`PUT /configs?force=true` 全部通过；`NEKO_MIHOMO_BIN` 切换与未设置回落实测通过；`bash tools/check.sh` CHECK OK；结束后无临时端口/进程残留。
+- [x] F3. 安全/边界：`/usr/bin/mihomo` sha256 仍为 `31079118bf793d0f6e31cbff33a5cdb645909e1818bc5db47a3d583a132aa001`、生产 mihomo 进程 PID/命令行未变、`~/.local/share/neko-olmr/net/` 无改动；nekomo 仓为公开仓、`LICENSE`（GPL-3.0）与上游历史保留、`NOTICE` 存在；无 CGO、无新增第三方依赖（`git -C ~/Projects/nekomo diff baseline-1.19.36..main --stat -- go.mod go.sum` 仅允许删减行）；文档/证据无节点地址/密码/secret/订阅 URL（脱敏 grep = 0）；空闲 RSS 实测已记录（≤6,144 KB 或附未达标报告与升级记录，目标线未被改写）。
 
 ## 6. 依赖矩阵
 
