@@ -1,0 +1,14 @@
+== T2: cargo tree --depth 1 ==
+olmr-gateway v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-gateway)
+├── axum v0.8.9
+├── flate2 v1.2.0
+├── futures-util v0.3.34
+├── olmr-registry v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-registry)
+├── reqwest v0.12.28
+├── serde v1.0.230
+├── serde_json v1.0.157
+├── sha1 v0.10.7
+└── tokio v1.55.1
+exit=0
+== T2: grep openssl|native-tls|libz-sys ==
+grep_exit=1

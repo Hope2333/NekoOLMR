@@ -226,7 +226,7 @@ P1.1 `rust-gateway-skeleton` 已把 Rust 只读面落地（`/health`、`/`、`/v
 
 ### Wave 5 — conformance 14 条全绿 + 文档/脚本 + 证据收尾
 
-- [ ] 5. 14 探针验收、全量 failed 集合核对、README/check.sh 更新与证据落盘
+- [x] 5. 14 探针验收、全量 failed 集合核对、README/check.sh 更新与证据落盘
   - What to do:
     - `rust/scripts/check.sh:20` 的 `--only` 扩为 14 条：`health,root,v1_models,etag_304,ui_overview,gzip,error_unknown_model,error_bad_json,sse_ok,fault_429,fault_500,fault_hang,fault_slow,fault_cut`；`:2` 注释同步（P1.2 14 探针子集）。
     - `contracts/conformance/README.md:41-46`：把「P1.1 范围」段改为「P1.1 6 条 + P1.2 8 条 = 14 条全绿；默认全量 22 条时其余 8 条预期 FAIL（归 P1.3/P1.5/P2：`v1beta_models`、`ui_metrics`、`ui_analysis`、`ui_billing`、`ui_settlement`、`net_status`、`ui_metrics_history`、`ui_storage`）」；`:33` 示例的 `--only` 同步；不改进程/端口/沙盒说明。

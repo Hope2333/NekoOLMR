@@ -68,6 +68,27 @@ sh rust/scripts/check.sh
 
 `/api/ui/overview` 的 `sessions/blacklist/online/probes/metrics/metrics24h` 只出空数组/零值，`gpu` 只出 `{available:false,error:null}`——**不伪造指标**，真实数据面归 P1.5。
 
+## P1.2 范围（`rust-proxy-streaming`）
+
+**范围内**：`/v1/chat/completions` 非流式转发（`upstream_model` 映射、`Bearer` key、共享 gzip、无 ETag）、SSE 流式转发
+（逐帧转发 + 收尾/错误帧规则，不合成 `finish_reason:"stop"`，不压缩）、上游连接池（`reqwest` + rustls/webpki-roots）、
+代理四模式（`inherit/direct/always/on_error`，`on_error` 连接级兜底）、错误形状（`errors.rs` 分类器/`neko.upstream_error`/
+`backend_unavailable`/`proxy_config_error`）。单次尝试（`attempts=1`），重试/策略引擎归 P1.4；模态工具/退化保护归 P1.6。
+
+```sh
+# P1.2 一致性探针（14 条全绿）
+python3 tools/conformance.py --impl rust --only health,root,v1_models,etag_304,ui_overview,gzip,error_unknown_model,error_bad_json,sse_ok,fault_429,fault_500,fault_hang,fault_slow,fault_cut
+
+# 全量 22 条（其余 8 条预期 FAIL，归 P1.3/P1.5/P2）
+python3 tools/conformance.py --impl rust --json-out /tmp/conf-rust-full.json
+
+# 一键本地检查（cargo check → test → release build → conformance 14 探针）
+sh rust/scripts/check.sh
+```
+
+**非目标**（归后续计划）：P1.3 方言端点（`/v1/completions`、`/v1/responses`、`/v1/messages`、`/v1beta/*`、完整 `/GP` 镜像）；
+P1.4 策略/重试/failover；P1.5 costing/metrics/结算；P1.6 模态工具与退化保护；P1.8 切流开关（`OLMR_EDGE`）。
+
 ## 依赖纪律
 
 直接依赖白名单见 `rust/DEPS.md`（`axum`、`tokio`、`serde`、`serde_json`、`sha1`、`flate2`，≤ 20 预算）。禁止 `openssl-sys`/`native-tls`/`libz-sys`；P1.2 出站 TLS 只允许 `rustls` + `webpki-roots`。

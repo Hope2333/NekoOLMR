@@ -214,7 +214,7 @@ draft 已定前提（本计划直接消费，不再重问）：D8 语言分工�
 
 ### Wave 4 — 配置编辑器 + 蓝图 + 目录/成本库 + about
 
-- [ ] 4. 移植 `bluegraph`/`configapi`/`blueprints`/`catalog`/`about` 并挂 9 条路由
+- [x] 4. 移植 `bluegraph`/`configapi`/`blueprints`/`catalog`/`about` 并挂 9 条路由
   - What to do:
     - 新建 `go/internal/bluegraph`（373 行 `gateway/bluegraph.py` 移植：图编译/校验/lint/补全所需符号表与 `compile_graph` 输出字段对齐 `docs/REWRITE-STUDY.md` §4 冻结面）与 `go/internal/configapi`（283 行：`schema_view`/`handbook`/`lint`/`complete`；`lint` 递归深度超限 → 400 `配置嵌套过深（超过递归上限）...`）。
     - 新建 `go/internal/blueprints`：`BUILTIN_BLUEPRINTS`（`gateway/gateway.py:9436` 的 5 个内置蓝图：general/code/fast/deep-thinking/image）+ `_blueprint_store`（`registry.blueprints`）+ `_validate_blueprint_spec`（`:9500`）；路由 `GET /api/ui/blueprints`（内置 + 用户，`{items, ...}` 对齐 `ui_blueprints_view`）与 `POST`（`validate|save|delete|apply-provider|apply-team`，内置不可删）。

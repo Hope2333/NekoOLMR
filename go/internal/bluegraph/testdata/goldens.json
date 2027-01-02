@@ -1,0 +1,742 @@
+{
+ "cases": [
+  {
+   "name": "preset:instant",
+   "kind": "preset",
+   "key": "instant",
+   "expect": {
+    "ok": true,
+    "graph": {
+     "nodes": [
+      {
+       "id": "t1",
+       "type": "trigger",
+       "x": 40,
+       "y": 120,
+       "props": {
+        "classes": [
+         "rate_limit",
+         "server",
+         "timeout"
+        ]
+       }
+      },
+      {
+       "id": "a1",
+       "type": "action",
+       "x": 320,
+       "y": 120,
+       "props": {
+        "kind": "retry",
+        "wait_ms": 0,
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true
+       }
+      }
+     ],
+     "edges": [
+      {
+       "from": "t1:out",
+       "to": "a1:in"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "preset:accelerate",
+   "kind": "preset",
+   "key": "accelerate",
+   "expect": {
+    "ok": true,
+    "graph": {
+     "nodes": [
+      {
+       "id": "t1",
+       "type": "trigger",
+       "x": 40,
+       "y": 120,
+       "props": {
+        "classes": [
+         "rate_limit",
+         "server",
+         "timeout"
+        ]
+       }
+      },
+      {
+       "id": "a1",
+       "type": "action",
+       "x": 320,
+       "y": 120,
+       "props": {
+        "kind": "retry",
+        "wait_ms": 0,
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true
+       }
+      },
+      {
+       "id": "h1",
+       "type": "hedge",
+       "x": 560,
+       "y": 120,
+       "props": {
+        "n": 4,
+        "delay_ms": 320,
+        "adaptive": false,
+        "max_parallel": 4
+       }
+      },
+      {
+       "id": "b1",
+       "type": "budget",
+       "x": 560,
+       "y": 280,
+       "props": {
+        "max_wall_s": 120,
+        "max_waves": 120,
+        "max_parallel": 4
+       }
+      }
+     ],
+     "edges": [
+      {
+       "from": "t1:out",
+       "to": "a1:in"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "preset:hedged",
+   "kind": "preset",
+   "key": "hedged",
+   "expect": {
+    "ok": true,
+    "graph": {
+     "nodes": [
+      {
+       "id": "t1",
+       "type": "trigger",
+       "x": 40,
+       "y": 120,
+       "props": {
+        "classes": [
+         "rate_limit",
+         "server",
+         "timeout"
+        ]
+       }
+      },
+      {
+       "id": "a1",
+       "type": "action",
+       "x": 320,
+       "y": 120,
+       "props": {
+        "kind": "retry",
+        "wait_ms": 300,
+        "max": -1
+       }
+      },
+      {
+       "id": "h1",
+       "type": "hedge",
+       "x": 560,
+       "y": 120,
+       "props": {
+        "n": 2,
+        "delay_ms": 300
+       }
+      }
+     ],
+     "edges": [
+      {
+       "from": "t1:out",
+       "to": "a1:in"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "preset:backoff",
+   "kind": "preset",
+   "key": "backoff",
+   "expect": {
+    "ok": true,
+    "graph": {
+     "nodes": [
+      {
+       "id": "t1",
+       "type": "trigger",
+       "x": 40,
+       "y": 120,
+       "props": {
+        "classes": [
+         "rate_limit",
+         "server",
+         "timeout"
+        ]
+       }
+      },
+      {
+       "id": "a1",
+       "type": "action",
+       "x": 320,
+       "y": 120,
+       "props": {
+        "kind": "retry",
+        "wait_ms": 1000
+       }
+      }
+     ],
+     "edges": [
+      {
+       "from": "t1:out",
+       "to": "a1:in"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "preset:off",
+   "kind": "preset",
+   "key": "off",
+   "expect": {
+    "ok": true,
+    "graph": {
+     "nodes": [
+      {
+       "id": "t1",
+       "type": "trigger",
+       "x": 40,
+       "y": 120,
+       "props": {
+        "classes": [
+         "rate_limit",
+         "server",
+         "timeout"
+        ]
+       }
+      },
+      {
+       "id": "a1",
+       "type": "action",
+       "x": 320,
+       "y": 120,
+       "props": {
+        "kind": "stop"
+       }
+      }
+     ],
+     "edges": [
+      {
+       "from": "t1:out",
+       "to": "a1:in"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "preset:unknown-x",
+   "kind": "preset",
+   "key": "unknown-x",
+   "expect": {
+    "ok": true,
+    "graph": {
+     "nodes": [
+      {
+       "id": "t1",
+       "type": "trigger",
+       "x": 40,
+       "y": 120,
+       "props": {
+        "classes": [
+         "rate_limit",
+         "server",
+         "timeout"
+        ]
+       }
+      },
+      {
+       "id": "a1",
+       "type": "action",
+       "x": 320,
+       "y": 120,
+       "props": {
+        "kind": "retry",
+        "wait_ms": 300,
+        "max": -1
+       }
+      }
+     ],
+     "edges": [
+      {
+       "from": "t1:out",
+       "to": "a1:in"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "graph:valid_trigger_action",
+   "kind": "graph",
+   "graph": {
+    "nodes": [
+     {
+      "id": "t",
+      "type": "trigger",
+      "props": {
+       "classes": [
+        "rate_limit"
+       ]
+      }
+     },
+     {
+      "id": "a",
+      "type": "action",
+      "props": {
+       "kind": "retry",
+       "wait_ms": 50
+      }
+     }
+    ],
+    "edges": [
+     {
+      "from": "t:out",
+      "to": "a:in"
+     }
+    ]
+   },
+   "validate_error": "",
+   "clean": {
+    "nodes": [
+     {
+      "id": "t",
+      "type": "trigger",
+      "x": 0.0,
+      "y": 0.0,
+      "props": {
+       "classes": [
+        "rate_limit"
+       ]
+      }
+     },
+     {
+      "id": "a",
+      "type": "action",
+      "x": 0.0,
+      "y": 0.0,
+      "props": {
+       "kind": "retry",
+       "wait_ms": 50
+      }
+     }
+    ],
+    "edges": [
+     {
+      "from": "t:out",
+      "to": "a:in"
+     }
+    ]
+   },
+   "compile": null
+  },
+  {
+   "name": "graph:empty_graph",
+   "kind": "graph",
+   "graph": {
+    "nodes": [],
+    "edges": []
+   },
+   "validate_error": "graph.nodes 必须是非空数组",
+   "clean": null,
+   "compile": null
+  },
+  {
+   "name": "graph:missing_trigger",
+   "kind": "graph",
+   "graph": {
+    "nodes": [
+     {
+      "id": "a",
+      "type": "action",
+      "props": {
+       "kind": "stop"
+      }
+     }
+    ],
+    "edges": []
+   },
+   "validate_error": "graph 至少需要一个 trigger 节点",
+   "clean": null,
+   "compile": null
+  },
+  {
+   "name": "graph:unknown_node_type",
+   "kind": "graph",
+   "graph": {
+    "nodes": [
+     {
+      "id": "x",
+      "type": "weird",
+      "props": {}
+     }
+    ],
+    "edges": []
+   },
+   "validate_error": "节点 x 类型非法: weird（可选 trigger, condition, action, hedge, budget, limits）",
+   "clean": null,
+   "compile": null
+  },
+  {
+   "name": "graph:cycle",
+   "kind": "graph",
+   "graph": {
+    "nodes": [
+     {
+      "id": "t",
+      "type": "trigger",
+      "props": {}
+     },
+     {
+      "id": "c",
+      "type": "condition",
+      "props": {
+       "attempt_gt": 1
+      }
+     }
+    ],
+    "edges": [
+     {
+      "from": "t:out",
+      "to": "c:in"
+     },
+     {
+      "from": "c:out",
+      "to": "t:in"
+     }
+    ]
+   },
+   "validate_error": "graph 存在环（动作链必须是 DAG）",
+   "clean": null,
+   "compile": null
+  },
+  {
+   "name": "graph:unknown_class",
+   "kind": "graph",
+   "graph": {
+    "nodes": [
+     {
+      "id": "t",
+      "type": "trigger",
+      "props": {
+       "classes": [
+        "nope"
+       ]
+      }
+     },
+     {
+      "id": "a",
+      "type": "action",
+      "props": {
+       "kind": "stop"
+      }
+     }
+    ],
+    "edges": [
+     {
+      "from": "t:out",
+      "to": "a:in"
+     }
+    ]
+   },
+   "validate_error": "节点 t 含未知错误类: nope",
+   "clean": null,
+   "compile": null
+  },
+  {
+   "name": "graph:unknown_action",
+   "kind": "graph",
+   "graph": {
+    "nodes": [
+     {
+      "id": "t",
+      "type": "trigger",
+      "props": {}
+     },
+     {
+      "id": "a",
+      "type": "action",
+      "props": {
+       "kind": "explode"
+      }
+     }
+    ],
+    "edges": [
+     {
+      "from": "t:out",
+      "to": "a:in"
+     }
+    ]
+   },
+   "validate_error": "节点 a 的 kind 非法: explode",
+   "clean": null,
+   "compile": null
+  },
+  {
+   "name": "graph:hedge_budget_modifiers",
+   "kind": "graph",
+   "graph": {
+    "nodes": [
+     {
+      "id": "t",
+      "type": "trigger",
+      "props": {}
+     },
+     {
+      "id": "h",
+      "type": "hedge",
+      "props": {
+       "n": 3,
+       "delay_ms": 250
+      }
+     },
+     {
+      "id": "b",
+      "type": "budget",
+      "props": {
+       "max_wall_s": 30,
+       "max_waves": 5
+      }
+     }
+    ],
+    "edges": []
+   },
+   "validate_error": "",
+   "clean": {
+    "nodes": [
+     {
+      "id": "t",
+      "type": "trigger",
+      "x": 0.0,
+      "y": 0.0,
+      "props": {
+       "classes": []
+      }
+     },
+     {
+      "id": "h",
+      "type": "hedge",
+      "x": 0.0,
+      "y": 0.0,
+      "props": {
+       "n": 3,
+       "delay_ms": 250
+      }
+     },
+     {
+      "id": "b",
+      "type": "budget",
+      "x": 0.0,
+      "y": 0.0,
+      "props": {
+       "max_wall_s": 30,
+       "max_waves": 5
+      }
+     }
+    ],
+    "edges": []
+   },
+   "compile": null
+  },
+  {
+   "name": "graph:limits_modifier",
+   "kind": "graph",
+   "graph": {
+    "nodes": [
+     {
+      "id": "t",
+      "type": "trigger",
+      "props": {}
+     },
+     {
+      "id": "l",
+      "type": "limits",
+      "props": {
+       "rpm": 60,
+       "concurrency": 2
+      }
+     }
+    ],
+    "edges": []
+   },
+   "validate_error": "",
+   "clean": {
+    "nodes": [
+     {
+      "id": "t",
+      "type": "trigger",
+      "x": 0.0,
+      "y": 0.0,
+      "props": {
+       "classes": []
+      }
+     },
+     {
+      "id": "l",
+      "type": "limits",
+      "x": 0.0,
+      "y": 0.0,
+      "props": {
+       "rpm": 60,
+       "concurrency": 2
+      }
+     }
+    ],
+    "edges": []
+   },
+   "compile": null
+  },
+  {
+   "name": "graph:condition_filter",
+   "kind": "graph",
+   "graph": {
+    "nodes": [
+     {
+      "id": "t",
+      "type": "trigger",
+      "props": {
+       "classes": [
+        "server"
+       ]
+      }
+     },
+     {
+      "id": "c",
+      "type": "condition",
+      "props": {
+       "attempt_gt": 2
+      }
+     },
+     {
+      "id": "a",
+      "type": "action",
+      "props": {
+       "kind": "next_provider"
+      }
+     }
+    ],
+    "edges": [
+     {
+      "from": "t:out",
+      "to": "c:in"
+     },
+     {
+      "from": "c:out",
+      "to": "a:in"
+     }
+    ]
+   },
+   "validate_error": "",
+   "clean": {
+    "nodes": [
+     {
+      "id": "t",
+      "type": "trigger",
+      "x": 0.0,
+      "y": 0.0,
+      "props": {
+       "classes": [
+        "server"
+       ]
+      }
+     },
+     {
+      "id": "c",
+      "type": "condition",
+      "x": 0.0,
+      "y": 0.0,
+      "props": {
+       "attempt_gt": 2
+      }
+     },
+     {
+      "id": "a",
+      "type": "action",
+      "x": 0.0,
+      "y": 0.0,
+      "props": {
+       "kind": "next_provider"
+      }
+     }
+    ],
+    "edges": [
+     {
+      "from": "t:out",
+      "to": "c:in"
+     },
+     {
+      "from": "c:out",
+      "to": "a:in"
+     }
+    ]
+   },
+   "compile": null
+  },
+  {
+   "name": "graph:bad_edge_ref",
+   "kind": "graph",
+   "graph": {
+    "nodes": [
+     {
+      "id": "t",
+      "type": "trigger",
+      "props": {}
+     }
+    ],
+    "edges": [
+     {
+      "from": "t:out",
+      "to": "ghost:in"
+     }
+    ]
+   },
+   "validate_error": "edges[0].to 指向不存在的节点: ghost:in",
+   "clean": null,
+   "compile": null
+  },
+  {
+   "name": "graph:dup_node_id",
+   "kind": "graph",
+   "graph": {
+    "nodes": [
+     {
+      "id": "t",
+      "type": "trigger",
+      "props": {}
+     },
+     {
+      "id": "t",
+      "type": "action",
+      "props": {
+       "kind": "stop"
+      }
+     }
+    ],
+    "edges": []
+   },
+   "validate_error": "节点 id 重复: t",
+   "clean": null,
+   "compile": null
+  }
+ ]
+}

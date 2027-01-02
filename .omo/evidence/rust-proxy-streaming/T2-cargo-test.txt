@@ -1,0 +1,26 @@
+== T2: cargo test -p olmr-gateway --test upstream_pool ==
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/upstream_pool.rs (rust/target/debug/build/olmr-gateway/8bda381395e420a9/out/upstream_pool-8bda381395e420a9)
+
+running 17 tests
+test env_limits_and_timeout_are_read ... ok
+test parse_pool_limits_and_timeout_values ... ok
+test pool_reuses_client_by_key_and_separates_stream_proxy_timeout ... ok
+test auth_header_reads_key_path_with_accounts_fallback ... ok
+test non_on_error_mode_never_retries_proxy ... ok
+test connect_refused_is_connect_error ... ok
+test on_error_both_fail_returns_original_direct_error ... ok
+test open_stream_returns_response_and_reads_chunks ... ok
+test resolve_route_alias_is_case_insensitive ... ok
+test on_error_retries_via_proxy_once_and_counts ... ok
+test resolve_route_empty_model_uses_default ... ok
+test resolve_route_exact_and_upstream_model_override ... ok
+test resolve_route_without_online_backend_is_error ... ok
+test resolve_route_model_prefix_and_unknown_fallback ... ok
+test read_timeout_after_accept_is_read_not_connect ... ok
+test read_timeout_is_not_retried_in_on_error ... ok
+test concurrency_limit_caps_inflight_requests ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+exit=0

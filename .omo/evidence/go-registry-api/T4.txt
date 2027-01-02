@@ -1,0 +1,73 @@
+=== T4 acceptance evidence: 2027-01-02T07:42:16+08:00 ===
+
+$ cd go && gofmt -l ./internal/bluegraph ./internal/configapi ./internal/blueprints ./internal/catalog ./internal/about ./internal/ctrlapi
+exit=0
+
+$ cd go && go vet ./... && go test ./internal/bluegraph/... ./internal/configapi/... ./internal/blueprints/... ./internal/catalog/... ./internal/about/... ./internal/ctrlapi/... -count=1
+ok  	neko-olmr/go/internal/bluegraph	0.003s
+ok  	neko-olmr/go/internal/configapi	0.005s
+ok  	neko-olmr/go/internal/blueprints	0.004s
+ok  	neko-olmr/go/internal/catalog	0.008s
+ok  	neko-olmr/go/internal/about	0.010s
+ok  	neko-olmr/go/internal/ctrlapi	0.277s
+exit=0
+
+$ cd go && go test ./internal/ctrlapi/... -run TestRouteTableMatchesContracts -count=1 -v
+=== RUN   TestRouteTableMatchesContracts
+--- PASS: TestRouteTableMatchesContracts (0.00s)
+=== RUN   TestAllNativeHandlersWired
+--- PASS: TestAllNativeHandlersWired (0.00s)
+=== RUN   TestT4RoutesHaveHandlers
+--- PASS: TestT4RoutesHaveHandlers (0.17s)
+PASS
+ok  	neko-olmr/go/internal/ctrlapi	0.178s
+exit=0
+
+$ ~/.venvs/neko-test/bin/python tools/export_contract.py --check
+registry version=2 > 本地 CURRENT_SCHEMA_VERSION=1（/tmp/olmr-contract-js17jycg/registry.json，可能来自更新版本网关）
+registry version=2 > 本地 CURRENT_SCHEMA_VERSION=1（/tmp/olmr-contract-js17jycg/registry.json，可能来自更新版本网关）
+/home/miao/.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+[check] OK：/home/miao/Projects/NekoOLMR/contracts/fixtures 与重新生成结果逐字节一致
+exit=0
+
+$ ~/.venvs/neko-test/bin/python tools/route_inventory.py --check
+OK: routes.json 一致（count=89, decorator_lines=91）
+exit=0
+
+$ cd go && CGO_ENABLED=0 go build ./...
+exit=0
+
+$ git diff --stat -- webui/ contracts/ gateway/
+ contracts/conformance/README.md |  12 +-
+ gateway/registry.json           | 307 ++++++++++++++++++++--------------------
+ 2 files changed, 159 insertions(+), 160 deletions(-)
+exit=0
+
+$ stat -c "%y %n" contracts/conformance/README.md gateway/registry.json
+2027-01-02 06:31:02.396633830 +0800 contracts/conformance/README.md
+2026-12-28 18:54:31.307133611 +0800 gateway/registry.json
+exit=0
+
+# note: gateway/registry.json M and contracts/conformance/README.md M are pre-existing (mtimes above are before T4 work; README change is Rust P1.2 work by another task). T4 did not touch gateway/, webui/, contracts/. webui/ diff is empty.
+# note: about runtime.python is intentionally null (documented deviation: Go binary reports runtime.go; Python gateway reports version string).
+
+$ grep -c /api/ui/\(blueprints\|config\|opencode-catalog\|model-cost-db\|about\) go/internal/ctrlapi/router.go
+9
+exit=0
+
+$ git status --short -- go/internal/bluegraph go/internal/configapi go/internal/blueprints go/internal/catalog go/internal/about go/internal/ctrlapi .omo/evidence/go-registry-api/T4.txt
+ M go/internal/ctrlapi/router.go
+ M go/internal/ctrlapi/router_test.go
+?? .omo/evidence/go-registry-api/T4.txt
+?? go/internal/about/
+?? go/internal/bluegraph/
+?? go/internal/blueprints/
+?? go/internal/catalog/
+?? go/internal/configapi/
+?? go/internal/ctrlapi/about.go
+?? go/internal/ctrlapi/blueprints.go
+?? go/internal/ctrlapi/catalog.go
+?? go/internal/ctrlapi/config_routes.go
+?? go/internal/ctrlapi/t4_routes_test.go
+exit=0

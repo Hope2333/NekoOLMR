@@ -148,10 +148,31 @@ func (s *Server) nativeHandler(method, path string) http.HandlerFunc {
 		return s.handleGPApply
 	case "POST /api/ui/gp/refresh":
 		return s.handleGPRefresh
+	case "GET /api/ui/blueprints":
+		return s.handleBlueprintsGet
+	case "POST /api/ui/blueprints":
+		return s.handleBlueprintsPost
+	case "GET /api/ui/config/schema":
+		return s.handleConfigSchema
+	case "GET /api/ui/config/handbook":
+		return s.handleConfigHandbook
+	case "POST /api/ui/config/lint":
+		return s.handleConfigLint
+	case "POST /api/ui/config/complete":
+		return s.handleConfigComplete
+	case "GET /api/ui/opencode-catalog":
+		return s.handleOpencodeCatalog
+	case "GET /api/ui/model-cost-db":
+		return s.handleModelCostDB
+	case "GET /api/ui/about":
+		return s.handleAbout
 	}
-	return func(w http.ResponseWriter, r *http.Request) {
-		writeErr(w, http.StatusNotImplemented, "not implemented")
-	}
+	return notImplementedHandler
+}
+
+// notImplementedHandler is the shared 501 placeholder for unwired native routes.
+func notImplementedHandler(w http.ResponseWriter, r *http.Request) {
+	writeErr(w, http.StatusNotImplemented, "not implemented")
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {

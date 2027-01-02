@@ -4,6 +4,7 @@
 //! - 路由字段逐项对齐 `gateway/gateway.py`（`index` / `health` / `openai_models`
 //!   / `model_card` / `_etag_json`）与 `gateway/gp_scope.py`。
 
+pub mod bluegraph;
 pub mod chat_proxy;
 pub mod cli;
 pub mod errors;
@@ -11,6 +12,7 @@ pub mod etag;
 pub mod gzip;
 pub mod model_card;
 pub mod overview;
+pub mod policy;
 pub mod proxy;
 pub mod sse;
 pub mod static_ui;

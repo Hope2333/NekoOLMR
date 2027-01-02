@@ -101,7 +101,7 @@ P1.1 `rust-gateway-skeleton` 已把 Rust 只读面落地（`/health`、`/`、`/v
 
 ### Wave 1 — 纯逻辑：bluegraph 编译合约 + PolicyEngine 八类错误动作（无网络、无新依赖）
 
-- [ ] 1. `src/bluegraph.rs` + `src/policy.rs`：编译/校验/预设 + 错误类×动作引擎 + 单测
+- [x] 1. `src/bluegraph.rs` + `src/policy.rs`：编译/校验/预设 + 错误类×动作引擎 + 单测
   - What to do:
     - 新建 `rust/crates/olmr-gateway/src/bluegraph.rs`（纯函数，对齐 `gateway/bluegraph.py` 全文）：
       - `pub const ACTION_KINDS: [&str; 6] = ["retry","next_provider","stop","strip_and_retry","blacklist_model","notify"];`、`pub const NODE_TYPES: [&str; 6] = ["trigger","condition","action","hedge","budget","limits"];`。

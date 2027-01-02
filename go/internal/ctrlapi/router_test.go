@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"testing"
 )
@@ -106,4 +107,29 @@ func doPost(t *testing.T, url string) *httpResponse {
 	t.Helper()
 	resp, body := postJSON(t, url, `{}`)
 	return &httpResponse{status: resp.StatusCode, body: body}
+}
+
+// TestAllNativeHandlersWired asserts every RouteNative entry resolves to a real
+// handler (not the 501 placeholder); 29 native + 16 bridge = 45.
+func TestAllNativeHandlersWired(t *testing.T) {
+	srv, _ := newTestServer(t, v2Fixture)
+	native, bridge := 0, 0
+	ph := reflect.ValueOf(notImplementedHandler).Pointer()
+	for _, rt := range RouteTable() {
+		if rt.Kind == RouteBridge {
+			bridge++
+			continue
+		}
+		native++
+		h := srv.nativeHandler(rt.Method, rt.Path)
+		if h == nil {
+			t.Fatalf("%s %s: nil handler", rt.Method, rt.Path)
+		}
+		if reflect.ValueOf(h).Pointer() == ph {
+			t.Fatalf("%s %s: still placeholder", rt.Method, rt.Path)
+		}
+	}
+	if native != 29 || bridge != 16 {
+		t.Fatalf("native=%d bridge=%d, want 29/16", native, bridge)
+	}
 }

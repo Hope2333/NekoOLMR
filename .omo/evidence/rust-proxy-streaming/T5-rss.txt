@@ -1,0 +1,3 @@
+rss_kib= 5672
+port=8299 cmd=rust/target/release/olmr-gateway --config gateway/registry.json --port 8299 sleep=1s
+limit=98304 KiB (A9 <= 96 MiB)

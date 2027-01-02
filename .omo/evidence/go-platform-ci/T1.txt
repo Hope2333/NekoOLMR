@@ -1,0 +1,65 @@
+# T1 evidence — platform/arch.go + capabilities core package
+# date: 2027-01-02T06:33:43+08:00  HEAD: b981cbb
+
+## 1. gofmt -l internal/capabilities internal/platform/arch.go
+(exit=0; empty above = clean)
+
+## 2. go vet ./...
+(exit=0)
+
+## 3. CGO_ENABLED=0 go build ./...
+(exit=0)
+
+## 3b. cross-compile check (windows/darwin) of new packages
+(windows exit=0)
+(darwin exit=0)
+
+## 4. go test ./internal/capabilities/... -count=1
+=== RUN   TestProbeAllSmoke
+--- PASS: TestProbeAllSmoke (0.00s)
+=== RUN   TestProbeTTLAndClearCacheSmoke
+--- PASS: TestProbeTTLAndClearCacheSmoke (0.00s)
+=== RUN   TestRunCmdSmoke
+--- PASS: TestRunCmdSmoke (0.00s)
+PASS
+ok  	neko-olmr/go/internal/capabilities	0.003s
+(exit=0)
+
+## 4b. go test ./internal/platform/... -count=1
+ok  	neko-olmr/go/internal/platform	0.005s
+(exit=0)
+
+## 5. module dep count (direct+indirect, excluding main module)
+2
+
+## 6. platform.go gate + untouched
+exists exit=0
+(empty above = unchanged, exit=0)
+
+## 7. QA static checks on new code
+-- os.Exit/log.Fatal/panic in non-test files:
+(none)
+-- net/http / import "C":
+(none)
+-- recover occurrences (allowed only in Probe/RunCmd):
+internal/capabilities/capabilities.go:303:		if r := recover(); r != nil {
+internal/capabilities/capabilities.go:347:		if r := recover(); r != nil {
+
+## 8. boundary git diff/status (tracked protected paths)
+(empty above = clean, exit=0)
+?? internal/capabilities/
+?? internal/platform/arch.go
+?? internal/platform/arch_test.go
+(exit=0)
+
+## 9. new file list
+-rw-r--r-- 1 miao users 2363  1月 2日 06:31 internal/platform/arch.go
+-rw-r--r-- 1 miao users  609  1月 2日 06:33 internal/platform/arch_test.go
+
+internal/capabilities/:
+总计 27
+-rw-r--r-- 1 miao users 12199  1月 2日 06:33 capabilities.go
+-rw-r--r-- 1 miao users  1730  1月 2日 06:32 fs_mounts_linux.go
+-rw-r--r-- 1 miao users   180  1月 2日 06:32 fs_mounts_other.go
+-rw-r--r-- 1 miao users  8869  1月 2日 06:32 probes.go
+-rw-r--r-- 1 miao users  4215  1月 2日 06:33 smoke_test.go

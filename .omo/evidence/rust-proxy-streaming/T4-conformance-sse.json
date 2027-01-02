@@ -1,0 +1,208 @@
+{
+  "impl": "rust",
+  "base": "http://127.0.0.1:8199",
+  "started_at": "2027-01-01T22:32:07Z",
+  "elapsed_seconds": 2.81,
+  "probes": [
+    {
+      "id": "sse_ok",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.content_type",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.data_json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.min_data_frames",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.require_done",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.error_frames",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_429",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 503,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:error",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "fields",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_500",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 503,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:error",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "fields",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_hang",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 503,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "schema:error",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "fields",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_slow",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "keys",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    },
+    {
+      "id": "fault_cut",
+      "method": "POST",
+      "path": "/v1/chat/completions",
+      "ok": true,
+      "status": 200,
+      "checks": [
+        {
+          "name": "status",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.content_type",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.data_json",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.min_data_frames",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.require_done",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.require_error_frame",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "name": "sse.error_frames",
+          "ok": true,
+          "detail": ""
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "total": 6,
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0
+  }
+}

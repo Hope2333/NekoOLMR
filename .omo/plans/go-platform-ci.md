@@ -82,7 +82,7 @@ draft 已定前提（本计划直接消费，不再重问）：D4 平台抽象+�
 
 ### Wave 1 — 平台扩展 + 能力探测核心（依赖 P2.2 T4）
 
-- [ ] 1. `internal/platform/arch.go` + `internal/capabilities` 核心包（11 能力、TTL 缓存、`RunCmd`、`ProbeAll`）
+- [x] 1. `internal/platform/arch.go` + `internal/capabilities` 核心包（11 能力、TTL 缓存、`RunCmd`、`ProbeAll`）
   - What to do:
     - 前置门禁：`test -f go/internal/platform/platform.go`（P2.2 T4 必须已合入）。若不存在 → **停等，不创建 `platform.go`**，在 evidence `T1.txt` 记录 `BLOCKED: P2.2 T4 pending`，并仅推进 §6「不依赖未完成 todo 的部分」。
     - 新增 `go/internal/platform/arch.go`（**只新增，不改 `platform.go`**）：`func ArchName() string`（按 `OSName()` 映射：linux/darwin 的 amd64→`x86_64`、arm64 在 darwin→`arm64` 在 linux→`aarch64`；windows amd64→`AMD64`；其余原样 `runtime.GOARCH`，注释写明对齐 Python `platform.machine()` 口径）；`func RepoRoot() string`（`NEKO_REPO_ROOT` → 可执行文件上溯含 `go.mod` 的目录 → `os.Getwd()` 上溯；找不到回退 cwd）。

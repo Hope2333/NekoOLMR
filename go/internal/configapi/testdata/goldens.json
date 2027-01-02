@@ -1,0 +1,1060 @@
+{
+ "schema": {
+  "fields": {
+   "label": {
+    "type": "string",
+    "doc": "配置显示名称，例如「夜间加速」。"
+   },
+   "hint": {
+    "type": "string",
+    "doc": "一句话说明这套规则解决什么问题，仅作展示。"
+   },
+   "ctx_range": {
+    "type": "[int, int]",
+    "default": [
+     0,
+     0
+    ],
+    "doc": "上下文窗口区间 [下界, 上界]。下界为硬门槛（低于则不选该成员），上界为软偏好；[0,0] 表示不限。"
+   },
+   "retry": {
+    "type": "object",
+    "doc": "重试策略对象。max=-1 表示无限；on 为「错误类 → 动作链」映射。",
+    "children": {
+     "max": {
+      "type": "int",
+      "default": -1,
+      "doc": "最大重试次数。-1=无限，0=不重试。"
+     },
+     "backoff_cap_ms": {
+      "type": "int",
+      "doc": "退避上限（毫秒），限制单步等待。"
+     },
+     "cooldown_cap_s": {
+      "type": "int",
+      "doc": "冷却上限（秒）。"
+     },
+     "ignore_retry_after": {
+      "type": "bool",
+      "doc": "忽略上游 Retry-After 头。"
+     },
+     "no_cooldown": {
+      "type": "bool",
+      "doc": "禁用冷却：429/5xx 后立即重试，不标记后端冷却。"
+     },
+     "hedge": {
+      "type": "object",
+      "doc": "对冲（并行替补）配置。首个成功即撤销其余在飞请求。",
+      "children": {
+       "n": {
+        "type": "int",
+        "default": 2,
+        "doc": "替补路数（含主请求）。accelerate 预设用 4。"
+       },
+       "delay_ms": {
+        "type": "int",
+        "default": 320,
+        "doc": "固定错峰间隔（毫秒）。"
+       },
+       "adaptive": {
+        "type": "bool",
+        "doc": "自适应错峰：按最近 P50 延迟计算间隔。"
+       },
+       "min_delay_ms": {
+        "type": "int",
+        "doc": "自适应错峰下限。"
+       },
+       "max_delay_ms": {
+        "type": "int",
+        "doc": "自适应错峰上限。"
+       },
+       "max_parallel": {
+        "type": "int",
+        "doc": "在飞请求硬上限。"
+       },
+       "escalate_after": {
+        "type": "int",
+        "doc": "429 累计达该值后升档到更多路。"
+       }
+      }
+     },
+     "budget": {
+      "type": "object",
+      "doc": "重试预算护栏，防止无限放大请求。",
+      "children": {
+       "max_wall_s": {
+        "type": "int",
+        "default": 120,
+        "doc": "总墙钟预算（秒）。"
+       },
+       "max_waves": {
+        "type": "int",
+        "default": 120,
+        "doc": "最大重试轮数（轮≠路）。"
+       },
+       "max_parallel": {
+        "type": "int",
+        "doc": "并行替补上限。"
+       }
+      }
+     },
+     "on": {
+      "type": "object",
+      "doc": "错误类 → 动作链。键为 8 个错误类之一，值为动作对象数组。",
+      "enum_keys": [
+       "rate_limit",
+       "server",
+       "auth",
+       "model_missing",
+       "bad_request",
+       "timeout",
+       "moderation",
+       "other"
+      ],
+      "child_enum": [
+       "retry",
+       "next_provider",
+       "stop",
+       "strip_and_retry",
+       "blacklist_model",
+       "notify"
+      ]
+     }
+    }
+   },
+   "limits": {
+    "type": "object",
+    "doc": "限流配置（按 provider+account 分桶）。",
+    "children": {
+     "rpm": {
+      "type": "int",
+      "doc": "每分钟请求数上限。"
+     },
+     "tpm": {
+      "type": "int",
+      "doc": "每分钟 token 上限。"
+     },
+     "concurrency": {
+      "type": "int",
+      "doc": "并发上限。"
+     }
+    }
+   },
+   "notify": {
+    "type": "object",
+    "doc": "通知配置。events 为要通知的事件名数组，webhook 为回调 URL。",
+    "children": {
+     "events": {
+      "type": "string[]",
+      "doc": "事件名数组，如 rate_exhausted/auth_fail。"
+     },
+     "webhook": {
+      "type": "string",
+      "doc": "webhook URL（可选）。"
+     }
+    }
+   },
+   "graph": {
+    "type": "object",
+    "doc": "蓝图节点图：nodes[{id,type,x,y,props}] + edges[{from,to}]。与 retry/limits 二选一或共存（graph 编译时覆盖）。",
+    "enum_node_types": [
+     "trigger",
+     "condition",
+     "action",
+     "hedge",
+     "budget",
+     "limits"
+    ]
+   }
+  },
+  "error_classes": [
+   "rate_limit",
+   "server",
+   "auth",
+   "model_missing",
+   "bad_request",
+   "timeout",
+   "moderation",
+   "other"
+  ],
+  "action_kinds": [
+   "retry",
+   "next_provider",
+   "stop",
+   "strip_and_retry",
+   "blacklist_model",
+   "notify"
+  ],
+  "node_types": [
+   "trigger",
+   "condition",
+   "action",
+   "hedge",
+   "budget",
+   "limits"
+  ],
+  "presets": [
+   "instant",
+   "accelerate",
+   "hedged",
+   "backoff",
+   "cost-saver",
+   "strict",
+   "off"
+  ]
+ },
+ "handbooks": [
+  {
+   "key": "",
+   "expect": {
+    "key": "",
+    "title": "配置",
+    "type": "any",
+    "default": null,
+    "doc": "",
+    "children": [],
+    "enum_keys": [],
+    "child_enum": [],
+    "found": true
+   }
+  },
+  {
+   "key": "retry",
+   "expect": {
+    "key": "retry",
+    "title": "retry",
+    "type": "object",
+    "default": null,
+    "doc": "重试策略对象。max=-1 表示无限；on 为「错误类 → 动作链」映射。",
+    "children": [
+     "backoff_cap_ms",
+     "budget",
+     "cooldown_cap_s",
+     "hedge",
+     "ignore_retry_after",
+     "max",
+     "no_cooldown",
+     "on"
+    ],
+    "enum_keys": [],
+    "child_enum": [],
+    "found": true
+   }
+  },
+  {
+   "key": "retry.max",
+   "expect": {
+    "key": "retry.max",
+    "title": "max",
+    "type": "int",
+    "default": -1,
+    "doc": "最大重试次数。-1=无限，0=不重试。",
+    "children": [],
+    "enum_keys": [],
+    "child_enum": [],
+    "found": true
+   }
+  },
+  {
+   "key": "retry.hedge",
+   "expect": {
+    "key": "retry.hedge",
+    "title": "hedge",
+    "type": "object",
+    "default": null,
+    "doc": "对冲（并行替补）配置。首个成功即撤销其余在飞请求。",
+    "children": [
+     "adaptive",
+     "delay_ms",
+     "escalate_after",
+     "max_delay_ms",
+     "max_parallel",
+     "min_delay_ms",
+     "n"
+    ],
+    "enum_keys": [],
+    "child_enum": [],
+    "found": true
+   }
+  },
+  {
+   "key": "retry.hedge.n",
+   "expect": {
+    "key": "retry.hedge.n",
+    "title": "n",
+    "type": "int",
+    "default": 2,
+    "doc": "替补路数（含主请求）。accelerate 预设用 4。",
+    "children": [],
+    "enum_keys": [],
+    "child_enum": [],
+    "found": true
+   }
+  },
+  {
+   "key": "retry.on",
+   "expect": {
+    "key": "retry.on",
+    "title": "on",
+    "type": "object",
+    "default": null,
+    "doc": "错误类 → 动作链。键为 8 个错误类之一，值为动作对象数组。",
+    "children": [],
+    "enum_keys": [
+     "rate_limit",
+     "server",
+     "auth",
+     "model_missing",
+     "bad_request",
+     "timeout",
+     "moderation",
+     "other"
+    ],
+    "child_enum": [
+     "retry",
+     "next_provider",
+     "stop",
+     "strip_and_retry",
+     "blacklist_model",
+     "notify"
+    ],
+    "found": true
+   }
+  },
+  {
+   "key": "retry.on.rate_limit",
+   "expect": {
+    "key": "retry.on.rate_limit",
+    "title": "retry.on.rate_limit",
+    "doc": "「rate_limit」不是已知字段；用 Tab 查看候选。",
+    "found": false
+   }
+  },
+  {
+   "key": "limits",
+   "expect": {
+    "key": "limits",
+    "title": "limits",
+    "type": "object",
+    "default": null,
+    "doc": "限流配置（按 provider+account 分桶）。",
+    "children": [
+     "concurrency",
+     "rpm",
+     "tpm"
+    ],
+    "enum_keys": [],
+    "child_enum": [],
+    "found": true
+   }
+  },
+  {
+   "key": "limits.rpm",
+   "expect": {
+    "key": "limits.rpm",
+    "title": "rpm",
+    "type": "int",
+    "default": null,
+    "doc": "每分钟请求数上限。",
+    "children": [],
+    "enum_keys": [],
+    "child_enum": [],
+    "found": true
+   }
+  },
+  {
+   "key": "ctx_range",
+   "expect": {
+    "key": "ctx_range",
+    "title": "ctx_range",
+    "type": "[int, int]",
+    "default": [
+     0,
+     0
+    ],
+    "doc": "上下文窗口区间 [下界, 上界]。下界为硬门槛（低于则不选该成员），上界为软偏好；[0,0] 表示不限。",
+    "children": [],
+    "enum_keys": [],
+    "child_enum": [],
+    "found": true
+   }
+  },
+  {
+   "key": "notify",
+   "expect": {
+    "key": "notify",
+    "title": "notify",
+    "type": "object",
+    "default": null,
+    "doc": "通知配置。events 为要通知的事件名数组，webhook 为回调 URL。",
+    "children": [
+     "events",
+     "webhook"
+    ],
+    "enum_keys": [],
+    "child_enum": [],
+    "found": true
+   }
+  },
+  {
+   "key": "notify.events",
+   "expect": {
+    "key": "notify.events",
+    "title": "events",
+    "type": "string[]",
+    "default": null,
+    "doc": "事件名数组，如 rate_exhausted/auth_fail。",
+    "children": [],
+    "enum_keys": [],
+    "child_enum": [],
+    "found": true
+   }
+  },
+  {
+   "key": "notify.webhook",
+   "expect": {
+    "key": "notify.webhook",
+    "title": "webhook",
+    "type": "string",
+    "default": null,
+    "doc": "webhook URL（可选）。",
+    "children": [],
+    "enum_keys": [],
+    "child_enum": [],
+    "found": true
+   }
+  },
+  {
+   "key": "graph",
+   "expect": {
+    "key": "graph",
+    "title": "graph",
+    "type": "object",
+    "default": null,
+    "doc": "蓝图节点图：nodes[{id,type,x,y,props}] + edges[{from,to}]。与 retry/limits 二选一或共存（graph 编译时覆盖）。",
+    "children": [],
+    "enum_keys": [],
+    "child_enum": [],
+    "found": true
+   }
+  },
+  {
+   "key": "graph.nodes",
+   "expect": {
+    "key": "graph.nodes",
+    "title": "graph.nodes",
+    "doc": "「nodes」不是已知字段；用 Tab 查看候选。",
+    "found": false
+   }
+  },
+  {
+   "key": "label",
+   "expect": {
+    "key": "label",
+    "title": "label",
+    "type": "string",
+    "default": null,
+    "doc": "配置显示名称，例如「夜间加速」。",
+    "children": [],
+    "enum_keys": [],
+    "child_enum": [],
+    "found": true
+   }
+  },
+  {
+   "key": "unknown.x",
+   "expect": {
+    "key": "unknown.x",
+    "title": "unknown.x",
+    "doc": "未知字段",
+    "found": false
+   }
+  },
+  {
+   "key": "retry.nope",
+   "expect": {
+    "key": "retry.nope",
+    "title": "retry.nope",
+    "doc": "「nope」不是已知字段；用 Tab 查看候选。",
+    "found": false
+   }
+  }
+ ],
+ "completes": [
+  {
+   "name": "empty",
+   "text": "",
+   "pos": 0,
+   "expect": {
+    "items": [
+     {
+      "label": "preset:instant",
+      "kind": "value",
+      "insert": "\"preset\": \"instant\"",
+      "doc": "预设快捷方式"
+     },
+     {
+      "label": "preset:accelerate",
+      "kind": "value",
+      "insert": "\"preset\": \"accelerate\"",
+      "doc": "预设快捷方式"
+     },
+     {
+      "label": "preset:hedged",
+      "kind": "value",
+      "insert": "\"preset\": \"hedged\"",
+      "doc": "预设快捷方式"
+     },
+     {
+      "label": "preset:backoff",
+      "kind": "value",
+      "insert": "\"preset\": \"backoff\"",
+      "doc": "预设快捷方式"
+     }
+    ],
+    "prefix": ""
+   }
+  },
+  {
+   "name": "open_obj",
+   "text": "{\"re",
+   "pos": 5,
+   "expect": {
+    "items": [],
+    "prefix": "re"
+   }
+  },
+  {
+   "name": "retry_key",
+   "text": "{\"retry\": {\"",
+   "pos": 13,
+   "expect": {
+    "items": [
+     {
+      "label": "max",
+      "kind": "field",
+      "insert": "max",
+      "doc": "最大重试次数。-1=无限，0=不重试。"
+     },
+     {
+      "label": "backoff_cap_ms",
+      "kind": "field",
+      "insert": "backoff_cap_ms",
+      "doc": "退避上限（毫秒），限制单步等待。"
+     },
+     {
+      "label": "cooldown_cap_s",
+      "kind": "field",
+      "insert": "cooldown_cap_s",
+      "doc": "冷却上限（秒）。"
+     },
+     {
+      "label": "ignore_retry_after",
+      "kind": "field",
+      "insert": "ignore_retry_after",
+      "doc": "忽略上游 Retry-After 头。"
+     },
+     {
+      "label": "no_cooldown",
+      "kind": "field",
+      "insert": "no_cooldown",
+      "doc": "禁用冷却：429/5xx 后立即重试，不标记后端冷却。"
+     },
+     {
+      "label": "hedge",
+      "kind": "field",
+      "insert": "hedge",
+      "doc": "对冲（并行替补）配置。首个成功即撤销其余在飞请求。"
+     },
+     {
+      "label": "budget",
+      "kind": "field",
+      "insert": "budget",
+      "doc": "重试预算护栏，防止无限放大请求。"
+     },
+     {
+      "label": "on",
+      "kind": "field",
+      "insert": "on",
+      "doc": "错误类 → 动作链。键为 8 个错误类之一，值为动作对象数组。"
+     }
+    ],
+    "prefix": ""
+   }
+  },
+  {
+   "name": "retry_hedge",
+   "text": "{\"retry\": {\"hedge\": {\"",
+   "pos": 23,
+   "expect": {
+    "items": [
+     {
+      "label": "n",
+      "kind": "field",
+      "insert": "n",
+      "doc": "替补路数（含主请求）。accelerate 预设用 4。"
+     },
+     {
+      "label": "delay_ms",
+      "kind": "field",
+      "insert": "delay_ms",
+      "doc": "固定错峰间隔（毫秒）。"
+     },
+     {
+      "label": "adaptive",
+      "kind": "field",
+      "insert": "adaptive",
+      "doc": "自适应错峰：按最近 P50 延迟计算间隔。"
+     },
+     {
+      "label": "min_delay_ms",
+      "kind": "field",
+      "insert": "min_delay_ms",
+      "doc": "自适应错峰下限。"
+     },
+     {
+      "label": "max_delay_ms",
+      "kind": "field",
+      "insert": "max_delay_ms",
+      "doc": "自适应错峰上限。"
+     },
+     {
+      "label": "max_parallel",
+      "kind": "field",
+      "insert": "max_parallel",
+      "doc": "在飞请求硬上限。"
+     },
+     {
+      "label": "escalate_after",
+      "kind": "field",
+      "insert": "escalate_after",
+      "doc": "429 累计达该值后升档到更多路。"
+     }
+    ],
+    "prefix": ""
+   }
+  },
+  {
+   "name": "retry_on",
+   "text": "{\"retry\": {\"on\": {\"rate_limit\": [{\"",
+   "pos": 36,
+   "expect": {
+    "items": [
+     {
+      "label": "rate_limit",
+      "kind": "enum",
+      "insert": "\"rate_limit\": []",
+      "doc": "错误类"
+     },
+     {
+      "label": "server",
+      "kind": "enum",
+      "insert": "\"server\": []",
+      "doc": "错误类"
+     },
+     {
+      "label": "auth",
+      "kind": "enum",
+      "insert": "\"auth\": []",
+      "doc": "错误类"
+     },
+     {
+      "label": "model_missing",
+      "kind": "enum",
+      "insert": "\"model_missing\": []",
+      "doc": "错误类"
+     },
+     {
+      "label": "bad_request",
+      "kind": "enum",
+      "insert": "\"bad_request\": []",
+      "doc": "错误类"
+     },
+     {
+      "label": "timeout",
+      "kind": "enum",
+      "insert": "\"timeout\": []",
+      "doc": "错误类"
+     },
+     {
+      "label": "moderation",
+      "kind": "enum",
+      "insert": "\"moderation\": []",
+      "doc": "错误类"
+     },
+     {
+      "label": "other",
+      "kind": "enum",
+      "insert": "\"other\": []",
+      "doc": "错误类"
+     },
+     {
+      "label": "retry",
+      "kind": "action",
+      "insert": "{\"kind\": \"retry\"}",
+      "doc": "动作"
+     },
+     {
+      "label": "next_provider",
+      "kind": "action",
+      "insert": "{\"kind\": \"next_provider\"}",
+      "doc": "动作"
+     },
+     {
+      "label": "stop",
+      "kind": "action",
+      "insert": "{\"kind\": \"stop\"}",
+      "doc": "动作"
+     },
+     {
+      "label": "strip_and_retry",
+      "kind": "action",
+      "insert": "{\"kind\": \"strip_and_retry\"}",
+      "doc": "动作"
+     },
+     {
+      "label": "blacklist_model",
+      "kind": "action",
+      "insert": "{\"kind\": \"blacklist_model\"}",
+      "doc": "动作"
+     },
+     {
+      "label": "notify",
+      "kind": "action",
+      "insert": "{\"kind\": \"notify\"}",
+      "doc": "动作"
+     }
+    ],
+    "prefix": ""
+   }
+  },
+  {
+   "name": "top_level_preset",
+   "text": "{\"preset\": \"in",
+   "pos": 14,
+   "expect": {
+    "items": [],
+    "prefix": "in"
+   }
+  },
+  {
+   "name": "trigger_props",
+   "text": "{\"graph\": {\"nodes\": [{\"type\": \"trigger\", \"props\": {\"",
+   "pos": 53,
+   "expect": {
+    "items": [],
+    "prefix": ""
+   }
+  },
+  {
+   "name": "node_field",
+   "text": "{\"graph\": {\"nodes\": [{\"",
+   "pos": 24,
+   "expect": {
+    "items": [
+     {
+      "label": "trigger",
+      "kind": "node",
+      "insert": "{\"type\": \"trigger\"}",
+      "doc": "节点类型"
+     },
+     {
+      "label": "condition",
+      "kind": "node",
+      "insert": "{\"type\": \"condition\"}",
+      "doc": "节点类型"
+     },
+     {
+      "label": "action",
+      "kind": "node",
+      "insert": "{\"type\": \"action\"}",
+      "doc": "节点类型"
+     },
+     {
+      "label": "hedge",
+      "kind": "node",
+      "insert": "{\"type\": \"hedge\"}",
+      "doc": "节点类型"
+     },
+     {
+      "label": "budget",
+      "kind": "node",
+      "insert": "{\"type\": \"budget\"}",
+      "doc": "节点类型"
+     },
+     {
+      "label": "limits",
+      "kind": "node",
+      "insert": "{\"type\": \"limits\"}",
+      "doc": "节点类型"
+     }
+    ],
+    "prefix": ""
+   }
+  },
+  {
+   "name": "limits",
+   "text": "{\"limits\": {\"",
+   "pos": 13,
+   "expect": {
+    "items": [
+     {
+      "label": "rpm",
+      "kind": "field",
+      "insert": "rpm",
+      "doc": "每分钟请求数上限。"
+     },
+     {
+      "label": "tpm",
+      "kind": "field",
+      "insert": "tpm",
+      "doc": "每分钟 token 上限。"
+     },
+     {
+      "label": "concurrency",
+      "kind": "field",
+      "insert": "concurrency",
+      "doc": "并发上限。"
+     }
+    ],
+    "prefix": ""
+   }
+  },
+  {
+   "name": "ctx_range",
+   "text": "{\"ctx_range\": [0, ",
+   "pos": 18,
+   "expect": {
+    "items": [
+     {
+      "label": "preset:instant",
+      "kind": "value",
+      "insert": "\"preset\": \"instant\"",
+      "doc": "预设快捷方式"
+     },
+     {
+      "label": "preset:accelerate",
+      "kind": "value",
+      "insert": "\"preset\": \"accelerate\"",
+      "doc": "预设快捷方式"
+     },
+     {
+      "label": "preset:hedged",
+      "kind": "value",
+      "insert": "\"preset\": \"hedged\"",
+      "doc": "预设快捷方式"
+     },
+     {
+      "label": "preset:backoff",
+      "kind": "value",
+      "insert": "\"preset\": \"backoff\"",
+      "doc": "预设快捷方式"
+     }
+    ],
+    "prefix": ""
+   }
+  },
+  {
+   "name": "after_doc",
+   "text": "{\"retry\": {\"max\": 3}}",
+   "pos": 22,
+   "expect": {
+    "items": [
+     {
+      "label": "preset:instant",
+      "kind": "value",
+      "insert": "\"preset\": \"instant\"",
+      "doc": "预设快捷方式"
+     },
+     {
+      "label": "preset:accelerate",
+      "kind": "value",
+      "insert": "\"preset\": \"accelerate\"",
+      "doc": "预设快捷方式"
+     },
+     {
+      "label": "preset:hedged",
+      "kind": "value",
+      "insert": "\"preset\": \"hedged\"",
+      "doc": "预设快捷方式"
+     },
+     {
+      "label": "preset:backoff",
+      "kind": "value",
+      "insert": "\"preset\": \"backoff\"",
+      "doc": "预设快捷方式"
+     }
+    ],
+    "prefix": ""
+   }
+  },
+  {
+   "name": "nested_doc",
+   "text": "{\"retry\": {\"hedge\": {\"n\": 2, \"delay_ms\": 100}}}",
+   "pos": 46,
+   "expect": {
+    "items": [
+     {
+      "label": "preset:instant",
+      "kind": "value",
+      "insert": "\"preset\": \"instant\"",
+      "doc": "预设快捷方式"
+     },
+     {
+      "label": "preset:accelerate",
+      "kind": "value",
+      "insert": "\"preset\": \"accelerate\"",
+      "doc": "预设快捷方式"
+     },
+     {
+      "label": "preset:hedged",
+      "kind": "value",
+      "insert": "\"preset\": \"hedged\"",
+      "doc": "预设快捷方式"
+     },
+     {
+      "label": "preset:backoff",
+      "kind": "value",
+      "insert": "\"preset\": \"backoff\"",
+      "doc": "预设快捷方式"
+     }
+    ],
+    "prefix": ""
+   }
+  }
+ ],
+ "lints": [
+  {
+   "name": "valid_empty",
+   "text": "{}",
+   "expect": {
+    "ok": true,
+    "diagnostics": []
+   }
+  },
+  {
+   "name": "valid_retry",
+   "text": "{\"retry\": {\"max\": 3, \"hedge\": {\"n\": 2, \"delay_ms\": 100}}}",
+   "expect": {
+    "ok": true,
+    "diagnostics": []
+   }
+  },
+  {
+   "name": "bad_json",
+   "text": "{\"retry\": ",
+   "expect": {
+    "ok": false,
+    "diagnostics": [
+     {
+      "line": 1,
+      "col": 11,
+      "severity": "error",
+      "message": "JSON 语法：Expecting value"
+     }
+    ]
+   }
+  },
+  {
+   "name": "unknown_key",
+   "text": "{\"retry\": {\"bogus_key\": 1}}",
+   "expect": {
+    "ok": true,
+    "diagnostics": []
+   }
+  },
+  {
+   "name": "bad_hedge_n",
+   "text": "{\"retry\": {\"hedge\": {\"n\": 9}}}",
+   "expect": {
+    "ok": true,
+    "diagnostics": []
+   }
+  },
+  {
+   "name": "bad_hedge_delay",
+   "text": "{\"retry\": {\"hedge\": {\"n\": 2, \"delay_ms\": -5}}}",
+   "expect": {
+    "ok": true,
+    "diagnostics": []
+   }
+  },
+  {
+   "name": "bad_on_class",
+   "text": "{\"retry\": {\"on\": {\"nope\": [{\"kind\": \"retry\"}]}}}",
+   "expect": {
+    "ok": true,
+    "diagnostics": [
+     {
+      "line": 1,
+      "col": 1,
+      "severity": "warning",
+      "message": "未知错误类「nope」，可能被忽略"
+     }
+    ]
+   }
+  },
+  {
+   "name": "bad_action_kind",
+   "text": "{\"retry\": {\"on\": {\"server\": [{\"kind\": \"explode\"}]}}}",
+   "expect": {
+    "ok": true,
+    "diagnostics": []
+   }
+  },
+  {
+   "name": "bad_limits",
+   "text": "{\"limits\": {\"rpm\": -1}}",
+   "expect": {
+    "ok": true,
+    "diagnostics": []
+   }
+  },
+  {
+   "name": "bad_ctx_range",
+   "text": "{\"ctx_range\": [5, 2]}",
+   "expect": {
+    "ok": true,
+    "diagnostics": []
+   }
+  },
+  {
+   "name": "graph_ok",
+   "text": "{\"graph\": {\"nodes\": [{\"id\": \"t\", \"type\": \"trigger\", \"props\": {}}, {\"id\": \"a\", \"type\": \"action\", \"props\": {\"kind\": \"stop\"}}], \"edges\": [{\"from\": \"t:out\", \"to\": \"a:in\"}]}}",
+   "expect": {
+    "ok": true,
+    "diagnostics": []
+   }
+  },
+  {
+   "name": "graph_bad",
+   "text": "{\"graph\": {\"nodes\": [], \"edges\": []}}",
+   "expect": {
+    "ok": false,
+    "diagnostics": [
+     {
+      "line": 1,
+      "col": 1,
+      "severity": "error",
+      "message": "graph: graph.nodes 必须是非空数组"
+     }
+    ]
+   }
+  },
+  {
+   "name": "trailing_garbage",
+   "text": "{} xyz",
+   "expect": {
+    "ok": false,
+    "diagnostics": [
+     {
+      "line": 1,
+      "col": 4,
+      "severity": "error",
+      "message": "JSON 语法：Extra data"
+     }
+    ]
+   }
+  }
+ ]
+}

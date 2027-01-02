@@ -28,9 +28,9 @@ python3 tools/conformance.py --base http://127.0.0.1:8100 --timeout 10
 # 沙盒启动内置 Python 网关 + mock 上游，跑全量（只读 + 头语义 + SSE + 故障注入）探针
 python3 tools/conformance.py --impl python --json-out /tmp/conf-impl.json
 
-# Rust 骨架实现（P1.1）：需先构建 release 二进制；默认跑全量 22 条
+# Rust 实现（P1.2）：需先构建 release 二进制；默认跑全量 22 条
 cargo build --release --manifest-path rust/Cargo.toml -p olmr-gateway
-python3 tools/conformance.py --impl rust --only health,root,v1_models,etag_304,ui_overview,gzip \
+python3 tools/conformance.py --impl rust --only health,root,v1_models,etag_304,ui_overview,gzip,error_unknown_model,error_bad_json,sse_ok,fault_429,fault_500,fault_hang,fault_slow,fault_cut \
   --json-out /tmp/conf-rust.json
 
 # 任意实现：模板占位替换后启动
@@ -40,10 +40,10 @@ python3 tools/conformance.py --cmd "olmr-gateway --config {registry} --port {por
 
 - `--impl rust` 启动预构建的 `rust/target/release/olmr-gateway --config <sandbox registry> --port <port>`
   （不触发冷编译）；二进制缺失时报错 `rust 实现未构建：先运行 cargo build --release --manifest-path rust/Cargo.toml -p olmr-gateway` 并退出 2。
-- **P1.1 范围**：Rust 骨架只支持 `--only health,root,v1_models,etag_304,ui_overview,gzip`（6 条全绿）；
-  默认全量 22 条时其余 16 条预期 FAIL（归 P1.2–P2：`v1beta_models`、`ui_metrics`、`ui_analysis`、`ui_billing`、
-  `ui_settlement`、`net_status`、`ui_metrics_history`、`ui_storage`、`error_unknown_model`、`error_bad_json`、
-  `sse_ok`、`fault_429`、`fault_500`、`fault_hang`、`fault_slow`、`fault_cut`）。
+- **P1.1 + P1.2 范围**：P1.1 6 条 + P1.2 8 条 = 14 条全绿
+  （`--only health,root,v1_models,etag_304,ui_overview,gzip,error_unknown_model,error_bad_json,sse_ok,fault_429,fault_500,fault_hang,fault_slow,fault_cut`）；
+  默认全量 22 条时其余 8 条预期 FAIL（归 P1.3/P1.5/P2：`v1beta_models`、`ui_metrics`、`ui_analysis`、`ui_billing`、
+  `ui_settlement`、`net_status`、`ui_metrics_history`、`ui_storage`）。
 
 - 端口默认 `8199`（`--port N` 可改；端口被占用时直接报错退出 2）。
 - 子进程 `/health` 轮询最长 60s（间隔 0.3s）；启动失败/超时会打印子进程日志末 30 行并退出 2。
