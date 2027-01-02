@@ -294,85 +294,6 @@
       "estimate": "0.5G 权重；局部三值实验产品, 40x512 PPL≈未测",
       "ctx_source": "local"
     },
-    "sensenova-6.8-flash-lite": {
-      "backend": "online",
-      "base_url": "https://token.sensenova.cn/v1",
-      "key_path": "~/.secrets/sensenova-api-key",
-      "retry": {
-        "max": -1,
-        "ignore_retry_after": true,
-        "no_cooldown": true,
-        "on": {
-          "rate_limit": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "server": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "timeout": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ]
-        },
-        "hedge": {
-          "n": 4,
-          "delay_ms": 320,
-          "adaptive": false,
-          "max_parallel": 4
-        },
-        "budget": {
-          "max_wall_s": 120,
-          "max_waves": 120,
-          "max_parallel": 4
-        }
-      },
-      "blueprint": "accelerate",
-      "accounts": [
-        {
-          "name": "主",
-          "key_path": "~/.secrets/sensenova-api-key"
-        },
-        {
-          "name": "Cat2333",
-          "key_path": "~/.secrets/sensenova-cat2333-api-key"
-        }
-      ],
-      "provider_display_name": "SenseNova · Token Plan",
-      "proxy_mode": "direct",
-      "provider": "sensenova",
-      "kind": "text",
-      "ctx": 262144,
-      "upstream_model": "sensenova-6.8-flash-lite",
-      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
-      "ctx_source": "models.dev",
-      "max_output": 65536,
-      "reasoning": true,
-      "tool_call": true,
-      "attachment": true,
-      "modalities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "cost": {
-        "input": 0,
-        "output": 0,
-        "cache_read": 0
-      },
-      "display_name": "SenseNova 6.8 Flash Lite"
-    },
     "deepseek-flash": {
       "backend": "online",
       "base_url": "https://token.sensenova.cn/v1",
@@ -701,6 +622,85 @@
         "cache_read": 0.1
       }
     },
+    "sensenova-6.8-flash-lite": {
+      "backend": "online",
+      "base_url": "https://token.sensenova.cn/v1",
+      "key_path": "~/.secrets/sensenova-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 4,
+          "delay_ms": 320,
+          "adaptive": false,
+          "max_parallel": 4
+        },
+        "budget": {
+          "max_wall_s": 120,
+          "max_waves": 120,
+          "max_parallel": 4
+        }
+      },
+      "blueprint": "accelerate",
+      "accounts": [
+        {
+          "name": "主",
+          "key_path": "~/.secrets/sensenova-api-key"
+        },
+        {
+          "name": "Cat2333",
+          "key_path": "~/.secrets/sensenova-cat2333-api-key"
+        }
+      ],
+      "provider_display_name": "SenseNova · Token Plan",
+      "proxy_mode": "direct",
+      "provider": "sensenova",
+      "kind": "text",
+      "ctx": 262144,
+      "upstream_model": "sensenova-6.8-flash-lite",
+      "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
+      "ctx_source": "models.dev",
+      "max_output": 65536,
+      "reasoning": true,
+      "tool_call": true,
+      "attachment": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "cost": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0
+      },
+      "display_name": "SenseNova 6.8 Flash Lite"
+    },
     "agnes-2.5-flash": {
       "backend": "online",
       "base_url": "https://apihub.agnes-ai.com/v1",
@@ -922,86 +922,6 @@
       "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
       "ctx_source": "local"
     },
-    "agnes-3.0-flash": {
-      "backend": "online",
-      "base_url": "https://apihub.agnes-ai.com/v1",
-      "key_path": "~/.secrets/agnes-api-key;~/.secrets/agnes-2-api-key",
-      "retry": {
-        "max": -1,
-        "ignore_retry_after": true,
-        "no_cooldown": true,
-        "on": {
-          "rate_limit": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "server": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ],
-          "timeout": [
-            {
-              "kind": "retry",
-              "wait_ms": 0
-            }
-          ]
-        },
-        "hedge": {
-          "n": 4,
-          "delay_ms": 320,
-          "adaptive": false,
-          "max_parallel": 4
-        },
-        "budget": {
-          "max_wall_s": 120,
-          "max_waves": 120,
-          "max_parallel": 4
-        }
-      },
-      "blueprint": "accelerate",
-      "accounts": [
-        {
-          "name": "主",
-          "key_path": "~/.secrets/agnes-api-key"
-        },
-        {
-          "name": "GH:DLL2333",
-          "key_path": "~/.secrets/agnes-2-api-key"
-        }
-      ],
-      "display_name": "Agnes 3.0 Flash",
-      "proxy": "http://127.0.0.1:7890",
-      "proxy_mode": "on_error",
-      "provider_display_name": "Agnes",
-      "provider": "agnes",
-      "kind": "text",
-      "ctx": 512000,
-      "upstream_model": "agnes-3.0-flash",
-      "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
-      "ctx_source": "models.dev",
-      "max_output": 65536,
-      "reasoning": true,
-      "tool_call": true,
-      "attachment": true,
-      "modalities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "cost": {
-        "input": 0,
-        "output": 0
-      },
-      "group": "主力"
-    },
     "agnes-3.0-pro": {
       "backend": "online",
       "base_url": "https://apihub.agnes-ai.com/v1",
@@ -1077,6 +997,86 @@
       "cost": {
         "currency": "USD"
       }
+    },
+    "agnes-3.0-flash": {
+      "backend": "online",
+      "base_url": "https://apihub.agnes-ai.com/v1",
+      "key_path": "~/.secrets/agnes-api-key;~/.secrets/agnes-2-api-key",
+      "retry": {
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0
+            }
+          ]
+        },
+        "hedge": {
+          "n": 4,
+          "delay_ms": 320,
+          "adaptive": false,
+          "max_parallel": 4
+        },
+        "budget": {
+          "max_wall_s": 120,
+          "max_waves": 120,
+          "max_parallel": 4
+        }
+      },
+      "blueprint": "accelerate",
+      "accounts": [
+        {
+          "name": "主",
+          "key_path": "~/.secrets/agnes-api-key"
+        },
+        {
+          "name": "GH:DLL2333",
+          "key_path": "~/.secrets/agnes-2-api-key"
+        }
+      ],
+      "display_name": "Agnes AI",
+      "proxy": "http://127.0.0.1:7890",
+      "proxy_mode": "on_error",
+      "provider_display_name": "Agnes",
+      "provider": "agnes",
+      "kind": "text",
+      "ctx": 512000,
+      "upstream_model": "agnes-3.0-flash",
+      "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+      "ctx_source": "models.dev",
+      "max_output": 65536,
+      "reasoning": true,
+      "tool_call": true,
+      "attachment": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "group": "主力"
     },
     "google-aistudio": {
       "backend": "online",
@@ -2411,33 +2411,6 @@
       "provider_group": "",
       "proxy_mode": "direct",
       "models": {
-        "sensenova-6.8-flash-lite": {
-          "provider": "sensenova",
-          "kind": "text",
-          "ctx": 262144,
-          "upstream_model": "sensenova-6.8-flash-lite",
-          "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
-          "ctx_source": "models.dev",
-          "max_output": 65536,
-          "reasoning": true,
-          "tool_call": true,
-          "attachment": true,
-          "modalities": {
-            "input": [
-              "text",
-              "image"
-            ],
-            "output": [
-              "text"
-            ]
-          },
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cache_read": 0
-          },
-          "display_name": "SenseNova 6.8 Flash Lite"
-        },
         "deepseek-flash": {
           "provider": "sensenova",
           "kind": "text",
@@ -2609,6 +2582,33 @@
             "output": 4,
             "cache_read": 0.1
           }
+        },
+        "sensenova-6.8-flash-lite": {
+          "provider": "sensenova",
+          "kind": "text",
+          "ctx": 262144,
+          "upstream_model": "sensenova-6.8-flash-lite",
+          "note": "SenseNova TokenHub（OpenAI 兼容）。ctx/能力以 opencode.json 为真值；已剔除将下线的 deepseek-v4-flash / glm-5.2",
+          "ctx_source": "models.dev",
+          "max_output": 65536,
+          "reasoning": true,
+          "tool_call": true,
+          "attachment": true,
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cache_read": 0
+          },
+          "display_name": "SenseNova 6.8 Flash Lite"
         }
       }
     },
@@ -2728,8 +2728,29 @@
           "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
           "ctx_source": "local"
         },
+        "agnes-3.0-pro": {
+          "provider": "agnes",
+          "kind": "text",
+          "ctx": 1048576,
+          "upstream_model": "agnes-3.0-pro",
+          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
+          "ctx_source": "local",
+          "reasoning": false,
+          "tool_call": false,
+          "attachment": false,
+          "modalities": {
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "cost": {
+            "currency": "USD"
+          }
+        },
         "agnes-3.0-flash": {
-          "display_name": "Agnes 3.0 Flash",
           "provider": "agnes",
           "kind": "text",
           "ctx": 512000,
@@ -2754,28 +2775,6 @@
             "output": 0
           },
           "group": "主力"
-        },
-        "agnes-3.0-pro": {
-          "provider": "agnes",
-          "kind": "text",
-          "ctx": 1048576,
-          "upstream_model": "agnes-3.0-pro",
-          "note": "Agnes API Hub（OpenAI 兼容）。修正原 agnes-agnes-3.0-flash 双前缀笔误；ctx 以 opencode.json 为真值",
-          "ctx_source": "local",
-          "reasoning": false,
-          "tool_call": false,
-          "attachment": false,
-          "modalities": {
-            "input": [
-              "text"
-            ],
-            "output": [
-              "text"
-            ]
-          },
-          "cost": {
-            "currency": "USD"
-          }
         }
       }
     },
