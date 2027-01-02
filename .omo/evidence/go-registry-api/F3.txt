@@ -1,0 +1,171 @@
+# F3 — 边界、降级与安全审计（go-registry-api / P2.3）
+repo: /home/miao/Projects/NekoOLMR  HEAD 44e45bb  baseline cc04d11
+plan: .omo/plans/go-registry-api.md §5 Final verification wave / F3
+date: 2027-01-03   mode: read-only audit + temp copies (/tmp/gr-f-K5Jify*, ports 18198/18199 only)
+note: 未改源码/计划/契约；未动生产 8100；未碰 ~/.secrets；未调用 systemd。
+
+=====================================================================
+(a) 零新增第三方依赖 + 纯静态构建
+=====================================================================
+[F3-a1] 依赖清单
+cmd: cd go && go list -m all
+exit=0
+output (3 行):
+  neko-olmr/go
+  gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405
+  gopkg.in/yaml.v3 v3.0.1
+cmd: git diff cc04d11..HEAD -- go/go.mod go/go.sum
+exit=0  output: (empty)  -> go.mod / go.sum 与基线逐字节相同，零新增依赖
+Caveat: 计划字面「go list -m all only 2 lines」；实测 3 行（主模块 + yaml.v3 + check.v1）。
+        check.v1 是 yaml.v3 的传递测试依赖（v0.0.0-2016…），基线 cc04d11 同样 3 行
+        （`cd go && git stash`-free 基线副本 `go list -m all | wc -l` = 3）。go.mod 仅 1 条 require。
+result=FAIL (literal 3≠2) / PASS (零新增依赖)
+
+[F3-a2] 六目标静态构建 + CGO
+cmd: cd go && for os in linux darwin windows; do for arch in amd64 arm64; do
+       CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build ./... ; echo "build ok $os/$arch"; done; done
+exit=0   build ok linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64, windows/arm64 ("6 targets ok")
+cmd: cd go && CGO_ENABLED=0 go build -trimpath -o /tmp/olmr-gateway ./cmd/olmr-gateway
+exit=0
+cmd: go version -m /tmp/olmr-gateway
+exit=0
+  /tmp/olmr-gateway: go1.27.5
+        path  neko-olmr/go/cmd/olmr-gateway
+        mod   neko-olmr/go (devel)
+        build CGO_ENABLED=0
+        build -trimpath=true
+        dep   gopkg.in/yaml.v3 v3.0.1
+result=PASS (唯一 dep=yaml.v3，无 cgo)
+
+=====================================================================
+(b) 不写真实 gateway/registry.json、不碰 ~/.secrets、不启服务、不调 systemd
+=====================================================================
+[F3-b1] P2.3 提交未改 gateway/registry.json
+cmd: git diff --stat cc04d11..HEAD -- gateway/registry.json
+exit=0  output: (empty)
+cmd: git log --oneline cc04d11..HEAD -- gateway/registry.json
+exit=0  output: (empty)
+result=PASS
+Caveat: 工作树 M gateway/registry.json 为他人既有未提交修改（HEAD ed2efc89… / 工作树 0c6c3cd6…，
+        153+/154-，models+providers 两键），非 P2.3 提交产物；本次审计未触碰（sha256 前后一致）。
+
+[F3-b2] 不写 ~/.secrets
+cmd: grep -rn 'WriteFile\|OpenFile\|os.Create\|Rename\|Remove' go/internal/registry/ go/internal/settings/ go/internal/ctrlapi/ | grep -v _test.go
+exit=0  output: 仅 go/internal/registry/registry.go:202,231,238,242,278（写 r.Path 本体及其同目录备份/临时文件）；
+        ctrlapi/settings 无文件写入
+cmd: grep -rn '\.secrets' go/ --include=*.go | grep -v _test.go
+exit=0  output: go/internal/ctrlapi/checkkey.go:42-50, 61-65（仅路径白名单校验 + os.Stat，不写）
+result=PASS（~/.secrets 仅被 Stat 读取；写入目标只有配置 registry 路径及旁路备份）
+
+[F3-b3] 不启服务 / 不调 systemd
+cmd: grep -rn 'os/exec' go/internal/webui/ go/internal/registry/ go/internal/settings/ | grep -v _test.go
+exit=1  (无输出)  -> PASS（计划字面验收命令）
+cmd: grep -rn 'os/exec' go/ --include=*.go | grep -v _test.go
+exit=0  output:
+  go/internal/about/about.go:33   exec.CommandContext(ctx, "git", ...)   (只读 git 版本/提交，P2.3 T4)
+  go/internal/platform/platform.go, go/internal/svcgen/svcgen.go, go/cmd/olmr-netctl/main.go,
+  go/cmd/olmr-gateway/main.go（无）
+cmd: grep -rn 'systemctl\|launchctl\|schtasks' go/ --include=*.go | grep -v _test.go
+exit=0  output 仅 P2.1/P2.2 包: go/internal/platform/platform.go:25-27, go/internal/svcgen/svcgen.go:459-483,
+        go/cmd/olmr-netctl/main.go:61；P2.3 包（ctrlapi/registry/settings/webui/…）0 命中；
+        olmr-gateway 二进制无服务管理调用（见 F3-a2 `go version -m` + 源码 grep）
+result=PASS
+
+=====================================================================
+(c) 降级行为（无数据面 / lan_access=false / 只读 / 缺 /ui / health=null）
+=====================================================================
+[F3-c1] 单元测试
+cmd: cd go && go test ./internal/ctrlapi/ ./internal/registry/ ./internal/webui/ -run \
+       'TestActionPinDefaultReadOnly|TestActionDataPlaneActionsNeedDataPlane|TestBridgeUnconfigured503|\
+        TestBridgeUnreachable503|TestBridgeAll16Routes|TestHostCheck|TestProvidersGetV2|TestProvidersReadOnly|\
+        TestRegistryReadOnly|TestAcquireLockExclusive|TestRegistryLockMarksSecondInstanceReadOnly|\
+        TestDiskMissingEntry503|TestEmbedMissingEntry503' -count=1 -v
+exit=0  output: 13/13 PASS（含 TestHostCheck: lan_access=false 下非回环 Host 192.168.1.9:5000 -> 403
+        「局域网访问未开启」；坏 Host -> 403；public source -> 403；localhost -> 200）
+result=PASS
+
+[F3-c2] 实机冒烟（临时 registry 副本 /tmp/gr-f-K5Jify/smoke/registry.json，二进制 /tmp/olmr-gateway
+         CGO_ENABLED=0；实例 A:18198 持锁，实例 B:18199 同配置 -> B 日志：
+         "WARNING: registry lock unavailable (registry 写者不是本进程（D9 单写者）); running read-only (D9 single writer)"）
+cmd: curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18199/health
+exit=0  output: 200
+cmd: curl -s http://127.0.0.1:18199/api/ui/providers | python3 -c '…providers health values…'
+exit=0  output: count=4  health_values ['None']  -> providers.health=null  (PASS)
+cmd: 16 bridge 路由逐一请求（overview, metrics, metrics/history, analysis, billing, billing/fx/refresh,
+     settlement, logs GET/POST, notifications, notifications/read-all, notifications/{id}/read,
+     model-health GET/POST, storage GET/POST）
+exit=0  output: 16 routes; non-503: []   sample: ('GET','/api/ui/overview',503,'{"error":"数据面未配置（OLMR_DATA_PLANE_URL）"}')
+cmd: 4 个数据面 action（clear-sessions / clear-blacklist / clear-metrics / probe-online）POST /api/ui/action
+exit=0  output: 503 / 503 / 503 / 503  (无 panic)
+cmd: POST /api/ui/registry {"op":"set-tool-mode","mode":"inject"}  (实例 B，只读)
+exit=0  output: {"error":"registry 写者不是本进程（D9 单写者）"} HTTP 409
+cmd: POST /api/ui/action {"action":"pin-default","name":"deepseek-flash"}  (实例 B，只读)
+exit=0  output: {"error":"registry 写者不是本进程（D9 单写者）"} HTTP 409
+cmd: GET /ui  (实例 B，--webui 指向空目录)
+exit=0  output: {"error":"webui not built","expected":"/tmp/gr-f-K5Jify/smoke/webui-empty/index.html"} HTTP 503
+cmd: sha256sum smoke/registry.json 前后比对 + kill 两实例 + pgrep -af omlr-gateway
+exit=0  output: sha0=ed2efc8928509bc08648c280b93f16c00b64dd56c44b9eb18915faeb7d19244b
+              sha1=ed2efc8928509bc08648c280b93f16c00b64dd56c44b9eb18915faeb7d19244b  unchanged=yes
+              no omlr-gateway process
+result=PASS
+Caveat: lan_access=false 的非回环 403 以单测 TestHostCheck 覆盖（未在实机起非回环绑定，避免暴露监听端口）。
+
+=====================================================================
+(d) 单写者锁
+=====================================================================
+cmd: cd go && go test ./internal/registry/ -run 'TestAcquireLockExclusive|TestRegistryLockMarksSecondInstanceReadOnly' -count=1 -v
+exit=0  output: --- PASS: TestAcquireLockExclusive ; --- PASS: TestRegistryLockMarksSecondInstanceReadOnly
++ 实机 F3-c2：第二实例自动只读、写操作 409、registry sha256 不变
+result=PASS
+
+=====================================================================
+(e) 回滚路径（baseline cc04d11）
+=====================================================================
+[F3-e1] 计划字面：git revert T1–T5 后 go test 仍绿
+cmd: git revert --no-edit d07dfd3 14f7ce2 b981cbb 8b87023 7a48a7e   (clone /tmp/gr-f-K5Jify/rollback-repo)
+exit=1
+output:
+  冲突（内容）：合并冲突于 contracts/conformance/README.md
+  冲突（内容）：合并冲突于 rust/README.md
+  冲突（内容）：合并冲突于 rust/crates/olmr-gateway/src/lib.rs
+  冲突（内容）：合并冲突于 rust/scripts/check.sh
+  错误：无法还原 14f7ce2...
+result=FAIL (literal)
+Caveat: T1/T2/T4 为多计划合并提交（P2.3 与 P1.2/P1.4/P2.2/P2.4 同提交），逐条 revert 必然与后续
+        兄弟计划提交冲突；T3/T5 单独 revert 无冲突。不是 P2.3 缺陷，是提交历史结构。
+
+[F3-e2] 替代回滚（按路径恢复基线），已验证
+cmd: git rm -r -q go && git checkout cc04d11 -- go/ .github/workflows/ci.yml
+     && rm -f tools/export_registry_goldens.py tools/export_settings_goldens.py
+exit=0
+cmd: git diff --stat cc04d11 -- go/ .github/workflows/ci.yml
+exit=0  output: (empty)  -> go/ 与 ci.yml 与基线逐字节一致
+cmd: cd go && go test ./... -count=1
+exit=0  output: ok x12, no test files x2（基线 12 个测试包全绿）
+result=PASS（替代回滚路径可用；字面 git revert 不可用）
+
+=====================================================================
+FINDINGS
+=====================================================================
+[F3-FINDING-1] 计划 F3 字面「go list -m all only 2 lines」与实测 3 行不符
+  - 实测 3 行：neko-olmr/go, gopkg.in/check.v1 (transitive test dep of yaml.v3), gopkg.in/yaml.v3
+  - go.mod / go.sum 与基线 cc04d11 逐字节相同，零新增依赖；基线同样 3 行。
+  - 性质：计划验收命令的口径偏差，非 P2.3 缺陷。修复建议：把 F3 该条改为
+    「go list -m all 与基线逐字节一致」或「go.mod require 仅 yaml.v3」。
+
+[F3-FINDING-2] 计划 F3(e) 字面 `git revert <T1–T5>` 不可执行
+  - 退出码 1，冲突文件：contracts/conformance/README.md, rust/README.md,
+    rust/crates/olmr-gateway/src/lib.rs, rust/scripts/check.sh（14f7ce2 与兄弟计划提交重叠）。
+  - 替代回滚已实测通过（F3-e2）：恢复 cc04d11 的 go/ + ci.yml + 删除 2 个新 tools 脚本，
+    `go test ./...` exit=0。
+  - 性质：合并提交历史所致，非 P2.3 缺陷。
+
+=====================================================================
+验收对照
+=====================================================================
+- "go list -m all only 2 lines": FAIL literal（3 行；零新增依赖 PASS，Caveat 见 F3-a1）
+- "grep -rn \"os/exec\" go/internal/webui/ go/internal/registry/ go/internal/settings/ | grep -v _test.go 为空": PASS
+- "F3 conclusions in F3.txt with exit= lines": PASS
+- 降级 5 项 + 单写者 + CGO_ENABLED=0 + 不写 ~/.secrets/不调 systemd + 回滚替代路径：全部 PASS
+- 回滚字面 git revert：FAIL（FINDING-2）
+VERDICT: FAIL

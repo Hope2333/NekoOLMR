@@ -1,0 +1,125 @@
+# F1 — 计划合规与范围审计（go-registry-api / P2.3）
+repo: /home/miao/Projects/NekoOLMR  HEAD 44e45bb  baseline cc04d11
+plan: .omo/plans/go-registry-api.md §5 Final verification wave / F1
+date: 2027-01-03   mode: read-only audit (no source/plan/contract edits; no commit)
+
+== 1) 五条 P2.3 提交与 §4 T1–T5 文件归属（1:1 映射）
+cmd: git log --oneline --stat -- .omo/plans/go-registry-api.md | head -80
+exit=0
+P2.3 commits (5):
+  T1 7a48a7e  feat(go): P2.3 T1 registry/settings port + P2.2 T2 + P1.2 T2 + sync_opencode  (43 files, 19060 ins)
+  T2 8b87023  feat(go): P2.3 T2 ctrlapi port + P2.2 T3 + P1.2 T3                                (30 files)
+  T3 b981cbb  feat(go): P2.3 T3 registry extras/teams/gp/policy/plugins/proxymode/degenerate    (37 files)
+  T4 14f7ce2  feat(rust,go): P1.2 T5 + P1.4 T1 + P2.3 T4 config/blueprints/catalog/about + P2.4 T1 (56 files)
+  T5 d07dfd3  feat(go): P2.3 T5 webui embed/disk + ci/build scripts                             (14 files)
+
+P2.3-attributable file set per commit (all inside plan allowed paths
+  go/**, tools/export_registry_goldens.py, tools/export_settings_goldens.py,
+  .github/workflows/ci.yml, .omo/evidence/go-registry-api/**, .omo/plans/go-registry-api.md):
+  T1: go/internal/registry/{registry.go,ordered.go,v2.go,lock_unix.go,lock_windows.go,*_test.go,
+      testdata/{registry.input.json,registry.meta.json,registry.saved.expected.json}},
+      go/internal/settings/*, tools/export_registry_goldens.py, tools/export_settings_goldens.py,
+      evidence T1.txt, plan
+  T2: go/cmd/olmr-gateway/main.go, go/internal/ctrlapi/{action,bridge,middleware,registry_routes,
+      router,server,settings_routes}.go + *_test.go, evidence T2.txt + T2-health.json +
+      T2-conformance-full.json, plan
+  T3: go/internal/{teams,gp,policy,degenerate,plugins,proxymode}/* + ctrlapi/{providers,keys,
+      checkkey,teams,rules,policy,plugins,gp,registry_routes,router,server}.go + tests, evidence T3.txt, plan
+  T4: go/internal/{bluegraph,configapi,blueprints,catalog,about}/* (testdata goldens.json,
+      export_goldens.py, model_costs.json), ctrlapi/{about,blueprints,catalog,config_routes,router,
+      router_test,t4_routes_test}.go, evidence T4.txt, plan
+  T5: .github/workflows/ci.yml, go/.gitignore, go/BUILD.md, go/cmd/olmr-gateway/main.go,
+      go/internal/webui/{assets/.keep,embed.go,version.go,webui.go,webui_test.go},
+      go/scripts/{build.sh,sync-webui.sh}, evidence T5.txt + T5-health.json, plan
+
+== 2) 计划允许路径（逐 commit 全量路径集）
+cmd: git show --name-only --format= <T>  (each commit)
+exit=0  result=FAIL (literal: whole-commit path set)
+- P2.3-attributable subset: all 5 commits ⊆ allowed paths  -> PASS
+- Whole commit path set (incl. sibling-plan files):
+  T1 7a48a7e FAIL: rust/**, tests/fixtures/sync_opencode/*, tests/test_sync_opencode.py,
+                 tools/sync_opencode.py, .omo/evidence/{go-process-supervisor,rust-proxy-streaming,
+                 sync-opencode}/*, .omo/plans/{go-platform-ci,go-process-supervisor,
+                 rust-policy-retry,rust-proxy-streaming}.md
+  T2 8b87023 FAIL: rust/crates/olmr-gateway/src/{chat_proxy,etag,gzip,lib,overview}.rs,
+                 tests/chat_proxy.rs, sibling evidence/plans (go-process-supervisor, rust-proxy-streaming)
+  T3 b981cbb PASS: P2.3-only commit
+  T4 14f7ce2 FAIL: rust/crates/olmr-gateway/src/{bluegraph,policy,lib}.rs, tests/{bluegraph_compile,
+                 policy_engine}.rs, rust/scripts/check.sh, rust/README.md,
+                 contracts/conformance/README.md (P1.4 sibling), rust/** evidence,
+                 sibling plans (go-platform-ci, rust-policy-retry, rust-proxy-streaming)
+  T5 d07dfd3 PASS: P2.3-only commit
+Caveat: 仓库历史采用「多计划合并提交」(batch commits)，T1/T2/T4 携带兄弟计划文件（归因见上），
+        并非 P2.3 越界；P2.3 自身改动 100% 落在计划允许路径内。
+
+== 3) 禁止路径：gateway/ webui/ contracts/ net/ deploy/
+cmd: git diff --name-only -- gateway/ webui/ contracts/ net/ deploy/
+exit=0
+output: gateway/registry.json            <- 工作树既有他人未提交修改（153+/154-）
+result=FAIL (literal: 非空)
+Caveat: 该修改早于本任务（HEAD ed2efc89… vs 工作树 0c6c3cd6…），本次审计未改工作树；
+        P2.3 提交未触碰 gateway/registry.json 或 gateway/：
+cmd: git diff --stat cc04d11..HEAD -- gateway/registry.json
+exit=0  output: (empty)
+cmd: git log --oneline cc04d11..HEAD -- gateway/ gateway.py contracts/ net/ deploy/
+exit=0  output: 0c1e884 feat(gateway): refusal gate (gateway/gateway.py,gateway/refusal.py,gateway/seams.py,
+        contracts/routes.json)  <- 非 P2.3（refusal 计划）
+        14f7ce2 ... contracts/conformance/README.md  <- 仅 P1.4 兄弟计划文件
+        -> 0 个 P2.3 归因改动落在禁止路径
+
+== 4) 工作树洁净（其他会话遗留项过滤）
+cmd: git status --short | grep -vE '^\?\? (go/|tools/export_(registry|settings)_goldens\.py|\.omo/evidence/go-registry-api/)|^ M (go/|\.github/workflows/ci\.yml)'
+exit=0  output (非空):
+  M gateway/registry.json
+  ?? .omo/evidence/{go-process-supervisor,rust-proxy-streaming,sync-opencode}/...
+  ?? .omo/notepads/...
+  ?? .omo/research/...
+  ?? .omo/plans/... (若存在)
+result=FAIL (literal)
+Caveat: 全部为其他会话的未跟踪/已修改项；P2.3 相关路径（go/, tools/export_*_goldens.py,
+        .github/workflows/ci.yml, .omo/evidence/go-registry-api/）均不在该过滤输出中。
+
+== 5) 最近 7 条提交含 5 条 P2.3
+cmd: git log --oneline -7
+exit=0  output:
+  44e45bb feat(rust): F final verification evidence
+  0c1e884 feat(gateway): refusal gate
+  12866e1 ...
+  bc3d198 ...
+  5922054 ...
+  33268a9 ...
+  a985e98 ...
+result=FAIL (literal: 无 P2.3 提交)
+Caveat: 5 条 P2.3 提交位于历史更早位置（log 第 24–30 位，cc04d11..HEAD 内），
+        `git log --oneline cc04d11..HEAD | grep -cE 'P2\.3 T[1-5]'` = 5。
+
+== 6) 计划勾选状态
+cmd: git log -p -- .omo/plans/go-registry-api.md | grep -E '^[-+]- \[[ x]\]'
+exit=0
+每条 T 提交只把自己那行 `- [ ] Tn` 改为 `- [x] Tn`（1 行 diff）；F1/F2/F3 仍为 `- [ ]`。
+当前: grep -c '^- \[x\]' .omo/plans/go-registry-api.md = 5；grep -c '^- \[ \]' = 3 (F1/F2/F3)
+result=PASS (符合「除 F1–F3 外应为 0」；F 勾选由主代理做，本任务不改计划)
+
+== 7) /api/ui/* 路由注册数 + 契约测试
+cmd: grep -c '"/api/ui/' go/internal/ctrlapi/router.go
+exit=0  output: 45   (29 native + 16 bridge)
+cmd: cd go && go test ./internal/ctrlapi/... -run TestRouteTableMatchesContracts -count=1 -v
+exit=0  output: --- PASS: TestRouteTableMatchesContracts ; ok neko-olmr/go/internal/ctrlapi
+result=PASS
+
+== 8) 证据 T1–T5 存在
+cmd: ls -l .omo/evidence/go-registry-api/
+exit=0
+  T1.txt 5231B (12 exit= 行)  T2.txt 4745B (7)  T3.txt 3605B (10)  T4.txt 3487B (10)  T5.txt 7613B (16)
+  T2-health.json 559B  T2-conformance-full.json 13545B  T5-health.json 559B
+result=PASS
+
+== 结论
+- F1 字面验收（最近 6 提交仅触允许路径 / 禁止路径 diff 为空 / git status 过滤为空 / log -7 含 5 条 P2.3）：
+  FAIL —— 4 项字面命令均非空，原因全部为 (a) 多计划合并提交历史（T1/T2/T4 携带兄弟计划文件）、
+  (b) 其他会话未提交的 gateway/registry.json 与 .omo 未跟踪目录、(c) HEAD 之后已有 6 条后续提交。
+- F1 按 P2.3 自身提交口径：PASS —— 5 条 P2.3 提交的 P2.3 归因文件 100% 在计划允许路径内；
+  禁止路径 0 个 P2.3 归因改动；gateway/registry.json 未入任何 P2.3 commit；勾选 5/3；
+  45 条 /api/ui/* + TestRouteTableMatchesContracts PASS；T1–T5 证据齐。
+- 未发现 P2.3 越界/顺带修改。FINDINGS: 无（两处 Caveat 见 §2 §3 §4 §5）。
+VERDICT: FAIL

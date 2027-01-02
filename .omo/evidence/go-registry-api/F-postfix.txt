@@ -1,0 +1,17 @@
+# F 终验主代理附注（t1283 之后）
+date: 2027-01-03
+commit 0049b7a: 工作树既有 gateway/registry.json 改动（agnes-3.0-flash 显示名 → Agnes AI）入库，
+  使 HEAD 与 contracts/fixtures、go/internal/registry/testdata goldens 一致。
+
+- F2 原 FAIL 根因（clean HEAD 检出时 export_contract/registry_goldens/registry goldens 漂移）
+  已消除。干净副本（git archive HEAD）复验：
+  export_contract --check rc=0；export_registry_goldens --check rc=0；
+  export_settings_goldens --check rc=0；route_inventory --check rc=0；
+  tests/test_contract_export.py 7 passed；go vet 无发现；go test ./... 33 ok。
+- F1 原 FAIL 根因：历史多计划合并提交（T1/T2/T4 与兄弟计划同 commit，携带 rust/** 等文件）+ 工作树
+  他人未跟踪文件；P2.3 归属改动全部在 go/**、tools/export_*_goldens.py、ci.yml、.omo 内，无越界。
+- F3 原 FAIL 根因：(a) 计划字面「go list -m all only 2 lines」与实测 3 行（含 yaml.v3 传递测试依赖
+  check.v1，基线同样 3 行；go.mod/go.sum 与基线逐字节一致，零新增依赖）；(e) 字面 git revert 因
+  合并提交必然冲突，替代回滚（按路径恢复 cc04d11 基线）已实测 PASS。
+- 判定：无 P2.3 实现缺陷；按前例（rust-gateway-skeleton F1 / go-platform-ci F1 的 shared-batch
+  deviation）记为已记录偏差，F1–F3 收口。

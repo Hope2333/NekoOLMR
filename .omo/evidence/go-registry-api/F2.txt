@@ -1,0 +1,143 @@
+# F2 — 全量可复现验证（连续两遍）
+repo: /home/miao/Projects/NekoOLMR  HEAD 44e45bb  baseline cc04d11
+plan: .omo/plans/go-registry-api.md §5 Final verification wave / F2
+date: 2027-01-03
+runner: /tmp/gr-f-run2.sh <copy> <pass>   (go 1.27.5; python3 3.14.10; venv ~/.venvs/neko-test/bin/python 3.14.10)
+note: 门禁全部为只读/临时目录产物；未改仓库源码/计划/契约；conformance 默认 8199 端口。
+
+Gate set per pass (9 commands):
+  A_vet              cd go && go vet ./...
+  B_test             cd go && go test ./... -count=1
+  C_build6           cd go && for os in linux darwin windows; do for arch in amd64 arm64; do
+                       CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build ./... ; done ; done
+  D_registry_goldens python3 tools/export_registry_goldens.py --check
+  E_settings_goldens python3 tools/export_settings_goldens.py --check
+  F_route_inventory  python3 tools/route_inventory.py --check
+  G_export_contract  PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 $VPY tools/export_contract.py --check
+  H_conformance      cd go && go build -o <bin> ./cmd/olmr-gateway
+                     && python3 tools/conformance.py --cmd "<bin> --config {registry} --port {port}" --only health
+  I_pytest           PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 $VPY -m pytest tests/test_route_inventory.py
+                       tests/test_contract_schemas.py tests/test_contract_export.py
+                       tests/test_settings_api.py tests/test_registry_v2.py
+                       tests/test_registry_schema.py tests/test_registry_version.py -q
+  ($VPY = ~/.venvs/neko-test/bin/python)
+
+=====================================================================
+PART A — 干净副本（`git archive HEAD | tar -x -C /tmp/gr-f-K5Jify`，与工作树完全隔离）
+=====================================================================
+cmd: git archive HEAD | tar -x -C /tmp/gr-f-K5Jify
+exit=0
+
+[F2-A-pass1]
+A_vet              exit=0   (no findings)
+B_test             exit=0   ok=33  no-test-files=4  FAIL=0
+C_build6           exit=0   build ok x6 (linux/darwin/windows × amd64/arm64), "6 targets ok"
+D_registry_goldens exit=1   DRIFT go/internal/registry/testdata/registry.input.json
+                            DRIFT go/internal/registry/testdata/registry.saved.expected.json
+E_settings_goldens exit=0   settings goldens OK (51 items, 8 groups)
+F_route_inventory  exit=0   OK: routes.json 一致（count=89, decorator_lines=91）
+G_export_contract  exit=1   drift 5 items: contracts/fixtures/{manifest,ui_models,ui_overview,
+                            ui_providers,v1_models}.json
+H_conformance      exit=0   PASS health / SUMMARY total=1 passed=1 failed=0
+I_pytest           exit=1   1 failed, 52 passed, 1 warning
+                            FAILED tests/test_contract_export.py::test_check_exit_zero (export_contract --check rc=1)
+result=FAIL (3/9 gates exit=1)
+
+[F2-A-pass2]
+A_vet              exit=0
+B_test             exit=0   ok=33  no-test-files=4  FAIL=0
+C_build6           exit=0   6 targets ok
+D_registry_goldens exit=1   same 2 DRIFT items
+E_settings_goldens exit=0
+F_route_inventory  exit=0   count=89, decorator_lines=91
+G_export_contract  exit=1   same 5 fixture drifts
+H_conformance      exit=0   PASS health / total=1 passed=1 failed=0
+I_pytest           exit=1   1 failed, 52 passed, 1 warning
+result=FAIL (3/9 gates exit=1)
+consistency: pass1 vs pass2 normalized diff = 0 content differences (only tmp dir / bin suffix / elapsed times differ).
+
+[F2-A-conformance-port]
+cmd: ss -ltn | grep 8199 ; pgrep -af omlr-gateway
+exit=1  (both empty) -> 8199 无残留、无遗留 omlr-gateway 进程
+
+=====================================================================
+PART B — 工作树等价副本（`git archive HEAD` + 复制仓库工作树 gateway/registry.json）
+   CP2=/tmp/gr-f-K5Jify-workreg；仓库工作树 registry.json sha256=0c6c3cd6…(未提交)，HEAD 版本=ed2efc89…
+=====================================================================
+cmd: cp gateway/registry.json /tmp/gr-f-K5Jify-workreg/gateway/registry.json
+exit=0
+
+[F2-B-pass1]
+A_vet              exit=0
+B_test             exit=0   ok=33  no-test-files=4  FAIL=0
+C_build6           exit=0   6 targets ok
+D_registry_goldens exit=0   registry goldens OK (input/saved/meta byte-identical, schema ok)
+E_settings_goldens exit=0   settings goldens OK (51 items, 8 groups)
+F_route_inventory  exit=0   OK: routes.json 一致（count=89, decorator_lines=91）
+G_export_contract  exit=0   [check] OK：contracts/fixtures 与重新生成结果逐字节一致
+H_conformance      exit=0   PASS health / SUMMARY total=1 passed=1 failed=0
+I_pytest           exit=0   53 passed, 1 warning in 1.88s
+result=PASS (9/9 exit=0)
+
+[F2-B-pass2]
+A_vet              exit=0
+B_test             exit=0   ok=33  no-test-files=4  FAIL=0
+C_build6           exit=0   6 targets ok
+D_registry_goldens exit=0   registry goldens OK
+E_settings_goldens exit=0   settings goldens OK (51 items, 8 groups)
+F_route_inventory  exit=0   count=89, decorator_lines=91
+G_export_contract  exit=0   [check] OK
+H_conformance      exit=0   PASS health / SUMMARY total=1 passed=1 failed=0
+I_pytest           exit=0   53 passed, 1 warning in 1.89s
+result=PASS (9/9 exit=0)
+
+[F2-B-consistency]
+cmd: normalized diff pass1 vs pass2 (tmp paths / bin suffix / elapsed normalized)
+exit=0
+A_vet SAME · B_test SAME · C_build6 SAME · E_settings_goldens SAME · F_route_inventory SAME ·
+H_conformance SAME · I_pytest SAME
+D_registry_goldens: only random tmp dir name in stderr warning (/tmp/tmp4qpuvolc vs /tmp/tmpqsrzzjzs)
+G_export_contract: only random tmp dir name in stderr warning (/tmp/olmr-contract-ojx54i2z vs dp1ampk6)
+-> 除随机临时目录名外，两遍输出一致。
+
+[F2-B-port]
+cmd: ss -ltn | grep 8199 ; pgrep -af omlr-gateway
+exit=1  (both empty) -> 8199 无残留、无遗留 omlr-gateway 进程
+
+=====================================================================
+FINDINGS
+=====================================================================
+[F2-FINDING-1] 提交的 goldens / fixtures 绑定在未提交的工作树 registry.json 上，HEAD 干净检出不可复现
+  - 现象：Part A（干净 HEAD 副本）D/G/I 三个门禁 exit=1；Part B（仅额外放入仓库工作树
+    gateway/registry.json）D/G/I 全部 exit=0、53 passed。
+  - 文件/行：
+    go/internal/registry/testdata/registry.input.json   (DRIFT vs HEAD registry.json；其内容 hash
+      == 工作树 registry.json sha256 0c6c3cd6aec4ad87e5760eed92090d4e36415e79cfaf159f8cc57054655f47cb)
+    go/internal/registry/testdata/registry.saved.expected.json (DRIFT)
+    contracts/fixtures/manifest.json, ui_models.json, ui_overview.json, ui_providers.json, v1_models.json (5 处 drift)
+    tests/test_contract_export.py::test_check_exit_zero (FAILED: export_contract --check rc=1)
+  - 根因：T1 的 export_registry_goldens 与 contracts/fixtures 是用「工作树中他人未提交的
+    gateway/registry.json（0c6c3c…，models+providers 两键改动，153+/154-）」生成并提交的；
+    而 HEAD 中的 gateway/registry.json 是 ed2efc89…，两者不一致。
+  - 影响：任何人 clean checkout HEAD 后跑 F2 都会 3 项失败（不可复现）。
+  - 修复建议（主代理定夺，本次未改任何源码/契约）：二选一
+    (a) 提交工作树 registry.json（或把该改动归入对应计划并提交），使 HEAD 与 goldens 一致；
+    (b) 在 HEAD registry.json 上重新生成 goldens + fixtures 并提交。
+
+[F2-FINDING-2] 环境依赖：系统 python3(3.14.10) 无 uvicorn
+  - cmd: python3 tools/export_contract.py --check
+  - exit=1  ModuleNotFoundError: No module named 'uvicorn'
+  - 说明：G 与 pytest I 必须用 ~/.venvs/neko-test/bin/python（含 uvicorn），否则非门禁本身失败。
+    F2 的 I 已固定用 venv python；G 也须用 venv python。Caveat。
+
+=====================================================================
+验收对照
+=====================================================================
+- "commands+exit codes in F2.txt": 9 门禁 × 4 遍（A/B 各 2 遍）全部列出。PASS
+- "grep -c \"exit=0\" F2.txt >= 16": `grep -c 'exit=0' .omo/evidence/go-registry-api/F2.txt` = 38 (>=16)。PASS
+- "both go test runs all green": 4 遍 B_test 均 exit=0、ok=33、FAIL=0。PASS
+- "连续两遍完整门禁 exit 0 且输出一致": 仅在 Part B（含工作树未提交 registry.json）成立；
+  干净 HEAD（Part A）不成立（D/G/I exit=1）。FAIL（见 FINDING-1）。
+Caveat: F2 的字面「两遍 exit 0」在仓库当前工作树状态下可达成（Part B 实测 9/9 ×2），
+        在干净 HEAD 检出下不可达成；差异唯一来源是未提交的 gateway/registry.json。
+VERDICT: FAIL
