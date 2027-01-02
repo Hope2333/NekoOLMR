@@ -183,7 +183,7 @@ P1.1 `rust-gateway-skeleton` 已把只读面落地（`/health`、`/`、`/v1/mode
 
 ### Wave 3 — `/v1/completions` + `/v1/responses`
 
-- [ ] 3. `src/completions.rs` + `src/responses.rs` + 路由注册 + 单测
+- [x] 3. `src/completions.rs` + `src/responses.rs` + 路由注册 + 单测
   - What to do:
     - 新建 `rust/crates/olmr-gateway/src/completions.rs`：`pub async fn completions(State(state), Extension(gp), headers: HeaderMap, body: Bytes) -> Response`（对齐 `gateway/gateway.py:4476-4498`）：
       1. 坏 JSON → 400 `errors::bad_request(format!("JSON 解析失败：{}（第 {} 行第 {} 列）", …))`（同 P1.2 `chat_proxy` 口径）；非对象 → 400。

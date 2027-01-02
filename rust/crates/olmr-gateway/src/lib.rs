@@ -7,6 +7,7 @@
 pub mod bluegraph;
 pub mod chat_proxy;
 pub mod cli;
+pub mod completions;
 pub mod dialect;
 pub mod errors;
 pub mod etag;
@@ -20,6 +21,7 @@ pub mod model_card;
 pub mod overview;
 pub mod policy;
 pub mod proxy;
+pub mod responses;
 pub mod retry;
 pub mod sse;
 pub mod static_ui;
@@ -92,6 +94,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/health", get(health))
         .route("/v1/models", get(v1_models))
         .route("/v1/chat/completions", post(chat_proxy::chat_completions))
+        .route("/v1/completions", post(completions::completions))
+        .route("/v1/responses", post(responses::responses))
         .route("/v1beta/models", get(gemini::gemini_models))
         .route("/v1beta/models/{*model_path}", post(gemini::gemini_generate))
         .route("/ui", get(static_ui::ui_index))
