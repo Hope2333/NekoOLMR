@@ -4,10 +4,12 @@
 //! - 路由字段逐项对齐 `gateway/gateway.py`（`index` / `health` / `openai_models`
 //!   / `model_card` / `_etag_json`）与 `gateway/gp_scope.py`。
 
+pub mod anthropic;
 pub mod bluegraph;
 pub mod chat_proxy;
 pub mod cli;
 pub mod completions;
+pub mod count_tokens;
 pub mod dialect;
 pub mod errors;
 pub mod etag;
@@ -96,6 +98,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/chat/completions", post(chat_proxy::chat_completions))
         .route("/v1/completions", post(completions::completions))
         .route("/v1/responses", post(responses::responses))
+        .route("/v1/messages", post(anthropic::messages))
+        .route("/v1/messages/count_tokens", post(count_tokens::count_tokens))
         .route("/v1beta/models", get(gemini::gemini_models))
         .route("/v1beta/models/{*model_path}", post(gemini::gemini_generate))
         .route("/ui", get(static_ui::ui_index))

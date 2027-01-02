@@ -212,7 +212,7 @@ P1.1 `rust-gateway-skeleton` 已把只读面落地（`/health`、`/`、`/v1/mode
 
 ### Wave 4 — `/v1/messages`（Anthropic 方言 + tools + 流式）与 `count_tokens`
 
-- [ ] 4. `src/anthropic.rs` + `src/count_tokens.rs` + 路由注册 + 单测
+- [x] 4. `src/anthropic.rs` + `src/count_tokens.rs` + 路由注册 + 单测
   - What to do:
     - 新建 `rust/crates/olmr-gateway/src/anthropic.rs`：
       - `pub fn tools_to_openai(tools: &Value) -> Vec<Value>`（对齐 `gateway/gateway.py:4591-4607`：非 dict / 无 `name` 跳过；`description` 非空才加；`parameters = input_schema` 若 dict 否则 `{"type":"object","properties":{}}`）。
