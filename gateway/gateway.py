@@ -97,6 +97,13 @@ GATEWAY_NAME = os.environ.get("GATEWAY_NAME", "NekoOLMR")
 RETRY_CAP_SECONDS = float(os.environ.get("GATEWAY_RETRY_CAP", "30"))
 RETRY_BASE_SECONDS = float(os.environ.get("GATEWAY_RETRY_BASE", "1.0"))
 FAILOVER_ENABLED = os.environ.get("GATEWAY_FAILOVER", "1") not in ("0", "false", "no")
+# 拒答/内容过滤自动重试（refusal / content_filter / 安全检查错误）：
+# 默认开启；同后端最多重试 REFUSAL_RETRY_MAX 次，耗尽后再走 failover（若模型未钉死且 FAILOVER_ENABLED）。
+REFUSAL_RETRY = os.environ.get("NEKO_REFUSAL_RETRY", "1").strip().lower() not in ("0", "false", "no", "off")
+try:
+    REFUSAL_RETRY_MAX = max(0, int(float(os.environ.get("NEKO_REFUSAL_RETRY_MAX", "2") or 2)))
+except Exception:  # noqa: BLE001
+    REFUSAL_RETRY_MAX = 2
 SESSION_AFFINITY_TTL = float(os.environ.get("GATEWAY_SESSION_TTL", "300"))
 # 上游 HTTP 客户端默认超时（秒）；沙盒用 NEKO_UPSTREAM_TIMEOUT=2 压缩 hang 探针。
 UPSTREAM_TIMEOUT = float(os.environ.get("NEKO_UPSTREAM_TIMEOUT", "1800") or 1800)
@@ -242,6 +249,12 @@ try:
     from gateway import degenerate as _degenerate  # noqa: E402
 except ImportError:
     import degenerate as _degenerate  # type: ignore[no-redef]  # noqa: E402
+
+# 拒答/内容过滤检测（200 响应里的 refusal/content_filter 与 400 安全检查错误）。
+try:
+    from gateway import refusal as _refusal  # noqa: E402
+except ImportError:
+    import refusal as _refusal  # type: ignore[no-redef]  # noqa: E402
 
 # 遥测块存储（原始调用 / 分钟聚合，按固定块大小落盘，保留期与容量可配）。
 try:
@@ -3323,6 +3336,144 @@ async def _maybe_continue_degenerate(resp: Any, path: str, p0: dict, sid: str | 
     return resp
 
 
+def _refusal_info(response: Any) -> dict[str, Any] | None:
+    """非流式响应体的拒答/内容过滤检测（读 json，失败返回 None）。"""
+    try:
+        data = response.json()
+    except Exception:
+        return None
+    return _refusal.detect(data)
+
+
+def _rewrite_refusal_response(response: Any) -> Any:
+    """耗尽拒答重试后把 finish_reason 改写为安全终态，避免客户端判成拒答中止。"""
+    try:
+        data = response.json()
+    except Exception:
+        return response
+    if _refusal.rewrite_finish(data):
+        return _mk_response(response, data)
+    return response
+
+
+async def _refusal_retry_or_exhausted(kind: str, detail: Any, name: str, upstream: str | None,
+                                      stream: bool, refusal_n: int, raw_model: str | None,
+                                      backend: Any, chain: int, cfg: dict[str, Any],
+                                      attempted: set[str]) -> tuple[str, int]:
+    """记一次拒答事件并裁决怎么走。
+
+    返回 ("retry", n) = 同后端再试；("failover", 0) = 换后端；("exhausted", n) = 放弃重试。
+    """
+    _bump_retry("refusal")
+    try:
+        _emit_elastic("refusal", "warn", name, upstream,
+                      {"kind": kind, "detail": str(detail)[:120], "stream": stream,
+                       "retry": refusal_n + 1})
+    except Exception:
+        pass
+    log.warning(f"[refusal] {name} {upstream} kind={kind} detail={str(detail)[:120]} stream={stream} retry={refusal_n + 1}")
+    if refusal_n < REFUSAL_RETRY_MAX:
+        return "retry", refusal_n + 1
+    try:
+        pinned = (_pinned_model(raw_model, name) or (not backend.online) or (not FAILOVER_ENABLED))
+    except Exception:
+        pinned = True
+    if not pinned and chain < int(cfg.get("max_chain", 2) or 2):
+        attempted.add(name)
+        return "failover", 0
+    return "exhausted", refusal_n
+
+
+class _StreamPeek:
+    """把「已预读若干 SSE 行」的响应包成仍可 aiter_lines() 的对象。"""
+
+    def __init__(self, response: Any, ag: Any, buffered: list[str]):
+        self._response = response
+        self._ag = ag
+        self._buf = buffered
+        self.status_code = getattr(response, "status_code", 200)
+        self._neko = getattr(response, "_neko", None)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._response, name)
+
+    async def aiter_lines(self):
+        buf, self._buf = self._buf, []
+        for line in buf:
+            yield line
+        async for line in self._ag:
+            yield line
+
+    async def aclose(self) -> None:
+        try:
+            await self._response.aclose()
+        except Exception:
+            pass
+
+
+_REFUSAL_PEEK_LINES = 12
+_REFUSAL_PEEK_CHARS = 64
+
+
+async def _peek_stream_refusal(response: Any) -> tuple[Any, dict[str, Any] | None]:
+    """预读 SSE 流头部判定是否拒答/内容过滤。返回 (wrapped_response, info|None)。
+
+    不丢弃已读行（wrap 后原样回放）；读至判定成立，或到头部阈值（12 行 / 64 字），
+    或见到正常 finish_reason / tool_calls 即止（正常流几乎零额外延迟）。
+    """
+    ag = response.aiter_lines().__aiter__()
+    buffered: list[str] = []
+    acc = ""
+    info: dict[str, Any] | None = None
+    lines = 0
+    while lines < _REFUSAL_PEEK_LINES:
+        try:
+            line = await ag.__anext__()
+        except StopAsyncIteration:
+            break
+        except Exception:
+            break
+        lines += 1
+        buffered.append(line)
+        s = line.strip()
+        if not s or not s.startswith("data:"):
+            continue
+        payload = s[5:].strip()
+        if payload == "[DONE]":
+            break
+        try:
+            obj = json.loads(payload)
+        except Exception:
+            continue
+        hit = _refusal.detect_chunk(obj)
+        if hit is not None:
+            info = hit
+            break
+        dt = _refusal.text_delta(obj)
+        if dt:
+            acc += "".join(dt.split())
+            m = _refusal.refused_text(acc)
+            if m:
+                info = {"kind": "text", "detail": m}
+                break
+        try:
+            chs = obj.get("choices")
+            if isinstance(chs, list):
+                for ch in chs:
+                    if not isinstance(ch, dict):
+                        continue
+                    if ch.get("finish_reason") is not None:
+                        lines = _REFUSAL_PEEK_LINES  # 正常结束信号 → 停止预读
+                    d = ch.get("delta")
+                    if isinstance(d, dict) and d.get("tool_calls"):
+                        lines = _REFUSAL_PEEK_LINES
+        except Exception:
+            pass
+        if len(acc) >= _REFUSAL_PEEK_CHARS:
+            break
+    return _StreamPeek(response, ag, buffered), info
+
+
 async def _post_json_with_retry(
     path: str,
     payload: dict[str, Any],
@@ -3343,6 +3494,7 @@ async def _post_json_with_retry(
     t0 = time.monotonic()
     waves = 0
     transport_n = 0
+    refusal_n = 0
     last_cls, last_text, last_name = "server", "", ""
     want_vision = _needs_vision(p0)
     while True:
@@ -3397,6 +3549,19 @@ async def _post_json_with_retry(
                 released = True; _release_lease(bucket, lease, _usage_tokens(response))
                 _note_model_ok(raw_model or name)
                 response = _record_call(name, upstream, response, t0, requested=raw_model)
+                if REFUSAL_RETRY:
+                    _ri = _refusal_info(response)
+                    if _ri is not None:
+                        _act, refusal_n = await _refusal_retry_or_exhausted(
+                            _ri.get("kind"), _ri.get("detail"), name, upstream, False,
+                            refusal_n, raw_model, backend, chain, cfg, attempted)
+                        if _act == "retry":
+                            await asyncio.sleep(0.05)
+                            continue
+                        if _act == "failover":
+                            chain += 1
+                            continue
+                        return _rewrite_refusal_response(response)
                 if _degeneracy_guard:
                     response = await _maybe_continue_degenerate(
                         response, path, p0, sid, raw_model, ctx_hint, name, upstream, t0)
@@ -3417,6 +3582,20 @@ async def _post_json_with_retry(
             text = response.text
             cls = _classify(response.status_code, text, None)
             last_cls, last_text, last_name = cls, text, name
+            # 400/422 安全检查未通过（如 failed_precondition_error「安全检查未通过」）：按拒答处理自动重试
+            if REFUSAL_RETRY and response.status_code in (400, 422):
+                _smark = _refusal.is_safety_error(text)
+                if _smark is not None:
+                    _act, refusal_n = await _refusal_retry_or_exhausted(
+                        "http_safety", _smark, name, upstream, False,
+                        refusal_n, raw_model, backend, chain, cfg, attempted)
+                    if _act in ("retry", "failover"):
+                        if _act == "failover":
+                            chain += 1
+                        released = True; _release_lease(bucket, lease, ctx_hint or 0)
+                        if _act == "retry":
+                            await asyncio.sleep(0.05)
+                        continue
             # 413 载荷过大：立即内部压缩重试（不向下游暴露）；压缩仍失败则换后端，最后自撰 503
             if response.status_code == 413:
                 released = True; _release_lease(bucket, lease, ctx_hint or 0)
@@ -3904,6 +4083,8 @@ async def _relay_sse(response: httpx.Response, client: httpx.AsyncClient):
                         if isinstance(chs, list) and any(
                                 isinstance(c, dict) and c.get("finish_reason") for c in chs):
                             saw_finish = True
+                        if _refusal.rewrite_finish(obj):
+                            line = "data: " + json.dumps(obj, ensure_ascii=False)
                         delta = _sse_delta_text(obj)
             yield (line + "\n\n").encode()
             if not (cfg["enabled"] and delta):
@@ -4093,7 +4274,7 @@ async def _relay_sse_with_tools(
                     delta = {k: v for k, v in delta.items() if k != "tool_calls"}
                 fr = ch0.get("finish_reason")
                 if fr:
-                    finish_reason = str(fr)
+                    finish_reason = "stop" if str(fr) in _refusal.BLOCKED_FINISH else str(fr)
                 text = _sse_delta_text(obj)
                 if text:
                     content_parts.append(text)
@@ -4270,6 +4451,7 @@ async def _open_stream_with_retry(
     t0 = time.monotonic()
     waves = 0
     transport_n = 0
+    refusal_n = 0
     last_cls, last_text, last_name = "server", "", ""
     dead_client: httpx.AsyncClient | None = None  # 自撰响应路径的占位 client（route 异常时新建）
     want_vision = _needs_vision(p0)
@@ -4332,6 +4514,27 @@ async def _open_stream_with_retry(
                 _est = int(getattr(lease, "est_tokens", 0) or 0) or int(ctx_hint or 0)
                 released = True; _release_lease(bucket, lease, _est)
                 _note_model_ok(raw_model or name)
+                if REFUSAL_RETRY:
+                    response, _ri = await _peek_stream_refusal(response)
+                    if _ri is not None:
+                        _act, refusal_n = await _refusal_retry_or_exhausted(
+                            _ri.get("kind"), _ri.get("detail"), name, upstream, True,
+                            refusal_n, raw_model, backend, chain, cfg, attempted)
+                        if _act in ("retry", "failover"):
+                            try:
+                                await response.aclose()
+                            except Exception:
+                                pass
+                            await _stream_client_close(client)
+                            if _act == "retry":
+                                await asyncio.sleep(0.05)
+                            else:
+                                chain += 1
+                            continue
+                        # 耗尽：把已预读（含拒答）的头行照常交给 relay（finish_reason 会被改写为 stop）
+                        return _tap_stream(client, response, upstream, name, t0,
+                                           payload=p0, path=path, sid=sid,
+                                           raw_model=raw_model, ctx_hint=ctx_hint)
                 # 流式调用由 _relay_sse 在收尾时补记（带 usage）；此处不重复计数
                 return _tap_stream(client, response, upstream, name, t0,
                                    payload=p0, path=path, sid=sid,

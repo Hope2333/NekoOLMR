@@ -89,6 +89,9 @@ EXTRA_SEAMS: frozenset[str] = frozenset({
     "_fx_fetch_upstream",
     # 遥测归档（tests/test_telemetry_archive.py）
     "_telemetry_flush",
+    # 拒答/内容过滤自动重试（gateway/refusal.py + tests/test_refusal.py）
+    "REFUSAL_RETRY",
+    "REFUSAL_RETRY_MAX",
 })
 
 # 全集：必须覆盖测试里全部被 patch 的 gw 属性名。
