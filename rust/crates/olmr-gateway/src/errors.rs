@@ -64,6 +64,20 @@ pub fn classify(status: u16, body: &str) -> &'static str {
     "other"
 }
 
+/// Gemini 错误状态名（对齐 `gateway/gateway.py:3537-3541`）。
+pub fn gemini_status(status: u16) -> &'static str {
+    match status {
+        400 => "INVALID_ARGUMENT",
+        401 => "UNAUTHENTICATED",
+        403 => "PERMISSION_DENIED",
+        404 => "NOT_FOUND",
+        408 => "DEADLINE_EXCEEDED",
+        429 => "RESOURCE_EXHAUSTED",
+        _ if status >= 500 => "UNAVAILABLE",
+        _ => "INTERNAL",
+    }
+}
+
 /// 方言错误体（对齐 `gateway/gateway.py:3531` `error_payload`）。
 pub fn error_payload(style: &str, message: &str, status: u16) -> Value {
     match style {
@@ -73,16 +87,7 @@ pub fn error_payload(style: &str, message: &str, status: u16) -> Value {
         }),
         "ollama" => json!({"error": message}),
         "gemini" => {
-            let gstatus = match status {
-                400 => Some("INVALID_ARGUMENT"),
-                401 => Some("UNAUTHENTICATED"),
-                403 => Some("PERMISSION_DENIED"),
-                404 => Some("NOT_FOUND"),
-                408 => Some("DEADLINE_EXCEEDED"),
-                429 => Some("RESOURCE_EXHAUSTED"),
-                _ => None,
-            }
-            .unwrap_or(if status >= 500 { "UNAVAILABLE" } else { "INTERNAL" });
+            let gstatus = gemini_status(status);
             json!({"error": {"code": status, "message": message, "status": gstatus}})
         }
         _ => json!({
@@ -174,16 +179,72 @@ fn json_response_with_status(status: u16, value: &Value) -> Response {
     res
 }
 
-/// 把上游错误体解析为 JSON；JSON 对象原样透传，否则用方言形状包装
-/// （对齐 `gateway/gateway.py:3545` `_json_error_response`）。
-pub fn json_error_response(raw: &[u8], status: u16) -> Response {
+/// 把上游错误体解析为 JSON；JSON 对象原样透传，否则用指定方言形状包装
+/// （对齐 `gateway/gateway.py:3545` `_json_error_response(raw, status, style)`）。
+pub fn json_error_response_styled(raw: &[u8], status: u16, style: &str) -> Response {
     let bytes: &[u8] = if raw.is_empty() { b"{}" } else { raw };
     if let Ok(v @ Value::Object(_)) = serde_json::from_slice::<Value>(bytes) {
         return json_response_with_status(status, &v);
     }
     let text = String::from_utf8_lossy(raw);
-    let payload = error_payload("openai", &upstream_error_message(&text), status);
+    let payload = error_payload(style, &upstream_error_message(&text), status);
     json_response_with_status(status, &payload)
+}
+
+/// 缺省 openai 风格的 `_json_error_response` 包装（chat 端点无回归）。
+pub fn json_error_response(raw: &[u8], status: u16) -> Response {
+    json_error_response_styled(raw, status, "openai")
+}
+
+// ---------------------------------------------------------------------------
+// 端点级错误构造（P1.3 T1）
+// ---------------------------------------------------------------------------
+
+/// Anthropic 400 错误体（`gateway/gateway.py:4766` media-only / 校验失败）。
+pub fn anthropic_error(message: &str) -> Value {
+    json!({
+        "type": "error",
+        "error": {"type": "invalid_request_error", "message": message},
+    })
+}
+
+/// Anthropic 404 错误响应（`gateway/gateway.py:4769,4778` disabled / GP 解析失败）。
+pub fn anthropic_not_found(message: &str) -> Response {
+    json_response_with_status(
+        404,
+        &json!({
+            "type": "error",
+            "error": {"type": "not_found_error", "message": message},
+        }),
+    )
+}
+
+/// Gemini 风格错误体（`gateway/gateway.py:6104`）。
+pub fn gemini_error(message: &str, status: u16) -> Value {
+    error_payload("gemini", message, status)
+}
+
+/// Gemini 404 错误响应（`gateway/gateway.py:6107,6112` disabled / GP 解析失败）。
+pub fn gemini_not_found(message: &str) -> Response {
+    json_response_with_status(404, &gemini_error(message, 404))
+}
+
+/// `/v1/responses` 端点级错误（`gateway/gateway.py:4536,4541,4544`）：无 `code` 字段。
+pub fn responses_plain_error(message: &str, status: u16) -> Response {
+    json_response_with_status(
+        status,
+        &json!({
+            "error": {"message": message, "type": "invalid_request_error"},
+        }),
+    )
+}
+
+/// `/v1/responses` 上游 2xx 非 JSON（`gateway/gateway.py:4552`）。
+pub fn responses_non_json_upstream() -> Response {
+    json_response_with_status(
+        502,
+        &json!({"error": {"message": "upstream returned non-JSON", "type": "upstream_error"}}),
+    )
 }
 
 /// 网关自撰 503（对齐 `gateway/gateway.py:2153` `_authored_upstream_error`）。

@@ -7,8 +7,10 @@
 pub mod bluegraph;
 pub mod chat_proxy;
 pub mod cli;
+pub mod dialect;
 pub mod errors;
 pub mod etag;
+pub mod gp;
 pub mod gzip;
 pub mod hedge;
 pub mod limits;
@@ -19,6 +21,7 @@ pub mod proxy;
 pub mod retry;
 pub mod sse;
 pub mod static_ui;
+pub mod teams;
 pub mod upstream;
 
 use axum::extract::State;

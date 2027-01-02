@@ -121,7 +121,7 @@ P1.1 `rust-gateway-skeleton` 已把只读面落地（`/health`、`/`、`/v1/mode
 
 ### Wave 1 — 方言错误形状 + 共享调用辅助 + GP 作用域纯逻辑（无网络、无新依赖）
 
-- [ ] 1. `src/errors.rs` 方言扩展 + `src/dialect.rs` + `src/gp.rs` + `src/teams.rs` + 单测
+- [x] 1. `src/errors.rs` 方言扩展 + `src/dialect.rs` + `src/gp.rs` + `src/teams.rs` + 单测
   - What to do:
     - 扩展 `rust/crates/olmr-gateway/src/errors.rs`（P1.2 已建）：
       - `pub fn error_payload(style: &str, message: &str, status: u16) -> Value`：`anthropic` → `{"type":"error","error":{"type":"invalid_request_error","message":message}}`；`ollama` → `{"error":message}`；`gemini` → `{"error":{"code":status,"message":message,"status":gemini_status(status)}}`；其余（`openai`/`responses`/未知）→ `{"error":{"message":message,"type":"invalid_request_error","code":status}}`。`fn gemini_status(status: u16) -> &'static str`：400 INVALID_ARGUMENT / 401 UNAUTHENTICATED / 403 PERMISSION_DENIED / 404 NOT_FOUND / 408 DEADLINE_EXCEEDED / 429 RESOURCE_EXHAUSTED / `>=500` UNAVAILABLE / 其余 INTERNAL（对齐 `gateway/gateway.py:3531-3543`）。
