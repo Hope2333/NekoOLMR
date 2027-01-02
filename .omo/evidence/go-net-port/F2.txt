@@ -1,0 +1,363 @@
+# P2.1 go-net-port · F2 可复现全绿终验（连续两遍，逐条实测）
+# 时间: 2027-01-02T22:17:46+08:00  HEAD: a985e98  工具链: go1.27.5-X:nodwarf5 linux/amd64
+# 说明: 每段末尾的 exit= 行为该命令真实退出码；两遍均全绿。
+# 两次差异仅限: go test/pytest 的耗时数字、export_contract 的随机临时目录名；其余逐行一致。
+
+######################## RUN 1 ########################
+
+=== govet_test ===
+$ bash -c cd go && go vet ./... && go test ./... -count=1
+?   	neko-olmr/go	[no test files]
+?   	neko-olmr/go/cmd/olmr-capctl	[no test files]
+?   	neko-olmr/go/cmd/olmr-gateway	[no test files]
+?   	neko-olmr/go/cmd/olmr-netctl	[no test files]
+ok  	neko-olmr/go/internal/about	0.034s
+ok  	neko-olmr/go/internal/backendmgr	0.384s
+ok  	neko-olmr/go/internal/bluegraph	0.015s
+ok  	neko-olmr/go/internal/blueprints	0.011s
+ok  	neko-olmr/go/internal/capabilities	0.022s
+ok  	neko-olmr/go/internal/catalog	0.030s
+ok  	neko-olmr/go/internal/configapi	0.019s
+ok  	neko-olmr/go/internal/constants	0.010s
+ok  	neko-olmr/go/internal/ctlclient	0.218s
+ok  	neko-olmr/go/internal/ctrlapi	1.118s
+ok  	neko-olmr/go/internal/degenerate	0.009s
+ok  	neko-olmr/go/internal/genconfig	0.039s
+ok  	neko-olmr/go/internal/gp	0.020s
+ok  	neko-olmr/go/internal/ipcheck	0.394s
+ok  	neko-olmr/go/internal/linkparser	0.019s
+ok  	neko-olmr/go/internal/log	0.040s
+ok  	neko-olmr/go/internal/netlayer	0.545s
+ok  	neko-olmr/go/internal/nodeguard	0.117s
+ok  	neko-olmr/go/internal/platform	0.028s
+ok  	neko-olmr/go/internal/plugins	0.015s
+ok  	neko-olmr/go/internal/policy	0.016s
+ok  	neko-olmr/go/internal/preflight	0.182s
+ok  	neko-olmr/go/internal/process	0.660s
+ok  	neko-olmr/go/internal/proxymode	0.011s
+ok  	neko-olmr/go/internal/registry	0.114s
+ok  	neko-olmr/go/internal/service	0.021s
+ok  	neko-olmr/go/internal/settings	0.015s
+ok  	neko-olmr/go/internal/store	0.036s
+ok  	neko-olmr/go/internal/subscriptions	0.057s
+ok  	neko-olmr/go/internal/supervisor	0.052s
+ok  	neko-olmr/go/internal/svcgen	0.399s
+ok  	neko-olmr/go/internal/teams	0.011s
+ok  	neko-olmr/go/internal/webui	0.022s
+exit=0
+
+=== sixbuild ===
+$ bash -c cd go && for os in linux darwin windows; do for arch in amd64 arm64; do echo "--- $os/$arch ---"; CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build ./... || exit 1; done; done; echo "6 targets ok"
+--- linux/amd64 ---
+--- linux/arm64 ---
+--- darwin/amd64 ---
+--- darwin/arm64 ---
+--- windows/amd64 ---
+--- windows/arm64 ---
+6 targets ok
+exit=0
+
+=== golden_check ===
+$ /home/miao/.venvs/neko-test/bin/python tools/export_net_goldens.py --check
+ok: go/internal/store/testdata/default_config.json
+ok: go/internal/store/testdata/validate_cases.json
+ok: go/internal/store/testdata/save_state_cases.json
+ok: go/internal/store/testdata/load_state_cases.json
+ok: go/internal/store/testdata/default_model_entries.json
+ok: go/internal/linkparser/testdata/parse_line_cases.json
+ok: go/internal/linkparser/testdata/parse_lines_cases.json
+ok: go/internal/genconfig/testdata/cases.json
+ok: go/internal/genconfig/testdata/minimal.yaml
+ok: go/internal/genconfig/testdata/zero_bindings.yaml
+ok: go/internal/genconfig/testdata/single_node_single_binding.yaml
+ok: go/internal/genconfig/testdata/multi_nodes_multi_bindings.yaml
+ok: go/internal/genconfig/testdata/special_char_binding.yaml
+ok: go/internal/genconfig/testdata/ports_override.yaml
+ok: go/internal/genconfig/testdata/mihomo_override.yaml
+ok: go/internal/genconfig/testdata/quoted_scalars.yaml
+ok: go/internal/genconfig/testdata/zero_nodes_multi_bindings.yaml
+exit=0
+
+=== compare ===
+$ bash tools/compare_net_goldens.sh
+== [1/4] export_net_goldens.py --check
+ok: go/internal/store/testdata/default_config.json
+ok: go/internal/store/testdata/validate_cases.json
+ok: go/internal/store/testdata/save_state_cases.json
+ok: go/internal/store/testdata/load_state_cases.json
+ok: go/internal/store/testdata/default_model_entries.json
+ok: go/internal/linkparser/testdata/parse_line_cases.json
+ok: go/internal/linkparser/testdata/parse_lines_cases.json
+ok: go/internal/genconfig/testdata/cases.json
+ok: go/internal/genconfig/testdata/minimal.yaml
+ok: go/internal/genconfig/testdata/zero_bindings.yaml
+ok: go/internal/genconfig/testdata/single_node_single_binding.yaml
+ok: go/internal/genconfig/testdata/multi_nodes_multi_bindings.yaml
+ok: go/internal/genconfig/testdata/special_char_binding.yaml
+ok: go/internal/genconfig/testdata/ports_override.yaml
+ok: go/internal/genconfig/testdata/mihomo_override.yaml
+ok: go/internal/genconfig/testdata/quoted_scalars.yaml
+ok: go/internal/genconfig/testdata/zero_nodes_multi_bindings.yaml
+export check: OK
+== [2/4] go test ./... -count=1
+?   	neko-olmr/go	[no test files]
+?   	neko-olmr/go/cmd/olmr-capctl	[no test files]
+?   	neko-olmr/go/cmd/olmr-gateway	[no test files]
+?   	neko-olmr/go/cmd/olmr-netctl	[no test files]
+ok  	neko-olmr/go/internal/about	0.056s
+ok  	neko-olmr/go/internal/backendmgr	0.409s
+ok  	neko-olmr/go/internal/bluegraph	0.010s
+ok  	neko-olmr/go/internal/blueprints	0.013s
+ok  	neko-olmr/go/internal/capabilities	0.044s
+ok  	neko-olmr/go/internal/catalog	0.033s
+ok  	neko-olmr/go/internal/configapi	0.037s
+ok  	neko-olmr/go/internal/constants	0.012s
+ok  	neko-olmr/go/internal/ctlclient	0.220s
+ok  	neko-olmr/go/internal/ctrlapi	1.051s
+ok  	neko-olmr/go/internal/degenerate	0.012s
+ok  	neko-olmr/go/internal/genconfig	0.046s
+ok  	neko-olmr/go/internal/gp	0.024s
+ok  	neko-olmr/go/internal/ipcheck	0.401s
+ok  	neko-olmr/go/internal/linkparser	0.019s
+ok  	neko-olmr/go/internal/log	0.037s
+ok  	neko-olmr/go/internal/netlayer	0.611s
+ok  	neko-olmr/go/internal/nodeguard	0.108s
+ok  	neko-olmr/go/internal/platform	0.026s
+ok  	neko-olmr/go/internal/plugins	0.011s
+ok  	neko-olmr/go/internal/policy	0.011s
+ok  	neko-olmr/go/internal/preflight	0.200s
+ok  	neko-olmr/go/internal/process	1.058s
+ok  	neko-olmr/go/internal/proxymode	0.012s
+ok  	neko-olmr/go/internal/registry	0.112s
+ok  	neko-olmr/go/internal/service	0.030s
+ok  	neko-olmr/go/internal/settings	0.020s
+ok  	neko-olmr/go/internal/store	0.045s
+ok  	neko-olmr/go/internal/subscriptions	0.067s
+ok  	neko-olmr/go/internal/supervisor	0.058s
+ok  	neko-olmr/go/internal/svcgen	0.302s
+ok  	neko-olmr/go/internal/teams	0.025s
+ok  	neko-olmr/go/internal/webui	0.027s
+go test: OK
+== [3/4] build omlr-netctl + generate live inputs
+== [4/4] compare Python vs Go
+  ok  template-default (stdin mode, byte-identical)
+  ok  sample-multi (stdin mode, byte-identical)
+  ok  ports-redir-host (stdin mode, byte-identical)
+  ok  sample-multi (flag mode --config/--state, byte-identical)
+  ok  ports-redir-host (flag mode --ports/--enhanced-mode, byte-identical)
+compare_net_goldens: ALL OK
+exit=0
+
+=== pytest ===
+$ env PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /home/miao/.venvs/neko-test/bin/python -m pytest tests/test_net_store.py tests/test_net_linkparser.py tests/test_linkparser_values.py tests/test_net_genconfig.py tests/test_net_ctlclient.py tests/test_net_ipcheck.py tests/test_net_nodeguard.py tests/test_net_subscriptions.py tests/test_net_supervisor.py tests/test_net_process.py tests/test_net_preflight.py tests/test_net_log.py tests/test_net_deep.py tests/test_api_net.py tests/test_netctl.py tests/test_netctl_tail.py -q
+........................................................................ [ 16%]
+.....................................................................sss [ 33%]
+........................................................................ [ 50%]
+........................................................................ [ 67%]
+........................................................................ [ 84%]
+s.................................................................       [100%]
+=============================== warnings summary ===============================
+../../.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1
+  /home/miao/.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+422 passed, 4 skipped, 1 warning in 63.35s (0:01:03)
+exit=0
+
+=== route_inv ===
+$ /home/miao/.venvs/neko-test/bin/python tools/route_inventory.py --check
+OK: routes.json 一致（count=89, decorator_lines=91）
+exit=0
+
+=== contract ===
+$ /home/miao/.venvs/neko-test/bin/python tools/export_contract.py --check
+registry version=2 > 本地 CURRENT_SCHEMA_VERSION=1（/tmp/olmr-contract-k6135num/registry.json，可能来自更新版本网关）
+registry version=2 > 本地 CURRENT_SCHEMA_VERSION=1（/tmp/olmr-contract-k6135num/registry.json，可能来自更新版本网关）
+/home/miao/.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+[check] OK：/home/miao/Projects/NekoOLMR/contracts/fixtures 与重新生成结果逐字节一致
+exit=0
+
+######################## RUN 2 ########################
+
+=== govet_test ===
+$ bash -c cd go && go vet ./... && go test ./... -count=1
+?   	neko-olmr/go	[no test files]
+?   	neko-olmr/go/cmd/olmr-capctl	[no test files]
+?   	neko-olmr/go/cmd/olmr-gateway	[no test files]
+?   	neko-olmr/go/cmd/olmr-netctl	[no test files]
+ok  	neko-olmr/go/internal/about	0.084s
+ok  	neko-olmr/go/internal/backendmgr	0.428s
+ok  	neko-olmr/go/internal/bluegraph	0.017s
+ok  	neko-olmr/go/internal/blueprints	0.039s
+ok  	neko-olmr/go/internal/capabilities	0.081s
+ok  	neko-olmr/go/internal/catalog	0.056s
+ok  	neko-olmr/go/internal/configapi	0.023s
+ok  	neko-olmr/go/internal/constants	0.018s
+ok  	neko-olmr/go/internal/ctlclient	0.225s
+ok  	neko-olmr/go/internal/ctrlapi	1.346s
+ok  	neko-olmr/go/internal/degenerate	0.016s
+ok  	neko-olmr/go/internal/genconfig	0.067s
+ok  	neko-olmr/go/internal/gp	0.037s
+ok  	neko-olmr/go/internal/ipcheck	0.411s
+ok  	neko-olmr/go/internal/linkparser	0.029s
+ok  	neko-olmr/go/internal/log	0.072s
+ok  	neko-olmr/go/internal/netlayer	0.596s
+ok  	neko-olmr/go/internal/nodeguard	0.113s
+ok  	neko-olmr/go/internal/platform	0.061s
+ok  	neko-olmr/go/internal/plugins	0.019s
+ok  	neko-olmr/go/internal/policy	0.031s
+ok  	neko-olmr/go/internal/preflight	0.220s
+ok  	neko-olmr/go/internal/process	0.720s
+ok  	neko-olmr/go/internal/proxymode	0.018s
+ok  	neko-olmr/go/internal/registry	0.129s
+ok  	neko-olmr/go/internal/service	0.047s
+ok  	neko-olmr/go/internal/settings	0.028s
+ok  	neko-olmr/go/internal/store	0.068s
+ok  	neko-olmr/go/internal/subscriptions	0.092s
+ok  	neko-olmr/go/internal/supervisor	0.065s
+ok  	neko-olmr/go/internal/svcgen	0.320s
+ok  	neko-olmr/go/internal/teams	0.015s
+ok  	neko-olmr/go/internal/webui	0.010s
+exit=0
+
+=== sixbuild ===
+$ bash -c cd go && for os in linux darwin windows; do for arch in amd64 arm64; do echo "--- $os/$arch ---"; CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build ./... || exit 1; done; done; echo "6 targets ok"
+--- linux/amd64 ---
+--- linux/arm64 ---
+--- darwin/amd64 ---
+--- darwin/arm64 ---
+--- windows/amd64 ---
+--- windows/arm64 ---
+6 targets ok
+exit=0
+
+=== golden_check ===
+$ /home/miao/.venvs/neko-test/bin/python tools/export_net_goldens.py --check
+ok: go/internal/store/testdata/default_config.json
+ok: go/internal/store/testdata/validate_cases.json
+ok: go/internal/store/testdata/save_state_cases.json
+ok: go/internal/store/testdata/load_state_cases.json
+ok: go/internal/store/testdata/default_model_entries.json
+ok: go/internal/linkparser/testdata/parse_line_cases.json
+ok: go/internal/linkparser/testdata/parse_lines_cases.json
+ok: go/internal/genconfig/testdata/cases.json
+ok: go/internal/genconfig/testdata/minimal.yaml
+ok: go/internal/genconfig/testdata/zero_bindings.yaml
+ok: go/internal/genconfig/testdata/single_node_single_binding.yaml
+ok: go/internal/genconfig/testdata/multi_nodes_multi_bindings.yaml
+ok: go/internal/genconfig/testdata/special_char_binding.yaml
+ok: go/internal/genconfig/testdata/ports_override.yaml
+ok: go/internal/genconfig/testdata/mihomo_override.yaml
+ok: go/internal/genconfig/testdata/quoted_scalars.yaml
+ok: go/internal/genconfig/testdata/zero_nodes_multi_bindings.yaml
+exit=0
+
+=== compare ===
+$ bash tools/compare_net_goldens.sh
+== [1/4] export_net_goldens.py --check
+ok: go/internal/store/testdata/default_config.json
+ok: go/internal/store/testdata/validate_cases.json
+ok: go/internal/store/testdata/save_state_cases.json
+ok: go/internal/store/testdata/load_state_cases.json
+ok: go/internal/store/testdata/default_model_entries.json
+ok: go/internal/linkparser/testdata/parse_line_cases.json
+ok: go/internal/linkparser/testdata/parse_lines_cases.json
+ok: go/internal/genconfig/testdata/cases.json
+ok: go/internal/genconfig/testdata/minimal.yaml
+ok: go/internal/genconfig/testdata/zero_bindings.yaml
+ok: go/internal/genconfig/testdata/single_node_single_binding.yaml
+ok: go/internal/genconfig/testdata/multi_nodes_multi_bindings.yaml
+ok: go/internal/genconfig/testdata/special_char_binding.yaml
+ok: go/internal/genconfig/testdata/ports_override.yaml
+ok: go/internal/genconfig/testdata/mihomo_override.yaml
+ok: go/internal/genconfig/testdata/quoted_scalars.yaml
+ok: go/internal/genconfig/testdata/zero_nodes_multi_bindings.yaml
+export check: OK
+== [2/4] go test ./... -count=1
+?   	neko-olmr/go	[no test files]
+?   	neko-olmr/go/cmd/olmr-capctl	[no test files]
+?   	neko-olmr/go/cmd/olmr-gateway	[no test files]
+?   	neko-olmr/go/cmd/olmr-netctl	[no test files]
+ok  	neko-olmr/go/internal/about	0.078s
+ok  	neko-olmr/go/internal/backendmgr	0.558s
+ok  	neko-olmr/go/internal/bluegraph	0.018s
+ok  	neko-olmr/go/internal/blueprints	0.020s
+ok  	neko-olmr/go/internal/capabilities	0.040s
+ok  	neko-olmr/go/internal/catalog	0.040s
+ok  	neko-olmr/go/internal/configapi	0.037s
+ok  	neko-olmr/go/internal/constants	0.014s
+ok  	neko-olmr/go/internal/ctlclient	0.239s
+ok  	neko-olmr/go/internal/ctrlapi	1.404s
+ok  	neko-olmr/go/internal/degenerate	0.021s
+ok  	neko-olmr/go/internal/genconfig	0.085s
+ok  	neko-olmr/go/internal/gp	0.036s
+ok  	neko-olmr/go/internal/ipcheck	0.425s
+ok  	neko-olmr/go/internal/linkparser	0.031s
+ok  	neko-olmr/go/internal/log	0.061s
+ok  	neko-olmr/go/internal/netlayer	0.592s
+ok  	neko-olmr/go/internal/nodeguard	0.120s
+ok  	neko-olmr/go/internal/platform	0.052s
+ok  	neko-olmr/go/internal/plugins	0.022s
+ok  	neko-olmr/go/internal/policy	0.015s
+ok  	neko-olmr/go/internal/preflight	0.261s
+ok  	neko-olmr/go/internal/process	0.812s
+ok  	neko-olmr/go/internal/proxymode	0.026s
+ok  	neko-olmr/go/internal/registry	0.148s
+ok  	neko-olmr/go/internal/service	0.044s
+ok  	neko-olmr/go/internal/settings	0.037s
+ok  	neko-olmr/go/internal/store	0.054s
+ok  	neko-olmr/go/internal/subscriptions	0.083s
+ok  	neko-olmr/go/internal/supervisor	0.064s
+ok  	neko-olmr/go/internal/svcgen	0.537s
+ok  	neko-olmr/go/internal/teams	0.037s
+ok  	neko-olmr/go/internal/webui	0.043s
+go test: OK
+== [3/4] build omlr-netctl + generate live inputs
+== [4/4] compare Python vs Go
+  ok  template-default (stdin mode, byte-identical)
+  ok  sample-multi (stdin mode, byte-identical)
+  ok  ports-redir-host (stdin mode, byte-identical)
+  ok  sample-multi (flag mode --config/--state, byte-identical)
+  ok  ports-redir-host (flag mode --ports/--enhanced-mode, byte-identical)
+compare_net_goldens: ALL OK
+exit=0
+
+=== pytest ===
+$ env PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /home/miao/.venvs/neko-test/bin/python -m pytest tests/test_net_store.py tests/test_net_linkparser.py tests/test_linkparser_values.py tests/test_net_genconfig.py tests/test_net_ctlclient.py tests/test_net_ipcheck.py tests/test_net_nodeguard.py tests/test_net_subscriptions.py tests/test_net_supervisor.py tests/test_net_process.py tests/test_net_preflight.py tests/test_net_log.py tests/test_net_deep.py tests/test_api_net.py tests/test_netctl.py tests/test_netctl_tail.py -q
+........................................................................ [ 16%]
+.....................................................................sss [ 33%]
+........................................................................ [ 50%]
+........................................................................ [ 67%]
+........................................................................ [ 84%]
+s.................................................................       [100%]
+=============================== warnings summary ===============================
+../../.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1
+  /home/miao/.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+422 passed, 4 skipped, 1 warning in 69.52s (0:01:09)
+exit=0
+
+=== route_inv ===
+$ /home/miao/.venvs/neko-test/bin/python tools/route_inventory.py --check
+OK: routes.json 一致（count=89, decorator_lines=91）
+exit=0
+
+=== contract ===
+$ /home/miao/.venvs/neko-test/bin/python tools/export_contract.py --check
+registry version=2 > 本地 CURRENT_SCHEMA_VERSION=1（/tmp/olmr-contract-7abv1npj/registry.json，可能来自更新版本网关）
+registry version=2 > 本地 CURRENT_SCHEMA_VERSION=1（/tmp/olmr-contract-7abv1npj/registry.json，可能来自更新版本网关）
+/home/miao/.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+[check] OK：/home/miao/Projects/NekoOLMR/contracts/fixtures 与重新生成结果逐字节一致
+exit=0
+
+# 两遍一致性核对（归一化耗时/随机临时目录后 diff）:
+#   govet_test: IDENTICAL | sixbuild: IDENTICAL | golden_check: IDENTICAL | compare: IDENTICAL
+#   route_inv: IDENTICAL | pytest: 仅耗时不同 (63.35s vs 69.52s, 均 422 passed, 4 skipped)
+#   contract: 仅 /tmp/olmr-contract-<随机> 临时目录名不同，均 exit=0
+
+PASS

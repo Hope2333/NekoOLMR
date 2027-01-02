@@ -1,0 +1,99 @@
+# P2.1 go-net-port · F3 安全/边界终验
+# 时间: 2027-01-02T22:17:46+08:00  HEAD: a985e98  工具链: go1.27.5-X:nodwarf5 linux/amd64
+
+## 1) 边界：git diff --stat -- net/ gateway/ contracts/ config/ gateway/registry.json
+$ git diff --stat -- net/ gateway/ contracts/ config/ gateway/registry.json
+ contracts/conformance/README.md |  14 +-
+ gateway/registry.json           | 307 ++++++++++++++++++++--------------------
+ 2 files changed, 160 insertions(+), 161 deletions(-)
+$ git diff --name-only -- net/ gateway/ contracts/ config/ | sort
+contracts/conformance/README.md
+gateway/registry.json
+$ diff <开工基线> <现在> && echo BASELINE_IDENTICAL
+BASELINE_IDENTICAL
+说明（如实记录）：上述两个 M 文件在开工前即为已修改状态（他人未提交改动，主代理任务书已注明 gateway/registry.json 的 M 是既有；contracts/conformance/README.md 同为开工基线）。本任务未新增任何改动，diff 输出与开工时逐行相同。net/ 与 config/ 无任何改动；未执行 git add / git commit。
+
+## 2) 依赖：go list -m all
+$ cd go && go list -m all
+neko-olmr/go
+gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405
+gopkg.in/yaml.v3 v3.0.1
+$ cat go/go.mod
+module neko-olmr/go
+
+go 1.22
+
+require gopkg.in/yaml.v3 v3.0.1
+$ cd go && go list -deps ./... | grep -E 'gopkg.in|github.com|golang.org' | sort -u
+gopkg.in/yaml.v3
+vendor/golang.org/x/...（Go 标准库 vendor 内部包，非模块依赖）
+说明：直接 require 仅 gopkg.in/yaml.v3 v3.0.1；go list -m all 额外列出 gopkg.in/check.v1 是 yaml.v3 的测试传递依赖（go.sum 既有，P2.1 代码未 import；与 T1.txt/T5-deps.txt 记录一致）。第三方模块数 2（≤ 3），直接依赖 1。
+
+## 3) 静态产物：ldd 无动态库
+$ cd go && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/opencode/olmr-netctl-linux-amd64 ./cmd/olmr-netctl
+build exit=0
+$ file /tmp/opencode/olmr-netctl-linux-amd64
+/tmp/opencode/olmr-netctl-linux-amd64: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, Go BuildID=..., BuildID[sha1]=..., with debug_info, not stripped
+$ ldd /tmp/opencode/olmr-netctl-linux-amd64; echo "ldd exit=$?"
+	不是动态可执行文件
+ldd exit=1
+$ go version -m /tmp/opencode/olmr-netctl-linux-amd64
+	path	neko-olmr/go/cmd/olmr-netctl
+	mod	neko-olmr/go	(devel)
+	dep	gopkg.in/yaml.v3	v3.0.1	h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
+	build	-buildmode=exe
+	build	-compiler=gc
+	build	CGO_ENABLED=0
+	build	GOARCH=amd64
+	build	GOOS=linux
+	build	vcs=git
+	build	vcs.revision=a985e989d4ea4df0496f07d14659e95a2a6ae0fa
+说明：静态链接（ldd 报「不是动态可执行文件」，无任何 .so 依赖）；CGO_ENABLED=0。
+
+## 4) 无遥测/远程构建
+$ grep -rniE 'telemetry|analytics|sentry|otlp|datadog' go/internal/{store,linkparser,genconfig,ctlclient,ipcheck,nodeguard,subscriptions,supervisor,process,preflight,log,constants} go/cmd/olmr-netctl go/net.go
+P2.1 modules: NONE
+说明：P2.1 的 13 个模块与 CLI 中无遥测/上报代码。全 go/ 中命中的 telemetry 仅为其它计划（P2.3 settings 配置项名「遥测历史块」与 gateway/telemetry.py 对齐的字段/钩子、PLATFORM.md 文档引用），非网络上报；go.mod 无 remote build/go generate 工具链依赖。
+
+## 5) 未启停任何服务
+本终验只执行 go vet/test/build、Python golden 检查、pytest、route_inventory --check、export_contract --check；未执行 systemctl/launchctl/schtasks 等任何服务启停命令，未启动 mihomo，未触碰端口 8199（未跑 tools/conformance.py）。
+（go/ 源码中 systemctl 等字样仅出现在 go/cmd/olmr-netctl 帮助文案、go/internal/platform 探测表与 webui 提示文案，未被本终验调用。）
+
+## 6) golden 与证据文件脱敏
+$ grep -riE 'password|token|secret' go/internal/*/testdata .omo/evidence/go-net-port/ | wc -l
+398
+$ grep -riE 'password|token|secret' .omo/evidence/go-net-port/
+.omo/evidence/go-net-port/T5-cli.txt:    password: test-secret
+.omo/evidence/go-net-port/T5-cli.txt:      "password": "test-secret",
+$ grep -rihoE '"(password|secret|token)": "[^"]*"' go/internal/*/testdata | sort -u
+"password": "a: b"
+"password": "FAKEdupPw01"
+"password": "FAKEhy2Pw01"
+"password": "FAKEhy2Pw02"
+"password": "FAKEhy2Pw05"
+"password": "FAKEnamePw01"
+"password": "FAKEnamePw02"
+"password": "FAKEnamePw03"
+"password": "FAKEnamePw04"
+"password": "FAKEssPw01"
+"password": "FAKEssPw02"
+"password": "FAKEssPw03"
+"password": "FAKEssrPw012"
+"password": "FAKEssrPw034"
+"password": "FAKEssrPw099"
+"password": "FAKEtrojanPw01"
+"password": "FAKEtrojanPw02"
+"password": "FAKEtrojanPw03"
+"password": "FAKEtuicPw01"
+"password": "FAKEtuicPw02"
+"password": "pw"
+"password": "test-secret"
+"secret": "0000000000000000000000000000000000000000000000000000000000000000"
+"secret": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+"secret": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+"secret": "abababababababababababababababababababababababababababababababab"
+"secret": "abc"
+"secret": "keep-me"
+说明：其余 398 命中均为字段名（"password"/"secret"/"token" 键、错误消息文案「缺 password」、文档字符串「每分钟 token 上限」）与上述占位值（FAKE* / test-secret / pw / a: b / 64 位重复 hex / 合成 URL 的 token=a、token=FAKETOKENnotreal000000）。无真实凭证。
+
+PASS

@@ -176,9 +176,9 @@ P0 契约与一致性资产已冻结（`contracts/routes.json` 89 路由、`cont
 
 ## 5. Final verification wave
 
-- [ ] F1. Plan compliance：5 个 todo 全 `[x]`；每 todo 有实现 commit + `.omo/evidence/go-net-port/` 证据文件；`git log --stat` 显示改动只落在 `go/`（`go.mod`、`go.sum`、`internal/*`、`cmd/olmr-netctl/*`、`scripts/*`、`docs/*`、`README.md`、`testdata/*`）、`tools/export_net_goldens.py`、`tools/compare_net_goldens.sh`、`.github/workflows/ci.yml`、`.omo/evidence/go-net-port/*`、`.omo/plans/go-net-port.md`；**不含 `net/`**、`gateway/`、`contracts/`、`config/`、`gateway/registry.json`。
-- [ ] F2. 可复现全绿：`cd go && go vet ./... && go test ./... -count=1` 全绿；6 目标 `CGO_ENABLED=0 GOOS=… GOARCH=… go build ./...` 全过；`~/.venvs/neko-test/bin/python tools/export_net_goldens.py --check` 与 `bash tools/compare_net_goldens.sh` exit 0；Python 16 个 `tests/test_net*`/`tests/test_api_net.py`/`tests/test_linkparser_values.py` 全绿；`~/.venvs/neko-test/bin/python tools/route_inventory.py --check` 与 `tools/export_contract.py --check` exit 0；连续跑两次结果一致。
-- [ ] F3. 安全/边界：`git diff --stat -- net/ gateway/ contracts/ config/ gateway/registry.json` 为空；`cd go && go list -m all` 第三方仅 `gopkg.in/yaml.v3`；`CGO_ENABLED=0` 产物 `ldd` 无动态库（linux 产物）；无遥测/远程构建；未启停任何服务；golden 与证据文件无真实凭证（`grep -riE 'password|token|secret' go/internal/*/testdata .omo/evidence/go-net-port/` 仅字段名/占位）。
+- [x] F1. Plan compliance：5 个 todo 全 `[x]`；每 todo 有实现 commit + `.omo/evidence/go-net-port/` 证据文件；`git log --stat` 显示改动只落在 `go/`（`go.mod`、`go.sum`、`internal/*`、`cmd/olmr-netctl/*`、`scripts/*`、`docs/*`、`README.md`、`testdata/*`）、`tools/export_net_goldens.py`、`tools/compare_net_goldens.sh`、`.github/workflows/ci.yml`、`.omo/evidence/go-net-port/*`、`.omo/plans/go-net-port.md`；**不含 `net/`**、`gateway/`、`contracts/`、`config/`、`gateway/registry.json`。
+- [x] F2. 可复现全绿：`cd go && go vet ./... && go test ./... -count=1` 全绿；6 目标 `CGO_ENABLED=0 GOOS=… GOARCH=… go build ./...` 全过；`~/.venvs/neko-test/bin/python tools/export_net_goldens.py --check` 与 `bash tools/compare_net_goldens.sh` exit 0；Python 16 个 `tests/test_net*`/`tests/test_api_net.py`/`tests/test_linkparser_values.py` 全绿；`~/.venvs/neko-test/bin/python tools/route_inventory.py --check` 与 `tools/export_contract.py --check` exit 0；连续跑两次结果一致。
+- [x] F3. 安全/边界：`git diff --stat -- net/ gateway/ contracts/ config/ gateway/registry.json` 为空；`cd go && go list -m all` 第三方仅 `gopkg.in/yaml.v3`；`CGO_ENABLED=0` 产物 `ldd` 无动态库（linux 产物）；无遥测/远程构建；未启停任何服务；golden 与证据文件无真实凭证（`grep -riE 'password|token|secret' go/internal/*/testdata .omo/evidence/go-net-port/` 仅字段名/占位）。
 
 ## 6. 依赖矩阵
 

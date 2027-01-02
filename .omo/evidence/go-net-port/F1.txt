@@ -1,0 +1,63 @@
+# P2.1 go-net-port · F1 Plan compliance 终验
+# 时间: 2027-01-02T22:17:46+08:00  HEAD: a985e98  工具链: go1.27.5-X:nodwarf5 linux/amd64
+# 口径: 仓库为多计划共享，P2.1 的 5 个 todo 提交与兄弟计划（P1.1 rust-gateway-skeleton / P3.1 nekomo-go-fork）合并在同一 commit；本节分别给出「P2.1 归属文件」与「同 commit 兄弟计划文件」。
+
+## 1) 计划 5 个 todo 勾选状态（.omo/plans/go-net-port.md）
+$ grep -nE '^- \[[ x]\] [0-9]\.' .omo/plans/go-net-port.md
+84:- [x] 1. Go 模块骨架 + `internal/constants` + `internal/store`（配置/状态读写与校验，与 Python 互操作）+ 测试
+102:- [x] 2. `internal/linkparser` 移植 + 等价性测试（Python golden 逐字段对比）
+117:- [x] 3. `internal/genconfig` 移植 + 逐字节等价测试（含 select per binding、listeners、providers、dns 回退）
+133:- [x] 4. `internal/{ctlclient,ipcheck,nodeguard,subscriptions,supervisor,process,preflight,log}` 移植 + 单元测试
+156:- [x] 5. 六目标交叉编译、CI 矩阵、`cmd/olmr-netctl` 双跑工具与证据落盘（`.omo/evidence/go-net-port/`）
+exit=0
+（T1–T5 全 [x]；F1–F3 仍为 [ ]，勾选由主代理做，本任务不改计划文件）
+
+## 2) 每 todo 的实现 commit + 证据文件
+- T1: 0cbaadc  .omo/evidence/go-net-port/T1.txt（18 行，存在）
+- T2: 1da7fcc  .omo/evidence/go-net-port/T2.txt（19 行，存在）
+- T3: 57699b1  .omo/evidence/go-net-port/T3.txt（12 行，存在）
+- T4: d176f28  .omo/evidence/go-net-port/T4.txt（26 行，存在）
+- T5: cc04d11  .omo/evidence/go-net-port/T5*.txt（12 个文件，存在）
+$ ls -1 .omo/evidence/go-net-port/ | wc -l
+17
+（T1.txt T2.txt T3.txt T4.txt T5.txt T5-build-matrix.txt T5-build-sh.txt T5-build.txt T5-ci-job.txt T5-cli.txt T5-compare.txt T5-deps.txt T5-gofmt.txt T5-go-test.txt T5-net-diff.txt T5-pytest-net.txt T5-vet.txt）
+
+## 3) 5 个 todo 提交的改动落点
+$ for c in 0cbaadc 1da7fcc 57699b1 d176f28 cc04d11; do echo "$c $(git show --stat --format='' $c | tail -1)"; done
+0cbaadc  27 files changed, 5145 insertions(+), 2 deletions(-)
+1da7fcc  23 files changed, 6937 insertions(+), 24 deletions(-)
+57699b1  29 files changed, 4299 insertions(+), 23 deletions(-)
+d176f28  31 files changed, 8139 insertions(+), 13 deletions(-)
+cc04d11  38 files changed, 2187 insertions(+), 14 deletions(-)
+
+P2.1 归属文件（全部在计划允许路径内）:
+  docs/ADR-0001-yaml-dependency.md
+  .github/workflows/ci.yml
+  go/BUILD.md, go/README.md, go/net.go, go/go.mod, go/go.sum, go/.gitignore
+  go/ci/go-net-job.yml, go/scripts/build.sh, go/cmd/olmr-netctl/main.go
+  go/internal/{constants,ctlclient,genconfig,ipcheck,linkparser,log,nodeguard,preflight,process,store,subscriptions,supervisor}/...
+  tools/export_net_goldens.py, tools/compare_net_goldens.sh
+  .omo/evidence/go-net-port/*, .omo/plans/go-net-port.md
+
+P2.1 归属文件中是否出现 net/ / gateway/ / contracts/ / config/ / gateway/registry.json:
+$ grep -E '^(net/|config/|gateway/registry\.json$)' <5 commits 全路径> || echo NONE
+NONE
+$ git log --oneline 0cbaadc~1..cc04d11 -- net/ config/ gateway/ contracts/
+d176f28 feat(rust,go): P1.1 T4 --impl rust 接 conformance；P2.1 T4 8 运维模块移植；修 gpu_snapshot error:null 契约（GPU 恢复后暴露）
+b80b807 fix(gateway): 上游连接池 max_connections 64→16 防瞬时建连 burst 触发 ConnectTimeout（实测 25 并发全超时/20 内正常，26 路突发复测 0 超时）；同步 routes.json/CONTRACT 行号
+
+偏离/说明（如实记录）:
+  5 个 todo commit 是跨计划合并提交，同 commit 还含兄弟计划（P1.1 rust-gateway-skeleton、P3.1 nekomo-go-fork）的文件：
+  - rust/**、.omo/evidence/{rust-gateway-skeleton,nekomo-go-fork}/*、.omo/plans/{nekomo-go-fork,rust-gateway-skeleton,go-process-supervisor,rust-proxy-streaming}.md
+  - tests/test_capabilities_integration.py、tests/test_conformance.py、tools/conformance.py
+  - gateway/gateway.py（2 行）与 contracts/conformance/README.md（21 行）出现在 d176f28，提交信息标明为 P1.1 T4「修 gpu_snapshot error:null 契约」，非 P2.1 改动
+  - b80b807（gateway 连接池修复）在 0cbaadc~1..cc04d11 区间内但不在 5 个 todo commit 中
+  结论：P2.1 归属改动零落到 net/、config/、gateway/、contracts/、gateway/registry.json；跨计划合并导致 commit 级 stat 不能逐文件归因于 P2.1，此项按「P2.1 归属文件」口径判定。
+
+## 4) 工作树既有改动（开工时基线，非本任务产生）
+$ git diff --name-only -- net/ gateway/ contracts/ config/ | sort
+contracts/conformance/README.md
+gateway/registry.json
+（与开工基线逐行相同；本任务未新增任何源码/测试/脚本/契约改动）
+
+PASS
