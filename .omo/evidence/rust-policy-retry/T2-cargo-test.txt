@@ -1,0 +1,27 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running tests/limits.rs (rust/target/debug/build/olmr-gateway/fe4b85212921794f/out/limits-fe4b85212921794f)
+
+running 19 tests
+test test_concurrency_cap_blocks_fourth ... ok
+test test_bucket_uses_injected_clock ... ok
+test test_bucket_key_isolation_and_limit_update ... ok
+test test_decay_expired_and_partial_window ... ok
+test test_over_tpm_grace_not_applied_to_nonempty_bucket ... ok
+test test_cooldown ... ok
+test test_over_tpm_single_request_grace ... ok
+test test_record_corrects_est_to_actual ... ok
+test test_rpm_60_in_window_ok_61st_blocked ... ok
+test test_slow_request_record_after_purge_keeps_actual ... ok
+test test_corrupt_state_starts_clean ... ok
+test test_slow_request_record_idempotent ... ok
+test test_slow_request_record_without_purge_keeps_actual ... ok
+test test_tpm_boundary_61st_over_limit ... ok
+test test_cooldown_persist_roundtrip_wall_clock ... ok
+test test_window_slide_decays_old_requests ... ok
+test test_unlimited_never_raises ... ok
+test test_persist_load_roundtrip ... ok
+test test_persist_throttle_5s ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+EXIT=0

@@ -28,6 +28,8 @@
 
 传递依赖说明（P1.2 T2/T4）：`reqwest` 经 `rustls-tls-webpki-roots` 传递引入 `rustls` 与 `webpki-roots`（MPL-2.0，文件级弱 copyleft，仅传递、仅用于出站 TLS），以及 `ring`（纯 Rust/asm，无 C 系统动态库）；`futures-util` 由 axum 传递引入，P1.2 T4 起提升为直接依赖（`Body::from_stream` 需要 `Stream` 适配器）。`cargo tree | grep -iE 'openssl|native-tls|libz-sys'` 必须无命中。
 
+**P1.4 `rust-policy-retry` 无新增直接依赖**（策略/限流/bluegraph/hedge 全为纯逻辑，只用 `std` 与既有 `serde_json`/`tokio`）；`tokio` 的 `time`/`io-util` 已由 P1.2 T2 启用（本计划只补 `reqwest` 行到上表，不动版本）；`cargo tree -p olmr-gateway --depth 1` 直接依赖集合与 P1.2 一致。
+
 ## P1.1 直接依赖白名单（上限 6，≤ A6 预算 20；T2/T3 落表时更新）
 
 | crate | 版本 | 许可证 | 用途 | 状态 | 被否替代（及否决理由） |

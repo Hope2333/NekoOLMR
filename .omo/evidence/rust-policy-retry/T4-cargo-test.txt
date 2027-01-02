@@ -1,0 +1,21 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running tests/hedge_budget.rs (rust/target/debug/build/olmr-gateway/126d337ac6890264/out/hedge_budget-126d337ac6890264)
+
+running 13 tests
+test hedge_disabled_when_n_lt_2 ... ok
+test hedge_max_launches_caps_launches ... ok
+test hedge_parallel_clamped ... ok
+test hedge_adaptive_uses_p50 ... ok
+test hedge_plan_fixed_overhead ... ok
+test hedge_adaptive_escalates_on_rate_limit ... ok
+test plan_retry_waves_and_wall_exhaustion ... ok
+test retry_budget_defaults_and_parsing ... ok
+test plan_retry_hedge_false_returns_zero ... ok
+test budget_exhausted_503_envelope ... ok
+test hedge_stream_backup_wins ... ok
+test hedge_non_stream_backup_wins ... ok
+test max_wall_s_exhausted_on_slow_upstream ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+EXIT=0

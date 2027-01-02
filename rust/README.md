@@ -63,8 +63,8 @@ sh rust/scripts/check.sh
 | `v1beta_models` | ❌ | P1.3 `rust-dialects` |
 | `ui_metrics`、`ui_analysis`、`ui_billing`、`ui_settlement`、`ui_metrics_history`、`ui_storage` | ❌ | P1.5 `rust-costing-metrics` |
 | `net_status` | ❌ | P2 Go 控制面 |
-| `error_unknown_model`、`error_bad_json` | ❌ | P1.2 `rust-proxy-streaming` |
-| `sse_ok`、`fault_429`、`fault_500`、`fault_hang`、`fault_slow`、`fault_cut` | ❌ | P1.2 / P1.4 |
+| `error_unknown_model`、`error_bad_json` | ✅ | P1.2 `rust-proxy-streaming` |
+| `sse_ok`、`fault_429`、`fault_500`、`fault_hang`、`fault_slow`、`fault_cut` | ✅ | P1.2 / P1.4 |
 
 `/api/ui/overview` 的 `sessions/blacklist/online/probes/metrics/metrics24h` 只出空数组/零值，`gpu` 只出 `{available:false,error:null}`——**不伪造指标**，真实数据面归 P1.5。
 
@@ -87,12 +87,41 @@ sh rust/scripts/check.sh
 ```
 
 **非目标**（归后续计划）：P1.3 方言端点（`/v1/completions`、`/v1/responses`、`/v1/messages`、`/v1beta/*`、完整 `/GP` 镜像）；
-P1.4 策略/重试/failover；P1.5 costing/metrics/结算；P1.6 模态工具与退化保护；P1.8 切流开关（`OLMR_EDGE`）。
+P1.5 costing/metrics/结算；P1.6 模态工具与退化保护；P1.8 切流开关（`OLMR_EDGE`）。P1.4 策略/重试见下节。
+
+## P1.4 范围（`rust-policy-retry`）
+
+**范围内**：bluegraph `compile_graph` JSON 合约与校验（`bluegraph.rs`，7 预设逐字段等于 `contracts/fixtures/bluegraph_compile_graph.json`）、
+`PolicyEngine` 八类错误×动作（`policy.rs`，`DEFAULT_POLICY`/`Action`/预设 `off`/`cheap`/`standard`/`robust`/`aggressive`/`persist`/`cool`）、
+重试循环（`retry.rs` + `chat_proxy.rs`/`sse.rs` 接线：策略裁决、换后端、冷却、413 压缩重试、transport 连接级重试、本地限流桶）、
+hedge/adaptive 对冲与重试预算（`hedge.rs`：`hedge_plan`/`recent_p50_ms`/`hedge_post_json`/`hedge_open_stream`）、
+本地限流桶 rpm/tpm/并发 + cooldown 持久化（`limits.rs`，桶键 `(provider, account)`）。不变量：**429 永不透传**
+（`fault_429` → 503 `neko.upstream_error`，`attempts` 由 1 变 2）、读超时永不重试（`fault_hang` → `backend_unavailable`）、
+`pinned` 模型永不换后端、本地 429 仅 `neko.local_rate_limit` 且带 `Retry-After`。**不新增直接依赖**（`rust/DEPS.md`）。
+
+```sh
+# P1.4 一致性探针（14 条全绿；与 P1.2 同一探针集）
+python3 tools/conformance.py --impl rust --only health,root,v1_models,etag_304,ui_overview,gzip,error_unknown_model,error_bad_json,sse_ok,fault_429,fault_500,fault_hang,fault_slow,fault_cut
+
+# 全量 22 条（其余 8 条预期 FAIL，归 P1.3/P1.5/P2）
+python3 tools/conformance.py --impl rust --json-out /tmp/conf-rust-full.json
+
+# 一键本地检查（cargo check → test → release build → conformance 14 探针）
+sh rust/scripts/check.sh
+```
+
+**边界指引**：`PolicyState` 的计数（`hedge_launches`/`hedge_wins`/`retries`/`exhausted`/`local_limited`/`cooldown_disabled`/`payload_413`）
+与 `notifications` 到 `/api/ui/metrics`、`_record_call` 归 **P1.5 `rust-costing-metrics`**；模态工具/`_media_only_kind`/退化保护归
+**P1.6 `rust-modalities-tools`**；方言端点（`/v1/completions`、`/v1/responses`、`/v1/messages`、`/v1beta/*`、完整 `/GP` 镜像）归
+**P1.3 `rust-dialects`**；`OLMR_EDGE` 切流归 **P1.8 `rust-shadow-cutover`**。P1.4 不新增 conformance 探针（探针集冻结），
+策略语义由 `tests/{bluegraph_compile,policy_engine,limits,retry_integration,hedge_budget}.rs` 固化。
 
 ## 依赖纪律
 
-直接依赖白名单见 `rust/DEPS.md`（`axum`、`tokio`、`serde`、`serde_json`、`sha1`、`flate2`，≤ 20 预算）。禁止 `openssl-sys`/`native-tls`/`libz-sys`；P1.2 出站 TLS 只允许 `rustls` + `webpki-roots`。
+直接依赖白名单见 `rust/DEPS.md`（`axum`、`tokio`、`serde`、`serde_json`、`sha1`、`flate2`、`reqwest`、`futures-util`，≤ 20 预算）。禁止 `openssl-sys`/`native-tls`/`libz-sys`；P1.2 起出站 TLS 只允许 `rustls` + `webpki-roots`。
 
 ## 证据
 
-`.omo/evidence/rust-gateway-skeleton/README.md`（T1–T5 命令、退出码、结论索引）。
+`.omo/evidence/rust-gateway-skeleton/README.md`（P1.1 T1–T5 命令、退出码、结论索引）；
+`.omo/evidence/rust-proxy-streaming/README.md`（P1.2 T1–T5 索引）；
+`.omo/evidence/rust-policy-retry/README.md`（P1.4 T1–T5 索引）。

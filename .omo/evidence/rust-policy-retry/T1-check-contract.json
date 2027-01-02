@@ -1,0 +1,296 @@
+{
+  "frozen_at": "2026-11-17",
+  "current_schema_version": 1,
+  "contract": {
+    "retry": {
+      "keys": [
+        "budget",
+        "hedge",
+        "ignore_retry_after",
+        "max",
+        "no_cooldown",
+        "on"
+      ],
+      "on_classes": [
+        "rate_limit",
+        "server",
+        "timeout"
+      ],
+      "action_keys": [
+        "ignore_retry_after",
+        "kind",
+        "max",
+        "no_cooldown",
+        "wait_ms"
+      ],
+      "hedge_keys": [
+        "adaptive",
+        "delay_ms",
+        "max_parallel",
+        "n"
+      ],
+      "budget_keys": [
+        "max_parallel",
+        "max_wall_s",
+        "max_waves"
+      ]
+    },
+    "limits_keys": [],
+    "notify_keys": [],
+    "ctx_range": [
+      "max",
+      "min"
+    ],
+    "error_types": [
+      "neko.local_rate_limit",
+      "neko.retry_budget_exhausted",
+      "neko.upstream_error"
+    ],
+    "sse_frames": [
+      "data: [DONE]",
+      "event:"
+    ],
+    "route_keys": [
+      "sid",
+      "model",
+      "passthrough",
+      "/GP"
+    ]
+  },
+  "presets_checked": {
+    "instant": {
+      "retry": {
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0,
+              "max": -1,
+              "ignore_retry_after": true,
+              "no_cooldown": true
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0,
+              "max": -1,
+              "ignore_retry_after": true,
+              "no_cooldown": true
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0,
+              "max": -1,
+              "ignore_retry_after": true,
+              "no_cooldown": true
+            }
+          ]
+        },
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true
+      },
+      "limits": {},
+      "notify": {}
+    },
+    "hedged": {
+      "retry": {
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 300,
+              "max": -1
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 300,
+              "max": -1
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 300,
+              "max": -1
+            }
+          ]
+        },
+        "max": -1,
+        "hedge": {
+          "n": 2,
+          "delay_ms": 300
+        }
+      },
+      "limits": {},
+      "notify": {}
+    },
+    "accelerate": {
+      "retry": {
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 0,
+              "max": -1,
+              "ignore_retry_after": true,
+              "no_cooldown": true
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 0,
+              "max": -1,
+              "ignore_retry_after": true,
+              "no_cooldown": true
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 0,
+              "max": -1,
+              "ignore_retry_after": true,
+              "no_cooldown": true
+            }
+          ]
+        },
+        "max": -1,
+        "ignore_retry_after": true,
+        "no_cooldown": true,
+        "hedge": {
+          "n": 4,
+          "delay_ms": 320,
+          "adaptive": false,
+          "max_parallel": 4
+        },
+        "budget": {
+          "max_wall_s": 120,
+          "max_waves": 120,
+          "max_parallel": 4
+        }
+      },
+      "limits": {},
+      "notify": {}
+    },
+    "backoff": {
+      "retry": {
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 1000
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 1000
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 1000
+            }
+          ]
+        },
+        "max": -1
+      },
+      "limits": {},
+      "notify": {}
+    },
+    "strict": {
+      "retry": {
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 300,
+              "max": -1
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 300,
+              "max": -1
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 300,
+              "max": -1
+            }
+          ]
+        },
+        "max": -1
+      },
+      "limits": {},
+      "notify": {}
+    },
+    "cost-saver": {
+      "retry": {
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "retry",
+              "wait_ms": 300,
+              "max": -1
+            }
+          ],
+          "server": [
+            {
+              "kind": "retry",
+              "wait_ms": 300,
+              "max": -1
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "retry",
+              "wait_ms": 300,
+              "max": -1
+            }
+          ]
+        },
+        "max": -1
+      },
+      "limits": {},
+      "notify": {}
+    },
+    "off": {
+      "retry": {
+        "on": {
+          "rate_limit": [
+            {
+              "kind": "stop"
+            }
+          ],
+          "server": [
+            {
+              "kind": "stop"
+            }
+          ],
+          "timeout": [
+            {
+              "kind": "stop"
+            }
+          ]
+        },
+        "max": -1
+      },
+      "limits": {},
+      "notify": {}
+    }
+  },
+  "errors": [],
+  "ok": true
+}

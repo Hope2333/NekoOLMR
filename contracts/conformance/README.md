@@ -44,6 +44,8 @@ python3 tools/conformance.py --cmd "olmr-gateway --config {registry} --port {por
   （`--only health,root,v1_models,etag_304,ui_overview,gzip,error_unknown_model,error_bad_json,sse_ok,fault_429,fault_500,fault_hang,fault_slow,fault_cut`）；
   默认全量 22 条时其余 8 条预期 FAIL（归 P1.3/P1.5/P2：`v1beta_models`、`ui_metrics`、`ui_analysis`、`ui_billing`、
   `ui_settlement`、`net_status`、`ui_metrics_history`、`ui_storage`）。
+- **P1.4 范围**：P1.4 起沙盒 `retry.max=1` 生效，`fault_429`/`fault_500` 的 `attempts` 为 2（探针不断言运行态数字）；
+  探针集不变，仍为 14 条全绿（策略语义由 Rust 单测/集成测试固化）。
 
 - 端口默认 `8199`（`--port N` 可改；端口被占用时直接报错退出 2）。
 - 子进程 `/health` 轮询最长 60s（间隔 0.3s）；启动失败/超时会打印子进程日志末 30 行并退出 2。

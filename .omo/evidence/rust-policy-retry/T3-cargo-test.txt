@@ -1,0 +1,27 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running tests/retry_integration.rs (rust/target/debug/build/olmr-gateway/c9c5b44c82656f31/out/retry_integration-c9c5b44c82656f31)
+
+running 19 tests
+test cooldown_written_and_capped ... ok
+test bad_request_strip_retry_success ... ok
+test auth_401_passthrough_and_notify ... ok
+test moderation_400_passthrough_no_retry ... ok
+test max_chain_one_two_backends_all_500 ... ok
+test stream_429_retry_then_open_sse ... ok
+test read_error_not_retried_backend_unavailable ... ok
+test payload_413_shrink_retry_success ... ok
+test retry_max_zero_single_attempt ... ok
+test cooldown_no_cooldown_skips_write ... ok
+test pinned_model_no_failover ... ok
+test failover_from_a_500_to_b_200 ... ok
+test retry_429_exhausted_authored_503_not_429 ... ok
+test transport_connect_refused_retry_success ... ok
+test retry_429_twice_then_200 ... ok
+test payload_413_pinned_exhausted_503 ... ok
+test payload_413_exhausted_non_pinned_failover ... ok
+test local_bucket_rpm_limit_and_accounts ... ok
+test local_bucket_concurrency_second_429 ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s
+
+EXIT=0

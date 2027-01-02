@@ -1,0 +1,314 @@
+    Checking olmr-gateway v0.1.0 (/home/miao/Projects/NekoOLMR/rust/crates/olmr-gateway)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.05s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (rust/target/debug/build/olmr-gateway/86f0d3989ce726e8/out/olmr_gateway-86f0d3989ce726e8)
+
+running 10 tests
+test cli::tests::bad_port_or_unknown_flag_is_error ... ok
+test cli::tests::defaults_when_no_args_or_env ... ok
+test cli::tests::env_used_when_cli_absent ... ok
+test cli::tests::cli_overrides_env ... ok
+test etag::tests::compact_json_keeps_utf8 ... ok
+test etag::tests::weak_etag_matches_sha1_hex ... ok
+test model_card::tests::gp_passthrough_cards ... ok
+test model_card::tests::alias_entries_and_payload ... ok
+test model_card::tests::model_card_fields_match_python ... ok
+test model_card::tests::plugin_card_fields ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (rust/target/debug/build/olmr-gateway/ea9802bfae2a4db3/out/olmr_gateway-ea9802bfae2a4db3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/bluegraph_compile.rs (rust/target/debug/build/olmr-gateway/b54337c16548a051/out/bluegraph_compile-b54337c16548a051)
+
+running 16 tests
+test constants_match_python ... ok
+test bool_props_coerced_and_condition_null_class_ignored ... ok
+test compile_chain_maps_classes_and_default_all_eight ... ok
+test accelerate_preset_matches_fixture_compiled_exact ... ok
+test condition_skips_but_chain_continues ... ok
+test notify_action_marks_notify_events ... ok
+test preset_graph_shapes ... ok
+test trigger_without_chain_skipped_and_second_trigger_maps ... ok
+test action_max_may_be_negative_others_may_not ... ok
+test hedge_budget_limits_modifiers_and_isolated ... ok
+test normalize_coords_dedupe_classes_edges_and_last_out_edge_wins ... ok
+test retry_max_accumulates_across_actions_and_triggers ... ok
+test all_seven_presets_compile_to_python_equivalent ... ok
+test validation_error_messages_verbatim ... ok
+test fixture_presets_checked_lists_seven_and_all_compile ... ok
+test deep_chain_500_nodes_does_not_overflow ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/chat_proxy.rs (rust/target/debug/build/olmr-gateway/89df0a77078d7f5c/out/chat_proxy-89df0a77078d7f5c)
+
+running 15 tests
+test gzip_helpers_basic ... ok
+test disabled_provider_model_404 ... ok
+test bad_json_body_400 ... ok
+test non_object_json_body_400 ... ok
+test proxy_mode_always_without_proxy_400 ... ok
+test gp_prefix_unknown_model_404 ... ok
+test upstream_200_non_json_502 ... ok
+test passthrough_upstream_model_mapping_and_no_etag ... ok
+test upstream_401_json_passthrough ... ok
+test upstream_500_authored_503 ... ok
+test upstream_429_authored_503 ... ok
+test v1_models_gzip_and_etag_regression ... ok
+test upstream_400_non_json_wrapped ... ok
+test gzip_conditional_on_large_chat_response ... ok
+test read_timeout_backend_unavailable ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+     Running tests/errors_shape.rs (rust/target/debug/build/olmr-gateway/642a687fd947c5ea/out/errors_shape-642a687fd947c5ea)
+
+running 9 tests
+test classify_full_table ... ok
+test retry_after_s_values ... ok
+test transport_error_text ... ok
+test upstream_error_message_variants ... ok
+test error_payload_openai_shape ... ok
+test authored_upstream_error_fields_and_truncation ... ok
+test gateway_error_into_response ... ok
+test response_helpers_status_and_type ... ok
+test json_error_response_passthrough_vs_non_json ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/hedge_budget.rs (rust/target/debug/build/olmr-gateway/126d337ac6890264/out/hedge_budget-126d337ac6890264)
+
+running 13 tests
+test hedge_disabled_when_n_lt_2 ... ok
+test hedge_parallel_clamped ... ok
+test hedge_adaptive_uses_p50 ... ok
+test hedge_adaptive_escalates_on_rate_limit ... ok
+test hedge_plan_fixed_overhead ... ok
+test hedge_max_launches_caps_launches ... ok
+test plan_retry_hedge_false_returns_zero ... ok
+test plan_retry_waves_and_wall_exhaustion ... ok
+test retry_budget_defaults_and_parsing ... ok
+test budget_exhausted_503_envelope ... ok
+test hedge_stream_backup_wins ... ok
+test hedge_non_stream_backup_wins ... ok
+test max_wall_s_exhausted_on_slow_upstream ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+     Running tests/limits.rs (rust/target/debug/build/olmr-gateway/fe4b85212921794f/out/limits-fe4b85212921794f)
+
+running 19 tests
+test test_bucket_uses_injected_clock ... ok
+test test_concurrency_cap_blocks_fourth ... ok
+test test_over_tpm_grace_not_applied_to_nonempty_bucket ... ok
+test test_decay_expired_and_partial_window ... ok
+test test_over_tpm_single_request_grace ... ok
+test test_bucket_key_isolation_and_limit_update ... ok
+test test_record_corrects_est_to_actual ... ok
+test test_cooldown ... ok
+test test_slow_request_record_after_purge_keeps_actual ... ok
+test test_rpm_60_in_window_ok_61st_blocked ... ok
+test test_corrupt_state_starts_clean ... ok
+test test_slow_request_record_idempotent ... ok
+test test_slow_request_record_without_purge_keeps_actual ... ok
+test test_tpm_boundary_61st_over_limit ... ok
+test test_window_slide_decays_old_requests ... ok
+test test_unlimited_never_raises ... ok
+test test_cooldown_persist_roundtrip_wall_clock ... ok
+test test_persist_load_roundtrip ... ok
+test test_persist_throttle_5s ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/policy_engine.rs (rust/target/debug/build/olmr-gateway/73e18314f47c1d2c/out/policy_engine-73e18314f47c1d2c)
+
+running 17 tests
+test action_to_json_shapes ... ok
+test bad_request_strip_once ... ok
+test backoff_cap_truncates_waits ... ok
+test empty_override_sequence_falls_back_to_terminal ... ok
+test default_policy_shape_and_exact_sequences ... ok
+test blacklist_model_fires_once ... ok
+test notify_events_are_recorded_deterministically ... ok
+test exhaustion_all_providers_fail ... ok
+test provider_override_and_unknown_class_fallback ... ok
+test rate_limit_default_backoff_ladder_and_ceiling ... ok
+test simulation_429_429_200 ... ok
+test retry_after_override_and_floor ... ok
+test retry_max_caps_retries ... ok
+test unlimited_cap_keeps_retrying ... ok
+test terminal_classes_never_retry ... ok
+test pinned_never_returns_next_provider ... ok
+test determinism_byte_identical ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/proxy_plan.rs (rust/target/debug/build/olmr-gateway/ee90fead6f71cb2a/out/proxy_plan-ee90fead6f71cb2a)
+
+running 9 tests
+test always_without_proxy_is_exact_config_error ... ok
+test direct_ignores_cfg_proxy ... ok
+test bypass_counter_counts ... ok
+test always_routes_through_proxy ... ok
+test enum_and_url_validation_messages ... ok
+test global_default_and_provider_override ... ok
+test is_connect_error_phases ... ok
+test inherit_with_and_without_proxy ... ok
+test on_error_plan_and_local_backend ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/readonly_api.rs (rust/target/debug/build/olmr-gateway/97fe4f84f1671995/out/readonly_api-97fe4f84f1671995)
+
+running 7 tests
+test health_ok ... ok
+test v1_models_cards_and_alias ... ok
+test root_metadata ... ok
+test gp_passthrough_card_present ... ok
+test weak_etag_and_304 ... ok
+test hot_reload_registry ... ok
+test v1_models_order_preserves_registry_insertion ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/retry_integration.rs (rust/target/debug/build/olmr-gateway/c9c5b44c82656f31/out/retry_integration-c9c5b44c82656f31)
+
+running 19 tests
+test cooldown_written_and_capped ... ok
+test failover_from_a_500_to_b_200 ... ok
+test retry_max_zero_single_attempt ... ok
+test transport_connect_refused_retry_success ... ok
+test cooldown_no_cooldown_skips_write ... ok
+test max_chain_one_two_backends_all_500 ... ok
+test read_error_not_retried_backend_unavailable ... ok
+test auth_401_passthrough_and_notify ... ok
+test payload_413_shrink_retry_success ... ok
+test bad_request_strip_retry_success ... ok
+test pinned_model_no_failover ... ok
+test moderation_400_passthrough_no_retry ... ok
+test stream_429_retry_then_open_sse ... ok
+test payload_413_pinned_exhausted_503 ... ok
+test retry_429_twice_then_200 ... ok
+test retry_429_exhausted_authored_503_not_429 ... ok
+test payload_413_exhausted_non_pinned_failover ... ok
+test local_bucket_rpm_limit_and_accounts ... ok
+test local_bucket_concurrency_second_429 ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+
+     Running tests/sse_relay.rs (rust/target/debug/build/olmr-gateway/27d738e525eab210/out/sse_relay-27d738e525eab210)
+
+running 12 tests
+test line_buffer_handles_partial_and_crlf ... ok
+test state_finish_without_done_appends_done_only ... ok
+test state_zero_bytes_emits_closed_without_data ... ok
+test state_premature_eof_emits_error_and_done ... ok
+test state_done_stream_unchanged ... ok
+test state_mid_stream_interrupt_emits_error_and_done ... ok
+test state_usage_and_usage_metadata_captured ... ok
+test integration_stream_upstream_model_mapping ... ok
+test integration_gzip_request_does_not_compress_sse ... ok
+test integration_cut_stream_emits_error_and_done_not_stop ... ok
+test integration_stream_upstream_500_is_json_503 ... ok
+test integration_normal_sse_relays_frames_and_done ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/static_and_overview.rs (rust/target/debug/build/olmr-gateway/1fe2d9c101f0f2e3/out/static_and_overview-1fe2d9c101f0f2e3)
+
+running 14 tests
+test ui_index_missing_webui_returns_503 ... ok
+test ui_asset_css_ok ... ok
+test outputs_dir_missing_404 ... ok
+test ui_index_ok_with_asset_version_stamp ... ok
+test ui_asset_missing_404 ... ok
+test ui_asset_js_rewrites_relative_imports ... ok
+test outputs_serves_file_and_blocks_traversal ... ok
+test ui_asset_traversal_unencoded_404 ... ok
+test overview_skeleton_keys_and_models ... ok
+test ui_asset_traversal_encoded_404 ... ok
+test overview_models_match_conformance_registry ... ok
+test overview_gzip_roundtrip ... ok
+test ui_index_slash_ok ... ok
+test overview_weak_etag_and_304 ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+
+     Running tests/upstream_pool.rs (rust/target/debug/build/olmr-gateway/8bda381395e420a9/out/upstream_pool-8bda381395e420a9)
+
+running 17 tests
+test env_limits_and_timeout_are_read ... ok
+test resolve_route_alias_is_case_insensitive ... ok
+test parse_pool_limits_and_timeout_values ... ok
+test resolve_route_exact_and_upstream_model_override ... ok
+test pool_reuses_client_by_key_and_separates_stream_proxy_timeout ... ok
+test resolve_route_without_online_backend_is_error ... ok
+test connect_refused_is_connect_error ... ok
+test non_on_error_mode_never_retries_proxy ... ok
+test on_error_both_fail_returns_original_direct_error ... ok
+test resolve_route_empty_model_uses_default ... ok
+test open_stream_returns_response_and_reads_chunks ... ok
+test on_error_retries_via_proxy_once_and_counts ... ok
+test auth_header_reads_key_path_with_accounts_fallback ... ok
+test resolve_route_model_prefix_and_unknown_fallback ... ok
+test read_timeout_after_accept_is_read_not_connect ... ok
+test read_timeout_is_not_retried_in_on_error ... ok
+test concurrency_limit_caps_inflight_requests ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+
+     Running unittests src/lib.rs (rust/target/debug/build/olmr-registry/a863f77b5ed52fbb/out/olmr_registry-a863f77b5ed52fbb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/registry_test.rs (rust/target/debug/build/olmr-registry/4958f83f440e7048/out/registry_test-4958f83f440e7048)
+
+running 8 tests
+test alias_entries_modern_and_legacy ... ok
+test v1_load_models_passthrough ... ok
+test v2_disabled_provider_children_excluded ... ok
+test resolve_model_layers_policy_global_provider_override ... ok
+test v2_derive_from_providers_inherits_base ... ok
+test load_errors_carry_path ... ok
+test store_hot_reload_updates_version ... ok
+test store_keeps_old_snapshot_on_corrupt_json ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+   Doc-tests olmr_gateway
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests olmr_registry
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `release` profile [optimized] target(s) in 0.05s
+PASS health
+PASS root
+PASS v1_models
+PASS ui_overview
+PASS etag_304
+PASS gzip
+PASS error_unknown_model
+PASS error_bad_json
+PASS sse_ok
+PASS fault_429
+PASS fault_500
+PASS fault_hang
+PASS fault_slow
+PASS fault_cut
+SUMMARY total=14 passed=14 failed=0
+RUST CHECK OK
+EXIT=0

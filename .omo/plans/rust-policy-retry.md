@@ -202,7 +202,7 @@ P1.1 `rust-gateway-skeleton` 已把 Rust 只读面落地（`/health`、`/`、`/v
 
 ### Wave 5 — conformance 14 条全绿 + 文档/脚本 + 证据收尾
 
-- [ ] 5. 探针验收（14 条 + 全量 22 条 failed 集合）、Python 门禁、README/check.sh 更新与证据落盘
+- [x] 5. 探针验收（14 条 + 全量 22 条 failed 集合）、Python 门禁、README/check.sh 更新与证据落盘
   - What to do:
     - `rust/scripts/check.sh:20` 的 `--only` 若 P1.2 T5 已扩为 14 条则保持；否则扩为 `health,root,v1_models,etag_304,ui_overview,gzip,error_unknown_model,error_bad_json,sse_ok,fault_429,fault_500,fault_hang,fault_slow,fault_cut`（`grep -c` 核对 14 个 id）。
     - `contracts/conformance/README.md`：范围段补一句「P1.4 起沙盒 `retry.max=1` 生效，`fault_429`/`fault_500` 的 `attempts` 为 2（探针不断言运行态数字）」；不改探针、不改运行器。

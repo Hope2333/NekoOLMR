@@ -1,0 +1,47 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running tests/bluegraph_compile.rs (rust/target/debug/build/olmr-gateway/b54337c16548a051/out/bluegraph_compile-b54337c16548a051)
+
+running 16 tests
+test constants_match_python ... ok
+test accelerate_preset_matches_fixture_compiled_exact ... ok
+test notify_action_marks_notify_events ... ok
+test bool_props_coerced_and_condition_null_class_ignored ... ok
+test compile_chain_maps_classes_and_default_all_eight ... ok
+test condition_skips_but_chain_continues ... ok
+test action_max_may_be_negative_others_may_not ... ok
+test normalize_coords_dedupe_classes_edges_and_last_out_edge_wins ... ok
+test preset_graph_shapes ... ok
+test trigger_without_chain_skipped_and_second_trigger_maps ... ok
+test hedge_budget_limits_modifiers_and_isolated ... ok
+test all_seven_presets_compile_to_python_equivalent ... ok
+test fixture_presets_checked_lists_seven_and_all_compile ... ok
+test retry_max_accumulates_across_actions_and_triggers ... ok
+test validation_error_messages_verbatim ... ok
+test deep_chain_500_nodes_does_not_overflow ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/policy_engine.rs (rust/target/debug/build/olmr-gateway/73e18314f47c1d2c/out/policy_engine-73e18314f47c1d2c)
+
+running 17 tests
+test action_to_json_shapes ... ok
+test bad_request_strip_once ... ok
+test empty_override_sequence_falls_back_to_terminal ... ok
+test backoff_cap_truncates_waits ... ok
+test default_policy_shape_and_exact_sequences ... ok
+test blacklist_model_fires_once ... ok
+test notify_events_are_recorded_deterministically ... ok
+test exhaustion_all_providers_fail ... ok
+test provider_override_and_unknown_class_fallback ... ok
+test rate_limit_default_backoff_ladder_and_ceiling ... ok
+test simulation_429_429_200 ... ok
+test retry_after_override_and_floor ... ok
+test unlimited_cap_keeps_retrying ... ok
+test retry_max_caps_retries ... ok
+test terminal_classes_never_retry ... ok
+test pinned_never_returns_next_provider ... ok
+test determinism_byte_identical ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+EXIT=0
