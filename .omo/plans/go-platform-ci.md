@@ -180,7 +180,7 @@ draft 已定前提（本计划直接消费，不再重问）：D4 平台抽象+�
 
 ### Wave 5 — 证据落盘与全量回归（依赖 T1–T4）
 
-- [ ] 5. 证据 `.omo/evidence/go-platform-ci/` + 全量回归 + 两次一致
+- [x] 5. 证据 `.omo/evidence/go-platform-ci/` + 全量回归 + 两次一致
   - What to do:
     - 生成 `.omo/evidence/go-platform-ci/`：`T1.txt`（`gofmt -l`、`go vet`、`go build`、`go test ./internal/capabilities/... -v`、`go list -m all` 输出 + 退出码；若 P2.2 T4 未合入则含 `BLOCKED` 记录）、`T2.txt`（`olmr-capctl` 两次 JSON 输出、stripped-PATH 降级输出、`platform-check.sh` 输出、6 产物 `ls`）、`T3.txt`（capabilities 测试输出、`compare_capabilities.py --check` 输出、4 个 Python 能力测试文件输出）、`T4.txt`（两草稿 `grep` 断言、`ci.yml` 合并说明与校验命令、`rust-skeleton` 审计）、`T5-matrix.txt`（3 OS × 2 arch 能力探测矩阵：本机 linux 实测 + 由 `GOOS` 编译期标签推导的 darwin/windows 规则表）、`README.md`（索引：每条命令 + 退出码 + 结论）。
     - 全量回归：`cd go && go test ./... -count=1`；`~/.venvs/neko-test/bin/python -m pytest tests/test_capabilities.py tests/test_capabilities_integration.py tests/test_platform_capabilities.py tests/test_platform_templates.py -q`；`sh go/scripts/platform-check.sh`；`git diff -- gateway/ net/ ocr/ contracts/ deploy/ rust/` 为空。

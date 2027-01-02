@@ -1,0 +1,103 @@
+# T2 evidence — omlr-capctl CLI + platform-check.sh + 6 artifacts
+# regenerated 2027-01-02T20:56+08:00 (P2.4 T5)  HEAD: 566c4b4
+# host: linux/amd64 x86_64, go1.27.5-X:nodwarf5, zfs /home mount
+#
+# T2 原始实现验收在 commit df8c334；本文件为 T5 时点的重新采集
+# （任务要求：全套证据 T1–T4 + T5-matrix + README 齐备）。
+
+## 1. build native binary
+cmd: cd go && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /tmp/olmr-capctl ./cmd/olmr-capctl
+exit=0
+（产物副本 /tmp/opencode/t5/bin/olmr-capctl；sha 与 dist/linux_amd64 一致）
+
+## 2. omlr-capctl capabilities --all --json（两次，逐字节一致）
+run1 (exit=0):
+{"schema_version":"1","platform":{"os":"linux","arch":"x86_64"},"capabilities":{"chromium":{"available":true,"reason":null,"tool_path":"/usr/bin/chromium","version":null,"detail":{"source":"default_path"}},"compsize":{"available":false,"reason":"missing_binary","tool_path":null,"version":null,"detail":{}},"ffmpeg":{"available":true,"reason":null,"tool_path":"/usr/bin/ffmpeg","version":"ffmpeg version n9.1 Copyright (c) 2000-2026 the FFmpeg developers","detail":{"path":"/usr/bin/ffmpeg"}},"ffprobe":{"available":true,"reason":null,"tool_path":"/usr/bin/ffprobe","version":"ffprobe version n9.1 Copyright (c) 2007-2026 the FFmpeg developers","detail":{"duration_s":null}},"fs_mounts":{"available":true,"reason":null,"tool_path":"/proc/mounts","version":null,"detail":{"free_bytes":369264951296,"fstype":"zfs","mount":"/home","path":"/home/miao/Projects/NekoOLMR","total_bytes":1237896396800,"used_bytes":868631445504}},"git":{"available":true,"reason":null,"tool_path":"/usr/bin/git","version":"git version 2.98.0","detail":{"branch":"master","commit":"566c4b450aba3c893205ccc9bbb46f01cc4b1876","date":"2027-01-02T20:51:08+08:00","describe":"566c4b4","dirty":true,"remote":"https://github.com/Hope2333/NekoOLMR.git","short":"566c4b4","subject":"ci(draft): go-platform job + go-net 显式 include 矩阵草稿（P2.4 T4；ci.yml 由主代理合并）"}},"gpu":{"available":true,"reason":null,"tool_path":"/usr/bin/nvidia-smi","version":"620.85.02","detail":{"free_mib":7811,"name":"NVIDIA GeForce RTX 4060 Laptop GPU","total_mib":8188,"used_mib":47,"util_pct":0}},"paddle_worker":{"available":true,"reason":null,"tool_path":"/home/miao/.venvs/ocr/bin/python","version":null,"detail":{"paddle_python":"/home/miao/.venvs/ocr/bin/python","paddle_worker":"/home/miao/Projects/NekoOLMR/ocr/paddle_worker.py"}},"service_manager":{"available":true,"reason":null,"tool_path":"/usr/bin/systemctl","version":"systemd 263 (263-1-arch)","detail":{"manager":"systemd"}},"xz":{"available":true,"reason":null,"tool_path":"/usr/bin/xz","version":"xz (XZ Utils) 5.8.5","detail":{}},"zfs":{"available":true,"reason":null,"tool_path":"/usr/bin/zfs","version":null,"detail":{"applicable":true,"returncode":0,"stdout":"1.35\tcompressratio\n876872728576\tused\n1176123056128\tlogicalused\n"}}}}
+run2 (exit=0): 与 run1 逐字节一致（diff rc=0，各 2275 字节）
+top-level keys == {schema_version, platform, capabilities}；11 能力键全在；
+可用集（本机正常 PATH）：chromium compsize✗ ffmpeg ffprobe fs_mounts git gpu
+paddle_worker service_manager xz zfs（compsize 缺失→missing_binary）。
+
+## 2b. omlr-capctl --version
+olmr-capctl 0.1.0
+exit=0
+
+## 3. stripped-PATH 降级冒烟（计划 T2 验收形式）
+cmd: mkdir -p /tmp/opencode/t5/empty && PATH=/tmp/opencode/t5/empty /tmp/opencode/t5/bin/olmr-capctl capabilities --all --json
+exit=0
+JSON（单行，节选关键字段）：
+  fs_mounts: available=true tool_path=/proc/mounts（zfs /home；读 /proc + Statfs，不依赖 PATH）
+  paddle_worker: available=true（本机 ocr/config.json 两键非空且文件存在，RepoRoot 由 cwd 上溯解析）
+  其余 9 个: available=false reason=missing_binary
+  （compsize/git/gpu 等全部 missing_binary，PATH 为空所致；git 探针 detail 保持
+    commit/short="unknown" 缺省，branch/describe/date/subject/remote=""，dirty=false）
+注：本机配置了 paddle（ocr/config.json 指向 ~/.venvs/ocr/bin/python 与
+ocr/paddle_worker.py，两文件存在），故 paddle_worker 在 stripped PATH 下仍
+available=true——这是宿主差异而非降级失效。go/scripts/platform-check.sh ⑤ 步
+把 NEKO_REPO_ROOT 钉到空目录，使该断言（linux 下仅 fs_mounts 可 available）
+在任意宿主确定性成立；CI 机器无 paddle 配置，行为一致。
+
+## 4. sh go/scripts/platform-check.sh（本机 linux；完整输出）
+exit=0
+gofmt ok
+go vet ok
+?   	neko-olmr/go	[no test files]
+?   	neko-olmr/go/cmd/olmr-capctl	[no test files]
+?   	neko-olmr/go/cmd/olmr-gateway	[no test files]
+?   	neko-olmr/go/cmd/olmr-netctl	[no test files]
+ok  	neko-olmr/go/internal/about	0.013s
+ok  	neko-olmr/go/internal/backendmgr	0.341s
+ok  	neko-olmr/go/internal/bluegraph	0.003s
+ok  	neko-olmr/go/internal/blueprints	0.009s
+ok  	neko-olmr/go/internal/capabilities	0.009s
+ok  	neko-olmr/go/internal/catalog	0.008s
+ok  	neko-olmr/go/internal/configapi	0.006s
+ok  	neko-olmr/go/internal/constants	0.003s
+ok  	neko-olmr/go/internal/ctlclient	0.207s
+ok  	neko-olmr/go/internal/ctrlapi	0.277s
+ok  	neko-olmr/go/internal/degenerate	0.006s
+ok  	neko-olmr/go/internal/genconfig	0.020s
+ok  	neko-olmr/go/internal/gp	0.009s
+ok  	neko-olmr/go/internal/ipcheck	0.383s
+ok  	neko-olmr/go/internal/linkparser	0.010s
+ok  	neko-olmr/go/internal/log	0.023s
+ok  	neko-olmr/go/internal/netlayer	0.523s
+ok  	neko-olmr/go/internal/nodeguard	0.097s
+ok  	neko-olmr/go/internal/platform	0.010s
+ok  	neko-olmr/go/internal/plugins	0.004s
+ok  	neko-olmr/go/internal/policy	0.006s
+ok  	neko-olmr/go/internal/preflight	0.056s
+ok  	neko-olmr/go/internal/process	0.562s
+ok  	neko-olmr/go/internal/proxymode	0.006s
+ok  	neko-olmr/go/internal/registry	0.031s
+ok  	neko-olmr/go/internal/service	0.010s
+ok  	neko-olmr/go/internal/settings	0.008s
+ok  	neko-olmr/go/internal/store	0.019s
+ok  	neko-olmr/go/internal/subscriptions	0.028s
+ok  	neko-olmr/go/internal/supervisor	0.028s
+ok  	neko-olmr/go/internal/svcgen	0.087s
+ok  	neko-olmr/go/internal/teams	0.008s
+ok  	neko-olmr/go/internal/webui	0.005s
+go test ok
+6 targets x 2 binaries ok
+stripped-PATH degradation ok
+compare_capabilities OK
+PLATFORM CHECK OK
+注：平台内 ③ 步 go test 行时间戳与独立跑的 T5 全量回归（README §3）略有
+不同（每次运行各自计时）；包集合与 ok 状态一致。
+
+## 5. 6 产物 ls（go/dist/<os>_<arch>/olmr-capctl*；dist/ 被 go/.gitignore 忽略，不提交）
+go/dist/linux_amd64/olmr-capctl        (3035296 B)
+go/dist/linux_arm64/olmr-capctl        (2949280 B)
+go/dist/darwin_amd64/olmr-capctl       (3003104 B)
+go/dist/darwin_arm64/olmr-capctl       (2836786 B)
+go/dist/windows_amd64/olmr-capctl.exe  (3129344 B)
+go/dist/windows_arm64/olmr-capctl.exe  (2894336 B)
+6/6 存在（platform-check.sh ④ 步 20:56 重建；同目录 omlr-netctl/olmr-gateway
+产物为 P2.1/P2.3 既有资产，12:59 时间戳，本 T5 未重建 netctl/gateway——
+platform-check.sh 白名单只重建 omlr-netctl 与 omlr-capctl，gateway 归 P2.3）。
+
+## 6. 结论
+T2 交付物（cmd/olmr-capctl、platform-check.sh、PLATFORM.md）在本机全部可复现：
+CLI 单行 JSON 快照（11 键）✓、stripped-PATH 降级 exit=0 ✓、门禁脚本
+PLATFORM CHECK OK ✓、六目标 6 产物 ✓。exit=0。

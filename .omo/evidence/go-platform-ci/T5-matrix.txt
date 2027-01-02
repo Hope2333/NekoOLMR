@@ -1,0 +1,97 @@
+# T5-matrix — 3 OS × 2 arch 能力探测矩阵（P2.4 T5）
+# 采集 2027-01-02T20:56+08:00  HEAD: 566c4b4  go1.27.5  本机: linux/amd64 (x86_64)
+#
+# 矩阵口径：11 个能力 id × {linux, darwin, windows} × {amd64, arm64}。
+# - linux 行 = 本机实测（正常 PATH 快照，命令与数据见 T2.txt §2；stripped-PATH
+#   降级快照见 T2.txt §3）。
+# - darwin / windows 行 = GOOS 编译期标签推导：六目标交叉编译 exit=0
+#   （编译期标签正确性证据）+ 源码规则表推导运行时 available/reason 规则
+#   （本机无法执行 darwin/windows 二进制；CI go-platform job 的原生 cell
+#   承担实测，windows 为 A7 best-effort continue-on-error）。
+# - 架构维度：能力规则不分支于 GOARCH（go/internal/ 内 grep GOARCH 仅命中
+#   platform/arch.go:17,22,29,36,40，全部是 arch 字符串映射；能力层 0 命中）
+#   → 同一 OS 下 amd64/arm64 两 cell 规则相同，唯一差异是快照 arch 字段
+#   （arch.go 映射表：linux amd64→x86_64、linux arm64→aarch64、
+#   darwin amd64→x86_64、darwin arm64→arm64、windows amd64→AMD64、
+#   windows arm64→arm64 fall-through arch.go:40）。
+
+## 0. 编译期标签证据（六目标交叉编译，CGO_ENABLED=0 -trimpath -ldflags "-s -w"）
+  GOOS=linux   GOARCH=amd64 omlr-capctl build exit=0
+  GOOS=linux   GOARCH=arm64 omlr-capctl build exit=0
+  GOOS=darwin  GOARCH=amd64 omlr-capctl build exit=0
+  GOOS=darwin  GOARCH=arm64 omlr-capctl build exit=0
+  GOOS=windows GOARCH=amd64 omlr-capctl build exit=0
+  GOOS=windows GOARCH=arm64 omlr-capctl build exit=0
+  全模块 GOOS=darwin go vet ./...    exit=0
+  全模块 GOOS=windows go vet ./...   exit=0
+  产物 6/6 存在：go/dist/{linux,darwin,windows}_{amd64,arm64}/olmr-capctl[.exe]
+  （T2.txt §5 有 ls 明细）
+  标签级推论：darwin/windows cell 编译选 fs_mounts_other.go（//go:build !linux，
+  fs_mounts_linux.go 的 syscall.Statfs 路径被排除），六目标构建即风险 9 验证。
+
+## 1. linux（本机实测，arch=x86_64 cell；aarch64 cell 为同规则推导）
+### 1.1 正常 PATH 快照（olmr-capctl capabilities --all --json，20:56 实测）
+  capability        available  reason            备注（实测）
+  gpu               true       -                 nvidia-smi 620.85.02，RTX 4060 Laptop 8188 MiB
+  fs_mounts          true       -                 /proc/mounts，zfs /home（本机为 zfs 系统）
+  compsize           false      missing_binary    宿主未装 compsize（linux 规则放行，纯二进制缺）
+  zfs                true       -                 zfs get compressratio=1.35 used=876872728576
+  ffmpeg             true       -                 n9.1
+  ffprobe            true       -                 n9.1
+  git                true       -                 2.98.0，commit 566c4b4（dirty）
+  chromium           true       -                 /usr/bin/chromium（source=default_path）
+  xz                 true       -                 XZ Utils 5.8.5
+  paddle_worker      true       -                 ocr/config.json 两键非空且文件存在（宿主差异）
+  service_manager    true       -                 systemctl → systemd 263 (263-1-arch)
+### 1.2 stripped-PATH 快照（T2.txt §3，20:56 实测）
+  fs_mounts true（唯一 PATH 无关项）；paddle_worker true（宿主有 paddle 配置，
+  文件存在性探测与 PATH 无关）；其余 9 项 missing_binary。
+  platform-check.sh 以 NEKO_REPO_ROOT=<空目录> 钉宿主差异，断言「linux 下仅
+  fs_mounts 可 available」确定性成立（本机与 CI 宿主一致）。
+### 1.3 linux/arm64 cell（推导）
+  规则表同 1.1/1.2（GOARCH 不分支）；arch 字段 aarch64；编译 exit=0。
+
+## 2. darwin（GOOS 编译期标签推导；arch: amd64→x86_64 / arm64→arm64）
+  快照 os="darwin"（normalizedOS，capabilities.go:91-102）。
+  capability        规则来源                          推导结果（宿主未装该二进制时）
+  gpu               二进制依赖（nvidia-smi）          darwin 无 nvidia-smi → missing_binary
+  fs_mounts         //go:build !linux                 not_supported_platform（编译期排除 syscall.Statfs）
+  compsize          probes.go:88 currentOS()!="linux" not_supported_platform
+  zfs               probes.go:111 仅 win32 禁          规则放行 → 二进制依赖（无 zfs → missing_binary）
+  ffmpeg            二进制依赖                          宿主未装 → missing_binary
+  ffprobe           二进制依赖                          宿主未装 → missing_binary
+  git               二进制依赖                          宿主未装 → missing_binary（CI macos 常预装 git → available）
+  chromium          probes.go:234-240                  无 CHROME_BIN 且非 linux → missing_binary（detail.source=null）
+  xz                二进制依赖                          宿主未装 → missing_binary（macOS 默认带 xz）
+  paddle_worker     非 win32 放行（probes.go:259）     读 RepoRoot/ocr/config.json → 宿主无配置 → missing_binary
+  service_manager   platform.go:26 launchctl/launchd   原生 macOS 有 launchctl → available；stripped PATH → missing_binary
+  测试侧证据：TestPlatformMatrix/darwin、TestChromiumChromeBin/unset_non_linux_missing_binary、
+  TestProbeAllAllFailNoPanic（win32/linux）均以 seam 注入 OS 覆盖（T3.txt §1）。
+
+## 3. windows（GOOS 编译期标签推导；arch: amd64→AMD64 / arm64→arm64 fall-through）
+  快照 os="win32"（normalizedOS：GOOS windows→win32，capabilities.go:93-94；
+  与 Python/schema 的 win32 口径一致，compare_capabilities OS_GO_TO_PY 同表）。
+  capability        规则来源                          推导结果
+  gpu               二进制依赖                          Windows 无 nvidia-smi 路径约定 → missing_binary
+  fs_mounts         //go:build !linux                 not_supported_platform
+  compsize          probes.go:88                       not_supported_platform
+  zfs               probes.go:111 osName=="win32"      not_supported_platform
+  ffmpeg            二进制依赖                          宿主未装 → missing_binary
+  ffprobe           二进制依赖                          宿主未装 → missing_binary
+  git               二进制依赖                          宿主未装 → missing_binary（CI windows 常预装 git → available）
+  chromium          probes.go:234-240                  无 CHROME_BIN 且非 linux → missing_binary
+  xz                二进制依赖                          宿主未装 → missing_binary
+  paddle_worker     probes.go:259 osName=="win32"      not_supported_platform
+  service_manager   platform.go:27 schtasks/schtasks   原生 Windows 有 schtasks → available；stripped PATH → missing_binary
+  A7/Q4 口径：windows 两 cell 为 best-effort（CI continue-on-error，仅交叉编译
+  + 原生 cell 测试，不阻断流水线）。
+
+## 4. 推导方法与局限
+- 推导输入：六目标 go build/go vet exit=0（编译期标签正确）+ precheck/探针
+  源码规则表（probes.go:88/111/234-240/259，platform.go:24-28，
+  capabilities.go:91-102/249-292，fs_mounts_other.go build tag）+
+  GOARCH 零分支 grep 证据。
+- 局限：darwin/windows 运行时 available 值随宿主安装状态变化，本矩阵只给
+  「规则 + 典型宿主缺二进制时的 reason」；数值级 available 对拍由 CI 原生
+  cell 的 compare_capabilities --check（仅 linux-amd64 cell）与各 cell
+  stripped-PATH 冒烟承担。

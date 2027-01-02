@@ -1,0 +1,99 @@
+# T3 evidence — capabilities 单测 + schema 形状 + Python↔Go 对拍
+# regenerated 2027-01-02T20:56+08:00 (P2.4 T5)  HEAD: 566c4b4
+# T3 原始实现验收在 commit 3872424；本文件为 T5 时点重新采集。
+
+## 1. cd go && go test ./internal/capabilities/... -count=1 -v
+exit=0
+=== RUN   TestCapabilityKeySetMatchesSchema
+--- PASS: TestCapabilityKeySetMatchesSchema (0.00s)
+=== RUN   TestSchemaShape
+--- PASS: TestSchemaShape (0.00s)
+=== RUN   TestReasonInvariant
+--- PASS: TestReasonInvariant (0.00s)
+=== RUN   TestProbeUnknownIsProbeFailed
+--- PASS: TestProbeUnknownIsProbeFailed (0.00s)
+=== RUN   TestRunCommandSeamMapping
+=== RUN   TestRunCommandSeamMapping/missing_binary_err_not_found
+=== RUN   TestRunCommandSeamMapping/missing_binary_os_not_exist
+=== RUN   TestRunCommandSeamMapping/timeout_deadline_exceeded
+=== RUN   TestRunCommandSeamMapping/other_error_probe_failed
+=== RUN   TestRunCommandSeamMapping/nonzero_exit_truncates_stdout
+=== RUN   TestRunCommandSeamMapping/unparseable_nvidia_smi_is_parse_error
+=== RUN   TestRunCommandSeamMapping/panicking_run_command_is_recovered
+=== RUN   TestRunCommandSeamMapping/panicking_probe_is_recovered
+--- PASS: TestRunCommandSeamMapping (0.00s)
+    --- PASS: TestRunCommandSeamMapping/missing_binary_err_not_found (0.00s)
+    --- PASS: TestRunCommandSeamMapping/missing_binary_os_not_exist (0.00s)
+    --- PASS: TestRunCommandSeamMapping/timeout_deadline_exceeded (0.00s)
+    --- PASS: TestRunCommandSeamMapping/other_error_probe_failed (0.00s)
+    --- PASS: TestRunCommandSeamMapping/nonzero_exit_truncates_stdout (0.00s)
+    --- PASS: TestRunCommandSeamMapping/unparseable_nvidia_smi_is_parse_error (0.00s)
+    --- PASS: TestRunCommandSeamMapping/panicking_run_command_is_recovered (0.00s)
+    --- PASS: TestRunCommandSeamMapping/panicking_probe_is_recovered (0.00s)
+=== RUN   TestPlatformMatrix
+=== RUN   TestPlatformMatrix/darwin
+=== RUN   TestPlatformMatrix/win32
+--- PASS: TestPlatformMatrix (0.00s)
+    --- PASS: TestPlatformMatrix/darwin (0.00s)
+    --- PASS: TestPlatformMatrix/win32 (0.00s)
+=== RUN   TestTTLAndClearCache
+--- PASS: TestTTLAndClearCache (0.00s)
+=== RUN   TestChromiumChromeBin
+=== RUN   TestChromiumChromeBin/env_chrome_bin
+=== RUN   TestChromiumChromeBin/unset_non_linux_missing_binary
+=== RUN   TestChromiumChromeBin/linux_default_path
+--- PASS: TestChromiumChromeBin (0.00s)
+    --- PASS: TestChromiumChromeBin/env_chrome_bin (0.00s)
+    --- PASS: TestChromiumChromeBin/unset_non_linux_missing_binary (0.00s)
+    --- PASS: TestChromiumChromeBin/linux_default_path (0.00s)
+=== RUN   TestProbeAllAllFailNoPanic
+=== RUN   TestProbeAllAllFailNoPanic/win32_all_unavailable
+=== RUN   TestProbeAllAllFailNoPanic/linux_fs_mounts_is_the_only_allowed_available
+--- PASS: TestProbeAllAllFailNoPanic (0.00s)
+    --- PASS: TestProbeAllAllFailNoPanic/win32_all_unavailable (0.00s)
+    --- PASS: TestProbeAllAllFailNoPanic/linux_fs_mounts_is_the_only_allowed_available (0.00s)
+=== RUN   TestPaddleWorkerRepoRootInjection
+=== RUN   TestPaddleWorkerRepoRootInjection/ok_with_files
+=== RUN   TestPaddleWorkerRepoRootInjection/missing_keys
+=== RUN   TestPaddleWorkerRepoRootInjection/missing_config_file
+=== RUN   TestPaddleWorkerRepoRootInjection/non_object_config_is_parse_error
+=== RUN   TestPaddleWorkerRepoRootInjection/win32_not_supported_platform
+--- PASS: TestPaddleWorkerRepoRootInjection (0.00s)
+    --- PASS: TestPaddleWorkerRepoRootInjection/ok_with_files (0.00s)
+    --- PASS: TestPaddleWorkerRepoRootInjection/missing_keys (0.00s)
+    --- PASS: TestPaddleWorkerRepoRootInjection/missing_config_file (0.00s)
+    --- PASS: TestPaddleWorkerRepoRootInjection/non_object_config_is_parse_error (0.00s)
+    --- PASS: TestPaddleWorkerRepoRootInjection/win32_not_supported_platform (0.00s)
+=== RUN   TestProbeAllSmoke
+--- PASS: TestProbeAllSmoke (0.00s)
+=== RUN   TestProbeTTLAndClearCacheSmoke
+--- PASS: TestProbeTTLAndClearCacheSmoke (0.00s)
+=== RUN   TestRunCmdSmoke
+--- PASS: TestRunCmdSmoke (0.00s)
+PASS
+ok  	neko-olmr/go/internal/capabilities	0.007s
+（10 个顶层测试 + 19 个子测试，全部 PASS；≥10 达标）
+
+## 2. ~/.venvs/neko-test/bin/python tools/compare_capabilities.py --check
+run1: exit=0
+compare_capabilities OK
+run2（间隔 ≥1s，与 run1 逐字节一致）: exit=0
+compare_capabilities OK
+（stripped PATH 下 Python probe_all() ↔ Go omlr-capctl 快照：形状/键集/
+reason/归一化 arch/os 全部一致；只比形状与 reason，不比 available 数值）
+
+## 3. 4 个 Python 能力测试文件（零回归）
+cmd: ~/.venvs/neko-test/bin/python -m pytest tests/test_capabilities.py tests/test_capabilities_integration.py tests/test_platform_capabilities.py tests/test_platform_templates.py -q
+exit=0
+................................................                         [100%]
+=============================== warnings summary ===============================
+../../.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1:
+StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is
+deprecated; install `httpx2` instead.
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+48 passed, 1 warning in 1.32s
+（warning 为 fastapi testclient 既有弃用提示，与本计划无关）
+
+## 4. 结论
+T3 三条验收全部复现：capabilities 测试全绿（exit=0）、对拍
+compare_capabilities OK（exit=0）、Python 4 文件 48 passed（exit=0）。
