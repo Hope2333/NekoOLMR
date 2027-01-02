@@ -1,0 +1,92 @@
+F1 Plan compliance — 2027-01-02 21:34 +08:00（go-platform-ci P2.4，重派终验，从头重跑）
+repo: ~/Projects/NekoOLMR · HEAD d886c03 · 工作树既有 M gateway/registry.json（未触碰，未 add，未 stash）
+    （运行期间另出现他人未提交 M rust/crates/olmr-gateway/src/lib.rs，非本任务，未触碰）
+<T1前> = b981cbb = 14f7ce2^（14f7ce2 是含 P2.4 T1 的提交，其父 b981cbb）
+  依据：git log --oneline -- go/PLATFORM.md go/internal/capabilities go/ci/go-platform-job.yml
+    566c4b4 ci(draft): go-platform job + go-net 显式 include 矩阵草稿（P2.4 T4；ci.yml 由主代理合并）
+    3872424 test(go): capabilities 单测 + schema 形状 + Python↔Go 对拍（P2.4 T3）
+    df8c334 feat(go): omlr-capctl CLI + platform-check 门禁脚本 + PLATFORM.md（P2.4 T2）
+    14f7ce2 feat(rust,go): P1.2 T5 …；P1.4 T1 …；P2.3 T4 …；P2.4 T1 capabilities   <-- T1 实现（多计划合并提交）
+  注：14f7ce2 是 P1.2 T5 + P1.4 T1 + P2.3 T4 + P2.4 T1 的多计划合并提交，因此 <T1前>..HEAD 区间
+  混入大量兄弟计划提交（P1.2/P1.3/P1.4/P2.2 T5/P2.3 T5/nekomo-go-fork），严格按区间 diff 无法 ⊆ 白名单。
+
+== 1) git diff --name-only b981cbb..HEAD | wc -l
+exit=0 -> 143 个文件
+白名单内 21 · 白名单外 122（分类脚本：按 §4 P2.4 自身文件集对照）
+
+== 2) 白名单外清单（122）
+P2.4 自身 1 个：
+  go/internal/platform/arch_test.go   （T1 新增单测；计划白名单字面只列 go/internal/platform/arch.go）
+兄弟计划 121 个：
+  .omo/evidence/{go-process-supervisor,go-registry-api,nekomo-go-fork,rust-policy-retry,rust-proxy-streaming}/*
+  .omo/plans/{go-process-supervisor,go-registry-api,nekomo-go-fork,rust-dialects,rust-policy-retry,rust-proxy-streaming}.md
+  go/internal/{about,bluegraph,blueprints,catalog,configapi,ctrlapi,webui}/*
+  go/cmd/olmr-gateway/main.go · go/scripts/{build.sh,sync-webui.sh} · go/{.gitignore,BUILD.md}
+  contracts/conformance/README.md · rust/**（DEPS.md、README.md、scripts/check.sh、src/*.rs、tests/*.rs）
+结论：严格口径「<T1前>..HEAD 全部 ⊆ 白名单」**不成立**——122 个白名单外文件中 121 个来自兄弟计划提交，
+  唯一 P2.4 自身偏差是 arch_test.go（非禁止路径，不影响运行时）。
+
+== 3) 禁止路径 diff：git diff --name-only b981cbb..HEAD -- gateway/ net/ ocr/ contracts/ deploy/ rust/ go/scripts/build.sh go/README.md go/cmd/olmr-netctl/
+exit=0（有输出，非空）· 逐路径计数：
+  gateway/ : 0   net/ : 0   ocr/ : 0   deploy/ : 0   go/README.md : 0   go/cmd/olmr-netctl/ : 0
+  contracts/ : 1   rust/ : 33   go/scripts/build.sh : 1
+归因（git log --oneline b981cbb..HEAD -- <path>）：
+  contracts/conformance/README.md <- 14f7ce2（P1.2 T5）+ 9ee67e2（P1.4 T5）
+  go/scripts/build.sh            <- d07dfd3（P2.3 T5）
+  rust/*                         <- 14f7ce2/bdf3728/d420a10/5cd9e91/9ee67e2/7ab86ac/00795d3/d886c03（P1.2–P1.4）
+  gateway/registry.json 未出现在任何 commit diff（工作树既有 M，未触碰；git diff --stat 仍为 153+/154-）
+结论：禁止路径区间 diff 非空，但**全部**来自兄弟计划提交；P2.4 自身文件集与禁止路径交集为空（脚本断言 p24_own in forbidden: []）。
+
+== 4) P2.4 自身提交逐 commit 文件清单（git show --name-only）
+exit=0
+14f7ce2（P2.4 T1 子集，9 项）:
+  .omo/evidence/go-platform-ci/T1.txt
+  .omo/plans/go-platform-ci.md
+  go/internal/capabilities/{capabilities.go,fs_mounts_linux.go,fs_mounts_other.go,probes.go,smoke_test.go}
+  go/internal/platform/arch.go
+  go/internal/platform/arch_test.go          <-- 白名单外（测试文件）
+df8c334（T2）: .omo/plans/go-platform-ci.md, go/PLATFORM.md, go/cmd/olmr-capctl/main.go, go/scripts/platform-check.sh -> ⊆ 白名单
+3872424（T3）: .omo/plans/go-platform-ci.md, go/internal/capabilities/capabilities_test.go, tools/compare_capabilities.py -> ⊆ 白名单
+566c4b4（T4 草稿）: .omo/evidence/go-platform-ci/T4.txt, .omo/plans/go-platform-ci.md, go/ci/go-net-job.yml, go/ci/go-platform-job.yml -> ⊆ 白名单
+7fc43ee（T5）: .omo/evidence/go-platform-ci/{README,T2,T3,T5-matrix}.txt, .omo/plans/go-platform-ci.md -> ⊆ 白名单
+1489e44（T4 合并）: .github/workflows/ci.yml（仅此 1 文件）
+结论：P2.4 自身改动全部落在白名单内，除 arch_test.go（计划白名单只写 arch.go）。
+
+== 5) ci.yml 合并提交 1489e44
+exit=0
+git show --stat --oneline 1489e44:
+  1489e44 ci: go-platform job + go-net 显式 include 矩阵（P2.4 T4）
+   .github/workflows/ci.yml | 138 +++++++++++++++++++++++++++++++++++++++++++++--
+  1 file changed, 134 insertions(+), 4 deletions(-)
+hunk 概览：
+  @@ -125,13 +125,41 @@   go-net 矩阵块替换（os×goarch -> 显式 include 6 cell）
+  @@ -149,7 +177,7 @@     go-net go test 条件 matrix.goarch=='amd64' -> matrix.run_tests==true
+  @@ -177,3 +205,105 @@   文件尾追加 go-platform job
+  新增 job 键：+  go-platform:
+注：b981cbb..HEAD 内 ci.yml 另被 d07dfd3（P2.3 T5，兄弟计划）改过，不属 1489e44。
+yaml 校验（~/.venvs/neko-test/bin/python）：
+  set(d["jobs"]) == {"ci","platform-capabilities","rust-skeleton","go-net","go-platform"} -> yaml 5 jobs OK
+
+== 6) 计划勾选状态
+exit=0
+grep -c '^- \[x\]' .omo/plans/go-platform-ci.md -> 5（T1–T5 全 [x]）
+grep -c '^- \[ \]' .omo/plans/go-platform-ci.md -> 3（仅 F1/F2/F3 三行：:200/:202/:204）
+结论：符合「除 F1–F3 自身外应为 0」；F 未勾（本任务禁止改计划文件）。
+
+== 7) 每 todo 实现 commit + 证据 T*.txt
+exit=0
+T1 <- 14f7ce2  + .omo/evidence/go-platform-ci/T1.txt
+T2 <- df8c334  + T2.txt
+T3 <- 3872424  + T3.txt
+T4 <- 566c4b4 + 1489e44 + T4.txt
+T5 <- 7fc43ee  + T5-matrix.txt（+ README.md）
+ls .omo/evidence/go-platform-ci/T*.txt -> T1.txt T2.txt T3.txt T4.txt T5-matrix.txt（5 个）
+
+== 结论
+- F1 严格验收（<T1前>..HEAD ⊆ 白名单 且 禁止路径 diff 为空）：**不通过（按字面口径）**。
+  原因不是 P2.4 越界，而是历史结构：T1 落在多计划合并提交 14f7ce2，区间内混入 7 个兄弟计划提交
+  （121 个白名单外文件、35 个禁止路径文件，归因见 §2/§3）。
+- F1 按 P2.4 自身提交口径：**通过，带 1 项白名单偏差**——go/internal/platform/arch_test.go（T1 单测，
+  不在计划白名单字面 `go/internal/platform/arch.go` 内；不属禁止路径，不影响运行时）。
+- 禁止路径中 gateway/ net/ ocr/ deploy/ go/README.md go/cmd/olmr-netctl/ 均为 0；gateway/registry.json 未入任何 commit diff。
+- 计划勾选 5 done / 3 open（仅 F1–F3）；每 todo 有实现 commit + 证据 T*.txt。

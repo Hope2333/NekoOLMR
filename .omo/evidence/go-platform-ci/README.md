@@ -13,6 +13,9 @@
 | `T3.txt` | capabilities `-v` 测试（10 顶层+19 子全 PASS）、compare_capabilities --check ×2、pytest 4 文件 48 passed | T5 重采 |
 | `T4.txt` | 两 CI 草稿 grep 断言、ci.yml 合并说明、build 命令逐字一致、yaml 解析、rust-skeleton 审计 | 保留 |
 | `T5-matrix.txt` | 3 OS × 2 arch 能力矩阵：linux 本机实测 + GOOS 编译期标签推导 darwin/windows 规则表 | T5 新增 |
+| `F1-plan-compliance.txt` | 终验 F1（HEAD d886c03 重跑）：T1前=b981cbb、白名单 21/143、122 白名单外（121 兄弟计划+arch_test.go）、禁止路径 diff 归因、勾选 5[x]/3[ ]、P2.4 逐 commit、ci.yml 1489e44 两 job | F1 终验（重派） |
+| `F2-final-gates.txt` | 终验 F2（HEAD d886c03 重跑）：干净副本 gofmt/vet/test/build、platform-check、6 产物、compare×2、pytest 48、确定性、依赖 2≤3、PASS 13≥10 | F2 终验（重派） |
+| `F3-safety-boundary.txt` | 终验 F3（HEAD d886c03 重跑）：服务调用/测试写入/registry/网络/ci 草稿/yaml 5 job/回滚演练（HEAD 既有 test_contract_export 失败对照） | F3 终验（重派） |
 
 ## 2. 全量回归（命令 + 退出码 + 结论）
 

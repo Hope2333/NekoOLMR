@@ -1,0 +1,87 @@
+F3 Safety & boundary audit — 2027-01-02 21:34 +08:00（go-platform-ci P2.4，重派终验，从头重跑）
+repo: ~/Projects/NekoOLMR · HEAD d886c03 · 主工作树既有 M gateway/registry.json 未触碰
+（运行期间另出现他人 M rust/crates/olmr-gateway/src/lib.rs，非本任务，未触碰）
+
+== 1) 无真实服务调用：grep -rnE 'systemctl|launchctl|schtasks' go/internal/capabilities/
+exit=0 · 仅 1 处命中：
+  go/internal/capabilities/capabilities.go:114:	"service_manager": "systemctl",   （binaries map，仅用于 LookPath 预检）
+核查：
+  go/internal/capabilities/*.go（非测试）中 \b(start|stop|restart|enable|disable)\b -> 空（exit=1）
+  实际执行点：go/internal/capabilities/probes.go:307
+    execCommand("service_manager", []string{binary, "--version"}, 3000*time.Millisecond)
+  binary 来自 platform.ServiceManager()（linux systemctl / darwin launchctl / windows schtasks）
+  唯一 argv = <binary> --version（只读版本查询，等价 Python _probe_service_manager）；无 start/stop/enable/restart 等变更操作。
+结论：符合「仅消费处、不执行服务操作」（版本查询只读，不是服务调用）。
+
+== 2) go/ci/*.yml 无 secrets
+grep -nE 'secrets|\$\{\{ *secrets' go/ci/*.yml -> exit=1（无匹配）
+
+== 3) windows cell continue-on-error
+grep -n 'continue-on-error' go/ci/*.yml：
+  go/ci/go-net-job.yml:11: 注释「windows 允许 continue-on-error」
+  go/ci/go-net-job.yml:61:  continue-on-error: ${{ matrix.os == 'windows-latest' }}
+  go/ci/go-platform-job.yml:10: 注释「windows cell continue-on-error（A7 best-effort）」
+  go/ci/go-platform-job.yml:65: continue-on-error: ${{ matrix.os == 'windows-latest' }}
+两草稿 yaml.safe_load 均成功：go-platform-job.yml keys=['go-platform']；go-net-job.yml keys=['go-net']
+
+== 4) ci.yml yaml 5 jobs（~/.venvs/neko-test/bin/python）
+python -c 'import yaml; d=yaml.safe_load(open(".github/workflows/ci.yml")); assert set(d["jobs"])=={"ci","platform-capabilities","rust-skeleton","go-net","go-platform"}; print("yaml 5 jobs OK")'
+exit=0 · 输出: yaml 5 jobs OK
+git show --stat 1489e44 仅改 .github/workflows/ci.yml 1 文件（134+/4-）；3 个 hunk（go-net 矩阵/条件 + 追加 go-platform）。
+
+== 5) 测试不写仓库内文件（只用 t.TempDir()）
+grep -nE 'os\.WriteFile|os\.Create|ioutil\.WriteFile|os\.Mkdir' go/internal/capabilities/*_test.go：
+  capabilities_test.go:515  WriteFile(exe)   exe 位于 t.TempDir()
+  capabilities_test.go:634  MkdirAll(filepath.Join(root,"ocr"))   root=t.TempDir()
+  capabilities_test.go:639  WriteFile(py)    root 下
+  capabilities_test.go:642  WriteFile(worker) root 下
+  capabilities_test.go:694  WriteFile(root/ocr/config.json)
+  capabilities_test.go:721  WriteFile(root/ocr/config.json)
+  smoke_test.go:11  t.Setenv("PATH", t.TempDir())
+结论：所有写入路径均在 t.TempDir() 下，不写仓库内文件。
+
+== 6) 不触碰 ~/.local/share/neko-olmr/
+grep -rn '\.local/share' go/internal/capabilities/ go/cmd/olmr-capctl/ tools/compare_capabilities.py -> exit=1（无匹配）
+
+== 7) 不修改生产 registry
+grep -rn 'registry\.json' go/internal/capabilities/ go/cmd/olmr-capctl/ tools/compare_capabilities.py -> exit=1（无匹配）
+git diff --name-only b981cbb..HEAD -- gateway/registry.json -> 空（P2.4 未入任何 commit diff）
+主工作树既有 M gateway/registry.json 全程未动（git diff --stat 仍为 153+/154-）。
+
+== 8) compare_capabilities.py 无网络
+grep -nE 'requests|urllib|http\.|socket|httpx|aiohttp|urllib3' tools/compare_capabilities.py -> exit=1（无匹配）
+imports：argparse, json, os, platform, subprocess, sys, tempfile, pathlib.Path（全 stdlib；只经 subprocess 调 Python/Go 二进制）
+
+== 9) .omo/evidence/go-platform-ci/README.md 存在且含回滚说明
+ls -> 存在；grep -n '回滚' -> :18（索引行）、:71「## 6. 回滚说明（F3 口径）」、:76 回滚命令
+内容：git revert <T1..T5 commits>（或删上述路径 + git checkout 4845c05 -- .github/workflows/ci.yml go/ci/go-net-job.yml）
+
+== 10) 回滚演练（/tmp 克隆副本内，未触碰主工作树）
+git clone --no-hardlinks ~/Projects/NekoOLMR /tmp/gp-rollback-132218（HEAD d886c03）
+  git revert --no-commit 1489e44 7fc43ee 566c4b4 3872424 df8c334 -> exit=0（无冲突）
+  rm -rf go/internal/capabilities go/internal/platform/arch.go go/internal/platform/arch_test.go
+  git checkout 566c4b4^ -- go/ci/go-net-job.yml
+  回滚态 vs HEAD 的 P2.4 路径 diff 仅含 P2.4 新增/改写路径（capabilities/*、cmd/olmr-capctl、platform-check.sh、
+  PLATFORM.md、go/ci/*、compare_capabilities.py、ci.yml、arch*.go），证明已完全回退。
+  bash tools/check.sh -> exit=1：
+    PASS  py_compile (gateway/ ocr/ net/ pvl/ oxr-serving/ tools/)
+    FAIL  pytest tests/          -> 1 failed, 1557 passed, 4 skipped, 1 warning in 97.08s
+    PASS  bun test tests/ui/
+    PASS  webui JS 语法门 (bun Transpiler)
+    PASS  ui-audit (http://127.0.0.1:8100)  AUDIT OK（213 检查）
+  唯一 FAIL = tests/test_contract_export.py::test_check_exit_zero：
+    [check] 漂移 5 项：contracts/fixtures（manifest.json / ui_models.json / ui_overview.json / ui_providers.json / v1_models.json）
+    AssertionError tests/test_contract_export.py:77 assert 1 == 0
+  对照：未回滚 HEAD 全新克隆 /tmp/gp-headclone-132218（HEAD d886c03）：
+    bash tools/check.sh -> exit=1 · 汇总逐项相同，pytest 同样 1 failed, 1557 passed, 4 skipped in 101.93s，
+    唯一失败用例完全相同（tests/test_contract_export.py::test_check_exit_zero）。
+  结论：该失败为 HEAD 既有问题（committed registry/fixtures 漂移，P2.4 未改 gateway/ 与 contracts/），
+  回滚后 Python 侧无新增回归（回滚态与 HEAD 态结果逐项一致）。
+
+== 结论
+F3 全部验收项符合：
+- 服务管理器相关 grep 仅 1 处（binaries map 字符串），无 start/stop/restart 等真实服务操作，仅 <binary> --version 只读查询；
+- 测试只写 t.TempDir()；不碰 ~/.local/share/neko-olmr/；不改生产 registry；compare_capabilities.py 无网络；
+- go/ci/*.yml 无 secrets、windows cell continue-on-error（:61/:65）；两草稿 yaml 可解析；
+- ci.yml yaml 5 jobs OK，1489e44 仅两 job 变更；README 含回滚说明；
+- 回滚演练：回滚态 tools/check.sh 唯一 FAIL 为 HEAD 既有 test_contract_export 失败（未回滚 HEAD 同样失败），P2.4 无回归。

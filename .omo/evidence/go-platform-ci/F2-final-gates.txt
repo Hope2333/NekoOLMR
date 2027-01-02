@@ -1,0 +1,85 @@
+F2 Final gates — 2027-01-02 21:34 +08:00（go-platform-ci P2.4，重派终验，从头重跑）
+干净工作区 = git archive HEAD | tar -x -C /tmp/gp-clean-123427（HEAD d886c03；主工作树未 stash/checkout）
+本机：linux/amd64 x86_64 · go1.27.5-X:nodwarf5 · python ~/.venvs/neko-test (3.14)
+全部命令在 /tmp/gp-clean-123427 副本内执行（除非另注）。
+
+== 1) gofmt -l .
+cwd=<clean>/go
+exit=0 · 输出为空（无未格式化文件）
+
+== 2) go vet ./...
+cwd=<clean>/go
+exit=0 · 无输出
+
+== 3) go test ./... -count=1
+cwd=<clean>/go
+exit=0 · 33 个 internal 包 ok + 4 个 cmd [no test files]（neko-olmr/go、cmd/{olmr-capctl,olmr-gateway,olmr-netctl}），0 FAIL
+
+== 4) CGO_ENABLED=0 go build ./...
+cwd=<clean>/go
+exit=0 · 无输出
+
+== 5) go list -m all | tail -n +2 | wc -l
+exit=0 -> 2（neko-olmr/go 主模块 + gopkg.in/check.v1 v0.0.0-… + gopkg.in/yaml.v3 v3.0.1；tail 后 2 行）
+结论：2 <= 3 通过（第三方仅 yaml.v3；check.v1 为 yaml.v3 的 indirect 测试依赖）
+
+== 6) grep -rn 'import "C"' go/
+exit=1（无匹配）→ 无 CGO
+
+== 7) sh go/scripts/platform-check.sh（副本根目录；已 chmod +x）
+exit=0 · 关键行：
+  gofmt ok
+  go vet ok
+  go test ok（33 包 ok）
+  6 targets x 2 binaries ok
+  stripped-PATH degradation ok
+  compare_capabilities OK
+  PLATFORM CHECK OK
+
+== 8) 六目标 omlr-capctl 产物 ls
+exit=0
+  go/dist/darwin_amd64/olmr-capctl
+  go/dist/darwin_arm64/olmr-capctl
+  go/dist/linux_amd64/olmr-capctl
+  go/dist/linux_arm64/olmr-capctl
+  go/dist/windows_amd64/olmr-capctl.exe
+  go/dist/windows_arm64/olmr-capctl.exe
+count=6（windows 为 .exe）
+大小：darwin_amd64 3003104 · darwin_arm64 2836786 · linux_amd64 3035296 · linux_arm64 2949280 ·
+      windows_amd64 3128832 · windows_arm64 2894336
+结论：6/6 存在。
+
+== 9) tools/compare_capabilities.py --check（--go-bin 指副本产物）
+~/.venvs/neko-test/bin/python tools/compare_capabilities.py --check --go-bin <clean>/go/dist/linux_amd64/olmr-capctl
+run1 exit=0 · 输出: compare_capabilities OK
+run2 exit=0 · 输出: compare_capabilities OK（间隔 1s）
+两次输出逐字节一致。
+
+== 10) pytest 4 个能力测试文件 -q（副本路径）
+~/.venvs/neko-test/bin/python -m pytest tests/test_capabilities.py tests/test_capabilities_integration.py tests/test_platform_capabilities.py tests/test_platform_templates.py -q
+exit=0 · 48 passed, 1 warning（fastapi/testclient 既有 StarletteDeprecationWarning，与本计划无关）
+
+== 11) python3 -c 'import gateway.capabilities'
+cwd=<clean>
+exit=0 · 输出: import gateway.capabilities OK
+
+== 12) 确定性：olmr-capctl capabilities --all --json 跑两遍（间隔 1s）
+run1 exit=0, run2 exit=0
+projected（schema_version + platform + 每能力 {available,reason}）相等: True（n_caps=11）
+full JSON 相等: True · differing caps: []
+结论：本次两次完整输出逐字节一致（含 detail）；无漂移字段。
+
+== 13) 确定性：go test ./... -count=1 跑两遍（摘要去计时）
+run1 exit=0, run2 exit=0
+sed -E 's/[0-9]+(\.[0-9]+)?s$//' 归一化后 diff -> exit=0（包集合/ok 状态逐行一致；仅排除每包耗时）
+
+== 14) go test ./internal/capabilities/... -count=1 -v | grep -c '^--- PASS'
+exit=0 -> 13（'--- FAIL' 计数 = 0）
+结论：13 >= 10 通过。
+
+== 结论
+F2 全部验收项通过：核心四命令 exit=0；platform-check.sh 末行 PLATFORM CHECK OK；
+6 个 omlr-capctl 产物存在；compare_capabilities --check 两次一致；
+pytest 48 passed；import gateway.capabilities OK；依赖 2<=3；无 import "C"；capabilities PASS 13>=10；
+确定性字段两次一致（本次 capctl 完整 JSON 亦逐字节一致）。
+未验证项：无（所有命令均在 /tmp 干净副本实跑并记录 exit）。
