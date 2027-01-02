@@ -123,7 +123,7 @@ draft 已定前提（本计划直接消费，不再重问）：D4 平台抽象+�
 
 ### Wave 3 — 能力探测测试 + Python 对拍 + schema 形状（依赖 T1、T2）
 
-- [ ] 3. 能力探测单测、契约形状测试、`tools/compare_capabilities.py` Python↔Go 对拍
+- [x] 3. 能力探测单测、契约形状测试、`tools/compare_capabilities.py` Python↔Go 对拍
   - What to do:
     - 新增 `go/internal/capabilities/capabilities_test.go`（表驱动，seam 注入，**不写 shell 假二进制**——Windows 无 sh）：
       1. 键集合 == `contracts/capabilities/capabilities.schema.json` 的 `capabilities.required`（11）；
