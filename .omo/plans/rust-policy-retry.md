@@ -129,7 +129,7 @@ P1.1 `rust-gateway-skeleton` 已把 Rust 只读面落地（`/health`、`/`、`/v
 
 ### Wave 2 — 本地限流桶 + cooldown + 持久化（纯逻辑 + 文件状态，无新依赖）
 
-- [ ] 2. `src/limits.rs`：`RateLimited`/`Lease`/`Bucket`/`LimitManager` + 单测
+- [x] 2. `src/limits.rs`：`RateLimited`/`Lease`/`Bucket`/`LimitManager` + 单测
   - What to do:
     - 新建 `rust/crates/olmr-gateway/src/limits.rs`（对齐 `gateway/limits.py` 全文）：
       - 常量：`pub const WINDOW_S: f64 = 60.0;`、`pub const PERSIST_THROTTLE_S: f64 = 5.0;`；`pub fn default_state_path() -> PathBuf`（`GATEWAY_LIMITS_STATE` 环境变量覆盖，否则 `$HOME/.local/share/neko-olmr/gateway/limits.json`）。

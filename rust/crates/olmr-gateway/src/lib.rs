@@ -10,6 +10,7 @@ pub mod cli;
 pub mod errors;
 pub mod etag;
 pub mod gzip;
+pub mod limits;
 pub mod model_card;
 pub mod overview;
 pub mod policy;
