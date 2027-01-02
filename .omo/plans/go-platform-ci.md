@@ -149,7 +149,7 @@ draft 已定前提（本计划直接消费，不再重问）：D4 平台抽象+�
 
 ### Wave 4 — CI 草稿（新 `go-platform` job + 扩展 `go-net` 矩阵）（依赖 T2、T3）
 
-- [ ] 4. `go/ci/go-platform-job.yml` + 改写 `go/ci/go-net-job.yml` + 主代理合并说明
+- [x] 4. `go/ci/go-platform-job.yml` + 改写 `go/ci/go-net-job.yml` + 主代理合并说明
   - What to do:
     - 新增 `go/ci/go-platform-job.yml`（DRAFT 注释头，同 `go/ci/go-net-job.yml` 风格）：job 名 `go-platform`；`strategy.fail-fast: false`；**显式 include** 矩阵（6 cell）：
       | cell | os | goarch | 构建目标 | 运行测试 |

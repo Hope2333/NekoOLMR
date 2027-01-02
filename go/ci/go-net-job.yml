@@ -1,24 +1,67 @@
-# DRAFT — 合并到 .github/workflows/ci.yml 的 `jobs:` 下（与 ci / platform-capabilities 并列）。
-# 本文件只是草稿，CI 不会读取；主代理负责把下面 `go-net:` 整段粘贴进 ci.yml（去掉本注释块）。
-# 依据：.omo/plans/go-net-port.md T5「go vet ./...、go test ./... -count=1、CGO_ENABLED=0 go build ./...、
-# 六目标交叉编译产物存在性断言、go list -m all 第三方依赖 <= 3」。
+# DRAFT — 合并到 .github/workflows/ci.yml 的 `jobs:` 下（与 ci / platform-capabilities / rust-skeleton 并列）。
+# 本文件只是草稿，CI 不会读取；主代理负责把下面 `go-net:` 整段替换 ci.yml 现有 `go-net:` 整段（去掉本注释块）。
+# 依据：.omo/plans/go-net-port.md T5 + .omo/plans/go-platform-ci.md T4（矩阵改显式 include，测试跑在原生架构 cell）。
 #
 # 设计说明：
-# - matrix 是 os x goarch；测试只在原生架构跑（amd64 单元，runner 自身架构原生执行，不设 GOARCH），
-#   arm64 单元只做 GOOS/GOARCH 交叉编译 + 产物存在性断言。
+# - matrix 是显式 include 6-cell（同 rust-skeleton 风格）：ubuntu-latest/linux/amd64、ubuntu-latest/linux/arm64、
+#   macos-13/darwin/amd64、macos-14/darwin/arm64、windows-latest/windows/amd64、windows-latest/windows/arm64。
+#   删除旧 `matrix.goarch == 'amd64'` 的误导条件（macos-latest 实为 arm64 runner，标签与真实架构不符）；
+#   测试改为 `if: matrix.run_tests == true`，在原生架构 cell 上跑。
+# - 保留 P2.3 已合入的 sync-webui 与六目标循环中的 omlr-gateway 构建行（HEAD 已含）。
 # - windows 允许 continue-on-error（与现有 ci.yml 对 Windows 的宽松口径一致）。
 # - 交叉编译用 shell: bash（Git Bash on windows-latest）。
+#
+# 合并说明（主代理唯一执行；本计划不直接改 ci.yml）：
+# 1. 确认 `git rev-parse --short HEAD` 与 P2.3 是否已改 ci.yml（go-registry-api 会在六目标循环加 omlr-gateway 一行）
+#    ——串行合并：若 P2.3 已合入，保留其 omlr-gateway 构建行，只替换 go-net 矩阵块。
+# 2. 备份：`git show HEAD:.github/workflows/ci.yml > /tmp/ci.yml.bak-$(date +%s)`。
+# 3. 按行替换 ci.yml 现有 `go-net:` 整段（`go-net:` 至文件尾，旧行号 129-174）为本草稿去掉注释头后的内容；
+#    同时把 go/ci/go-platform-job.yml 去掉注释头的 go-platform job 段追加到文件尾。
+# 4. 校验：`python3 -c 'import yaml,sys; d=yaml.safe_load(open(".github/workflows/ci.yml")); assert set(d["jobs"])=={"ci","platform-capabilities","rust-skeleton","go-net","go-platform"}; print("ci.yml jobs OK")'`
+#    （无 yaml 时用 `grep -c '^  [a-z].*:$'` 辅助）；`git diff -- .github/workflows/ci.yml` 只含 go-net / go-platform 两 job 变更。
+# 5. 提交（主代理）：`ci: go-platform job + go-net 显式 include 矩阵（P2.4 T4）`。
+# 6. 回滚：`git checkout <合并前commit> -- .github/workflows/ci.yml`（或 `git revert` 合并 commit）。
 
 go-net:
   strategy:
     fail-fast: false
     matrix:
-      os: [ubuntu-latest, macos-latest, windows-latest]
-      goarch: [amd64, arm64]
+      include:
+        - name: linux-amd64
+          os: ubuntu-latest
+          goos: linux
+          goarch: amd64
+          run_tests: true
+        - name: linux-arm64
+          os: ubuntu-latest
+          goos: linux
+          goarch: arm64
+          run_tests: false
+        - name: darwin-amd64
+          os: macos-13
+          goos: darwin
+          goarch: amd64
+          run_tests: true
+        - name: darwin-arm64
+          os: macos-14
+          goos: darwin
+          goarch: arm64
+          run_tests: true
+        - name: windows-amd64
+          os: windows-latest
+          goos: windows
+          goarch: amd64
+          run_tests: true
+        - name: windows-arm64
+          os: windows-latest
+          goos: windows
+          goarch: arm64
+          run_tests: false
   runs-on: ${{ matrix.os }}
   continue-on-error: ${{ matrix.os == 'windows-latest' }}
   defaults:
     run:
+      shell: bash
       working-directory: go
   steps:
     - uses: actions/checkout@v4
@@ -26,15 +69,16 @@ go-net:
       with:
         go-version: "1.22"
         cache-dependency-path: go/go.sum
+    - name: 同步 webui 资源（嵌入 omlr-gateway）
+      run: bash scripts/sync-webui.sh
     - name: go vet
       run: go vet ./...
     - name: go test（原生架构）
-      if: matrix.goarch == 'amd64'
+      if: matrix.run_tests == true
       run: go test ./... -count=1
     - name: CGO_ENABLED=0 go build ./...
       run: CGO_ENABLED=0 go build ./...
     - name: 六目标交叉编译产物存在性
-      shell: bash
       run: |
         set -euo pipefail
         for os in linux darwin windows; do
@@ -42,14 +86,16 @@ go-net:
             ext=""
             [ "$os" = "windows" ] && ext=".exe"
             out="dist/${os}_${arch}/olmr-netctl${ext}"
+            outg="dist/${os}_${arch}/olmr-gateway${ext}"
             mkdir -p "dist/${os}_${arch}"
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$out" ./cmd/olmr-netctl
             test -f "$out"
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$outg" ./cmd/olmr-gateway
+            test -f "$outg"
           done
         done
         echo "6 targets ok"
     - name: 第三方依赖 <= 3
-      shell: bash
       run: |
         set -euo pipefail
         n=$(go list -m all | tail -n +2 | wc -l)

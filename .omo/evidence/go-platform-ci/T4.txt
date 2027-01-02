@@ -1,0 +1,37 @@
+== ls ==
+go/ci/go-net-job.yml
+go/ci/go-platform-job.yml
+== grep runs-on|matrix.run_tests|olmr-capctl|compare_capabilities ==
+go/ci/go-net-job.yml:9:#   测试改为 `if: matrix.run_tests == true`，在原生架构 cell 上跑。
+go/ci/go-net-job.yml:60:  runs-on: ${{ matrix.os }}
+go/ci/go-net-job.yml:77:      if: matrix.run_tests == true
+go/ci/go-platform-job.yml:8:# - 六目标循环同时构建 ./cmd/olmr-netctl 与 ./cmd/olmr-capctl（命令与 go/scripts/platform-check.sh 逐字一致）；
+go/ci/go-platform-job.yml:11:# - compare_capabilities.py 仅 linux-amd64 cell 运行（if: matrix.compare == true）。
+go/ci/go-platform-job.yml:64:  runs-on: ${{ matrix.os }}
+go/ci/go-platform-job.yml:79:      if: matrix.run_tests == true
+go/ci/go-platform-job.yml:109:        bin="dist/${{ matrix.goos }}_${{ matrix.goarch }}/olmr-capctl${ext}"
+go/ci/go-platform-job.yml:128:      run: python3 ../tools/compare_capabilities.py --check --go-bin "dist/${{ matrix.goos }}_${{ matrix.goarch }}/olmr-capctl"
+== git diff --stat -- .github/workflows/ci.yml ==
+(empty)
+== grep -c include: ==
+go/ci/go-platform-job.yml:1
+go/ci/go-net-job.yml:1
+== grep -n 'go-platform:' ==
+28:go-platform:
+== grep secrets./shell: cmd ==
+exit=1
+== continue-on-error ==
+go/ci/go-net-job.yml:61:  continue-on-error: ${{ matrix.os == 'windows-latest' }}
+go/ci/go-platform-job.yml:65:  continue-on-error: ${{ matrix.os == 'windows-latest' }}
+== build cmd verbatim ==
+go/ci/go-platform-job.yml:93:              CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-s -w" -o "$out" "./cmd/$cmd"
+go/scripts/platform-check.sh:51:      CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-s -w" -o "$out" "./cmd/$cmd"
+build cmd verbatim-identical
+== yaml parse (comment header stripped) ==
+go/ci/go-platform-job.yml go-platform cells 6 run_tests [True, False, True, True, True, False] coerr ${{ matrix.os == 'windows-latest' }}
+go/ci/go-net-job.yml go-net cells 6 run_tests [True, False, True, True, True, False] coerr ${{ matrix.os == 'windows-latest' }}
+== git status --short go/ci ==
+ M go/ci/go-net-job.yml
+?? go/ci/go-platform-job.yml
+== rust-skeleton audit ==
+ci.yml rust-skeleton: linux musl amd64/arm64, darwin amd64/arm64, windows amd64 (windows arm64 out of A7 best-effort; unchanged by P2.4 T4)
