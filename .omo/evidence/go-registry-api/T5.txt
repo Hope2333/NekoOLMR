@@ -1,0 +1,172 @@
+=== T5 acceptance evidence: 2027-01-02T12:59:08+08:00 ===
+HEAD: 14f7ce2
+
+$ cd /home/miao/Projects/NekoOLMR && bash -n go/scripts/sync-webui.sh && bash -n go/scripts/build.sh
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR && bash go/scripts/sync-webui.sh
+synced webui -> go/internal/webui/assets
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR && find go/internal/webui/assets -type f | LC_ALL=C sort | xargs sha256sum | sha256sum > /tmp/t5-assets-a.sum && bash go/scripts/sync-webui.sh && find go/internal/webui/assets -type f | LC_ALL=C sort | xargs sha256sum | sha256sum > /tmp/t5-assets-b.sum && diff /tmp/t5-assets-a.sum /tmp/t5-assets-b.sum && echo "sync idempotent: $(find go/internal/webui/assets -type f | wc -l) files"
+synced webui -> go/internal/webui/assets
+sync idempotent: 43 files
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR/go && gofmt -l ./internal/webui ./cmd/olmr-gateway
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR/go && go vet ./...
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR/go && go test ./... -count=1
+?   	neko-olmr/go	[no test files]
+?   	neko-olmr/go/cmd/olmr-gateway	[no test files]
+?   	neko-olmr/go/cmd/olmr-netctl	[no test files]
+ok  	neko-olmr/go/internal/about	0.012s
+ok  	neko-olmr/go/internal/backendmgr	0.346s
+ok  	neko-olmr/go/internal/bluegraph	0.004s
+ok  	neko-olmr/go/internal/blueprints	0.005s
+ok  	neko-olmr/go/internal/capabilities	0.004s
+ok  	neko-olmr/go/internal/catalog	0.011s
+ok  	neko-olmr/go/internal/configapi	0.009s
+ok  	neko-olmr/go/internal/constants	0.003s
+ok  	neko-olmr/go/internal/ctlclient	0.210s
+ok  	neko-olmr/go/internal/ctrlapi	0.328s
+ok  	neko-olmr/go/internal/degenerate	0.006s
+ok  	neko-olmr/go/internal/genconfig	0.023s
+ok  	neko-olmr/go/internal/gp	0.011s
+ok  	neko-olmr/go/internal/ipcheck	0.382s
+ok  	neko-olmr/go/internal/linkparser	0.010s
+ok  	neko-olmr/go/internal/log	0.025s
+ok  	neko-olmr/go/internal/netlayer	0.532s
+ok  	neko-olmr/go/internal/nodeguard	0.097s
+ok  	neko-olmr/go/internal/platform	0.012s
+ok  	neko-olmr/go/internal/plugins	0.004s
+ok  	neko-olmr/go/internal/policy	0.003s
+ok  	neko-olmr/go/internal/preflight	0.069s
+ok  	neko-olmr/go/internal/process	0.572s
+ok  	neko-olmr/go/internal/proxymode	0.004s
+ok  	neko-olmr/go/internal/registry	0.037s
+ok  	neko-olmr/go/internal/service	0.010s
+ok  	neko-olmr/go/internal/settings	0.008s
+ok  	neko-olmr/go/internal/store	0.023s
+ok  	neko-olmr/go/internal/subscriptions	0.034s
+ok  	neko-olmr/go/internal/supervisor	0.031s
+ok  	neko-olmr/go/internal/svcgen	0.103s
+ok  	neko-olmr/go/internal/teams	0.007s
+ok  	neko-olmr/go/internal/webui	0.010s
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR/go && go test ./internal/webui/... -count=1 -v
+=== RUN   TestDiskIndexAndAssets
+--- PASS: TestDiskIndexAndAssets (0.00s)
+=== RUN   TestDiskTraversalAndNotFound
+--- PASS: TestDiskTraversalAndNotFound (0.00s)
+=== RUN   TestDiskMissingEntry503
+--- PASS: TestDiskMissingEntry503 (0.00s)
+=== RUN   TestDiskRelativeRoot
+--- PASS: TestDiskRelativeRoot (0.00s)
+=== RUN   TestDeepLinkRedirect
+--- PASS: TestDeepLinkRedirect (0.00s)
+=== RUN   TestEmbedMissingEntry503
+--- PASS: TestEmbedMissingEntry503 (0.00s)
+=== RUN   TestEmbedFSContainsPlaceholder
+--- PASS: TestEmbedFSContainsPlaceholder (0.00s)
+=== RUN   TestEmbedHandlerState
+--- PASS: TestEmbedHandlerState (0.00s)
+=== RUN   TestEmbedVersioning
+--- PASS: TestEmbedVersioning (0.00s)
+PASS
+ok  	neko-olmr/go/internal/webui	0.005s
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR/go && for os in linux darwin windows; do for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build ./... || { echo "FAIL $os/$arch"; exit 1; }; echo "build ok $os/$arch"; done; done; echo "6 targets ok"
+build ok linux/amd64
+build ok linux/arm64
+build ok darwin/amd64
+build ok darwin/arm64
+build ok windows/amd64
+build ok windows/arm64
+6 targets ok
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR && bash go/scripts/build.sh && ls go/dist/*/olmr-netctl* go/dist/*/olmr-gateway* | wc -l && wc -l < go/dist/SHA256SUMS
+synced webui -> go/internal/webui/assets
+built dist/linux_amd64/olmr-netctl
+built dist/linux_amd64/olmr-gateway
+built dist/linux_arm64/olmr-netctl
+built dist/linux_arm64/olmr-gateway
+built dist/darwin_amd64/olmr-netctl
+built dist/darwin_amd64/olmr-gateway
+built dist/darwin_arm64/olmr-netctl
+built dist/darwin_arm64/olmr-gateway
+built dist/windows_amd64/olmr-netctl.exe
+built dist/windows_amd64/olmr-gateway.exe
+built dist/windows_arm64/olmr-netctl.exe
+built dist/windows_arm64/olmr-gateway.exe
+checksums: /home/miao/Projects/NekoOLMR/go/dist/SHA256SUMS
+6 targets ok
+12
+12
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR/go && go list -m all
+neko-olmr/go
+gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405
+gopkg.in/yaml.v3 v3.0.1
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR && PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 ~/.venvs/neko-test/bin/python -m pytest tests/test_route_inventory.py tests/test_contract_schemas.py tests/test_contract_export.py tests/test_settings_api.py tests/test_registry_v2.py tests/test_registry_schema.py tests/test_registry_version.py -q
+.....................................................                    [100%]
+=============================== warnings summary ===============================
+../../.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1
+  /home/miao/.venvs/neko-test/lib/python3.14/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+53 passed, 1 warning in 2.38s
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR && ~/.venvs/neko-test/bin/python tools/conformance.py --cmd "go/dist/linux_amd64/olmr-gateway --config {registry} --port {port}" --only health --json-out .omo/evidence/go-registry-api/T5-health.json
+PASS health
+SUMMARY total=1 passed=1 failed=0
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR && git diff --stat -- gateway/ webui/ contracts/ net/ deploy/
+ gateway/registry.json | 307 +++++++++++++++++++++++++-------------------------
+ 1 file changed, 153 insertions(+), 154 deletions(-)
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR && git status --short -- go .github/workflows/ci.yml .omo/evidence/go-registry-api/
+ M .github/workflows/ci.yml
+ M go/.gitignore
+ M go/BUILD.md
+ M go/cmd/olmr-gateway/main.go
+ M go/scripts/build.sh
+?? .omo/evidence/go-registry-api/T5-health.json
+?? .omo/evidence/go-registry-api/T5.txt
+?? go/internal/webui/
+?? go/scripts/sync-webui.sh
+exit=0
+
+$ ls /home/miao/Projects/NekoOLMR/.omo/evidence/go-registry-api/T{1,2,3,4,5}.txt | wc -l
+5
+exit=0
+
+$ cd /home/miao/Projects/NekoOLMR && ls .omo/evidence/go-registry-api/
+T1.txt
+T2-conformance-full.json
+T2-health.json
+T2.txt
+T3.txt
+T4.txt
+T5-health.json
+T5.txt
+exit=0
+
+# notes:
+# - gateway/registry.json M is pre-existing (mtimes/evidence in T4.txt); T5 did not touch gateway/, webui/, contracts/, net/, deploy/.
+# - go list -m all shows gopkg.in/check.v1 because it is a transitive test dependency declared in yaml.v3's go.mod; go/go.mod requires only gopkg.in/yaml.v3 v3.0.1 (0 new dependencies added).
+# - go/BUILD.md was regenerated by go/scripts/build.sh (deterministic content: build command + artifact list now includes olmr-gateway).
+# - ui_overview conformance probe targets /api/ui/overview (ctrlapi RouteBridge, needs data plane); returns 503 without --data-plane-url — pre-existing, out of T5 scope. Live smoke (embed + disk) verified /ui 200 with ?v= versions, /ui/assets/ui/bind.js import versioning, /ui/assets/../registry.json -> 404 (curl --path-as-is), /ui/wsprobe -> 307 /ui#wsprobe.

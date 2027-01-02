@@ -232,7 +232,7 @@ draft 已定前提（本计划直接消费，不再重问）：D8 语言分工�
 
 ### Wave 5 — webui 静态托管 + 内嵌 + 构建/CI + 证据
 
-- [ ] 5. `internal/webui`（embed + 磁盘双模式）+ `/ui` 四条路由 + 构建脚本/CI + 全量证据
+- [x] 5. `internal/webui`（embed + 磁盘双模式）+ `/ui` 四条路由 + 构建脚本/CI + 全量证据
   - What to do:
     - 新建 `go/internal/webui/{webui.go,embed.go,version.go,webui_test.go}`：`//go:embed all:assets`（`assets/` 由脚本同步，含占位 `.keep`）；`FS()` 返回 `embed.FS`；`Handler(root string, mode)`；实现 `GET /ui`（入口 HTML 重写：磁盘模式 `?v=<mtime>`、嵌入模式 `?v=<sha1 前 8 位>`；缺 `index.html` → 503 `{"error": "webui not built", "expected": ...}`）、`GET /ui/`、`GET /ui/assets/{asset...}`（realpath 包含性检查；`.js` 相对 import 正则重写 `_versioned_js` 等价；media type 映射；`Cache-Control: no-cache, must-revalidate`；404 `{"error": "not found"}`）、`GET /ui/{frag...}` → 307 `/ui#{frag}`（注册顺序在 `/ui/assets/` 之后）。
     - 新建 `go/scripts/sync-webui.sh`：`rsync -a --delete --exclude .keep webui/ go/internal/webui/assets/`（幂等；`go/internal/webui/assets/*` 除 `.keep` 外 gitignore，避免双份入库）；`go/scripts/build.sh` 增加 `olmr-gateway` 目标（同步 webui → 六目标 `CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dist/<os>_<arch>/olmr-gateway[.exe] ./cmd/olmr-gateway`）；`.github/workflows/ci.yml` `go-net` job 六目标循环追加一行构建 `./cmd/olmr-gateway`（先跑 `bash scripts/sync-webui.sh`）。

@@ -1,2 +1,6 @@
 # build artifacts from scripts/build.sh (root .gitignore is out of P2.1 scope)
 dist/
+
+# embedded webui assets are synced from repo webui/ by scripts/sync-webui.sh
+internal/webui/assets/*
+!internal/webui/assets/.keep

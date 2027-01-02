@@ -144,6 +144,8 @@ jobs:
         with:
           go-version: "1.22"
           cache-dependency-path: go/go.sum
+      - name: 同步 webui 资源（嵌入 omlr-gateway）
+        run: bash scripts/sync-webui.sh
       - name: go vet
         run: go vet ./...
       - name: go test（原生架构）
@@ -159,9 +161,12 @@ jobs:
               ext=""
               [ "$os" = "windows" ] && ext=".exe"
               out="dist/${os}_${arch}/olmr-netctl${ext}"
+              outg="dist/${os}_${arch}/olmr-gateway${ext}"
               mkdir -p "dist/${os}_${arch}"
               CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$out" ./cmd/olmr-netctl
               test -f "$out"
+              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "$outg" ./cmd/olmr-gateway
+              test -f "$outg"
             done
           done
           echo "6 targets ok"
